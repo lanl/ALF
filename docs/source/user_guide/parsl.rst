@@ -45,8 +45,9 @@ In ``master_config.json``, these fields select the Parsl configuration:
      "parsl_debug_configuration": "parsl_configs.config_debug"
    }
 
-Normal runs use ``parsl_configuration``. Stage checks such as ``--test_builder``
-and ``--test_qm`` use ``parsl_debug_configuration`` when it is present.
+Normal runs use ``parsl_configuration``. Sampler, QM, and ML stage checks use
+``parsl_debug_configuration`` when present. Standalone ``--test_builder`` runs
+in the calling process.
 In the example directories, ``parsl_configs.py`` is a template for Parsl
 executor, Slurm partition, account, walltime, module, and launcher settings.
 The placeholders in those files must be replaced for your cluster before a
@@ -407,8 +408,8 @@ task per ensemble member with :ref:`multi-node training <parsl-multinode-trainin
 and ``alf_sampler_standby_executor`` is the optional standby version of that
 sampler pool.
 
-The debug configuration should be smaller and faster. The ``--test_builder``,
-``--test_qm``, ``--test_ml``, and ``--test_sampler`` commands use it when
+The debug configuration should be smaller and faster. The ``--test_qm``,
+``--test_ml``, and ``--test_sampler`` commands use it when
 ``parsl_debug_configuration`` is set in ``master_config.json``.
 
 In these patterns, a Parsl block is one scheduler allocation. For each

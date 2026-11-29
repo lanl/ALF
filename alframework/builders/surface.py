@@ -18,8 +18,9 @@ from scipy.spatial import Delaunay, QhullError, cKDTree
 
 from alframework.builders.ligand_placement import (
     DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LENGTH_TOLERANCE, AdsorbateSampling,
-    adsorbates_clash, charge_metadata, checked_length, draw_composition, positive_integer, prepare_adsorbates,
-    check_neutral, read_geometry, reserved_adsorbate_atoms, sample_adsorbate, source_key,
+    SiteFractionSampling, adsorbates_clash, charge_metadata, check_neutral, checked_length, draw_composition,
+    draw_site_composition, eligible_surface_atoms, positive_integer, prepare_adsorbates, read_geometry,
+    reserved_adsorbate_atoms, sample_adsorbate, source_key,
 )
 from alframework.tools.geometry import bulk_operations, periodic_gaps, slab_has_equivalent_faces
 from alframework.tools.molecules import MoleculesObject
@@ -443,7 +444,8 @@ class _Material:
     fixed_bottom_depth: float
     adsorbates: tuple
     adsorbate_counts: tuple | None
-    adsorbate_sampling: AdsorbateSampling | None
+    adsorbate_sampling: AdsorbateSampling | SiteFractionSampling | None
+    max_atoms: int | None
     inter_adsorbate_gap: float
     max_placement_attempts: int
     max_arrangement_attempts: int
@@ -522,7 +524,7 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
                        (max_atoms, reserved), automatic, (symmetry, tolerance), independent)
     return _Material(name, weight, source[0], charge, slabs, automatic, face, depth, vacuum,
                      cell_height, fixed_bottom_layers, fixed_bottom_depth, adsorbates, counts, sampling,
-                     inter_adsorbate_gap, max_placement_attempts, max_arrangement_attempts)
+                     max_atoms, inter_adsorbate_gap, max_placement_attempts, max_arrangement_attempts)
 
 
 def _material_pools(config, master_directory, seed):
@@ -613,8 +615,15 @@ def build_surface(moleculeid, builder_config, master_directory=None):
     if symmetric is not None:
         metadata['slab_symmetric'] = symmetric
     if material.adsorbate_counts is not None or material.adsorbate_sampling is not None:
-        composition = draw_composition(material.adsorbates, material.adsorbate_counts, material.adsorbate_sampling, rng)
-        slab, placements = _add_adsorbates(slab, exposed, material, composition, rng, metadata)
+        sampling = material.adsorbate_sampling
+        shared_sites = None
+        if isinstance(sampling, SiteFractionSampling):
+            shared_sites = _placement_sites(slab, exposed, material.adsorbates[0], metadata, allow_empty=True)
+            composition, metadata['site_coverage'] = draw_site_composition(
+                material.adsorbates, sampling, len(shared_sites[1]), len(slab), material.max_atoms, rng)
+        else:
+            composition = draw_composition(material.adsorbates, material.adsorbate_counts, sampling, rng)
+        slab, placements = _add_adsorbates(slab, exposed, material, composition, rng, metadata, shared_sites)
         area = float(np.linalg.norm(np.cross(slab.cell[0], slab.cell[1])))
         metadata.update(adsorbates=placements, surface_area_A2=area,
                         coverage_molecules_per_nm2=100 * len(placements) / area)
@@ -634,11 +643,11 @@ def build_surface(moleculeid, builder_config, master_directory=None):
     return molecule
 
 
-def _placement_sites(slab, exposed, entry, surface_metadata):
-    eligible = exposed
-    if entry.surface_elements:
-        eligible = eligible & np.isin(slab.get_chemical_symbols(), entry.surface_elements)
+def _placement_sites(slab, exposed, entry, surface_metadata, *, allow_empty=False):
+    eligible = eligible_surface_atoms(slab, exposed, entry.surface_elements)
     if not eligible.any():
+        if allow_empty:
+            return None, []
         raise ValueError(f'No exposed atoms match surface_elements for {surface_metadata}')
     mesh = _SurfaceSites(slab, slab.positions[eligible], slab.numbers[eligible])
     named = mesh.named(entry.site_types) if entry.mode == 'binding_sites' else None
@@ -712,13 +721,14 @@ def _try_adsorbate_arrangement(slab, material, order, sites, max_span, rng):
     return combined, placements
 
 
-def _add_adsorbates(slab, exposed, material, composition, rng, surface_metadata):
+def _add_adsorbates(slab, exposed, material, composition, rng, surface_metadata, shared_sites=None):
     counts = Counter(composition)
     requested = ', '.join(f'{count} × {material.adsorbates[index].geometry.source}'
                           for index, count in sorted(counts.items())) or 'clean slab'
     context = (f'{material.name or material.source}, Miller {tuple(surface_metadata["miller_index"])} '
                f'({requested})')
-    sites = {index: _placement_sites(slab, exposed, material.adsorbates[index], context) for index in counts}
+    sites = {index: shared_sites if shared_sites is not None else
+             _placement_sites(slab, exposed, material.adsorbates[index], context) for index in counts}
     max_span = float('inf') if material.cell_height is None else (
         material.cell_height - material.vacuum + LENGTH_TOLERANCE)
     for _ in range(material.max_arrangement_attempts):
@@ -731,7 +741,8 @@ def _add_adsorbates(slab, exposed, material, composition, rng, surface_metadata)
             for placement in placements:
                 placement['site'][2] += float(shift)
             return combined, placements
-    raise ValueError(f'{context}: could not fit the requested adsorbates with the required clearance and vacuum; '
+    detail = f' ({len(composition)} ligands on {len(shared_sites[1])} eligible sites)' if shared_sites is not None else ''
+    raise ValueError(f'{context}: could not fit the requested adsorbates{detail} with the required clearance and vacuum; '
                      'increase the in-plane dimensions or cell height, or reduce coverage')
 
 

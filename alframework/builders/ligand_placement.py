@@ -9,6 +9,7 @@ site and lifts it along the surface normal until it clears the substrate.
 
 import hashlib
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from numbers import Real
 from pathlib import Path
@@ -284,6 +285,13 @@ class AdsorbateSampling:
     max_count: int
     mode: str
 
+
+@dataclass(frozen=True)
+class SiteFractionSampling:
+    fraction: float | tuple[float, float]
+    mode: str
+
+
 def prepare_placement(entry, master_directory, seed):
     geometry = load_adsorbate(entry, master_directory, seed)
     label = geometry.source
@@ -333,17 +341,29 @@ def composition_settings(entries, sampling):
         return tuple(positive_integer(entry['count'], 'adsorbate count') for entry in entries), None
     if sampling is None:
         return None, None
-    if not isinstance(sampling, dict) or set(sampling) - {'min_count', 'max_count', 'mode'}:
-        raise ValueError('adsorbate_sampling must be an object with max_count and optional min_count and mode')
+    if not isinstance(sampling, dict) or set(sampling) - {'min_count', 'max_count', 'site_fraction', 'mode'}:
+        raise ValueError('adsorbate_sampling must specify max_count or site_fraction, with optional mode')
     if not entries:
         raise ValueError('adsorbate_sampling needs a nonempty adsorbates list')
+    mode = sampling.get('mode', 'any')
+    if mode not in ('same', 'any'):
+        raise ValueError('adsorbate_sampling.mode must be same or any')
+    if 'site_fraction' in sampling:
+        if 'min_count' in sampling or 'max_count' in sampling:
+            raise ValueError('adsorbate_sampling.site_fraction cannot be combined with min_count or max_count')
+        value = sampling['site_fraction']
+        values = value if isinstance(value, (list, tuple)) else (value, value)
+        if (len(values) != 2
+                or any(isinstance(bound, bool) or not isinstance(bound, (int, float))
+                       or not 0 <= bound <= 1 for bound in values)
+                or values[0] > values[1]):
+            raise ValueError('adsorbate_sampling.site_fraction must be a finite number in [0, 1] or two ordered bounds')
+        lower, upper = map(float, values)
+        return None, SiteFractionSampling((lower, upper) if isinstance(value, (list, tuple)) else lower, mode)
     minimum = sampling.get('min_count', 1)
     maximum = positive_integer(sampling.get('max_count'), 'adsorbate_sampling.max_count')
     if type(minimum) is not int or not 0 <= minimum <= maximum:
         raise ValueError('adsorbate_sampling.min_count must be an integer from zero through max_count')
-    mode = sampling.get('mode', 'any')
-    if mode not in ('same', 'any'):
-        raise ValueError('adsorbate_sampling.mode must be same or any')
     return None, AdsorbateSampling(minimum, maximum, mode)
 
 def prepare_adsorbates(config, master_directory, seed, *, defaults=None):
@@ -354,10 +374,18 @@ def prepare_adsorbates(config, master_directory, seed, *, defaults=None):
     counts, sampling = composition_settings(entries, config.get('adsorbate_sampling'))
     entries = [{**(defaults or {}), **entry} for entry in entries]
     placements = tuple(prepare_placement(entry, master_directory, seed) for entry in entries)
+    if isinstance(sampling, SiteFractionSampling):
+        if any(placement.mode != 'binding_sites' or placement.site_types != ('ontop',) for placement in placements):
+            raise ValueError('site_fraction requires binding_sites mode with site_types=["ontop"]')
+        if len({frozenset(placement.surface_elements) for placement in placements}) != 1:
+            raise ValueError('site_fraction requires the same surface_elements for every adsorbate')
     return placements, counts, sampling
 
 
 def reserved_adsorbate_atoms(adsorbates, counts, sampling):
+    if isinstance(sampling, SiteFractionSampling):
+        # Site fractions resolve on the selected substrate and check the exact total before placement.
+        return 0
     sizes = [len(placement.geometry.atoms) for placement in adsorbates]
     if counts is not None:
         return sum(count * size for count, size in zip(counts, sizes))
@@ -369,11 +397,46 @@ def draw_composition(adsorbates, counts, sampling, rng):
     if sampling is None:
         return [int(rng.integers(len(adsorbates)))] if adsorbates else []
     count = int(rng.integers(sampling.min_count, sampling.max_count + 1))
+    return _draw_ligands(adsorbates, count, sampling.mode, rng)
+
+
+def _draw_ligands(adsorbates, count, mode, rng):
     if count == 0:
         return []
-    if sampling.mode == 'same':
+    if mode == 'same':
         return [int(rng.integers(len(adsorbates)))] * count
     return rng.integers(len(adsorbates), size=count).tolist()
+
+
+def eligible_surface_atoms(atoms, exposed, surface_elements):
+    if not surface_elements:
+        return exposed
+    return exposed & np.isin(atoms.numbers, [atomic_numbers[element] for element in surface_elements])
+
+
+def draw_site_composition(adsorbates, sampling, eligible_sites, substrate_atoms, max_atoms, rng):
+    """Resolve fractional coverage on the selected substrate before attempting to pack ligands."""
+    fraction = sampling.fraction
+    coverage = {}
+    if isinstance(fraction, tuple):
+        lower, upper = fraction
+        coverage['fraction_range'] = [lower, upper]
+        fraction = lower if lower == upper else float(rng.uniform(lower, upper))
+    if fraction > 0 and eligible_sites == 0:
+        raise ValueError(f'site_fraction={fraction:g} has no eligible exposed atop sites matching '
+                         f'surface_elements={list(adsorbates[0].surface_elements)}')
+
+    count = int((Decimal(str(fraction)) * eligible_sites).to_integral_value(rounding=ROUND_HALF_UP))
+    composition = _draw_ligands(adsorbates, count, sampling.mode, rng)
+    total = substrate_atoms + sum(len(adsorbates[index].geometry.atoms) for index in composition)
+    if max_atoms is not None and total > max_atoms:
+        raise ValueError(f'site_fraction requires {total} atoms for {count} ligands on {eligible_sites} eligible sites '
+                         f'with {substrate_atoms} substrate atoms, exceeding max_atoms={max_atoms}')
+    # The placement routines either return the full composition or raise an error.
+    coverage.update(requested_fraction=fraction, eligible_sites=eligible_sites, requested_count=count,
+                    placed_count=count, achieved_fraction=count / eligible_sites if eligible_sites else None)
+    return composition, coverage
+
 
 def charge_metadata(sources):
     return dict(net=0, assumed=not sources, sources=list(sources))

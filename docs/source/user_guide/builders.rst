@@ -452,12 +452,49 @@ Surface builder
    each molecule is drawn independently and uniformly from the list, so both
    repeats and mixtures can occur. In ``same`` mode, the builder draws one
    entry uniformly and repeats it for the sampled count. When ``max_atoms``
-   is set, the builder reserves room for the fixed composition or for
-   ``max_count`` copies of the largest entry. Without either composition
-   option, the builder reserves room for one copy of the largest entry.
+   is set for count-based placement, the builder reserves room for the fixed
+   composition or for ``max_count`` copies of the largest entry. The default
+   single-adsorbate placement reserves room for one copy of the largest entry.
+
+   To specify coverage as a fraction of available sites, use
+   ``adsorbate_sampling: {"site_fraction": 0.5}`` for a fixed target or give
+   two ordered bounds in the interval from 0 to 1. This example samples
+   n-butylamine coverages between 25% and 75% of exposed Cd sites.
+
+   .. code-block:: json
+
+      {
+        "adsorbate_sampling": {"site_fraction": [0.25, 0.75]},
+        "adsorbates": [
+          {
+            "smiles": "CCCCN",
+            "anchor_elements": ["N"],
+            "mode": "binding_sites",
+            "site_types": ["ontop"],
+            "surface_elements": ["Cd"]
+          }
+        ]
+      }
+
+   Fractional coverage requires atop sites and a common ``surface_elements``
+   filter across the ligand pool. It is mutually exclusive with ``count``,
+   ``min_count``, and ``max_count``. The builder counts unique periodic
+   atop sites on the selected face, draws a uniform target for ranged
+   coverage, and rounds the resulting ligand count to the nearest integer
+   with ties rounded up. The achieved fraction can fall outside the
+   configured bounds after rounding. Zero ligands gives a pristine slab.
+   A positive target with no eligible sites raises an error.
+
+   With ``site_fraction``, the builder selects the substrate first and checks
+   the substrate plus the drawn ligands against ``max_atoms`` before placement.
+   If the total exceeds the cap, change the coverage, cell size, or cap.
+   The ``site_coverage`` metadata records the requested fraction, any fraction
+   range, the eligible site count, the requested and placed ligand counts,
+   and the achieved fraction. For zero eligible sites, the achieved fraction
+   is ``null``.
 
    Set ``max_placement_attempts`` to cap how many times the builder tries to
-   place each molecule (default 24). In either multi-adsorbate mode, ``max_arrangement_attempts``
+   place each molecule (default 24). For multi-adsorbate placement, ``max_arrangement_attempts``
    caps the number of complete attempts starting from the pristine slab
    (default 8, including the first attempt). Each attempt keeps the same
    composition. Both limits are positive integers and can be overridden per
@@ -595,6 +632,10 @@ Quantum dot builder
    ``max_tilt_deg`` from the site's outward normal, then lifted along that
    normal until it clears the dot. The ``adsorbates`` metadata records each
    ligand's atoms, site type, ``site_atom_indices`` and outward normal.
+
+   For fractional coverage, ``site_fraction`` counts eligible exposed
+   atoms remaining after vacancies. It uses the same fixed or ranged
+   targets, atom cap check, and ``site_coverage`` metadata as the slab builder.
 
    Tags mark the regions: ``0`` for interior atoms, ``1`` for exposed atoms
    and ``2`` for ligand atoms. The dot is nonperiodic, with a total vacuum

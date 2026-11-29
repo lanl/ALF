@@ -21,9 +21,9 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, QhullError, cKDTree
 
 from alframework.builders.ligand_placement import (
-    DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, adsorbates_clash, checked_length, draw_composition,
-    check_neutral, positive_integer, prepare_adsorbates, read_geometry, reserved_adsorbate_atoms,
-    sample_adsorbate, source_key,
+    DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, AdsorbateSampling, SiteFractionSampling,
+    adsorbates_clash, check_neutral, checked_length, draw_composition, draw_site_composition, eligible_surface_atoms,
+    positive_integer, prepare_adsorbates, read_geometry, reserved_adsorbate_atoms, sample_adsorbate, source_key,
 )
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
@@ -300,7 +300,7 @@ class _Dot:
     vacancies: tuple
     placements: tuple
     counts: tuple | None
-    sampling: object
+    sampling: AdsorbateSampling | SiteFractionSampling | None
     gap: float
     tries: int
     arrangements: int
@@ -400,10 +400,9 @@ def _parent(dot, radius):
     return parent, dot.cutoff, {}
 
 
-def _decorate(core, normals, cutoff, dot, composition, rng):
+def _decorate(core, normals, cutoff, dot, composition, rng, *, eligible_sites=None):
     if not composition:
         return core, []
-    symbols = np.array(core.get_chemical_symbols())
     exterior = core.get_tags() == 1
     bonded = np.zeros((len(core), len(core)), dtype=bool)
     left, right = _unlike_pairs(core.positions, core.numbers, cutoff).T
@@ -412,7 +411,7 @@ def _decorate(core, normals, cutoff, dot, composition, rng):
     sites = {}
     for index in set(composition):
         placement = dot.placements[index]
-        eligible = exterior & np.isin(symbols, placement.surface_elements) if placement.surface_elements else exterior
+        eligible = eligible_surface_atoms(core, exterior, placement.surface_elements)
         if not eligible.any():
             raise ValueError(f'No exposed quantum dot sites match {list(placement.surface_elements)} '
                              f'for {placement.geometry.source}')
@@ -451,7 +450,8 @@ def _decorate(core, normals, cutoff, dot, composition, rng):
         if len(records) == len(composition):
             return combined, records
     counts = Counter(dot.placements[index].geometry.source for index in composition)
-    raise ValueError(f'Could not place the requested quantum dot ligands {dict(counts)}; '
+    detail = f' ({len(composition)} ligands on {eligible_sites} eligible sites)' if eligible_sites is not None else ''
+    raise ValueError(f'Could not place the requested quantum dot ligands {dict(counts)}{detail}; '
                      'lower coverage or increase the dot size')
 
 
@@ -511,8 +511,16 @@ def build_quantum_dot(moleculeid, builder_config, master_directory=None):
                   vacancies=removed, neighbor_cutoff_A=cutoff)
 
     rng = _rng(seed, moleculeid, 'ligands')
-    composition = draw_composition(dot.placements, dot.counts, dot.sampling, rng) if dot.decorate else []
-    atoms, records = _decorate(core, normals[keep], cutoff, dot, composition, rng)
+    eligible_sites = None
+    if not dot.decorate:
+        composition = []
+    elif isinstance(dot.sampling, SiteFractionSampling):
+        eligible_sites = int(eligible_surface_atoms(core, exposed[keep], dot.placements[0].surface_elements).sum())
+        composition, report['site_coverage'] = draw_site_composition(
+            dot.placements, dot.sampling, eligible_sites, len(core), dot.atom_budget, rng)
+    else:
+        composition = draw_composition(dot.placements, dot.counts, dot.sampling, rng)
+    atoms, records = _decorate(core, normals[keep], cutoff, dot, composition, rng, eligible_sites=eligible_sites)
     _check_multiplicity(atoms, dot.charge, dot.mult)
     shift = dot.vacuum / 2 - atoms.positions.min(axis=0)
     atoms.set_cell(np.ptp(atoms.positions, axis=0) + dot.vacuum)

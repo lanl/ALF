@@ -597,7 +597,7 @@ def test_coordinator_test_builder_mode_uses_surface_app(copper, tmp_path, monkey
                        builder_config=config,
                        arguments=['--test_builder'], parallel_samplers=1, target_queued_QM=1)
     assert stopped.value.code in (0, None)
-    assert 'Builder testing returned:\nSystem: C' in capsys.readouterr().out
+    assert 'mol-boot-0000000000  C' in capsys.readouterr().out
 
 
 @pytest.fixture
@@ -957,6 +957,121 @@ def test_material_can_override_or_disable_shared_adsorbate_sampling(prepared_cop
 
 
 UPRIGHT_ONTOP_CO = _co_placement(mode='binding_sites', site_types=['ontop'], max_tilt_deg=0)
+
+
+@pytest.mark.parametrize(('fraction', 'count'), [(0, 0), (0.5, 5), ([0.5, 0.5], 5), (1, 9)],
+                         ids=['bare', 'half-rounds-up', 'equal-bounds', 'full'])
+def test_site_fraction_places_the_requested_number_on_distinct_sites(prepared_copper, tmp_path, fraction, count):
+    config = dict(prepared_copper, adsorbates=[UPRIGHT_ONTOP_CO], adsorbate_sampling=dict(site_fraction=fraction))
+    built = build_surface('coverage', config, tmp_path)
+    atoms = built.get_atoms()
+    coverage = built.get_metadata()['surface_builder']['site_coverage']
+    atop_sites = {tuple(np.round(entry['site'][:2], 6)) for entry in placed(built)}
+    eligible = np.count_nonzero(atoms.get_tags() == 1)
+    assert eligible == coverage['eligible_sites'] == 9
+    assert len(atop_sites) == len(placed(built)) == coverage['requested_count'] == coverage['placed_count'] == count
+    assert np.count_nonzero(atoms.get_tags() == 2) == 2 * count
+    assert coverage['achieved_fraction'] == pytest.approx(count / eligible)
+    assert coverage['requested_fraction'] == (fraction[0] if isinstance(fraction, list) else fraction)
+
+
+@pytest.mark.parametrize('mode', ['any', 'same'])
+def test_site_fraction_range_draws_replayable_coverage_and_ligand_types(prepared_copper, tmp_path, mode):
+    write(tmp_path / 'oxygen.xyz', Atoms('O'))
+    oxygen = dict(file='oxygen.xyz', anchor_elements=['O'], mode='binding_sites', site_types=['ontop'])
+    bounds = [0.25, 0.75]
+    config = dict(prepared_copper, adsorbates=[UPRIGHT_ONTOP_CO, oxygen],
+                  adsorbate_sampling=dict(site_fraction=bounds, mode=mode))
+    ids = [f'coverage-{index}' for index in range(10)]
+    frames = [build_surface(moleculeid, config, tmp_path) for moleculeid in ids]
+    targets = set()
+    for frame in frames:
+        coverage = frame.get_metadata()['surface_builder']['site_coverage']
+        target = coverage['requested_fraction']
+        assert coverage['fraction_range'] == bounds
+        assert bounds[0] <= target <= bounds[1]
+        assert len(placed(frame)) == int(target * 9 + 0.5)
+        targets.add(target)
+    assert len(targets) > 1
+    assert any(len(set(sources(frame))) > 1 for frame in frames) == (mode == 'any')
+    replay = build_surface(ids[0], config, tmp_path)
+    assert frames[0].get_metadata() == replay.get_metadata()
+    np.testing.assert_array_equal(frames[0].get_atoms().positions, replay.get_atoms().positions)
+
+
+def test_site_fraction_counts_periodically_equivalent_atop_positions_once(tmp_path):
+    slab = Atoms('Cu3', positions=[[1, 1, 0], [1, 1, 10], [13, 1, 7]], cell=[12, 12, 40], pbc=True)
+    write(tmp_path / 'stacked.extxyz', slab)
+    config = dict(slab_file='stacked.extxyz', miller_indices=[[0, 0, 1]], surface_depth_A=4,
+                  adsorbates=[UPRIGHT_ONTOP_CO], adsorbate_sampling=dict(site_fraction=[0.51, 0.6]))
+    built = build_surface('unique', config, tmp_path)
+    coverage = built.get_metadata()['surface_builder']['site_coverage']
+    assert np.count_nonzero(built.get_atoms().get_tags() == 1) == 2
+    assert coverage['eligible_sites'] == coverage['placed_count'] == len(placed(built)) == 1
+    assert coverage['achieved_fraction'] == 1
+
+
+def test_half_coverage_places_four_butylamines_on_eight_exposed_cd_sites():
+    pytest.importorskip('rdkit')
+    root = EXAMPLE.parent / 'surface_training'
+    config = json.loads((root / 'builder_chalcogenide.json').read_text())
+    config.pop('materials')
+    config.update(bulk_file='chalcogenide_bulks/CdSe.extxyz', cell_height_A=55, max_atoms=208,
+                  adsorbate_sampling=dict(site_fraction=0.5),
+                  adsorbates=[dict(smiles='CCCCN', anchor_elements=['N'], surface_elements=['Cd'],
+                                   mode='binding_sites', site_types=['ontop'])])
+    built = build_surface('cdse110-saturation', config, root)
+    atoms = built.get_atoms()
+    exposed_cd = (atoms.get_tags() == 1) & (np.array(atoms.get_chemical_symbols()) == 'Cd')
+    coverage = built.get_metadata()['surface_builder']['site_coverage']
+    assert coverage['eligible_sites'] == np.count_nonzero(exposed_cd) == 8
+    assert coverage['placed_count'] == len(placed(built)) == 4
+    assert len(built) == 208
+    for ligand in placed(built):
+        assert atoms[ligand['anchor_atom_index']].symbol == 'N'
+        vectors = atoms.positions[exposed_cd] - ligand['site']
+        assert find_mic(vectors, atoms.cell, pbc=(True, True, False))[1].min() < 1e-6
+
+
+@pytest.mark.parametrize('fraction', [-0.01, 1.01, True, '0.5', float('nan'), [0, float('inf')], [0.5], [0.9, 0.2]])
+def test_site_fraction_rejects_invalid_targets(prepared_copper, tmp_path, fraction):
+    config = dict(prepared_copper, adsorbates=[UPRIGHT_ONTOP_CO], adsorbate_sampling=dict(site_fraction=fraction))
+    with pytest.raises(ValueError, match='site_fraction must be a finite number'):
+        build_surface('invalid', config, tmp_path)
+
+
+@pytest.mark.parametrize(('sampling', 'pool', 'message'), [
+    (dict(site_fraction=0.5, max_count=2), [UPRIGHT_ONTOP_CO], 'cannot be combined with min_count or max_count'),
+    (dict(site_fraction=0.5), [dict(UPRIGHT_ONTOP_CO, count=1)], 'cannot be combined with explicit'),
+    (dict(site_fraction=0.5), [_co_placement()], 'requires binding_sites mode'),
+    (dict(site_fraction=0.5), [dict(UPRIGHT_ONTOP_CO, site_types=['bridge'])], 'requires binding_sites mode'),
+    (dict(site_fraction=0.5), [UPRIGHT_ONTOP_CO, dict(UPRIGHT_ONTOP_CO, surface_elements=['Cu'])],
+     'requires the same surface_elements'),
+], ids=['count-range', 'fixed-count', 'random', 'bridge', 'different-elements'])
+def test_site_fraction_requires_one_atop_site_pool(prepared_copper, tmp_path, sampling, pool, message):
+    config = dict(prepared_copper, adsorbates=pool, adsorbate_sampling=sampling)
+    with pytest.raises(ValueError, match=message):
+        build_surface('invalid', config, tmp_path)
+
+
+def test_zero_site_fraction_allows_a_substrate_with_no_eligible_sites(prepared_copper, tmp_path):
+    config = dict(prepared_copper, adsorbates=[dict(UPRIGHT_ONTOP_CO, surface_elements=['Cd'])],
+                  adsorbate_sampling=dict(site_fraction=0))
+    built = build_surface('bare', config, tmp_path)
+    coverage = built.get_metadata()['surface_builder']['site_coverage']
+    assert coverage['eligible_sites'] == coverage['placed_count'] == 0
+    assert coverage['achieved_fraction'] is None and not placed(built)
+
+
+@pytest.mark.parametrize(('options', 'message'), [
+    (dict(adsorbates=[dict(UPRIGHT_ONTOP_CO, surface_elements=['Cd'])]), 'no eligible exposed atop sites'),
+    (dict(max_atoms=63), 'requires 64 atoms.*exceeding max_atoms=63'),
+    (dict(inter_adsorbate_gap_A=15, max_arrangement_attempts=1), '5 ligands on 9 eligible sites'),
+], ids=['no-sites', 'atom-cap', 'packing'])
+def test_site_fraction_reports_unsatisfiable_coverage(prepared_copper, tmp_path, options, message):
+    config = dict(prepared_copper, adsorbates=[UPRIGHT_ONTOP_CO], adsorbate_sampling=dict(site_fraction=0.5)) | options
+    with pytest.raises(ValueError, match=message):
+        build_surface('failed-coverage', config, tmp_path)
 
 
 def test_binding_site_molecules_take_distinct_sites(prepared_copper, tmp_path):

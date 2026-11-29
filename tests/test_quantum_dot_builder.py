@@ -417,3 +417,75 @@ def test_anchor_indices_choose_the_binding_atom():
 def test_surface_elements_choose_the_dot_atoms_ligands_bind_to():
     for dot in site_dots(dict(surface_elements=['Se']), ids=range(2)):
         assert {core(dot)[i].symbol for ligand in report(dot)['adsorbates'] for i in ligand['site_atom_indices']} == {'Se'}
+
+
+# --- Fractional coverage -----------------------------------------------------------------------
+
+@pytest.fixture
+def butylamine_coverage(prepared):
+    """The 190-atom CdSe dot capped with butylamine at a target of 50% of exposed Cd sites."""
+    pytest.importorskip('rdkit')
+    return dict(dot_file='dot.extxyz', neighbor_cutoff_A=report(prepared[2])['neighbor_cutoff_A'], seed=17,
+                adsorbates=[dict(METHYLAMINE, smiles='CCCCN')], adsorbate_sampling=dict(site_fraction=0.5))
+
+
+@pytest.mark.parametrize(('fraction', 'count'), [(0, 0), (0.5, 27), (1, 54)], ids=['bare', 'half', 'full'])
+def test_site_fraction_places_butylamine_on_exposed_cd(butylamine_coverage, tmp_path, fraction, count):
+    config = dict(butylamine_coverage, adsorbate_sampling=dict(site_fraction=fraction), max_atoms=190 + 16 * count)
+    built = build_quantum_dot('cdse-dot-saturation', config, tmp_path)
+    atoms, metadata = built.get_atoms(), report(built)
+    coverage, ligands = metadata['site_coverage'], metadata['adsorbates']
+    eligible = {atom.index for atom in atoms if atom.tag == 1 and atom.symbol == 'Cd'}
+    sites = {site for ligand in ligands for site in ligand['site_atom_indices']}
+    assert eligible.issuperset(sites)
+    assert len(eligible) == coverage['eligible_sites'] == 54
+    assert len(sites) == len(ligands) == coverage['requested_count'] == coverage['placed_count'] == count
+    assert coverage['requested_fraction'] == coverage['achieved_fraction'] == fraction
+    assert len(core(built)) == 190 and len(built) == config['max_atoms']
+    assert all(atoms[ligand['anchor_atom_index']].symbol == 'N' for ligand in ligands)
+
+
+def test_site_fraction_counts_exposed_cd_after_vacancies(butylamine_coverage, tmp_path):
+    config = dict(butylamine_coverage, vacancies=[dict(element='Cd', region='surface', count=2)])
+    built = build_quantum_dot('vacancy-0', config, tmp_path)
+    metadata = report(built)
+    eligible = {atom.index for atom in core(built) if atom.tag == 1 and atom.symbol == 'Cd'}
+    coverage = metadata['site_coverage']
+    assert len(metadata['vacancies']) == 2
+    assert coverage['eligible_sites'] == len(eligible) == 52
+    assert coverage['placed_count'] == len(metadata['adsorbates']) == 26
+    assert all(set(entry['site_atom_indices']) <= eligible for entry in metadata['adsorbates'])
+
+
+def test_site_fraction_range_scales_across_dot_radii():
+    pytest.importorskip('rdkit')
+    bounds = [0.1, 0.22]
+    config = dict(bulk_file='CdSe.extxyz', radius_A=[9., 12.5], min_radius_A=8., adsorbates=[METHYLAMINE],
+                  adsorbate_sampling=dict(site_fraction=bounds))
+    frames = [build_quantum_dot(f'coverage-{index}', config, BULKS) for index in range(8)]
+    eligible_counts, targets = set(), set()
+    for built in frames:
+        metadata = report(built)
+        eligible = sum(atom.tag == 1 and atom.symbol == 'Cd' for atom in core(built))
+        coverage = metadata['site_coverage']
+        target = coverage['requested_fraction']
+        assert coverage['fraction_range'] == bounds
+        assert coverage['eligible_sites'] == eligible
+        assert bounds[0] <= target <= bounds[1]
+        assert len(metadata['adsorbates']) == int(target * eligible + 0.5)
+        targets.add(target)
+        eligible_counts.add(eligible)
+    assert len(eligible_counts) == 2 and len(targets) > 1
+    replay = build_quantum_dot('coverage-0', config, BULKS)
+    assert frames[0].get_metadata() == replay.get_metadata()
+    np.testing.assert_array_equal(frames[0].get_atoms().positions, replay.get_atoms().positions)
+
+
+@pytest.mark.parametrize(('options', 'message'), [
+    (dict(adsorbates=[dict(METHYLAMINE, surface_elements=['Hg'])]), 'no eligible exposed atop sites'),
+    (dict(max_atoms=621), 'requires 622 atoms.*exceeding max_atoms=621'),
+    (dict(inter_adsorbate_gap_A=30, max_arrangement_attempts=1), '27 ligands on 54 eligible sites'),
+], ids=['no-sites', 'atom-cap', 'packing'])
+def test_dot_site_fraction_reports_unsatisfiable_coverage(butylamine_coverage, tmp_path, options, message):
+    with pytest.raises(ValueError, match=message):
+        build_quantum_dot('failed-coverage', butylamine_coverage | options, tmp_path)

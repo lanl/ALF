@@ -15,7 +15,7 @@ from alframework.tools.molecules import MOLECULE_ID
 
 
 HERE = Path(__file__).resolve().parent
-PANELS = {'carbonyl': HERE / 'panel.json', 'chromophore': HERE / 'chromophores.json'}
+PANEL = HERE / 'panel.json'
 
 
 def state_properties(nroots, optical=False):
@@ -136,16 +136,15 @@ def prepare(panel, output, *, mode='ensemble', max_atoms=30, bootstrap_per_molec
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--panel', type=Path, help='Override the preset with a custom manifest.')
+    parser.add_argument('--panel', type=Path, default=PANEL, help='Replace the carbonyl panel with a custom manifest.')
     parser.add_argument('--validation-panel', type=Path, help='Add separate molecules with split=validation.')
-    parser.add_argument('--preset', choices=PANELS, default='carbonyl')
     parser.add_argument('--mode', choices=('ensemble', 'ntk', 'random'), default='ensemble')
-    parser.add_argument('--max-atoms', type=int)
-    parser.add_argument('--model', choices=('hiphop64', 'hiphop145'))
+    parser.add_argument('--max-atoms', type=int, default=30)
+    parser.add_argument('--model', choices=('hiphop64', 'hiphop145'), default='hiphop145')
     parser.add_argument('--basis', default='6-31g*')
     parser.add_argument('--nroots', type=int, choices=range(1, 6), default=1)
-    parser.add_argument('--optical', action=argparse.BooleanOptionalAction, default=None)
-    parser.add_argument('--extra-labels', type=int, help='Post-bootstrap label budget per training molecule.')
+    parser.add_argument('--optical', action=argparse.BooleanOptionalAction, default=False)
+    parser.add_argument('--extra-labels', type=int, default=12, help='Post-bootstrap label budget per training molecule.')
     parser.add_argument('--gap-seeking-after', type=int, metavar='LABELS')
     parser.add_argument('--bootstrap-per-molecule', type=int, default=8)
     parser.add_argument('--seed-size', type=int, default=12)
@@ -153,16 +152,10 @@ def main():
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--local', action='store_true', help='Use one workstation GPU instead of Slurm.')
     options = vars(parser.parse_args())
-    preset = options.pop('preset')
-    broad = preset == 'chromophore'
-    width = options.pop('model') or ('hiphop64' if broad else 'hiphop145')
-    options['panel'] = options['panel'] or PANELS[preset]
-    options['max_atoms'] = options['max_atoms'] if options['max_atoms'] is not None else (40 if broad else 30)
-    options['optical'] = broad if options['optical'] is None else options['optical']
-    options['extra_labels'] = options['extra_labels'] if options['extra_labels'] is not None else (24 if broad else 12)
+    width = options.pop('model')
     if options['extra_labels'] < 4:
         parser.error('--extra-labels must allow at least one round of four labels per molecule.')
-    print(prepare(**options, model_width=int(width.removeprefix('hiphop')), max_conformers=3 if broad else 1))
+    print(prepare(**options, model_width=int(width.removeprefix('hiphop'))))
 
 
 if __name__ == '__main__':

@@ -1,12 +1,10 @@
 """Slightly displace each example geometry before evaluating its DFT forces."""
 
 import hashlib
-import re
 
 import numpy as np
 
 from alframework.builders.surface import build_surface
-from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
 
@@ -27,26 +25,3 @@ def surface_training_builder_task(moleculeid, builder_config, master_directory=N
     """Use the ALF surface builder and perturb coordinates in the fixed cell."""
     return rattle_surface(build_surface(moleculeid, builder_config, master_directory), builder_config)
 
-
-@alf_task('builder')
-def perovskite_training_builder_task(moleculeid, builder_config, master_directory=None, current_h5_id=0):
-    """Cycle through all material, ligand and termination groups during bootstrap."""
-    if __package__:
-        from .perovskite_benchmark import termination
-    else:
-        from perovskite_benchmark import termination
-
-    index = re.search(r'(\d+)$', moleculeid)
-    if current_h5_id or index is None:
-        return rattle_surface(build_surface(moleculeid, builder_config, master_directory), builder_config)
-    materials = builder_config['materials']
-    material, face = divmod(int(index.group(1)) % (2 * len(materials)), 2)
-    target = ('CsX', 'MX2')[face]
-    selected = {**builder_config, 'materials': [materials[material]]}
-    for attempt in range(32):
-        pose = build_surface(f'{moleculeid}-pose-{attempt:02d}', selected, master_directory)
-        if termination(pose.get_atoms()) == target:
-            frame = MoleculesObject(pose.get_atoms(), moleculeid)
-            frame.update_metadata(pose.get_metadata())
-            return rattle_surface(frame, builder_config)
-    raise RuntimeError(f'Could not prepare {target} termination for {materials[material]["id"]}')

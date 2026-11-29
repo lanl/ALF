@@ -128,93 +128,6 @@ For MAPbI₃, start from the [ordered bulk and bond-protection example](../surfa
 update the HIPPYNN species if training from scratch, and label that material
 with your chosen DFT setup before deciding which model transfers better.
 
-## Perovskite adsorption pilot
-
-`master_perovskite_uma.json` fine-tunes the UMA-S 1.2.1 `oc25` task for H₂O and NH₃ on
-CsPbBr₃, CsPbI₃, CsSnBr₃, and CsSnI₃ pseudocubic (100). This crossed
-design tests whether the Pb-to-Sn change depends on halide. Prepare the four
-cubic bulk references with VASP and the Cs, Pb, Sn, Br, I, H, O, and N PAWs.
-The bulk script uses the checked-in Materials Project Pb cells as prototypes,
-substitutes Sn to generate the tin starting cells, and minimizes each
-end member's RPBE-D3 free energy with respect to its cubic lattice parameter.
-It records the starting structures, fixed reciprocal meshes, and energy
-samples in `perovskite_bulk_oc25/manifest.json`.
-
-Use one licensed PBE PAW release and record the selected setups for Cs, Pb,
-Sn, Br, I, H, O, and N. Set `VASP_PP_PATH` to the parent of the
-`potpaw_PBE` directory and make it visible to the bulk job and every QM
-worker. ASE reads the element files and assembles each job's `POTCAR`.
-For a versioned directory such as `potpaw_PBE.64`, set
-`VASP_PP_VERSION=64`. Check the selected PAWs' `ENMAX` values when
-qualifying the 450 eV cutoff. [ASE VASP setup](https://ase.gitlab.io/ase/ase/calculators/vasp.html#pseudopotentials)
-
-```bash
-python perovskite_bulk.py
-python -m alframework --master master_perovskite_uma.json --check_config
-python -m alframework --master master_perovskite_uma.json
-```
-
-Supply the local UMA checkpoint as described above. The builder samples
-CsX and MX₂ faces with 20 Å vacuum, at least 10 Å of substrate, and a
-200-atom cap. The 48 bootstrap structures cycle evenly through the 16
-composition, adsorbate, and termination combinations. The cell stays fixed
-and all atoms can move. The bulk and slab settings use Gaussian smearing
-with `SIGMA = 0.05 eV`, `ENCUT = 450 eV`, `ISPIN = 1`, and
-`LSORBIT = False`. Bulk preparation and slab labels use RPBE-D3
-with zero damping (`IVDW = 11`), matching OC25's dispersion treatment. Slab labels
-use an in-plane reciprocal mesh, one point along the vacuum axis, and a
-dipole correction centered on the slab's mass-weighted center. The matched
-cubic cells define a comparison of compositions at fixed crystal topology.
-The stable iodide polymorphs depend on temperature and environment.
-[CsSnI₃ phase thermodynamics](https://doi.org/10.1021/acs.chemmater.2c03475)
-
-The fine-tuned checkpoint predicts the full RPBE-D3 energy and forces
-directly. The run uses fresh status, data, model, and scratch paths under
-the OC25 setup. [OC25 DFT methods](https://arxiv.org/html/2509.17862v2#S5.SS1.SSS3) · [VASP DFT-D3](https://vasp.at/wiki/DFT-D3)
-
-For a geometry-only check, use
-`python perovskite_bulk.py --preview --output /tmp/alf-perovskite-preview`
-and pass `--bulk-dir /tmp/alf-perovskite-preview` to the benchmark's
-`prepare` subcommand.
-
-For an independent comparison, hold out starting geometries at bridge and hollow sites,
-label them with the same VASP settings, and score pretrained UMA OC20,
-pretrained UMA OC25, and fine-tuned UMA OC25 on those exact geometries.
-The MACE-MH-1 surface head provides an additional PBE baseline.
-
-```bash
-for partition in end-members alloy; do
-    python perovskite_benchmark.py prepare "${partition}.extxyz" --partition "$partition"
-    python perovskite_benchmark.py label "${partition}.extxyz" "${partition}_dft.extxyz" --scratch "runs/heldout_${partition}"
-    python perovskite_benchmark.py score "${partition}_dft.extxyz" uma /path/to/pretrained_uma.pt --uma-task oc20
-    python perovskite_benchmark.py score "${partition}_dft.extxyz" uma /path/to/pretrained_uma.pt --uma-task oc25
-    python perovskite_benchmark.py score "${partition}_dft.extxyz" mace /path/to/mace-mh-1.model
-    python perovskite_benchmark.py score "${partition}_dft.extxyz" uma /path/to/fine_tuned_uma.pt --uma-task oc25
-done
-```
-
-The alloy partition reserves CsPb₀.₅Sn₀.₅I₃ for composition transfer. It uses
-ordered checkerboard and stripe B-site arrangements on the same interpolated
-pseudocubic lattice and includes both Pb-atop and Sn-atop geometries with both
-ligands. Keep the two alloy arrangements and all benchmark labels outside
-the training run. The default is 64 held-out end-member structures and 16 alloy structures.
-[All-inorganic Pb–Sn alloy experiments](https://doi.org/10.1039/D0RA10110A)
-
-The scorer reports adsorbate and nearby substrate force errors and relative
-energies of adsorption geometries at fixed composition, including separate errors by alloy
-binding metal. Run short fixed-cell trajectories from
-the same held-out geometry, velocity seed and thermostat settings:
-
-```bash
-python perovskite_benchmark.py md end-members.extxyz vasp dft_md.extxyz --scratch runs/heldout_md --frame 0 --seed 42
-python perovskite_benchmark.py md end-members.extxyz uma uma_md.extxyz --checkpoint /path/to/fine_tuned_uma.pt --frame 0 --seed 42
-python perovskite_benchmark.py trajectory dft_md.extxyz
-python perovskite_benchmark.py trajectory uma_md.extxyz
-```
-
-Repeat across independent starting geometries and compare donor distances to Pb
-and Sn and ligand-axis tilts. Keep those trajectories outside the fitting data.
-
 ## Chalcogenide adsorption with UMA OC25
 
 [The master config](master_chalcogenide_uma.json) uses ALF's built-in
@@ -226,10 +139,9 @@ near an exposed Cd or Hg atop site. The bootstrap targets 48 accepted VASP
 labels and can draw up to 12 additional structures to replace failed labels. Each
 material–ligand pair has a one-in-six chance per draw, with the draw determined
 by the builder seed and the candidate ID. Realized counts vary by pair.
-Record the accepted counts for each pair when comparing models. HgSe has a
-[separate holdout config](builder_chalcogenide_holdout.json).
+Record the accepted counts for each pair when comparing models.
 
-The supplied bulk cells are illustrative zinc-blende references. For paper
+The supplied bulk cells are illustrative zinc-blende references. For production
 runs, qualify the lattice constants and use consistent conventional bulk
 structures. The builder selects the two cleavage gaps independently and
 requires equivalent faces on the bare slab. With the supplied cells, the
@@ -239,9 +151,9 @@ The cell height is 48 Å with at least 20 Å of vacuum. The reference label
 is a single point on the bulk-cut slab with its ligand. TorchSim trajectories
 hold the cell fixed and keep all atoms mobile by default (`fixed_bottom_layers: 0`).
 For a frozen-bottom run, use `fixed_bottom_layers: 1` for the lowest plane or
-`fixed_bottom_depth_A: 5.0` for the bottom 5 Å in the training and holdout
-builder configs. The same batched sampler honors either setting, and the VASP
-single points still label forces on every atom.
+`fixed_bottom_depth_A: 5.0` for the bottom 5 Å in the builder config. The same
+batched sampler honors either setting, and the VASP single points still label
+forces on every atom.
 
 From the repository root, enter `examples/surface_training`. Set the
 checkpoint path in [`uma_chalcogenide.json`](uma_chalcogenide.json), the VASP
@@ -261,62 +173,14 @@ spacing, and a slab dipole correction. It uses `AMIN = 0.01` to damp charge
 sloshing during electronic convergence. [VASP dipole correction guide](https://vasp.at/wiki/LDIPOL)
 
 Use a consistent licensed PBE PAW
-release across workers. Set `VASP_PP_PATH` and optionally `VASP_PP_VERSION`
-as in the perovskite example. Check reference convergence and compare SOC on
+release across workers. Set `VASP_PP_PATH` to the parent of the `potpaw_PBE`
+directory, and set `VASP_PP_VERSION` for a versioned directory such as
+`potpaw_PBE.64`. Check reference convergence and compare SOC on
 matched HgTe and HgSe geometries before generating the production labels.
 
 Both UMA members start each fit from the original OC25 checkpoint and train
 on cumulative accepted labels with the existing 20:2 energy and force loss.
-The pilot retains the foundation elemental references. Check PAW and energy
+The example retains the foundation elemental references. Check PAW and energy
 conventions before comparing absolute energies. The first fit uses bootstrap
 labels. Later generations drive fixed-cell batched TorchSim trajectories.
 Adjust the acquisition thresholds if ordinary MD finds too few eligible frames.
-
-### Chalcogenide benchmarks
-
-The optional benchmark commands use the same ALF builder inputs for balanced,
-independent panels. The fixed pool uses additional geometries from training
-compositions. The held-out panel uses independent geometries from those same
-compositions and every sampled HgSe geometry. Score the same reference labels at
-each checkpoint. From the repository root, with `RUN` pointing to the
-directory containing your master and its input files:
-
-```bash
-python -m examples.surface_training.chalcogenide label "$RUN" holdout holdout.extxyz
-python -m examples.surface_training.chalcogenide label "$RUN" holdout holdout-soc.extxyz --soc --count 8
-python -m examples.surface_training.chalcogenide score holdout.extxyz /path/to/uma-s-1p2p1.pt
-python -m examples.surface_training.chalcogenide score holdout.extxyz "$RUN/runs/chalcogenide_oc25/models/model-0000"
-```
-
-For a fixed-pool comparison, use a separate run directory with the same
-configuration and bootstrap shard. Label the same number of additional
-structures as the active-learning run accepts. Write those labels to the
-second run's HDF5 directory with `label RUN fixed OUTPUT.h5 --count N`, then
-use `--test_ml` to fit to both shards. Keep all holdout labels outside the
-training directories.
-
-Use `chalcogenide md RUN OUTPUT --frame 0 --seed 42` to generate the VASP
-reference trajectory. Pass a UMA file or ensemble with `--checkpoint` to run
-the corresponding model trajectory from the same start. The `trajectory`
-subcommand reports donor distance and tilt percentiles from the saved frames.
-Use `sample RUN MODEL OUTPUT --udd-weight -0.1` for a separate ordinary versus
-UDD batch on the same held-out starts. The negative coefficient lowers the
-biased energy in high-disagreement regions. Check stability and bias strength
-on a short pilot before extending the sampling budget.
-
-## Extend the low-index facet coverage
-
-| Material family | Starting facet | Follow-up facets |
-| --- | --- | --- |
-| Cubic halide perovskites | Pseudocubic (100), with CsX and MX₂ terminations | (110) and (111) |
-| Zinc-blende chalcogenides | Stoichiometric (110) | (100) and (111) |
-
-Select follow-up orientations explicitly with `miller_indices` in the
-builder config. Screen clean slabs for stoichiometry, termination, polarity,
-and reconstruction before decorating them. Qualify a charge-compensation
-or reconstruction model for polar terminations before adding them to a
-labeling run. Verify thickness and lateral size under the atom budget for
-each facet. Use facet-specific scores, and hold out a facet on a composition
-present in training to measure facet transfer independently of composition
-transfer.
-[Cubic CsPbBr₃ low-index surfaces](https://doi.org/10.1039/D0CP04893C) · [CdTe(100) and (111) polarity and reconstructions](https://doi.org/10.1016/j.apsusc.2020.146832)

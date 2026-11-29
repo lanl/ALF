@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from alframework.builders.external_geometry import molecular_collection_builder_task
+from alframework.builders.external_geometry_builder import molecular_collection_builder_task
 from alframework.ml_interfaces.hippynn import interface as ml
 from alframework.samplers.acquisition import acquisition_settings
 from alframework.samplers.batched_mlmd import sample_trajectories

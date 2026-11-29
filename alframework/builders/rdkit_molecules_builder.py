@@ -2,7 +2,7 @@
 
 Both modes use screened KDG-ladder distortions and stratified farthest-point
 sampling. Collections can also generate their own reference conformers.
-Run ``python -m alframework.builders.rdkit_molecules --help`` for the CPU setup.
+Run ``python -m alframework.builders.rdkit_molecules_builder --help`` for the CPU setup.
 """
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ import h5py
 import numpy as np
 from ase.data import atomic_numbers, chemical_symbols, covalent_radii
 
-from alframework.builders.external_geometry import build_external_geometries
-from alframework.builders.external_geometry import molecular_collection_builder_task as rdkit_collection_builder_task
+from alframework.builders.external_geometry_builder import build_external_geometries
+from alframework.builders.external_geometry_builder import molecular_collection_builder_task as rdkit_collection_builder_task
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS
 from alframework.tools.files import cached_sha256
 from alframework.tools.molecules import MOLECULE_ID
@@ -53,7 +53,7 @@ EMBEDDING_SETTINGS = {
 
 COLLECTION_SCHEMA = 'alf.rdkit_collection.v1'
 SPLITS = ('train', 'validation', 'holdout')
-COLLECTION_BUILDER_TASK = 'alframework.builders.rdkit_molecules.rdkit_collection_builder_task'
+COLLECTION_BUILDER_TASK = 'alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task'
 DEFAULT_SCREEN = {**DEFAULT_SETTINGS['geometry_screen'], 'nonbonded_min_scale': 1.25}
 
 
@@ -392,7 +392,7 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
               'selection_method': 'per-stratum greedy max-min FPS, centroid-nearest start',
               'descriptor': 'unscaled all-atom pair distances sorted within element-pair type',
               'alf_configuration': {
-                  'master': {'builder_task': 'alframework.builders.rdkit_molecules.rdkit_molecule_builder_task',
+                  'master': {'builder_task': 'alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task',
                              'builder_config_path': str(published / 'builder_config.json'),
                              'bootstrap_set': len(selected), 'finite_bootstrap': True},
                   'sampler': {'topology_check': topology_config, 'distcut': screen['min_distance_A']},

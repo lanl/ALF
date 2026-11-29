@@ -4,7 +4,7 @@ import hashlib
 
 import numpy as np
 
-from alframework.builders.surface import build_surface
+from alframework.builders.surface_builder import build_surface
 from alframework.tools.tasks import alf_task
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from alframework.builders.rdkit_molecules import (
+from alframework.builders.rdkit_molecules_builder import (
     collection_workflow_settings,
     load_molecule_panel as load_panel,
     prepare_rdkit_collection,

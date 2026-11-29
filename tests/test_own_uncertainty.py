@@ -333,7 +333,7 @@ NOVELTY_CELLS = pytest.mark.parametrize('pbc', [(False, False, False), (True, Tr
 
 def novelty_case(pbc):
     pytest.importorskip('torch')
-    from alframework.ml_interfaces.local_novelty import LocalEnvironmentNovelty
+    from alframework.samplers.local_novelty import LocalEnvironmentNovelty
 
     reference, query = novelty_structures(any(pbc))
     for atoms in (reference, query):
@@ -466,7 +466,7 @@ def test_local_novelty_triggers_single_model_sampling(tmp_path, engine):
     pytest.importorskip('torch')
     from ase.calculators.lj import LennardJones
     from ase.io import write
-    from alframework.ml_interfaces.local_novelty import LocalEnvironmentNovelty, LocalNoveltyCalculator
+    from alframework.samplers.local_novelty import LocalEnvironmentNovelty, LocalNoveltyCalculator
     from alframework.samplers.batched_mlmd import sample_trajectories, worker_ensemble
 
     reference, query = novelty_structures()
@@ -483,7 +483,7 @@ def test_local_novelty_triggers_single_model_sampling(tmp_path, engine):
     else:
         require_engine(engine)
         require_engine('torchsim')
-        config.update(batched_calculator='alframework.ml_interfaces.local_novelty.load_local_novelty_batched',
+        config.update(batched_calculator='alframework.samplers.local_novelty.load_local_novelty_batched',
                       batched_calculator_options={'base_loader': f'{__name__}.load_test_potential',
                                                   'reference_path': str(reference_path),
                                                   'base_options': {'sigma': 1.0}})

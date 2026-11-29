@@ -10,7 +10,7 @@ from ase.data import covalent_radii
 from ase.io import write
 from ase.neighborlist import neighbor_list
 
-from alframework.builders.quantum_dot import build_quantum_dot
+from alframework.builders.quantum_dot_builder import build_quantum_dot
 from alframework.builders.ligand_placement import load_adsorbate
 
 

@@ -5,7 +5,7 @@ import pytest
 from ase import Atoms
 
 pytest.importorskip('rdkit')
-from alframework.builders import rdkit_condensed_phase as rdkit_builder
+from alframework.builders import rdkit_condensed_phase_builder as rdkit_builder
 from alframework.tools.molecules import MoleculesObject
 
 

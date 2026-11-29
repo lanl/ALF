@@ -1,6 +1,6 @@
 {
   "master_directory": "pwd",
-  "builder_task": "alframework.builders.surface.surface_builder_task",
+  "builder_task": "alframework.builders.surface_builder.surface_builder_task",
   "builder_config_path": "builder_chalcogenide.json",
   "QM_task": "alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task",
   "QM_config_path": "vasp_chalcogenide.json",

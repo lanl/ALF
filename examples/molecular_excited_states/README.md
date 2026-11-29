@@ -47,10 +47,10 @@ python -m alframework --master master_config.json --test_qm
 python -m alframework --master master_config.json
 ```
 
-The example uses ALF's `rdkit_molecules` module for geometry preparation.
+The example uses ALF's `rdkit_molecules_builder` module for geometry preparation.
 It embeds reference conformers and generates screened distortion pools with
 farthest-point seed selection. The same functionality is available outside
-this example via `python -m alframework.builders.rdkit_molecules`.
+this example via `python -m alframework.builders.rdkit_molecules_builder`.
 `prepare.py` supplies the example's QM, HIPPYNN, and acquisition settings.
 The built-in collection builder cycles through the training seed files in
 panel order and draws one geometry per molecule on each pass. Failed labels

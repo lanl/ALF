@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from alframework.builders.quantum_dot import build_quantum_dot
+from alframework.builders.quantum_dot_builder import build_quantum_dot
 from alframework.qm_interfaces.ase.generic import label_one
 from alframework.qm_interfaces.ase.vasp import VASP_ase_calculator_task, vasp_input_for_structure
 from alframework.qm_interfaces.pyscf import gpu4pyscf

@@ -24,7 +24,7 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from ase.data import atomic_numbers
 from ase.io import write
 
-from alframework.builders import rdkit_molecules as seed
+from alframework.builders import rdkit_molecules_builder as seed
 from alframework.builders.builders import (
     atomic_system_builder,
     construct_simulation_box,
@@ -33,7 +33,7 @@ from alframework.builders.builders import (
     simple_multi_condensed_phase_builder_task,
     to_mic,
 )
-from alframework.builders.external_geometry import (
+from alframework.builders.external_geometry_builder import (
     build_external_geometries,
     external_geometry_builder_task,
     geometry_manifest,
@@ -285,21 +285,21 @@ def write_frames(path, counts, offset=0.0):
 
 @pytest.fixture
 def fresh_caches(monkeypatch):
-    from alframework.builders import external_geometry
+    from alframework.builders import external_geometry_builder
     from alframework.tools import files
 
     monkeypatch.setattr(files, "_HASHES", {})
-    monkeypatch.setattr(external_geometry, "_SOURCE_INDEX", {})
+    monkeypatch.setattr(external_geometry_builder, "_SOURCE_INDEX", {})
 
 
 @pytest.fixture
 def counted(monkeypatch, fresh_caches):
     """Count hashes, HDF5 opens and XYZ reads made by the replay code."""
-    from alframework.builders import external_geometry
+    from alframework.builders import external_geometry_builder
     from alframework.tools import files
 
     counts = SimpleNamespace(hashes=0, opens=0, reads=0)
-    real_sha256, real_file, real_read = hashlib.sha256, h5py.File, external_geometry.read
+    real_sha256, real_file, real_read = hashlib.sha256, h5py.File, external_geometry_builder.read
 
     def sha256(*args):
         counts.hashes += 1
@@ -314,8 +314,8 @@ def counted(monkeypatch, fresh_caches):
         return real_read(*args, **kwargs)
 
     monkeypatch.setattr(files, "hashlib", SimpleNamespace(sha256=sha256))
-    monkeypatch.setattr(external_geometry.h5py, "File", open_file)
-    monkeypatch.setattr(external_geometry, "read", read)
+    monkeypatch.setattr(external_geometry_builder.h5py, "File", open_file)
+    monkeypatch.setattr(external_geometry_builder, "read", read)
     return counts
 
 
@@ -675,7 +675,7 @@ def test_rdkit_command_line_finds_reference_next_to_config(tmp_path):
         [
             sys.executable,
             "-m",
-            "alframework.builders.rdkit_molecules",
+            "alframework.builders.rdkit_molecules_builder",
             "--config",
             str(path),
             "--output-dir",
@@ -707,7 +707,7 @@ def test_rdkit_collection_cli_prepares_balanced_training_seeds(tmp_path):
                                     bootstrap_per_molecule=3, max_conformers=3)))
     output = tmp_path / 'run'
     result = subprocess.run(
-        [sys.executable, '-m', 'alframework.builders.rdkit_molecules', '--config', str(path),
+        [sys.executable, '-m', 'alframework.builders.rdkit_molecules_builder', '--config', str(path),
          '--output-dir', str(output)], cwd=tmp_path, env=dict(os.environ, PYTHONPATH=str(ROOT)),
         capture_output=True, text=True, timeout=60,
     )

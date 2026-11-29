@@ -14,7 +14,7 @@ this from the example directory with ALF installed:
 python - <<'PY'
 import json
 from ase.io import write
-from alframework.builders.surface import build_surface
+from alframework.builders.surface_builder import build_surface
 
 with open("builder_config.json") as file:
     config = json.load(file)
@@ -30,7 +30,7 @@ PY
 ```
 
 To generate candidates in an ALF run, use
-`alframework.builders.surface.surface_builder_task` as `builder_task` and point
+`alframework.builders.surface_builder.surface_builder_task` as `builder_task` and point
 `builder_config_path` at the supplied JSON. Put the input geometries under the
 run's `master_directory`, or use absolute filenames. Choose a labeler and
 sampler that support periodic cells and the system's elements. The candidates
@@ -60,7 +60,7 @@ Try it from this directory:
 python - <<'PY'
 import json
 from ase.io import write
-from alframework.builders.surface import build_surface
+from alframework.builders.surface_builder import build_surface
 
 with open("builder_materials.json") as file:
     config = json.load(file)

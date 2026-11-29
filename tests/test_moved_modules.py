@@ -6,6 +6,7 @@ because a module warns only on its first import, and modules imported by earlier
 """
 
 import importlib
+import importlib.util
 import pickle
 import subprocess
 import sys
@@ -45,6 +46,9 @@ MOVED = [
     ("alframework.builders.rdkit_condensed_phase", "alframework.builders.rdkit_condensed_phase_builder",
      "rdkit_condensed_phase_builder_task"),
 ]
+# New modules that need an optional package to import: the old path needed it too.
+REQUIRES = {"alframework.builders.rdkit_condensed_phase_builder": "rdkit"}
+IMPORTABLE = [row for row in MOVED if row[1] not in REQUIRES or importlib.util.find_spec(REQUIRES[row[1]])]
 # Paths that existed only on development, between releases, and no longer import.
 RETIRED = [
     "alframework.samplers.packed_engine", "alframework.samplers.torchsim_engine", "alframework.samplers.alchemi_engine",
@@ -66,7 +70,7 @@ def test_every_old_path_gives_the_new_object_once_warned_and_new_paths_import_qu
     code = f"""
 import importlib, warnings
 from alframework.tools.config import load_module_from_string
-moved = {MOVED!r}
+moved = {IMPORTABLE!r}
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
     for _, new, _ in moved:

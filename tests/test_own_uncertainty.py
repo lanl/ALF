@@ -343,11 +343,11 @@ def novelty_case(pbc):
 
 @NOVELTY_CELLS
 def test_local_novelty_batch_matches_single_structures(pbc):
+    require_engine('torchsim')
+    reference, query, novelty = novelty_case(pbc)
     import torch
     from alframework.tools.geometry import neighbor_search
 
-    require_engine('torchsim')
-    reference, query, novelty = novelty_case(pbc)
     atoms = [reference, query]
     numbers = torch.as_tensor(np.concatenate([a.numbers for a in atoms]), device=DEVICE)
     positions = torch.as_tensor(np.concatenate([a.positions for a in atoms]), device=DEVICE)

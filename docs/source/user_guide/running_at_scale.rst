@@ -540,6 +540,30 @@ to ``ALF_NODE_LOCAL_DIR`` or the system temporary directory, then use common bin
 Unrecognized loss and plot graphs use the regular whole-split evaluator. The option applies after training
 has finished and the ranks have loaded the best checkpoint.
 
+.. _running-at-scale-ntk-bases:
+
+NTK Bases
+---------
+
+A sampler that scores with NTK loads a fitted basis, ``ntk_basis.npz``, saved beside the model checkpoint.
+When that basis is fitted depends on the model:
+
+- **Ground-state packed HIPPYNN:** you prepare the basis once, after training (see
+  :ref:`prepared-ground-state-hippynn-force-ntk`). Sampler workers only read it.
+- **Fine-tuned HIPPYNN and UMA members:** with an ``ntk`` block in ``fine_tune``, the training task fits
+  the basis after each member trains and records it in ``ntk_fit.log`` (see :doc:`fine_tuning_hippynn`
+  and :doc:`fine_tuning_uma`). Sampler workers only read it.
+- **Excited-state HIPPYNN:** the first worker to load a new checkpoint fits the basis (see
+  :doc:`excited_states`). It holds an exclusive lock on ``.ntk_basis.npz.lock`` in the member directory
+  while it fits. Other workers loading the same member wait for the lock, then load the saved basis. This
+  happens once per checkpoint, so expect a pause after each retraining. The task timeline (see
+  :doc:`monitoring`) records the fit as the ``ntk_fit`` phase.
+
+The lock is a POSIX ``flock`` on the shared filesystem that holds the models, so it needs ``flock`` to work
+across nodes. On Lustre, that is the ``flock`` mount option. With ``localflock``, workers on different nodes
+don't see each other's locks and may each fit the same basis; the saved file stays valid but the work is
+repeated. With ``noflock``, the lock fails and so does the sampler task.
+
 .. _running-at-scale-failed-gpu-tasks:
 
 Failed GPU Tasks

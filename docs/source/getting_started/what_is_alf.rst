@@ -2,9 +2,10 @@ What Is ALF
 ===========
 
 The **Active Learning Framework (ALF)** builds training datasets for machine-learned interatomic
-potentials (MLIPs). It runs an active-learning loop: an ensemble of models drives sampling, frames
-where the models disagree are labeled with quantum chemistry, and the ensemble is retrained on the
-growing dataset, without a person in the loop.
+potentials (MLIPs). It runs an active-learning loop: the current models drive sampling, frames
+where their uncertainty is high are labeled with quantum chemistry, and the models are retrained on
+the growing dataset, without a person in the loop. Uncertainty comes from an ensemble's disagreement
+or from one model's own estimate.
 
 ALF coordinates four kinds of task:
 
@@ -30,13 +31,17 @@ What ALF Can Do
 
 Beyond the basic loop:
 
+* **Build starting structures:** molecules from SMILES, condensed phases, crystals with defects,
+  surface slabs with adsorbates, and ligand-capped quantum dots; preview them with
+  ``--test_builder`` before a run; see :doc:`../user_guide/builders`.
 * **Choose what to label:** uncertainty thresholds, ranking, per-trajectory policies, and
-  selection across groups of trajectories; see :doc:`../user_guide/acquisition`.
+  selection across groups of trajectories, from ensemble disagreement or from one model's NTK
+  or local-environment scores; see :doc:`../user_guide/acquisition`.
 * **Steer sampling:** uncertainty-driven dynamics, confining potentials, gap-seeking for excited
   states, and sampling windows that switch methods as the dataset grows; see
   :doc:`../user_guide/samplers`.
-* **Excited states:** multi-state models with energy gaps and couplings, trained on TDDFT or
-  semi-empirical labels; see :doc:`../user_guide/excited_states`.
+* **Excited states:** multi-state models with energy gaps, trained on TDDFT or semi-empirical
+  labels, which can also store nonadiabatic coupling vectors; see :doc:`../user_guide/excited_states`.
 * **Start from existing models:** fine-tune HIPPYNN ensembles or foundation models such as MACE and
   UMA, or label with a foundation model as a teacher; see :doc:`../user_guide/fine_tuning` and
   :doc:`../user_guide/teacher_student`.

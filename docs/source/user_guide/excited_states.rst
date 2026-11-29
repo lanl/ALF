@@ -553,13 +553,4 @@ load, ALF fits the posterior on the exact training split in the member's ``train
 It saves ``ntk_basis.npz`` in the member directory and reuses it when the model, training split, and fit
 settings match. An older cache without a recorded split is rebuilt from the manifest. If the training
 shards moved, pass their paths in manifest order as ``batched_calculator_options.shards``. ALF verifies
-the file checksums. For training from a ground-state foundation model, see :doc:`fine_tuning_xmace`.
-
-Scoring Outputs Of A Separate Coupling Model
---------------------------------------------
-
-For uncertainty, ``HippynnOutputsNTKAdapter`` (in ``alframework.ml_interfaces.hippynn.ntk``) scores a
-coupling graph on its outputs. ``frozen_model_inputs`` feeds it gradient differences and gaps from a frozen
-energy model, and ``alframework.ml_interfaces.ntk.couplings.physical_coupling_uncertainty`` combines the
-scaled coupling and gap uncertainties into a first-order uncertainty for the physical coupling. This
-propagation assumes independent errors and a nonzero gap.
+the file checksums.

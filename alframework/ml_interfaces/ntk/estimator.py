@@ -67,9 +67,6 @@ class NTKEstimator:
       for the randomized scheme or full-Hessian training. Its information is estimated from
       ``hessian_fit_probes`` fresh Gaussian probes, using E[v vᵀ] = I. ``atoms.info["hessian_states"]``
       names the states whose Hessians were supervised, by default the first state.
-    - Rows of non-energy model outputs, from ``output_scales`` ``{name: scale}``, for an adapter whose
-      outputs were trained, such as a scaled-coupling model. Set ``energy_scale=None`` for a model with no
-      energies.
 
     ``fit_provenance`` optionally records JSON-serializable details about the training data and fit
     in the saved basis and its checksum. Refit when the model changes. Scores are raw posterior
@@ -79,22 +76,12 @@ class NTKEstimator:
     @torch.inference_mode(False)
     def __init__(self, adapter, training_geometries=(), *, energy_scale=1.0, force_scale=None,
                  hessian_scale=None, hessian_fit_probes=4, sketch_dim=64, seed=0, ridge=None,
-                 ridge_factor=1e-3, engine="auto", probe_seed=0, sketch_store=None, output_scales=None,
-                 fit_provenance=None):
+                 ridge_factor=1e-3, engine="auto", probe_seed=0, sketch_store=None, fit_provenance=None):
         self.adapter = adapter
         self._fit_provenance = deepcopy(fit_provenance)
-        if not adapter.state_names:
-            if energy_scale not in (None, 1.0) or force_scale is not None or hessian_scale is not None:
-                raise ValueError("This model predicts no energies; fit it on output_scales only.")
-            energy_scale = None
         self.energy_scale = _positive("energy_scale", energy_scale)
-        # Earlier version 2 bases predate this field. Preserve its presence
-        # on round trip so their checksums and cohort basis IDs stay valid.
-        self._record_output_scales = output_scales is not None
-        self.output_scales = {str(name): _positive(f"output_scales[{name!r}]", scale)
-                              for name, scale in dict(output_scales or {}).items()}
-        if self.energy_scale is None and not self.output_scales:
-            raise ValueError("Give energy_scale or output_scales: the fit needs rows of something the model learned.")
+        if self.energy_scale is None:
+            raise ValueError("Give energy_scale: every NTK fit has energy rows.")
         self.force_scale = _positive("force_scale", force_scale)
         self.hessian_scale = _positive("hessian_scale", hessian_scale)
         self.hessian_fit_probes = _count("hessian_fit_probes", hessian_fit_probes)
@@ -134,8 +121,6 @@ class NTKEstimator:
     @property
     def metadata(self):
         scales = {"energy": self.energy_scale, "force": self.force_scale, "hessian": self.hessian_scale}
-        if self._record_output_scales:
-            scales["outputs"] = dict(self.output_scales)
         metadata = {
             "version": BASIS_VERSION, "adapter": type(self.adapter).__name__, "model": self.adapter.digest(),
             "sketch": self.sketch.digest, "seed": self.seed, "sketch_dim": self.sketch.width,
@@ -176,13 +161,9 @@ class NTKEstimator:
             if unknown:
                 raise ValueError(f"hessian_states {sorted(unknown)} are not model states {list(self.state_names)}.")
             hessian_states = [self.state_names.index(name) for name in names]
-        request = RowRequest(energy=self.energy_scale is not None, forces=self.force_scale is not None,
-                             hvp_probes=hvp_probes, outputs=tuple(self.output_scales))
+        request = RowRequest(energy=True, forces=self.force_scale is not None, hvp_probes=hvp_probes)
         _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine)
-        if self.energy_scale is not None:
-            self.posterior.add(rows["energy"], self.energy_scale, "energy")
-        for name, scale in self.output_scales.items():
-            self.posterior.add(rows[f"output:{name}"], scale, f"output:{name}")
+        self.posterior.add(rows["energy"], self.energy_scale, "energy")
         if self.force_scale is not None:
             self.posterior.add(rows["forces"], self.force_scale, "force")
         if hvp_probes is not None:
@@ -220,10 +201,11 @@ class NTKEstimator:
         if tuple(metadata["states"]) != tuple(adapter.state_names):
             raise ValueError("The NTK basis was fit for different model states.")
         scales = metadata["scales"]
+        if "outputs" in scales:
+            raise ValueError("This NTK basis was fit on model outputs, which ALF no longer scores. Refit it on energies.")
         estimator = cls(adapter, None, energy_scale=scales["energy"], force_scale=scales["force"],
                         hessian_scale=scales["hessian"], sketch_dim=width, seed=metadata["seed"],
-                        engine=engine, probe_seed=probe_seed, output_scales=scales.get("outputs"),
-                        fit_provenance=metadata.get("fit_provenance"))
+                        engine=engine, probe_seed=probe_seed, fit_provenance=metadata.get("fit_provenance"))
         if metadata["sketch"] != estimator.sketch.digest:
             raise ValueError("The NTK basis does not match this model's parameter sketch.")
         estimator.posterior.information = torch.from_numpy(information).to(
@@ -281,15 +263,13 @@ class NTKEstimator:
         return scores
 
     @torch.inference_mode(False)
-    def score(self, structure, *, forces=True, force_probes=0, hessian_probes=0, hvp_probes=0, outputs=(),
-              gap_pairs=None):
+    def score(self, structure, *, forces=True, force_probes=0, hessian_probes=0, hvp_probes=0, gap_pairs=None):
         """Predictions and raw posterior standard deviations for one :class:`Structure`.
 
         - ``forces``: rows for every force component, which give per-atom scores.
         - ``force_probes``, ``hessian_probes``: k Gaussian projections that estimate the RMS force and
           Hessian-element uncertainty, with about k rows each.
         - ``hvp_probes``: rows for H v, giving per-atom Hessian scores. That's 3N rows per probe.
-        - ``outputs``: names of smooth model outputs (see ``NTKAdapter.outputs``) to score elementwise.
         - ``gap_pairs``: ordered state pairs for ``gap`` and ``gap_uncertainty_score``. The
           default reports adjacent pairs. Explicit pairs are returned in ``gap_pairs``.
 
@@ -306,21 +286,9 @@ class NTKEstimator:
             return self._probes(kind, count, n)
 
         variance = self.posterior.variance
-        if not self.state_names:
-            # A model with outputs only, such as a coupling model: no energies, forces, or Hessians.
-            if k_f or k_h or k_v:
-                raise ValueError("Force and Hessian scores need a model with energies.")
-            values, rows = compute_rows(self.adapter, structure, RowRequest(energy=False, outputs=tuple(outputs)),
-                                        self.sketch, engine=self.engine)
-            result = {}
-            for name in outputs:
-                result[f"output_{name}"] = values[f"output:{name}"]
-                result[f"output_{name}_uncertainty_score"] = variance(rows[f"output:{name}"]).sqrt()
-            return result
         bilinear = (probes(_BILINEAR_U, k_h), probes(_BILINEAR_V, k_h)) if k_h else None
         request = RowRequest(energy=True, forces=bool(forces), force_probes=probes(_FORCE_PROBES, k_f),
-                             hvp_probes=probes(_HVP_PROBES, k_v), bilinear_probes=bilinear, force_values=True,
-                             outputs=tuple(outputs))
+                             hvp_probes=probes(_HVP_PROBES, k_v), bilinear_probes=bilinear, force_values=True)
         values, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine)
         result = {"energy": values["energy"], "forces": values["forces"],
                   "energy_uncertainty_score": variance(rows["energy"]).sqrt()}
@@ -334,9 +302,6 @@ class NTKEstimator:
                 result.update(gap_pairs=pairs, gap=values["energy"][upper] - values["energy"][lower])
                 gap_rows = rows["energy"][upper] - rows["energy"][lower]
             result["gap_uncertainty_score"] = variance(gap_rows).sqrt()
-        for name in outputs:
-            result[f"output_{name}"] = values[f"output:{name}"]
-            result[f"output_{name}_uncertainty_score"] = variance(rows[f"output:{name}"]).sqrt()
         if forces or k_f:
             result.update(self._force_uncertainty(rows, n))
         if k_h:
@@ -368,15 +333,12 @@ class NTKEstimator:
         return {"row": whitened.cpu().numpy(), "basis_id": self.basis_id, "ridge": self.ridge}
 
 
-def reported_uncertainty(result, state_names, n_atoms, periodic=False, *, crossing_gap_eV=0.1,
-                         max_output_elements=16):
+def reported_uncertainty(result, state_names, n_atoms, periodic=False, *, crossing_gap_eV=0.1):
     """ALF score names: scalars for acquisition, and atom arrays for selected frames.
 
     A model with several states also reports ``ntk_near_crossing_<state>``. That's 1.0 when a predicted gap
     next to the state is below ``crossing_gap_eV``, where adiabatic Hessian scores grow like 1/gap. The
-    gap scores (``ntk_dE01``, …) and smooth-output scores stay meaningful there. A smooth output is
-    reported as ``ntk_<name>_max``, plus each element ``ntk_<name>_<i>`` when it has at most
-    ``max_output_elements`` elements.
+    gap scores (``ntk_dE01``, …) stay meaningful there.
     """
     scalar, atomic = {}, {}
     multi = len(state_names) > 1
@@ -404,13 +366,6 @@ def reported_uncertainty(result, state_names, n_atoms, periodic=False, *, crossi
         for index, state in enumerate(state_names):
             neighbours = [gaps[i] for i in (index - 1, index) if 0 <= i < len(gaps)]
             scalar[f"ntk_near_crossing_{state}"] = float(min(neighbours) < crossing_gap_eV)
-    for key, value in result.items():
-        if key.startswith("output_") and key.endswith("_uncertainty_score"):
-            name = key[len("output_"):-len("_uncertainty_score")]
-            flat = value.detach().reshape(-1).cpu().numpy()
-            scalar[f"ntk_{name}_max"] = float(flat.max())
-            if len(flat) <= max_output_elements:
-                scalar.update({f"ntk_{name}_{i}": float(v) for i, v in enumerate(flat)})
     if not all(math.isfinite(value) for value in scalar.values()):
         raise FloatingPointError("Nonfinite NTK uncertainty score.")
     return scalar, atomic

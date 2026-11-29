@@ -1,8 +1,8 @@
 """Foundation-model teacher labeling: batches, failures, label sources, startup checks, and the real loop.
 
 Uses a real TorchSim Lennard-Jones model for batching, which needs torch and TorchSim, and an ASE
-calculator or scripted teacher otherwise. Real MACE and UMA aren't installed in CI. They were checked
-separately, and the roadmap records how.
+calculator or scripted teacher otherwise. Real MACE and UMA aren't installed in CI and were checked
+separately.
 """
 
 import json

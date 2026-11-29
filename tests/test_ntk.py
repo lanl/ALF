@@ -1,9 +1,9 @@
-"""NTK uncertainty: the core against closed forms, and its adapters for HIPPYNN, MACE, X-MACE and UMA.
+"""NTK uncertainty: the core against closed forms, and its adapters for HIPPYNN, MACE and UMA.
 
 The core runs on pair potentials that are linear in their weights, so the posterior is Bayesian linear regression.
-Each adapter section builds small random models of its package and skips when the package is missing: HIPPYNN,
-mace-torch, or X-MACE (github.com/rhyan10/X-MACE, which installs as ``mace``). Rows are checked against finite
-differences in the model's parameters, which tests ALF's Jacobians, not the model's physics.
+Each adapter section builds small random models of its package and skips when the package is missing: HIPPYNN or
+mace-torch. Rows are checked against finite differences in the model's parameters, which tests ALF's Jacobians,
+not the model's physics.
 """
 
 import copy
@@ -21,7 +21,6 @@ from alframework.ml_interfaces.ntk import (NTKASECalculator, NTKEstimator, NTKPa
                                            compute_rows)
 from alframework.ml_interfaces.ntk import estimator as estimator_module
 from alframework.ml_interfaces.ntk.adapter import NTKAdapter, gaussian_probes
-from alframework.ml_interfaces.ntk.couplings import physical_coupling_uncertainty
 from alframework.samplers.adaptive_ntk import initial_energy_score
 from alframework.samplers.engines.packed import PackedMLMDEngine
 from alframework.testing import check_evaluator
@@ -270,14 +269,9 @@ def test_ntk_basis_refuses_a_changed_model(tmp_path):
         NTKEstimator.from_basis(changed, tmp_path / "basis.npz")
 
 
-@pytest.mark.parametrize("with_outputs", [False, True], ids=["previous_format", "empty_output_scales"])
-def test_ntk_version_two_basis_loads_unchanged(tmp_path, with_outputs):
+def test_ntk_version_two_basis_loads_unchanged(tmp_path):
     fitted = linear_pair_estimator(sketch_dim=5)
     metadata = fitted.metadata
-    if with_outputs:
-        metadata["scales"]["outputs"] = {}
-    else:
-        metadata["scales"].pop("outputs", None)
     basis_id = fitted.posterior.basis_id(metadata)
     path = tmp_path / "basis.npz"
     np.savez(path, metadata=json.dumps(metadata), basis_id=basis_id, information=fitted.posterior.information.numpy())
@@ -292,7 +286,7 @@ class TwoStateAdapter(NTKAdapter):
     """Two diabatic surfaces a = θ₀ exp(-r²), b = θ₁ exp(-r²/4) of one bond, coupled by a constant c.
 
     The adiabatic energies (a + b)/2 ∓ √(((a − b)/2)² + c²) cross where a = b once c → 0. Their curvature
-    there grows like 1/c, while the diabatic elements stay smooth.
+    there grows like 1/c.
     """
 
     supports_forward = True
@@ -320,10 +314,6 @@ class TwoStateAdapter(NTKAdapter):
         root = torch.sqrt(((a - b) / 2).square() + self.coupling ** 2)
         return torch.stack([(a + b) / 2 - root, (a + b) / 2 + root])
 
-    def outputs(self, structure, positions, params=None, names=()):
-        a, b = self._diabatic(positions, params)
-        return {"diabatic": torch.stack([a, b])}
-
 
 def bond(length):
     return Atoms("H2", positions=[[0.0, 0.0, 0.0], [length, 0.0, 0.0]])
@@ -340,7 +330,7 @@ def at_the_crossing():
     for coupling in COUPLINGS:
         estimator = NTKEstimator(TwoStateAdapter(coupling), [bond(0.7), bond(1.8)], energy_scale=0.1, sketch_dim=2,
                                  ridge=1e-3)
-        results.append(estimator.predict(bond(1.2), forces=False, hessian_probes=64, outputs=("diabatic",)))
+        results.append(estimator.predict(bond(1.2), forces=False, hessian_probes=64))
     return results
 
 
@@ -351,10 +341,7 @@ def test_ntk_hessian_scores_diverge_at_a_crossing(at_the_crossing):
     assert hessian[1] > 5 * hessian[0] and hessian[2] > 5 * hessian[1]
 
 
-def test_ntk_diabatic_scores_stay_smooth_at_a_crossing(at_the_crossing):
-    smooth = [result["output_diabatic_uncertainty_score"] for result in at_the_crossing]
-    for later in smooth[1:]:
-        torch.testing.assert_close(later, smooth[0], rtol=1e-2, atol=0)
+def test_ntk_gap_scores_stay_finite_at_a_crossing(at_the_crossing):
     assert all(np.isfinite(float(result["gap_uncertainty_score"][0])) for result in at_the_crossing)
 
 
@@ -374,28 +361,10 @@ def test_ntk_crossing_flags_mark_states_next_to_a_small_gap():
     assert scalar["ntk_dE02"] == pytest.approx(0.03) and "ntk_dE01" not in scalar
 
 
-def test_ntk_coupling_uncertainty_propagates_the_gap_uncertainty():
-    scaled, sigma_s = torch.tensor([0.2, -0.4]), torch.tensor([0.01, 0.02])
-    gap, sigma_gap = torch.tensor(0.05), torch.tensor(0.005)
-    coupling, sigma = physical_coupling_uncertainty(scaled, sigma_s, gap, sigma_gap)
-    torch.testing.assert_close(coupling, scaled / gap)
-    torch.testing.assert_close(sigma, torch.sqrt((sigma_s / gap) ** 2 + (scaled * sigma_gap / gap ** 2) ** 2))
-    # Closing the gap tenfold raises the coupling uncertainty far more than tenfold once the gap term dominates.
-    _, closer = physical_coupling_uncertainty(scaled, sigma_s, gap / 10, sigma_gap)
-    assert bool((closer > 10 * sigma).all())
-
-
-def test_ntk_coupling_uncertainty_refuses_a_zero_gap():
-    with pytest.raises(ValueError, match="zero gap"):
-        physical_coupling_uncertainty(torch.tensor([0.2]), torch.tensor([0.01]), 0.0)
-
-
 # --- HIPPYNN ----------------------------------------------------------------------------------------
 # Small random graphs, molecular, periodic and multi-state, scored with HIPPYNN's plain-PyTorch kernels.
 
 NETWORK = {"n_features": 8, "n_sensitivities": 4, "n_interaction_layers": 1, "n_atom_layers": 1}
-COUPLING_NETWORK = {"possible_species": [0, 1, 8], "n_features": 6, "n_sensitivities": 4, "dist_soft_min": 0.5,
-                    "dist_soft_max": 2.5, "dist_hard_max": 3.0, "n_interaction_layers": 1, "n_atom_layers": 1}
 
 
 @pytest.fixture(scope="module")
@@ -951,90 +920,6 @@ def test_hippynn_ntk_packed_energy_selection_reports_force_diagnostics(hippynn_n
     np.testing.assert_allclose(observation["atomic_uncertainty"]["ntk_force"], reference["force_uncertainty_score"])
 
 
-def model_a(n_states=3):
-    """A multistate energy model standing in for a trained Model A."""
-    from hippynn.graphs import GraphModule, inputs, networks, targets
-    from alframework.ml_interfaces.hippynn.compat import system_energy
-
-    with torch.random.fork_rng():
-        torch.manual_seed(5)
-        species, positions = inputs.SpeciesNode("species"), inputs.PositionsNode("positions")
-        net = networks.Hipnn("hipnn", (species, positions), module_kwargs=COUPLING_NETWORK)
-        energies = [system_energy(targets.HEnergyNode(f"E{i}", net)) for i in range(n_states)]
-        return GraphModule((species, positions), tuple(energies)).double().eval()
-
-
-def toy_coupling_graph():
-    """species, positions, and a per-system gap input; one output: an energy-like readout times the gap."""
-    from hippynn.graphs import GraphModule, IdxType, inputs, networks, targets
-    from alframework.ml_interfaces.hippynn.compat import system_energy
-
-    with torch.random.fork_rng():
-        torch.manual_seed(9)
-        species, positions = inputs.SpeciesNode("species"), inputs.PositionsNode("positions")
-        net = networks.Hipnn("hipnn", (species, positions), module_kwargs=COUPLING_NETWORK)
-        system_index = getattr(IdxType, "Systems", None) or IdxType.Molecules
-        gap = inputs.InputNode("GAP12", db_name="GAP12", index_state=system_index)
-        out = system_energy(targets.HEnergyNode("readout", net)) * gap
-        out.db_name = "coupling12"
-        return GraphModule((species, positions, gap), (out,)).double().eval()
-
-
-def coupling_estimator(hippynn_ntk):
-    gap = {"GAP12": torch.tensor([[0.7]], dtype=torch.float64)}
-    adapter = hippynn_ntk.HippynnOutputsNTKAdapter(toy_coupling_graph(), extra_inputs=lambda structure: gap,
-                                                   supports_forward=True)
-    return adapter, NTKEstimator(adapter, [water(), water(1.08)], output_scales={"coupling12": 0.05}, sketch_dim=8)
-
-
-def test_hippynn_ntk_output_rows_match_parameter_finite_differences(hippynn_ntk):
-    adapter, estimator = coupling_estimator(hippynn_ntk)
-    assert adapter.output_names == ("coupling12",) and adapter.extra_names == ("GAP12",)
-    structure = estimator.structure_from_atoms(water(1.15))
-
-    def shifted(step):
-        moved = parameter_step(adapter, estimator.sketch, step)
-        return moved.outputs(structure, structure.positions, None, ("coupling12",))["coupling12"]
-
-    difference = (shifted(1e-5) - shifted(-1e-5)) / 2e-5
-    for engine in ("forward", "reverse"):
-        _, rows = compute_rows(adapter, structure, RowRequest(energy=False, outputs=("coupling12",)),
-                               estimator.sketch, engine=engine)
-        torch.testing.assert_close(rows["output:coupling12"][..., 0], difference, atol=1e-7, rtol=1e-5)
-
-
-def test_hippynn_ntk_output_basis_round_trips(hippynn_ntk, tmp_path):
-    adapter, estimator = coupling_estimator(hippynn_ntk)
-    assert dict(estimator.posterior.counts) == {"output:coupling12": 2} and not estimator.state_names
-    result = estimator.predict(water(1.15), outputs=("coupling12",))
-    assert set(result) == {"output_coupling12", "output_coupling12_uncertainty_score"}
-    estimator.save_basis(tmp_path / "basis.npz")
-    restored = NTKEstimator.from_basis(adapter, tmp_path / "basis.npz")
-    torch.testing.assert_close(restored.predict(water(1.15), outputs=("coupling12",))["output_coupling12_uncertainty_score"],
-                               result["output_coupling12_uncertainty_score"])
-
-
-def test_hippynn_ntk_outputs_refuse_hessian_probes(hippynn_ntk):
-    _, estimator = coupling_estimator(hippynn_ntk)
-    with pytest.raises(ValueError, match="energies"):
-        estimator.predict(water(), hessian_probes=2)
-
-
-def test_hippynn_ntk_outputs_require_extra_inputs(hippynn_ntk):
-    with pytest.raises(ValueError, match="extra_inputs"):
-        hippynn_ntk.HippynnOutputsNTKAdapter(toy_coupling_graph())
-
-
-def test_hippynn_ntk_frozen_model_supplies_coupling_inputs(hippynn_ntk):
-    a = hippynn_ntk.HippynnNTKAdapter(model_a(), dtype=torch.float64)
-    supply = hippynn_ntk.frozen_model_inputs(a, {"GDV12": ("GDV", 1, 2), "GAP12": ("GAP", 1, 2)})
-    structure = a.structure(water().numbers, water().positions)
-    values = supply(structure)
-    energies, forces = a.predict_batch(structure.numbers, structure.positions, None, structure.pbc, [3])
-    torch.testing.assert_close(values["GAP12"], (energies[2] - energies[1]).reshape(1))
-    torch.testing.assert_close(values["GDV12"], (forces[1] - forces[2]).reshape(1, 9))
-
-
 def test_hippynn_ntk_engines_agree_through_lora(hippynn_ntk, graph):
     from alframework.ml_interfaces.hippynn.lora import apply_lora
 
@@ -1140,159 +1025,6 @@ def test_mace_ntk_refuses_species_the_model_lacks(mace_model):
                              sketch_dim=8)
     with pytest.raises(ValueError, match="no species"):
         estimator.predict(Atoms("Na", positions=[[0, 0, 0]]))
-
-
-# --- X-MACE -----------------------------------------------------------------------------------------
-# Small random three-state ExcitedMACE and AutoencoderExcitedMACE models.
-
-XMACE_SPECIES = [1, 6, 8]
-
-
-def build_xmace(autoencoder):
-    excited = pytest.importorskip("mace.modules.excited", reason="X-MACE is not installed")
-    from mace import modules  # Before e3nn, as for MACE.
-    from e3nn import o3
-
-    with torch.random.fork_rng():
-        torch.manual_seed(7)
-        cls = excited.AutoencoderExcitedMACE if autoencoder else excited.ExcitedMACE
-        extra = {"num_permutational_invariant": 6} if autoencoder else {}
-        model = cls(r_max=4.0, num_bessel=6, num_polynomial_cutoff=5, max_ell=2,
-                    interaction_cls=modules.interaction_classes["RealAgnosticResidualInteractionBlock"],
-                    interaction_cls_first=modules.interaction_classes["RealAgnosticInteractionBlock"],
-                    num_interactions=2, num_elements=len(XMACE_SPECIES), hidden_irreps=o3.Irreps("4x0e + 4x1o"),
-                    MLP_irreps=o3.Irreps("4x0e"), atomic_energies=np.array([-1.0, -3.0, -5.0]),
-                    avg_num_neighbors=3.0, atomic_numbers=XMACE_SPECIES, correlation=2, gate=torch.nn.functional.silu,
-                    n_energies=3, compute_nacs=True, **extra)
-        # Readouts start at zero, which puts every state on the backbone surface. Separate the states.
-        generator = torch.Generator().manual_seed(123)
-        with torch.no_grad():
-            for readout in model.readouts:
-                for parameter in readout.parameters():
-                    parameter.add_(0.3 * torch.randn(parameter.shape, generator=generator, dtype=parameter.dtype))
-        return model.double().eval()
-
-
-@pytest.fixture(params=[False, True], ids=["ExcitedMACE", "AutoencoderExcitedMACE"])
-def xmace_model(request):
-    return build_xmace(request.param)
-
-
-def xmace_adapter(model, **options):
-    from alframework.ml_interfaces.ntk.xmace import XMACENTKAdapter
-
-    return XMACENTKAdapter(model, dtype=torch.float64, **options)
-
-
-def xmace_outputs(adapter):
-    return ("ground_energy", "state_offsets") + (("latent", "state_matrix") if adapter.autoencoder else ())
-
-
-def test_xmace_ntk_rows_match_parameter_finite_differences(xmace_model):
-    adapter = xmace_adapter(xmace_model)
-    assert adapter.state_names == ("E0", "E1", "E2")
-    estimator = NTKEstimator(adapter, [water()], energy_scale=0.1, force_scale=0.5, sketch_dim=6, seed=2)
-    structure = estimator.structure_from_atoms(water(1.1))
-    probes = gaussian_probes(1, 3, seed=3, device="cpu", dtype=torch.float64)
-    names = xmace_outputs(adapter)
-    _, rows = compute_rows(adapter, structure, RowRequest(forces=True, hvp_probes=probes, outputs=names),
-                           estimator.sketch)
-
-    def predict(step):
-        shifted = parameter_step(adapter, estimator.sketch, step)
-        x = structure.positions.clone().requires_grad_(True)
-        energy = shifted.energies(structure, x)
-        gradients = torch.stack([torch.autograd.grad(e, x, create_graph=True)[0] for e in energy])
-        hvp = torch.stack([torch.autograd.grad((g * probes[0]).sum(), x, retain_graph=True)[0] for g in gradients])
-        smooth = shifted.outputs(structure, structure.positions, None, names)
-        return energy.detach(), -gradients.detach(), hvp, smooth
-
-    (e1, f1, h1, s1), (e2, f2, h2, s2) = predict(1e-5), predict(-1e-5)
-    torch.testing.assert_close(rows["energy"][..., 0], (e1 - e2) / 2e-5, atol=1e-6, rtol=1e-4)
-    torch.testing.assert_close(rows["forces"][..., 0], (f1 - f2) / 2e-5, atol=1e-6, rtol=1e-4)
-    torch.testing.assert_close(rows["hvp"][:, 0, ..., 0], (h1 - h2) / 2e-5, atol=1e-5, rtol=1e-4)
-    for name in names:
-        torch.testing.assert_close(rows[f"output:{name}"][..., 0], (s1[name] - s2[name]) / 2e-5,
-                                   atol=1e-6, rtol=1e-4)
-
-
-def test_xmace_ntk_gap_rows_are_differences_of_state_rows(xmace_model):
-    estimator = NTKEstimator(xmace_adapter(xmace_model), [water()], energy_scale=0.1, force_scale=0.5, sketch_dim=6,
-                             seed=2)
-    structure = estimator.structure_from_atoms(water(1.1))
-    _, rows = compute_rows(estimator.adapter, structure, RowRequest(), estimator.sketch)
-    torch.testing.assert_close(estimator.score(structure, forces=False)["gap_uncertainty_score"],
-                               estimator.posterior.variance(rows["energy"][1:] - rows["energy"][:-1]).sqrt())
-
-
-def test_xmace_ntk_autoencoder_state_matrix_diagonalizes_to_the_state_energies():
-    adapter = xmace_adapter(build_xmace(True))
-    structure = adapter.structure(water(1.07).numbers, water(1.07).positions)
-    elements = adapter.outputs(structure, structure.positions, None, ("state_matrix",))["state_matrix"]
-    matrix = torch.diag(elements[:3]) + torch.diag(elements[3:], 1) + torch.diag(elements[3:], -1)
-    torch.testing.assert_close(torch.linalg.eigvalsh(matrix), adapter.energies(structure, structure.positions))
-
-
-def test_xmace_ntk_latent_outputs_require_an_autoencoder():
-    adapter = xmace_adapter(build_xmace(False))
-    structure = adapter.structure(water(1.07).numbers, water(1.07).positions)
-    with pytest.raises(ValueError, match="Autoencoder"):
-        adapter.outputs(structure, structure.positions, None, ("latent",))
-
-
-def test_xmace_ntk_leaves_a_frozen_backbone_out_of_the_posterior(xmace_model):
-    frozen = copy.deepcopy(xmace_model)
-    for parameter in frozen.backbone.parameters():
-        parameter.requires_grad_(False)
-    adapter = xmace_adapter(frozen)
-    trained = {name for name, p in frozen.named_parameters() if p.requires_grad}
-    assert set(adapter.live_parameters()) == trained and not any(n.startswith("backbone.") for n in trained)
-    everything = xmace_adapter(frozen, parameters="all")
-    assert len(everything.live_parameters()) == len(list(frozen.parameters()))
-    assert adapter.digest() != everything.digest()
-    estimator = NTKEstimator(adapter, [water()], energy_scale=0.1, sketch_dim=4)
-    assert estimator.sketch.total == sum(p.numel() for p in adapter.live_parameters().values())
-
-
-def xmace_estimator(model):
-    return NTKEstimator(xmace_adapter(model), [water()], energy_scale=0.1, force_scale=0.5, sketch_dim=6)
-
-
-def test_xmace_ntk_predicts_like_the_xmace_calculator(xmace_model):
-    from mace.calculators.excited import ExcitedMACECalculator
-
-    estimator = xmace_estimator(xmace_model)
-    query = water(1.1)
-    reference = ExcitedMACECalculator(None, models=[copy.deepcopy(xmace_model)], default_dtype="float64", state=1)
-    reference.calculate(query)
-    energies, forces = estimator.adapter.predict_batch(
-        torch.tensor(query.numbers), torch.tensor(query.positions), None, torch.tensor(query.pbc), [3])
-    np.testing.assert_allclose(energies[:, 0].numpy(), reference.results["energies"], rtol=1e-10, atol=1e-10)
-    np.testing.assert_allclose(forces.permute(1, 0, 2).numpy(), reference.results["forces_states"], atol=1e-8)
-    calculator = NTKASECalculator(estimator, selected_state=1)
-    calculator.calculate(query)
-    assert calculator.results["energy"] == pytest.approx(reference.results["energy"])
-
-
-def test_xmace_ntk_calculator_reports_state_scores(xmace_model):
-    estimator = xmace_estimator(xmace_model)
-    calculator = NTKASECalculator(estimator, selected_state=1, hessian_probes=2,
-                                  outputs=xmace_outputs(estimator.adapter), crossing_gap_eV=1e3)
-    calculator.calculate(water(1.1))
-    assert {"ntk_hessian_E1", "ntk_dE12", "ntk_state_offsets_max", "ntk_near_crossing_E1"} <= set(
-        calculator.results["alf_uncertainty"])
-
-
-def test_xmace_ntk_crossing_window_flags_states(xmace_model):
-    estimator = xmace_estimator(xmace_model)
-    states = estimator.adapter.state_names
-    # With a crossing window wider than every gap, each state is flagged; with none, no state is.
-    wide = NTKASECalculator(estimator, crossing_gap_eV=1e3)
-    wide.calculate(water(1.1))
-    assert all(wide.results["alf_uncertainty"][f"ntk_near_crossing_{state}"] == 1.0 for state in states)
-    closed = NTKASECalculator(estimator, crossing_gap_eV=0.0)
-    closed.calculate(water(1.1))
-    assert not any(closed.results["alf_uncertainty"][f"ntk_near_crossing_{state}"] for state in states)
 
 
 # --- UMA --------------------------------------------------------------------------------------------

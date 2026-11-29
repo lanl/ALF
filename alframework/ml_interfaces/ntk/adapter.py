@@ -115,15 +115,6 @@ class NTKAdapter:
         """
         raise NotImplementedError
 
-    def outputs(self, structure, positions, params=None, names=()):
-        """Return ``{name: tensor}`` for smooth model outputs other than the energies.
-
-        Examples are the matrix elements that an excited-state model diagonalizes, or couplings scaled by the
-        gap. Unlike adiabatic energies, these stay smooth through state crossings. The arguments are as for
-        :meth:`energies`.
-        """
-        raise ValueError(f"{type(self).__name__} provides no outputs {list(names)}.")
-
     def forward_context(self):
         """A context in which :meth:`energies` is valid inside ``torch.func`` transforms."""
         return nullcontext()

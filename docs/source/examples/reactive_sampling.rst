@@ -69,13 +69,12 @@ From ``examples/reactive_sampling``:
 
    python -m alframework --master master_config.json --test_builder
    python -m alframework --master master_config.json --test_qm
-   python -m alframework --master master_config.json --test_ml
-   python -m alframework --master master_config.json --test_sampler
    python -m alframework --master master_config.json
 
-The staged checks are especially useful here because failures can come from
-several independent sources: malformed reaction structures, ORCA setup,
-HIPPYNN environment setup, or sampler resource placement.
+The first two commands help diagnose malformed reaction structures and ORCA
+setup. Once the bootstrap has produced training data and a model, see
+:ref:`stage-test-commands` to check the HIPPYNN environment or sampler
+separately.
 
 Expected Outputs
 ----------------

@@ -1,27 +1,15 @@
-Welcome to ALF's documentation!
-===============================
+Active Learning Framework
+=========================
 
-ALF, the Active Learning Framework, automates the construction of training
-datasets for machine-learned interatomic potentials. It coordinates structure
-generation, ML-driven sampling, quantum-mechanical labeling, and model
-retraining in a single active-learning loop.
+ALF builds training datasets for machine-learned interatomic potentials. It
+generates structures, samples them with molecular dynamics, labels selected
+configurations, and retrains the models as the dataset grows. Sampling can use
+uncertainty from ensemble disagreement or from a single model.
 
-The documentation is organized around the main ways users interact with ALF:
-setting up a run, understanding workflow components, adapting examples, and
-checking API details.
-
-What is ALF?
-------------
-
-ALF uses Parsl tasks to connect builders, samplers, machine-learning interfaces, and
-electronic-structure interfaces. An ensemble of models drives sampling, frames where the models
-disagree are labeled with QM, and the ensemble is retrained on the new data. ALF handles
-ground-state and excited-state systems, can fine-tune existing models such as foundation models,
-and runs from a workstation to many HPC nodes.
-
-Start with :doc:`getting_started/what_is_alf` for a high-level overview, then
-use :doc:`user_guide/configuration` and the example pages to connect the
-pieces to a concrete run.
+Start with the :doc:`CPU quickstart <getting_started/quickstart>` to label,
+train, and sample with a small water example. See
+:doc:`getting_started/what_is_alf` for the workflow and
+:doc:`user_guide/configuration` for adapting a run to your system.
 
 .. toctree::
    :maxdepth: 2

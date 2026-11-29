@@ -1,0 +1,20 @@
+{
+  "device": "cpu",
+  "ase_calculator": "alframework.ml_interfaces.hippynn.HIPNN_ASE_load_ensemble",
+  "MLMD_calculator_options": {"well_params": {"r_start": 4.0, "force": 0.1}},
+  "translate_to_center": true,
+  "dt": 0.25,
+  "maxt": 0.005,
+  "Ncheck": 5,
+  "Escut": 20.0,
+  "Fscut": 0.3,
+  "distcut": 0.7,
+  "srt_temp": [300.0, 300.0],
+  "end_temp": [300.0, 300.0],
+  "amp_temp": [0.0, 0.0],
+  "per_temp": [1.0, 1.0],
+  "amp_dens": null,
+  "per_dens": null,
+  "end_dens": null,
+  "meta_dir": "sampling_cpu/"
+}

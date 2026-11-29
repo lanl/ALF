@@ -2,14 +2,23 @@
 
 This file controls only runtime resources: scheduler partitions, allocations,
 accounts, QoS, walltimes, launchers, and worker counts. It does not change the
-modeled system, QM method, ML model, or sampling behavior. Replace the
-placeholders below with values for your site before running.
+modeled system, QM method, ML model, or sampling behavior. Set the site
+placeholders before using a Slurm profile.
 """
 
 from parsl.config import Config
-from parsl.executors import HighThroughputExecutor
+from parsl.executors import HighThroughputExecutor, ThreadPoolExecutor
 from parsl.launchers import SimpleLauncher, SingleNodeLauncher
 from parsl.providers import SlurmProvider
+
+
+config_local_cpu = Config(
+    executors=[
+        ThreadPoolExecutor(label="alf_sampler_executor", max_threads=1),
+        ThreadPoolExecutor(label="alf_QM_executor", max_threads=1),
+        ThreadPoolExecutor(label="alf_ML_executor", max_threads=1),
+    ],
+)
 
 
 # Replace these placeholders with names from your Slurm cluster.

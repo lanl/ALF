@@ -69,13 +69,12 @@ From ``examples/molten_salt``:
 
    python -m alframework --master master_config.json --test_builder
    python -m alframework --master master_config.json --test_qm
-   python -m alframework --master master_config.json --test_ml
-   python -m alframework --master master_config.json --test_sampler
    python -m alframework --master master_config.json
 
-The test modes use ``parsl_debug_configuration`` from ``master_config.json``.
-Use them to verify the builder, VASP command, HIPPYNN environment, and sampler
-resource mapping before launching a long active-learning run.
+Builder preview runs locally. The QM check uses ``parsl_debug_configuration``
+to verify the VASP command and labeling resources. Once the bootstrap has
+produced training data and a model, see :ref:`stage-test-commands` to check
+training or sampling separately.
 
 Expected Outputs
 ----------------

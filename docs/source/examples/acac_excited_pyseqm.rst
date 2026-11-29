@@ -45,7 +45,7 @@ unchanged. It runs on a CPU and submits nothing.
 .. code-block:: bash
 
    cd examples/AcAc_excited_pyseqm
-   python prepare.py --output-dir /scratch/acac --generate-seeds
+   python prepare.py --output-dir "$PWD/acac_run" --generate-seeds
 
 .. list-table::
    :header-rows: 1

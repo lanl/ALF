@@ -447,6 +447,8 @@ configuration and task, binds the tasks to the Parsl executors, applies the
 starts no Parsl executors and writes no run files, so it can run on a login node
 before a job is submitted. A run checks the same things when it starts.
 
+.. _stage-test-commands:
+
 Stage Test Commands
 -------------------
 
@@ -465,16 +467,16 @@ point. They are useful during bring-up and for deliberate one-stage work.
      - Preview geometry and check build-time limits before campaign startup.
    * - ``--test_sampler``
      - Runs the builder once, then runs the configured sampler task once using
-       the current model id.
+       the current model ID. A trained model must already exist.
      - Check ML model loading and sampler behavior, or run one sampler job
        without entering the full loop.
    * - ``--test_qm``
      - Runs the builder once, then runs the configured QM task once and writes
-       ``qm_test.h5``.
+       ``qm_test.h5`` separately from the training shards.
      - Check QM execution, parsing, unit conversion, and HDF5 property names on
        one structure.
    * - ``--test_ml``
-     - Runs the configured ML task once using the current HDF5/model state.
+     - Runs the configured ML task once using existing labeled HDF5 shards.
      - Train or fine-tune one model ensemble job, or check ML data/model
        settings before a full run.
 
@@ -504,17 +506,15 @@ Practical Tips
 * Keep all config files for a run in one directory for reproducibility.
 * Launch examples from their own directory unless ``master_directory`` points
   somewhere else intentionally.
-* Run stage checks before long production runs:
+* On a clean run, check construction and labeling first:
 
   .. code-block:: bash
 
      python -m alframework --master master_config.json --test_builder
      python -m alframework --master master_config.json --test_qm
-     python -m alframework --master master_config.json --test_ml
-     python -m alframework --master master_config.json --test_sampler
 
-  These commands run individual workflow stages through the main ALF entry
-  point; see `Stage Test Commands`_ for behavior and side effects.
+  Use ``--test_ml`` once labeled training shards exist and ``--test_sampler``
+  once a model has been trained. See `Stage Test Commands`_ for side effects.
 
 * Archive or remove old ``status.txt``, ``h5store/``, ``models/``, sampler
   metadata, and QM scratch directories before starting a new independent run.

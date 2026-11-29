@@ -1,0 +1,29 @@
+{
+  "master_directory": "pwd",
+  "parsl_configuration": "parsl_configs.config_local_cpu",
+  "builder_task": "alframework.builders.builders.simple_condensed_phase_builder_task",
+  "builder_config_path": "builder_config_cpu.json",
+  "QM_task": "alframework.qm_interfaces.pyscf.pyscf_task",
+  "QM_config_path": "qm_config_pyscf_cpu.json",
+  "ML_task": "alframework.ml_interfaces.hippynn.train_HIPPYNN_ensemble_task",
+  "ML_config_path": "hippynn_config_cpu.json",
+  "sampler_task": "alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task",
+  "sampler_config_path": "mlmd_config_cpu.json",
+  "properties_list": {
+    "E0": ["energy", "system", 1.0],
+    "F0": ["forces", "atomic", 1.0]
+  },
+  "h5_path": "h5store_cpu/data-{:04d}.h5",
+  "model_path": "models_cpu/model-{:04d}",
+  "status_path": "status_cpu.txt",
+  "gpus_per_node": 0,
+  "parallel_samplers": 1,
+  "target_queued_QM": 1,
+  "minimum_QM": 0,
+  "bootstrap_set": 16,
+  "finite_bootstrap": true,
+  "bootstrap_spares": 4,
+  "maximum_stored_labels": 16,
+  "retraining": {"after": 4},
+  "poll_interval": 1
+}

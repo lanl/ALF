@@ -536,8 +536,7 @@ resources.
 
 The master configuration selects a Parsl configuration by import string, usually
 ``parsl_configs.config_1node`` from the ``parsl_configs.py`` file in the run
-directory. The ``examples/*/parsl_configs.py`` templates show the expected structure,
-and the older profiles in ``alframework/parsl_resource_configs`` are kept for
-reference only, with out-of-date accounts and executor layouts. In either case, cluster
-partition names, accounts, modules, walltimes, and launcher choices must be
-adapted for the resources you plan to use.
+directory. Start from an ``examples/*/parsl_configs.py`` template and set the
+partition, account, modules, walltime, and launcher for your resources.
+The legacy profiles in ``alframework/parsl_resource_configs`` remain importable
+and read the scheduler account from ``ALF_ACCOUNT`` when it is set.

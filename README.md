@@ -1,6 +1,8 @@
 # ALF: Open-Source Active Learning Framework for Atomistic Modeling
 
-## 📄[Documentation](https://lanl.github.io/ALF/)
+## Documentation
+
+[Release docs](https://lanl.github.io/ALF/) · [Development docs](https://lanl.github.io/ALF/dev/)
 
 This code automates the construction of datasets for machine learned interatomic potentials (MLIPs) through active learning. By automating job execution utilizing the [Parsl](https://parsl-project.org/) framework, the active learning process can run for many iterations without human intervention. ALF breaks the process down into 4 fundamental tasks:
 
@@ -19,7 +21,7 @@ Overview of the ALF workflow.
 
 ALF tracks model uncertainty through a general-purpose ensemble calculator. During each active learning iteration, a committee of independently trained MLIP models evaluates newly sampled configurations, and ALF uses the disagreement among the ensemble predictions to identify regions of the potential energy surface that are insufficiently represented in the current training dataset. These high-uncertainty configurations are then selected for ground-truth labeling and added to the training dataset. A single model can instead report its own uncertainty, such as ALF's neural tangent kernel (NTK) estimate for HIPPYNN, MACE, and UMA models, so a run can fine-tune one copy of a foundation model rather than an ensemble.
 
-ALF uses Parsl to manage task execution across HPC clusters and job schedulers (e.g., SLURM). Because resource layouts differ between computing environments, each run names its own Parsl configuration in `parsl_configuration` in the master configuration file. Each example includes a `parsl_configs.py` template to edit for your machine; start from one of these. `alframework/parsl_resource_configs` holds older Darwin and Chicoma profiles, kept for reference, whose accounts and executor layouts are out of date. These files control machine-specific settings such as scheduler type, queue or partition name, allocation account, walltime, node counts, worker counts, launch commands, and software environment setup.
+ALF uses Parsl to manage task execution across HPC clusters and job schedulers (e.g., SLURM). Because resource layouts differ between computing environments, each run names its own Parsl configuration in `parsl_configuration` in the master configuration file. Each example includes a `parsl_configs.py` template to edit for your machine; start from one of these. These files control machine-specific settings such as scheduler type, queue or partition name, allocation account, walltime, node counts, worker counts, launch commands, and software environment setup.
 
 ## 📋 Requirements: 
 
@@ -38,7 +40,7 @@ cd ALF
 python -m pip install -e .
 ```
 
-See the [installation guide](https://lanl.github.io/ALF/getting_started/installation.html) for optional extras, such as the TorchSim and ALCHEMI dynamics engines.
+Try the [CPU quickstart](https://lanl.github.io/ALF/dev/getting_started/quickstart.html) for a small local run. See the [installation guide](https://lanl.github.io/ALF/dev/getting_started/installation.html) for optional extras, such as the TorchSim and ALCHEMI dynamics engines.
 
 ## ⚙️ Configuration:
 
@@ -50,24 +52,25 @@ To control job flow in the active learning framework, 5 json files are used:
 4. Sampler configuration, such as `mlmd_config.json`
 5. QM configuration, such as `orca_config.json`
 
-The master configuration file controls how all pieces of the framework are assembled and defines where to find the other 4 files, so their names are up to you. Each of the other 4 files passes inputs to one of the four subtasks enumerated in the first section. To see how these files relate to one another, please see the `examples` folder and the [configuration guide](https://lanl.github.io/ALF/user_guide/configuration.html). For active learning over excited states, see the [excited states guide](https://lanl.github.io/ALF/user_guide/excited_states.html) and the `examples/AcAc_excited_pyseqm` and `examples/CPP_excited_gpu4pyscf` examples.
+The master configuration file controls how all pieces of the framework are assembled and defines where to find the other 4 files, so their names are up to you. Each of the other 4 files passes inputs to one of the four subtasks enumerated in the first section. To see how these files relate to one another, please see the `examples` folder and the [configuration guide](https://lanl.github.io/ALF/dev/user_guide/configuration.html). For active learning over excited states, see the [excited states guide](https://lanl.github.io/ALF/dev/user_guide/excited_states.html) and the `examples/AcAc_excited_pyseqm` and `examples/CPP_excited_gpu4pyscf` examples.
 
 ## 🧪 Testing: 
 
-Once the environment is constructed with the required packages, it is important to test individual operations done by the active learning framework for errors. This is done to ensure all processes complete successfully when run in active learning. Testing each of the four subprocesses is enabled in the following way:
+Before starting a campaign, validate its configuration, preview the builder, and check a QM calculation.
 
-```
-python -m alframework --master master_config.json --test_builder #Preview built structures in structures.extxyz
-python -m alframework --master master_config.json --test_sampler #Test mlmd sampling
-python -m alframework --master master_config.json --test_ml
+```bash
+python -m alframework --master master_config.json --check_config
+python -m alframework --master master_config.json --test_builder
 python -m alframework --master master_config.json --test_qm
 ```
+
+The QM check writes `qm_test.h5` separately from the training data. Use `--test_ml` once you have labeled training shards and `--test_sampler` once you have a trained model.
 
 These commands pass errors back to the terminal to enable easier debugging. Errors encountered in the active learning phase are logged and counted in the status file rather than stopping the run. The exception is when Parsl permanently stops an executor: ALF then stops with Parsl's reason, because every task on that executor would fail.
 
 ## ▶️ Execution:
 
-Once each task has been tested, active learning can be started with:
+Start active learning to label the bootstrap structures and train the first model or ensemble.
 ```
 python -m alframework --master master_config.json
 ```

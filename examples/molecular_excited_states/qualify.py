@@ -21,6 +21,9 @@ from alframework.qm_interfaces.pyscf.gpu4pyscf import validate_gpu4pyscf_config
 
 BASES = ('6-31g*', '6-31+g*')
 NROOTS = 3
+# One training molecule per family of the carbonyl panel. The panel file is shared with ALF's example,
+# so its representatives are named here; another panel marks its own with qualification=true.
+CARBONYL_REPRESENTATIVES = frozenset({'formaldehyde', 'acetone', 'cyclobutanone', 'acrolein', 'glyoxal'})
 
 
 def reference_geometries(reference, seed_path, settings, *, stretch_A, fmax):
@@ -132,7 +135,8 @@ def qualify(run, *, all_molecules=False, threads=1, stretch_A=.08, fmax=.03, min
     from pyscf import __version__ as pyscf_version, lib
 
     entries = json.loads((run / 'panel_manifest.json').read_text())['molecules']
-    selected = [row for row in entries if row['split'] == 'train' and (all_molecules or row.get('qualification'))]
+    selected = [row for row in entries if row['split'] == 'train' and (
+        all_molecules or row.get('qualification') or row.get('name') in CARBONYL_REPRESENTATIVES)]
     if not selected:
         raise ValueError('Mark panel representatives with qualification=true or pass --all.')
     qm = json.loads((run / 'QM_config.json').read_text())

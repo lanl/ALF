@@ -11,8 +11,8 @@ from ase.constraints import FixAtoms
 from ase.io import read, write
 from parsl import python_app
 
-from alframework.builders.external_geometry import external_geometry_builder_task
-from alframework.builders.surface import surface_builder_task
+from alframework.builders.external_geometry_builder import external_geometry_builder_task
+from alframework.builders.surface_builder import surface_builder_task
 from alframework.tools.builder_outputs import builder_outputs
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers.driver import MODEL_PATTERN, run_alf_driver

@@ -20,8 +20,8 @@ from parsl import python_app
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
-from alframework.builders.external_geometry import build_external_geometries
-from alframework.builders.surface import build_surface, surface_builder_task
+from alframework.builders.external_geometry_builder import build_external_geometries
+from alframework.builders.surface_builder import build_surface, surface_builder_task
 from alframework.testing import check_builder_task
 from alframework.tools.data_shards import store_current_data
 from alframework.tools.geometry import bulk_operations, slab_has_equivalent_faces

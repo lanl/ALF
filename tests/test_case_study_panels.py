@@ -116,7 +116,7 @@ def test_carbonyl_holdouts_and_basis_root_matching(monkeypatch):
     assert len(molecules) == 30 and max(row['n_atoms'] for row in molecules) == 28
     assert {row['name'] for row in molecules if row['split'] == 'holdout'} == {
         '2-methylpropanal', 'pentan-3-one', 'cycloheptanone', 'methacrolein', 'diacetyl', 'nonan-2-one'}
-    assert Counter(row['family'] for row in molecules if row.get('qualification')) == {
+    assert Counter(row['family'] for row in molecules if row['name'] in qualify.CARBONYL_REPRESENTATIVES) == {
         family: 1 for family in {row['family'] for row in molecules}
     }
 
@@ -181,7 +181,7 @@ def test_chromophore_preset_builds_six_state_acquisition_from_one_schema(tmp_pat
                       extra_labels=24, gap_seeking_after=324)
     configs = {path.stem: json.loads(path.read_text()) for path in tmp_path.glob('*.json')}
     master = configs['master_config']
-    assert master['builder_task'] == 'alframework.builders.rdkit_molecules.rdkit_collection_builder_task'
+    assert master['builder_task'] == 'alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task'
     assert (master['bootstrap_set'], master['bootstrap_spares']) == (216, 108)
     properties = master['properties_list']
     states, gaps = validate_gpu4pyscf_properties(properties, nroots=5, compute_nacr=False)
@@ -238,7 +238,7 @@ def placements(frames):
 
 def test_chalcogenide_uses_the_surface_builder(chalcogenide_example):
     _, master, _ = chalcogenide_example
-    assert master['builder_task'] == 'alframework.builders.surface.surface_builder_task'
+    assert master['builder_task'] == 'alframework.builders.surface_builder.surface_builder_task'
 
 
 def test_chalcogenide_reserves_twelve_bootstrap_spares(chalcogenide_example):

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from alframework.builders.external_geometry import molecular_collection_builder_task
+from alframework.builders.external_geometry_builder import molecular_collection_builder_task
 from alframework.ml_interfaces.hippynn import interface as ml
 from alframework.samplers.acquisition import acquisition_settings
 from alframework.samplers.batched_mlmd import sample_trajectories
@@ -129,7 +129,7 @@ def test_mixed_excited_state_acquisition_then_replay(trained_run):
 def test_oscillator_readout_fits_on_mixed_molecule_labels(trained_run):
     """The optical readout featurizes a mixed-molecule member, fits on its bootstrap labels and scores held-out ones."""
     from ase.io import write
-    from alframework.builders.external_geometry import build_external_geometries
+    from alframework.builders.external_geometry_builder import build_external_geometries
     from examples.molecular_excited_states.properties import PropertyFrame, featurize, fit, predict, score
 
     run, member, properties = trained_run.run, trained_run.member, trained_run.properties

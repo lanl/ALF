@@ -9,7 +9,7 @@ import re
 from ase import Atoms
 import numpy as np
 
-from alframework.builders.external_geometry import build_external_geometries
+from alframework.builders.external_geometry_builder import build_external_geometries
 from alframework.ml_interfaces.hippynn.interface import (
     load_excited_state_h5_arrays,
     load_hippynn_excited_state_ensemble,

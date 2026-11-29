@@ -1,11 +1,12 @@
 """Modules that moved after a release still import from their old paths, with a warning naming the new one.
 
 Configurations, scripts and pickled objects (molecules, HIPPYNN checkpoints) may name a path that was on ALF's
-released ``main``; each resolves to the module at its new path. The import checks run in one fresh interpreter,
+released ``main``, or on ``development`` for the builders renamed to end in ``_builder``; each resolves to the module at its new path. The import checks run in one fresh interpreter,
 because a module warns only on its first import, and modules imported by earlier tests would hide it.
 """
 
 import importlib
+import importlib.util
 import pickle
 import subprocess
 import sys
@@ -38,7 +39,16 @@ MOVED = [
      "train_HIPPYNN_ensemble_task"),
     ("alframework.ml_interfaces.hippynn_interface", "alframework.ml_interfaces.hippynn.interface",
      "load_hippynn_batched_ensemble"),
+    ("alframework.builders.external_geometry", "alframework.builders.external_geometry_builder",
+     "external_geometry_builder_task"),
+    ("alframework.builders.external_geometry", "alframework.builders.external_geometry_builder",
+     "molecular_collection_builder_task"),
+    ("alframework.builders.rdkit_condensed_phase", "alframework.builders.rdkit_condensed_phase_builder",
+     "rdkit_condensed_phase_builder_task"),
 ]
+# New modules that need an optional package to import: the old path needed it too.
+REQUIRES = {"alframework.builders.rdkit_condensed_phase_builder": "rdkit"}
+IMPORTABLE = [row for row in MOVED if row[1] not in REQUIRES or importlib.util.find_spec(REQUIRES[row[1]])]
 # Paths that existed only on development, between releases, and no longer import.
 RETIRED = [
     "alframework.samplers.packed_engine", "alframework.samplers.torchsim_engine", "alframework.samplers.alchemi_engine",
@@ -46,7 +56,7 @@ RETIRED = [
     "alframework.tools.node_setup", "alframework.tools.labeling", "alframework.ml_interfaces.hippynn_lightning",
     "alframework.ml_interfaces._hippynn_compat", "alframework.ml_interfaces.hippynn_final",
 ]
-PACKAGES = ["alframework.ml_interfaces", "alframework.qm_interfaces", "alframework.samplers", "alframework.tools"]
+PACKAGES = ["alframework.builders", "alframework.ml_interfaces", "alframework.qm_interfaces", "alframework.samplers", "alframework.tools"]
 # The names tools.tools gave before its helpers moved into modules of their own: (module, name).
 TOOLS_TOOLS = [("annealing", "annealing_schedule"), ("config", "build_input_dict"), ("data_shards", "store_current_data"),
                ("geometry", "random_rotation_matrix"), ("label_validation", "system_checker"),
@@ -60,7 +70,7 @@ def test_every_old_path_gives_the_new_object_once_warned_and_new_paths_import_qu
     code = f"""
 import importlib, warnings
 from alframework.tools.config import load_module_from_string
-moved = {MOVED!r}
+moved = {IMPORTABLE!r}
 with warnings.catch_warnings(record=True) as caught:
     warnings.simplefilter("always")
     for _, new, _ in moved:

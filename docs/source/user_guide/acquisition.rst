@@ -275,7 +275,7 @@ potential. Preserve any options for that loader under ``base_options``.
 .. code-block:: json
 
    {
-     "batched_calculator": "alframework.ml_interfaces.local_novelty.load_local_novelty_batched",
+     "batched_calculator": "alframework.samplers.local_novelty.load_local_novelty_batched",
      "batched_calculator_options": {
        "base_loader": "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble",
        "reference_path": "/path/to/training-reference.xyz",
@@ -298,7 +298,7 @@ time and reference storage grow with the number of reference environments.
 For ASE, a custom ``ase_calculator`` loader can return a list with one
 ``LocalNoveltyCalculator(base_calculator, novelty)``. Build ``novelty`` with
 ``LocalEnvironmentNovelty(reference_structures, device=device)`` from
-``alframework.ml_interfaces.local_novelty``. The ASE wrapper uses the same radial
+``alframework.samplers.local_novelty``. The ASE wrapper uses the same radial
 descriptor and nearest-reference scoring with ASE's neighbor search.
 
 Energy, force, and Hessian NTK
@@ -411,7 +411,7 @@ installing PyTorch and HIPPYNN.
    python examples/atom_resolved_uncertainty/ntk_replay.py
    PYTORCH_ENABLE_MPS_FALLBACK=0 python examples/atom_resolved_uncertainty/ntk_replay.py --device mps
 
-For native GPU qualification on Linux, use a PyTorch build for the target
+For a native GPU run on Linux, use a PyTorch build for the target
 hardware and install ALF's ``torchsim`` extra, plus ``alchemi`` for NVIDIA
 ALCHEMI checks. PyTorch uses the device spelling ``cuda`` for both CUDA and
 ROCm. Run the first two commands on NVIDIA and AMD, and the third on NVIDIA.

@@ -8,7 +8,7 @@ import numpy as np
 from ase.geometry import find_mic
 from ase.io import read, write
 
-from alframework.builders.surface import build_surface
+from alframework.builders.surface_builder import build_surface
 from alframework.tools.molecules import MoleculesObject
 
 MASTER = 'master_chalcogenide_uma.json'

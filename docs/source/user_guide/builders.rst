@@ -60,21 +60,21 @@ Supported Builder Tasks
      - Loads reactant, transition-state, and product structures and stores the
        reaction set in metadata.
      - Reactive sampling workflows.
-   * - ``alframework.builders.rdkit_condensed_phase.rdkit_condensed_phase_builder_task``
+   * - ``alframework.builders.rdkit_condensed_phase_builder.rdkit_condensed_phase_builder_task``
      - Builds molecular fragments from SMILES with RDKit, then uses
        condensed-phase placement logic.
      - Optional SMILES-based condensed-phase workflows when RDKit is installed.
-   * - ``alframework.builders.external_geometry.external_geometry_builder_task``
+   * - ``alframework.builders.external_geometry_builder.external_geometry_builder_task``
      - Imports geometries from XYZ, extended XYZ, or HDF5 files, without any labels
        stored with them.
      - Starting from structures you already have, including frames from an existing
        dataset that need relabeling.
-   * - ``alframework.builders.rdkit_molecules.rdkit_molecule_builder_task``
+   * - ``alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task``
      - Replays molecular seed geometries prepared ahead of time with RDKit, then
        geometries from stored labels.
      - Single molecules that need varied starting geometries; see
        :ref:`builders-rdkit-seeds`.
-   * - ``alframework.builders.rdkit_molecules.rdkit_collection_builder_task``
+   * - ``alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task``
      - Interleaves the training molecules' seed files during bootstrap, then
        samples from seed files and stored labels.
      - Isolated-molecule collections with optional validation and holdout splits.
@@ -83,10 +83,10 @@ Supported Builder Tasks
      - Loads a random ``.cfg`` crystal structure, then applies random vacancies,
        interstitials, replacements, atom displacements, and cell scaling.
      - Crystals with point defects.
-   * - ``alframework.builders.surface.surface_builder_task``
+   * - ``alframework.builders.surface_builder.surface_builder_task``
      - Cleaves a bulk crystal and optionally places a molecule on its surface.
      - Slabs and adslabs, including hybrid perovskites.
-   * - ``alframework.builders.quantum_dot.quantum_dot_builder_task``
+   * - ``alframework.builders.quantum_dot_builder.quantum_dot_builder_task``
      - Cuts a stoichiometric spherical dot or loads a prepared dot, then optionally adds vacancies and ligands.
      - Isolated quantum dots and ligand-decorated dots.
 
@@ -311,7 +311,7 @@ Surface builder
    A slab is the pristine surface model. An adslab contains the slab and
    one or more adsorbates.
 
-   Select ``alframework.builders.surface.surface_builder_task`` in the master
+   Select ``alframework.builders.surface_builder.surface_builder_task`` in the master
    config. In the builder config, set ``bulk_file`` to a local ASE-readable
    file containing one ordered, fully periodic conventional cell. File paths
    start from ``master_directory``. Specify either ``miller_indices``, a
@@ -558,7 +558,7 @@ Surface builder
       }
 
 Quantum dot builder
-   Select ``alframework.builders.quantum_dot.quantum_dot_builder_task``.
+   Select ``alframework.builders.quantum_dot_builder.quantum_dot_builder_task``.
    For an ordered periodic binary II–VI input, set ``bulk_file`` and
    ``radius_A``. The builder tries different cut centers and complete shells
    within that radius, selecting a connected, stoichiometric parent with at
@@ -684,7 +684,7 @@ them first on a CPU, which needs the ``topology`` extra:
 
 .. code-block:: bash
 
-   python -m alframework.builders.rdkit_molecules --config seed_config.json --output-dir seeds
+   python -m alframework.builders.rdkit_molecules_builder --config seed_config.json --output-dir seeds
 
 Preparation embeds a large pool of geometries around your reference at increasing
 levels of distortion, screens them, and uses farthest-point sampling (FPS) to pick a
@@ -745,7 +745,7 @@ Add them to your run:
 .. code-block:: json
 
    {
-     "builder_task": "alframework.builders.rdkit_molecules.rdkit_molecule_builder_task",
+     "builder_task": "alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task",
      "builder_config_path": "seeds/builder_config.json",
      "bootstrap_set": 5000,
      "finite_bootstrap": true
@@ -790,7 +790,7 @@ equivalent SMILES are rejected even if they occur in different splits.
 
 .. code-block:: bash
 
-   python -m alframework.builders.rdkit_molecules --config collection.json --output-dir run
+   python -m alframework.builders.rdkit_molecules_builder --config collection.json --output-dir run
 
 RDKit embeds up to ``max_conformers`` distinct reference conformers per
 molecule (default 1) and relaxes them with MMFF94 or UFF where supported.
@@ -845,10 +845,10 @@ Related Examples
      - ``alframework.builders.builders.simple_condensed_phase_builder_task``
      - Condensed-phase ionic-liquid style mixtures.
    * - ``examples/AcAc_excited_pyseqm``
-     - ``alframework.builders.rdkit_molecules.rdkit_molecule_builder_task``
+     - ``alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task``
      - RDKit seeds for one molecule.
    * - ``examples/surface_adsorption``
-     - ``alframework.builders.surface.surface_builder_task``
+     - ``alframework.builders.surface_builder.surface_builder_task``
      - Clean MAPbI₃ (100) slabs and CO placements.
 
 Builder API Links
@@ -860,7 +860,7 @@ You can link from this guide directly to API pages:
 * :doc:`Core builders module <../api_documentation/alframework.builders.builders>`
 * :doc:`Molten-salt builder module <../api_documentation/alframework.builders.moltensalt_builder>`
 * :doc:`Reactive builder module <../api_documentation/alframework.builders.reactive_builder>`
-* :doc:`External geometry module <../api_documentation/alframework.builders.external_geometry>`
-* :doc:`RDKit molecule module <../api_documentation/alframework.builders.rdkit_molecules>`
+* :doc:`External geometry module <../api_documentation/alframework.builders.external_geometry_builder>`
+* :doc:`RDKit molecule module <../api_documentation/alframework.builders.rdkit_molecules_builder>`
 * :doc:`Defect crystal module <../api_documentation/alframework.builders.defect_crystal_builder>`
-* :doc:`Surface builder module <../api_documentation/alframework.builders.surface>`
+* :doc:`Surface builder module <../api_documentation/alframework.builders.surface_builder>`

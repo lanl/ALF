@@ -17,7 +17,7 @@ Overview of the ALF workflow.
 <br>
 
 
-ALF tracks model uncertainty through a general-purpose ensemble calculator. During each active learning iteration, a committee of independently trained MLIP models evaluates newly sampled configurations, and ALF uses the disagreement among the ensemble predictions to identify regions of the potential energy surface that are insufficiently represented in the current training dataset. These high-uncertainty configurations are then selected for ground-truth labeling and added to the training dataset.
+ALF tracks model uncertainty through a general-purpose ensemble calculator. During each active learning iteration, a committee of independently trained MLIP models evaluates newly sampled configurations, and ALF uses the disagreement among the ensemble predictions to identify regions of the potential energy surface that are insufficiently represented in the current training dataset. These high-uncertainty configurations are then selected for ground-truth labeling and added to the training dataset. A single model can instead report its own uncertainty, such as ALF's neural tangent kernel (NTK) estimate for HIPPYNN, MACE, and UMA models, so a run can fine-tune one copy of a foundation model rather than an ensemble.
 
 ALF uses Parsl to manage task execution across HPC clusters and job schedulers (e.g., SLURM). Because resource layouts differ between computing environments, each run names its own Parsl configuration in `parsl_configuration` in the master configuration file. Each example includes a `parsl_configs.py` template to edit for your machine; start from one of these. `alframework/parsl_resource_configs` holds older Darwin and Chicoma profiles, kept for reference, whose accounts and executor layouts are out of date. These files control machine-specific settings such as scheduler type, queue or partition name, allocation account, walltime, node counts, worker counts, launch commands, and software environment setup.
 
@@ -26,7 +26,7 @@ ALF uses Parsl to manage task execution across HPC clusters and job schedulers (
 Installing ALF also installs its core Python dependencies, including [Parsl](https://parsl-project.org/), [NumPy](https://numpy.org/), and [ASE](https://wiki.fysik.dtu.dk/ase/). A complete workflow also needs:
 
 1) A QM software package with an ALF interface (PySCF or GPU4PySCF, which install with pip; ORCA, VASP, Q-Chem, PySEQM, or another ASE calculator)
-2) An MLIP model - we provide an interface to the open-source and flexible [HIPPYNN](https://github.com/lanl/hippynn) architecture
+2) An MLIP model: ALF trains [HIPPYNN](https://github.com/lanl/hippynn) ensembles from scratch, and fine-tunes HIPPYNN, [MACE](https://github.com/ACEsuit/mace), and [UMA](https://huggingface.co/facebook/UMA) models
 
 ## ✅ Installation
 
@@ -57,7 +57,7 @@ The master configuration file controls how all pieces of the framework are assem
 Once the environment is constructed with the required packages, it is important to test individual operations done by the active learning framework for errors. This is done to ensure all processes complete successfully when run in active learning. Testing each of the four subprocesses is enabled in the following way:
 
 ```
-python -m alframework --master master_config.json --test_builder #Test structure building
+python -m alframework --master master_config.json --test_builder #Preview built structures in structures.extxyz
 python -m alframework --master master_config.json --test_sampler #Test mlmd sampling
 python -m alframework --master master_config.json --test_ml
 python -m alframework --master master_config.json --test_qm

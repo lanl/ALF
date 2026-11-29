@@ -16,7 +16,7 @@ stages fit together like this:
    * - Stage
      - Task
    * - Initial geometries
-     - Any builder. ``alframework.builders.external_geometry.external_geometry_builder_task``
+     - Any builder. ``alframework.builders.external_geometry_builder.external_geometry_builder_task``
        imports existing geometries without their old labels; see :doc:`builders`.
    * - QM labels
      - ``alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task``,

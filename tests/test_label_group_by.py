@@ -183,7 +183,7 @@ def test_many_formula_groups_per_label_warn_and_name_the_setting(tmp_path, monke
 
 
 def test_seed_geometries_read_from_an_atom_count_shard(tmp_path):
-    from alframework.builders.external_geometry import _h5_frame
+    from alframework.builders.external_geometry_builder import _h5_frame
     labels = _labels(6)
     store_current_data(str(tmp_path / 'atoms.h5'), labels, PROPERTIES, h5_options=BY_ATOM_COUNT)
     with h5py.File(tmp_path / 'atoms.h5') as handle:

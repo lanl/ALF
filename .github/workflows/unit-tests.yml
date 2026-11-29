@@ -20,11 +20,13 @@ jobs:
         # engines: optional sampler dependencies, including their CPU import checks.
         # mace: mace-torch for the MACE NTK adapter and teacher, in its own job because
         # mace-torch and fairchem-core have needed different e3nn versions.
+        # uma: fairchem-core for UMA fine-tuning, NTK and teaching. ALF imports some of its
+        # private names, so this job catches a fairchem release that moves them.
         # GPU4PySCF tests use fakes in every CPU job; no additional CUDA,
         # GPU4PySCF, CuPy or cuTENSOR install is needed for those tests.
         # Real CPP/PCM GPU qualification and its native-cuTENSOR guard live
         # in external alf_validation.
-        dependencies: [base, hippynn, engines, mace]
+        dependencies: [base, hippynn, engines, mace, uma]
 
     steps:
       - name: Checkout code
@@ -52,6 +54,10 @@ jobs:
             mace)
               python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
               python -m pip install ".[tests,full,teacher-mace]"
+              ;;
+            uma)
+              # fairchem-core pins torch exactly; the extra index supplies the CPU build of that version.
+              python -m pip install ".[tests,full,teacher-uma]" --extra-index-url https://download.pytorch.org/whl/cpu
               ;;
             *)
               python -m pip install ".[tests]"
@@ -81,6 +87,22 @@ jobs:
       - name: Confirm MACE is usable
         if: matrix.dependencies == 'mace'
         run: python -c "from mace import modules; from alframework.ml_interfaces.ntk.mace import MACENTKAdapter"
+
+      # Every fairchem name ALF imports, so a release that moves one fails here by name.
+      - name: Confirm UMA is usable
+        if: matrix.dependencies == 'uma'
+        run: |
+          python - <<'EOF'
+          from fairchem.core.calculate.torchsim_interface import FairChemModel, _simstate_to_atomicdata_batch
+          from fairchem.core.common.utils import setup_imports
+          from fairchem.core.modules.scheduler import CosineLRLambda
+          from fairchem.core.units.mlip_unit.mlip_unit import initialize_finetuning_model
+          from fairchem.core.units.mlip_unit.utils import load_inference_model
+          from alframework.ml_interfaces.fine_tuning.uma import fairchem_main
+          from alframework.ml_interfaces.ntk.uma import load_uma_ntk
+
+          assert callable(fairchem_main())
+          EOF
 
       - name: Run pytest
         run: python -m pytest

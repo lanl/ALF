@@ -10,7 +10,7 @@ from ase.calculators.singlepoint import SinglePointCalculator
 from ase.geometry import find_mic
 from ase.io import iread, read, write
 
-from alframework.builders.surface import build_surface
+from alframework.builders.surface_builder import build_surface
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.velocities import has_fixed_atoms
 

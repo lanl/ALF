@@ -15,8 +15,8 @@ permissions:
   contents: write
 
 jobs:
+  # Builds the pushed or proposed branch with warnings as errors.
   build:
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
@@ -33,15 +33,68 @@ jobs:
           python -m pip install --upgrade pip
           pip install ".[docs]"
 
+      # Main's current docstrings predate the strict build, so pushes to main build without -W.
+      # Pull requests into main stay strict. Drop the exception once a release brings
+      # development's docstrings to main.
       - name: Build Docs
+        env:
+          STRICT: ${{ github.ref != 'refs/heads/main' && '-W --keep-going' || '' }}
         run: |
           rm -f docs/source/api_documentation/alframework*.rst
           sphinx-apidoc --separate --implicit-namespaces --module-first -d 5 -o docs/source/api_documentation alframework
-          sphinx-build -W --keep-going -b html docs/source docs/_autobuild/html
+          sphinx-build $STRICT -b html docs/source docs/_autobuild/html
+
+  # GitHub Pages serves main's docs at the root and development's under dev/.
+  # Each deploy rebuilds both branches, so a push to one never removes the other's
+  # docs, and pages deleted from a branch don't linger. The build job above checks
+  # the pushed branch, so these builds don't use -W.
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: main
+
+      - name: Checkout development
+        uses: actions/checkout@v7
+        with:
+          ref: development
+          path: development
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # Each branch gets its own environment, so autodoc imports that branch's code.
+      - name: Build both branches' docs
+        run: |
+          for branch in main development; do
+            python -m venv "$RUNNER_TEMP/venv-$branch"
+            "$RUNNER_TEMP/venv-$branch/bin/python" -m pip install --upgrade pip
+            "$RUNNER_TEMP/venv-$branch/bin/python" -m pip install "./$branch[docs]"
+            (
+              cd "$branch"
+              if [ "$branch" = development ]; then export ALF_DOCS_DEVELOPMENT=1; fi
+              rm -f docs/source/api_documentation/alframework*.rst
+              "$RUNNER_TEMP/venv-$branch/bin/sphinx-apidoc" --separate --implicit-namespaces --module-first -d 5 \
+                -o docs/source/api_documentation alframework
+              "$RUNNER_TEMP/venv-$branch/bin/sphinx-build" -b html docs/source "$RUNNER_TEMP/site-$branch"
+            )
+          done
+          mv "$RUNNER_TEMP/site-main" site
+          mv "$RUNNER_TEMP/site-development" site/dev
 
       - name: Deploy to GitHub Pages
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: docs/_autobuild/html
+          publish_dir: site

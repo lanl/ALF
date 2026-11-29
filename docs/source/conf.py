@@ -80,6 +80,14 @@ html_theme_options = {
 html_static_path = ['_static']
 html_css_files = ['custom.css']
 
+# The Pages deploy sets ALF_DOCS_DEVELOPMENT when it builds development's docs, which
+# are served under dev/. _templates/layout.html then shows a banner pointing to main's.
+import os
+
+html_context = {
+    "alf_stable_docs_url": "https://lanl.github.io/ALF/" if os.environ.get("ALF_DOCS_DEVELOPMENT") else None,
+}
+
 
 def _inference_mode_signature(_app, obj, _bound_method):
     """Recover the wrapped signature when autodoc mocks torch.inference_mode."""

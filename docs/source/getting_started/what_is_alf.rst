@@ -12,17 +12,17 @@ ALF coordinates four kinds of task:
 * **Builders** make starting structures.
 * **Samplers** run ML-driven dynamics and pick frames to label.
 * **QM interfaces** compute reference energies, forces, and other properties.
-* **ML interfaces** train the model ensemble.
+* **ML interfaces** train or fine-tune one model or an ensemble.
 
 **A run goes like this:**
 
 1. Build starting structures (the bootstrap) and label them with the QM code of your choice.
-2. Train an initial MLIP ensemble on those labels.
-3. Sample new structures with molecular dynamics driven by the current ensemble.
+2. Train an initial model or ensemble on those labels.
+3. Sample new structures with molecular dynamics driven by the current model or ensemble.
 4. Send frames whose uncertainty passes the acquisition criteria to QM for labeling.
 5. Store converged labels in HDF5 shards.
 6. Retrain once enough new converged labels have arrived (``retraining``), then sample with
-   the new ensemble. Sampling and labeling continue while a training runs.
+   the updated models. Sampling and labeling continue during training.
 7. Repeat until ``maximum_stored_labels`` is reached, or until you stop the run. The final models
    are used for production simulations outside ALF.
 
@@ -60,14 +60,6 @@ Beyond the basic loop:
 
 
 
-During an iteration, ALF builds candidate structures, samples configurations
-using the current ML model ensemble, evaluates selected structures with QM,
-and stores the resulting data for retraining. The newly trained models are then
-used in the next sampling cycle.
-
-This loop is designed to run for many iterations with minimal user
-intervention.
-
 Overview of the workflow
 ------------------------
 
@@ -104,8 +96,6 @@ ALF is integrated with Parsl for task execution, so jobs can be launched on
 local resources or queued cluster resources depending on your Parsl config.
 The master configuration names the Parsl config to use. Each example includes a
 ``parsl_configs.py`` template to edit for your system; start from one of these.
-``alframework/parsl_resource_configs`` holds older Darwin and Chicoma profiles,
-kept for reference, whose accounts and executor layouts are out of date.
 
 By default each task handles one structure. When a dynamics engine or QM code
 can process many structures together, :doc:`../user_guide/batching` groups them
@@ -114,14 +104,14 @@ into wider tasks.
 Testing individual stages
 -------------------------
 
-Before long runs, ALF supports stage-level checks:
+Before a run, validate the configuration, preview structures, and check a
+single reference calculation:
 
 .. code-block:: bash
 
+   python -m alframework --master master_config.json --check_config
    python -m alframework --master master_config.json --test_builder
-   python -m alframework --master master_config.json --test_sampler
-   python -m alframework --master master_config.json --test_ml
    python -m alframework --master master_config.json --test_qm
 
-These tests validate each stage independently before running the full active
-learning workflow.
+Use ``--test_ml`` once labeled training shards exist and ``--test_sampler``
+once a model has been trained. See :ref:`stage-test-commands`.

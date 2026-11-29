@@ -1,19 +1,16 @@
 Simple Water
 ============
 
-The simple water example is a compact ALF workflow for a small molecular (water)
-system. It is intended as the first example to copy and adapt when setting up a
-new ALF run. The example connects all major ALF stages:
+Start with ``master_config_cpu.json`` in ``examples/simple_water``. It labels
+16 water dimers with PySCF, trains two small HIPPYNN models, and supports a
+short sampler check. The :doc:`CPU quickstart <../getting_started/quickstart>`
+walks through the commands. Run it on a workstation or inside an existing
+single-node allocation. The ``config_local_cpu`` Parsl configuration runs the
+tasks as local threads on the machine that starts ALF.
 
-1. Build initial water-containing structures (bootstrapping)
-2. Label bootstrap structures with QM engine (ORCA)
-3. Train an initial HIPPYNN ensemble from the labeled data.
-4. Sample new structures with ML-driven molecular dynamics.
-5. Send selected high-uncertainty configurations to ORCA for QM labeling.
-6. Store labeled data in HDF5 files.
-7. Retrain a HIPPYNN ensemble once ``retraining.after`` new converged labels are held.
-
-The files needed to run the example are located in ``examples/simple_water``.
+The same directory includes Slurm profiles for larger, iterative runs with
+ORCA or PySCF. Copy the example into a fresh run directory when switching
+profiles. Each run then has its own stage-test output and campaign files.
 
 .. figure:: ../_static/water.png
    :alt: A cluster of randomly placed water molecules created by the Builder.
@@ -22,19 +19,55 @@ The files needed to run the example are located in ``examples/simple_water``.
 
    A cluster of randomly placed water molecules created by the Builder.
 
-Before You Run
---------------
+.. _water-builder-preview:
 
-Configuration files must be modified in order to run the example on your available compute.
+Preview and adjust the builder
+------------------------------
+
+The builder decides which structures start the dataset, so it's worth seeing
+what a configuration produces before anything is labeled. ``--test_builder``
+runs the builder on the machine that starts ALF, without Parsl, QM, or a
+model, so you can try builder settings on a workstation even for a profile
+meant for Slurm. Compare the quickstart's dimers with the solvent-filled
+clusters of the Slurm profiles:
+
+.. code-block:: bash
+
+   python -m alframework --master master_config_cpu.json --test_builder --builder_count 4 --builder_output_dir preview_cpu
+   python -m alframework --master master_config.json --test_builder --builder_count 4 --builder_output_dir preview_slurm
+
+Each directory holds ``structures.extxyz`` to open in a viewer and
+``report.json``, which records each structure's formula, atom count, cell, and
+target and actual density. ``builder_config_cpu.json`` places one fixed pair
+of waters in a 5 Å cell and caps the size at 6 atoms. ``builder_config.json``
+draws a 6–8 Å cell and fills it with water up to the sampled density, which
+gives 30–40 atoms.
+
+To see what a setting does, change it in a copy of the builder configuration
+and preview again. ``solute_molecule_options`` sets which molecules are always
+placed, ``solvent_molecules`` and ``Rrange`` set how the rest of the cell is
+filled, ``max_atoms`` caps the size, and ``min_dist`` sets the closest allowed
+contact. For example, a ``solute_molecule_options`` of
+``[["water.xyz", "water.xyz", "water.xyz"]]`` with ``max_atoms`` 9 gives water
+trimers. A build that can't satisfy its settings is reported in
+``report.json`` with the reason. See :doc:`../user_guide/builders` for every
+builder field.
+
+.. _water-slurm:
+
+Deploy on Slurm
+---------------
+
+Choose ``master_config.json`` for ORCA or ``master_config_pyscf.json`` for
+:ref:`water-pyscf-slurm`. Both select ``parsl_configs.config_1node``, which
+uses Slurm allocations. Adapt the executor settings to the resources at
+your site before submitting work.
 
 * ``orca_config.json`` contains an ORCA executable path. Replace
   ``QM_run_command`` with the ORCA command available on your machine.
-* ``master_config.json`` points to a Parsl configuration named
-  ``parsl_configs.config_1node``. Edit ``examples/simple_water/parsl_configs.py``
-  or point ``parsl_configuration`` to a different resource config for your
-  cluster. This file is a placeholder template for Parsl executor, Slurm
-  partition, account, QoS, walltime, module, launcher, and worker-count
-  settings; it is not a ready-to-run cluster configuration.
+* Edit ``parsl_configs.py`` to set partitions, accounts, QoS, walltimes,
+  worker environments, launchers, and worker counts. You can also point
+  ``parsl_configuration`` to another resource config.
 * CPU-only resources and GPU ML/sampling resources should usually be
   configured separately. In the template, ORCA/QM tasks use
   ``alf_QM_executor`` while HIPPYNN training and MLMD sampling use
@@ -73,24 +106,25 @@ ML stage
    HIPPYNN model ensemble from the HDF5 data written by ALF. See
    :doc:`../user_guide/ml_interfaces` for the general ML interface pattern.
 
-Recommended Bring-Up Commands
------------------------------
+Check the cluster setup
+-----------------------
 
-Run the stages one at a time before starting a full active-learning loop. From
-the ``examples/simple_water`` directory:
+From the run directory, validate the workflow, preview the builder, and check
+the QM output. These commands select the ORCA profile. Use
+``master_config_pyscf.json`` in their place for a PySCF run.
 
 .. code-block:: bash
 
+   python -m alframework --master master_config.json --check_config
    python -m alframework --master master_config.json --test_builder
    python -m alframework --master master_config.json --test_qm
-   python -m alframework --master master_config.json --test_ml
-   python -m alframework --master master_config.json --test_sampler
 
-The test modes use ``parsl_debug_configuration`` when it is provided in the
-master config. This lets you keep a smaller, faster Parsl configuration for
-environment checks.
+Standalone builder preview runs locally. The QM, ML, and sampler checks use
+``parsl_debug_configuration`` when it is set. The QM check saves its result in
+``qm_test.h5``, separately from the training data.
 
-After the individual stages work, start the active-learning loop:
+Start the active-learning loop to label the bootstrap and train the first
+ensemble:
 
 .. code-block:: bash
 
@@ -98,96 +132,86 @@ After the individual stages work, start the active-learning loop:
 
 ALF writes ``status.txt`` and then continues running the active-learning loop,
 periodically printing queue status for builder, sampler, QM, and ML tasks.
+Once training shards exist, ``--test_ml`` can check training on its own. Once
+the first ensemble has trained, ``--test_sampler`` can load it and test one
+trajectory. Stop the active run before testing against its state, or use a
+separate run directory. See :ref:`stage-test-commands`.
 
-Labeling With PySCF Instead Of ORCA
------------------------------------
+.. _water-pyscf-slurm:
 
-``master_config_pyscf.json`` runs the same workflow with ``pyscf_task``, which needs no separate QM
-program, only PySCF, from ALF's ``pyscf`` extra: ``pip install "alf[pyscf]"``. ``qm_config_pyscf.json`` matches the ORCA configuration's ωB97X/def2-TZVP,
-on the CPU:
+Labeling with PySCF on Slurm
+----------------------------
+
+``master_config_pyscf.json`` uses ``pyscf_task`` and the Slurm executors.
+Install the ``full`` extra for PySCF and HIPPYNN in the worker environments.
+``qm_config_pyscf.json`` uses the ORCA profile's ωB97X/def2-TZVP method on the
+CPU. Keep the quickstart's B3LYP/STO-3G training labels separate from these
+cluster labels.
 
 .. code-block:: json
 
    {"backend": "cpu", "xc": "wb97x", "basis": "def2-tzvp", "density_fit": true, "num_threads": 8,
     "batching": {"mode": "sequential", "batch_size": 4, "max_wait_seconds": 30.0}}
 
-For bring-up, ``"basis": "def2-svp"`` is much quicker; a nine-water cluster took about 25 s on a laptop.
-With GPU4PySCF installed, ``"backend": "gpu"`` is quicker still. PySCF reports eV and eV/Å, so the
+For shorter setup checks, consider ``"basis": "def2-svp"``. Use the chosen
+reference settings consistently when building the training dataset. For GPU
+labeling, install GPU4PySCF and set ``"backend": "gpu"``. PySCF reports eV and eV/Å, so the
 properties have factors of 1.0, and the ground state is stored as ``energy`` and ``forces``:
 
 .. code-block:: json
 
    "properties_list": {"E0": ["energy", "system", 1.0], "F0": ["forces", "atomic", 1.0]}
 
-The run writes to ``h5store_pyscf/``, ``models_pyscf/``, and ``status_pyscf.txt``, so it can share the
-directory with the ORCA run. See :ref:`qm-interfaces-pyscf`.
+The run writes to ``h5store_pyscf/``, ``models_pyscf/``, and
+``status_pyscf.txt``. See :ref:`qm-interfaces-pyscf`.
 
-Batched Builder Variant
------------------------
+.. _water-batched-dynamics:
 
-After the base simple water example is working, the next example to try is the
-batched-builder variant in ``examples/simple_water_multi_builder``. It builds
-the same kind of condensed-phase water boxes with the same sampler, QM, ML, and
-ORCA scratch settings, but changes the builder task and how many initial
-structures each builder task returns.
+Batched building and dynamics
+-----------------------------
 
-The base ``examples/simple_water`` run uses
-``simple_condensed_phase_builder_task``. Each builder task returns one generated
-water box, and ALF sends that structure to one sampler task.
+Once simple water runs, ``examples/simple_water_multi_builder`` introduces
+batching. Each ``simple_multi_condensed_phase_builder_task`` builds five water
+structures. ALF buffers them and submits up to five trajectories to each
+``mlmd_trajectories_task``, and TorchSim advances them together. A partial
+batch can launch after five seconds.
 
-The ``examples/simple_water_multi_builder`` run uses
-``simple_multi_condensed_phase_builder_task``. Each builder task returns a list
-of generated water boxes, and ALF starts a sampler task for each structure in
-that list. In the provided config, ``maximum_builder_structures`` is set to
-``5``, so each builder task creates five independent initial candidates.
-
-To run the batched variant, use the same staged bring-up commands from the
-``examples/simple_water_multi_builder`` directory:
+Try it on CPU first. ``master_config_cpu.json`` uses the quickstart's PySCF
+labels, small HIPPYNN models, and local threads, and adds TorchSim on the CPU.
+Unlike the quickstart, it keeps going after the initial fit, so you can watch
+batched sampling select frames for labeling. Install the ``torchsim`` extra as
+well as ``full``, then from a fresh copy of the example:
 
 .. code-block:: bash
 
-   python -m alframework --master master_config.json --test_builder
-   python -m alframework --master master_config.json --test_qm
-   python -m alframework --master master_config.json --test_ml
-   python -m alframework --master master_config.json --test_sampler
-   python -m alframework --master master_config.json
+   python -m pip install -e ".[full,torchsim]"
+   python -m alframework --master master_config_cpu.json --check_config
+   python -m alframework --master master_config_cpu.json --test_builder --builder_count 5
+   OMP_NUM_THREADS=1 python -m alframework --master master_config_cpu.json
 
-This variant is useful when builder overhead is significant or when you want a
-single builder submission to feed multiple sampler tasks. It does not change the
-chemical system being built or the ORCA scratch directory; it only changes the
-builder task throughput.
+``--check_config`` reports the batch width and that one builder task fills a
+sampler batch. The run labels 15 bootstrap dimers and trains, samples batches
+of five trajectories with that model, labels the frames they select, retrains
+after 10 new labels, and stops at 25, in a few minutes on one core. Each
+sampler task writes one metadata file per trajectory under
+``sampling_cpu/task-*/``.
 
-Batched Sampling Variant
-------------------------
+Models trained on so few labels can differ widely in how much they disagree,
+so ``mlmd_config_cpu.json`` sets ``Fscut`` below that range and every
+trajectory selects a frame. That keeps the demonstration reliable, but it
+isn't a cutoff to use for real models. See :doc:`../user_guide/acquisition`
+for choosing cutoffs.
 
-``examples/simple_water`` also includes two sampler configs that advance many water
-trajectories together on one device: ``mlmd_config_torchsim.json`` for TorchSim and
-``mlmd_config_alchemi.json`` for ALCHEMI. They hold the same MD settings and differ
-only in their engine:
-
-.. code-block:: json
-
-   {
-     "batched_calculator": "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble",
-     "driver": {"strategy": "batched", "engine": "torchsim"},
-     "batching": {"batch_size": 32, "partial_policy": "timeout", "max_wait_seconds": 5.0}
-   }
-
-To use one, install its engine in the sampler worker environment (see
-:doc:`../getting_started/installation`) and change two fields in
-``master_config.json``:
-
-.. code-block:: json
-
-   {
-     "sampler_task": "alframework.samplers.batched_mlmd.mlmd_trajectories_task",
-     "sampler_config_path": "mlmd_config_torchsim.json"
-   }
-
-Each sampler task now holds up to 32 trajectories, so the sampler executor needs
-fewer workers for the same ``parallel_samplers``. See
-:ref:`samplers-multi-trajectory` for the engines and :doc:`../user_guide/batching`
-for sizing.
+For GPUs, ``master_config.json`` keeps the Slurm profile, with ORCA labels and
+TorchSim on the sampler GPUs. Install the ``torchsim`` extra in the sampler
+worker environment with the PyTorch build for your GPU. The Slurm template
+requests four GPUs per sampler node and runs up to one worker per GPU. Adapt
+scheduler requests, worker counts, and ``gpus_per_node`` together for your
+hardware, then follow `Check the cluster setup`_ from a fresh copy of the
+example. ``mlmd_config_alchemi.json`` holds the same settings with the ALCHEMI
+engine; set ``sampler_config_path`` to it and install the ``alchemi`` extra
+to use it. See :ref:`samplers-multi-trajectory` for the engines and
+:doc:`../user_guide/batching` for sizing.
 
 Expected Outputs
 ----------------

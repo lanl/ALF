@@ -7,9 +7,19 @@ placeholders below with values for your site before running.
 """
 
 from parsl.config import Config
-from parsl.executors import HighThroughputExecutor
+from parsl.executors import HighThroughputExecutor, ThreadPoolExecutor
 from parsl.launchers import SimpleLauncher, SingleNodeLauncher
 from parsl.providers import SlurmProvider
+
+
+# Runs every task as a local thread on the machine that starts ALF, for master_config_cpu.json.
+config_local_cpu = Config(
+    executors=[
+        ThreadPoolExecutor(label="alf_sampler_executor", max_threads=1),
+        ThreadPoolExecutor(label="alf_QM_executor", max_threads=1),
+        ThreadPoolExecutor(label="alf_ML_executor", max_threads=1),
+    ],
+)
 
 
 # Replace these placeholders with names from your Slurm cluster.

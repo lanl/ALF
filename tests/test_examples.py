@@ -92,12 +92,42 @@ def test_example_tasks_can_be_imported(path, monkeypatch):
         assert callable(getattr(loaded, name))
 
 
-@pytest.mark.parametrize("name", ["mlmd_config_torchsim.json", "mlmd_config_alchemi.json"])
+@pytest.mark.parametrize("name", ["mlmd_config.json", "mlmd_config_alchemi.json", "mlmd_config_cpu.json"])
 def test_packed_water_configs_are_valid(name):
-    config = read(ROOT / "examples/simple_water" / name)
+    config = read(ROOT / "examples/simple_water_multi_builder" / name)
     assert driver_settings(config)["strategy"] == "batched"
     batching_settings(config)
     acquisition_settings(config)
+
+
+def test_simple_water_samples_one_structure_per_task():
+    folder = ROOT / "examples" / "simple_water"
+    for master in sorted(folder.glob("master_config*.json")):
+        config = read(master)
+        assert config["sampler_task"] == "alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task", master.name
+        assert "maximum_builder_structures" not in config, master.name
+
+
+@pytest.mark.parametrize("name", ["master_config.json", "master_config_cpu.json"])
+def test_multi_builder_water_uses_packed_torchsim_dynamics(name):
+    folder = ROOT / "examples" / "simple_water_multi_builder"
+    master = read(folder / name)
+    sampler = read(folder / master["sampler_config_path"])
+    driver = driver_settings(sampler)
+    assert master["sampler_task"] == "alframework.samplers.batched_mlmd.mlmd_trajectories_task"
+    assert driver["strategy"] == "batched" and driver["engine"] == "torchsim"
+    assert driver["batching"]["batch_size"] == master["maximum_builder_structures"] == 5
+    assert driver["batching"]["partial_policy"] == "timeout"
+    assert sampler["batched_calculator"] == "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble"
+    assert labeling_batch_settings(read(folder / master["QM_config_path"])) is None
+
+
+def test_multi_builder_alchemi_config_differs_only_in_engine():
+    folder = ROOT / "examples" / "simple_water_multi_builder"
+    torchsim, alchemi = read(folder / "mlmd_config.json"), read(folder / "mlmd_config_alchemi.json")
+    assert alchemi.pop("driver") == {"strategy": "batched", "engine": "alchemi"}
+    torchsim.pop("driver")
+    assert alchemi == torchsim
 
 
 @pytest.mark.parametrize("name", ["qm_config_teacher_mace.json", "qm_config_teacher_uma.json"])
@@ -123,7 +153,9 @@ def test_cluster_examples_build_non_periodic_structures(master):
     assert builder["periodic"] is False
 
 
-@pytest.mark.parametrize("master", ["simple_water/master_config_pyscf.json", "periodic_water/master_config.json"])
+@pytest.mark.parametrize("master", ["simple_water/master_config_cpu.json", "simple_water/master_config_pyscf.json",
+                                    "simple_water_multi_builder/master_config_cpu.json",
+                                    "periodic_water/master_config.json"])
 def test_pyscf_example_configs_are_valid(master):
     from alframework.qm_interfaces.pyscf import validate_pyscf_config
 
@@ -241,6 +273,7 @@ def test_cpp_bundled_reference_is_consistent(record_path, monkeypatch):
     xyz = record_path.with_name(record["reference"])
     assert xyz.name == f"cpp{ring}_s0.xyz" and record["ring_size"] == ring
     assert hashlib.sha256(xyz.read_bytes()).hexdigest() == record["reference_sha256"]
+    assert record["source"] == "Gas-phase S0 geometry optimization"
     assert record["success"] and record["optimizer_converged"] and record["selected_state"] == 0
     assert record["energy_offset_eV"] == pytest.approx(
         record["ground_energy_hartree"] * record["hartree_to_ev"], abs=1e-8)

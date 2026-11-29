@@ -831,7 +831,7 @@ Related Examples
      - Single condensed-phase water candidate per builder task.
    * - ``examples/simple_water_multi_builder``
      - ``alframework.builders.builders.simple_multi_condensed_phase_builder_task``
-     - Batched version of the simple water builder.
+     - Up to five water clusters per builder task, feeding :ref:`water-batched-dynamics`.
    * - ``examples/molten_salt``
      - ``alframework.builders.builders.atomic_system_task``
      - Charge-neutral random ionic atomic systems.

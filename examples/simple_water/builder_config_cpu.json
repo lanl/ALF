@@ -1,0 +1,12 @@
+{
+  "molecule_library_path": "fragment_library/",
+  "solute_molecule_options": [["water.xyz", "water.xyz"]],
+  "cell_range": [[5.0, 5.0], [5.0, 5.0], [5.0, 5.0]],
+  "Rrange": [0.2, 0.3],
+  "min_dist": 1.25,
+  "max_patience": 500,
+  "center_first_molecule": true,
+  "max_atoms": 6,
+  "shake": 0.05,
+  "periodic": false
+}

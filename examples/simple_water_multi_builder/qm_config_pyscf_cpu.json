@@ -1,0 +1,6 @@
+{
+  "backend": "cpu",
+  "xc": "b3lyp",
+  "basis": "sto-3g",
+  "num_threads": 1
+}

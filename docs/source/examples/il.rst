@@ -66,9 +66,10 @@ From ``examples/IL``:
 
    python -m alframework --master master_config.json --test_builder
    python -m alframework --master master_config.json --test_qm
-   python -m alframework --master master_config.json --test_ml
-   python -m alframework --master master_config.json --test_sampler
    python -m alframework --master master_config.json
+
+Once the bootstrap has produced training data and a model, see
+:ref:`stage-test-commands` to check training or sampling separately.
 
 Configuration Files
 -------------------

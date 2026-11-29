@@ -5,9 +5,10 @@ ALF can run active learning over several electronic states of a molecule: it
 labels every state with QM, trains one HIPPYNN ensemble with a head per state, and
 runs dynamics on a chosen state.
 
-Excited-state workflows are limited to nonperiodic molecules, and training needs
-every structure in the dataset to have the same atoms in the same order. The
-stages fit together like this:
+Excited-state workflows use nonperiodic molecules. By default, all training
+structures must have the same atomic numbers in the same order. Enable
+``mixed_molecules`` to train on several molecular compositions, including
+different atom counts. The stages fit together like this:
 
 .. list-table::
    :header-rows: 1
@@ -32,7 +33,8 @@ stages fit together like this:
 The snippets below are fragments. For complete runs, see
 :doc:`../examples/acac_excited_pyseqm`, which uses PySEQM, and
 :doc:`../examples/cpp_excited_gpu4pyscf`, which uses GPU4PySCF with an optional
-solvent.
+solvent. The `SMILES-panel example <https://github.com/lanl/ALF/tree/development/examples/molecular_excited_states>`__
+uses the mixed-molecule training mode.
 
 Property Names
 --------------

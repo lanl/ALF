@@ -77,8 +77,7 @@ def import_reference(source, destination=HERE):
         'ring_size': ring,
         'reference': xyz.name,
         'reference_sha256': _sha256(xyz),
-        'source': '/'.join(source.parts[source.parts.index('excited_state_campaign'):])
-                  if 'excited_state_campaign' in source.parts else str(source),
+        'source': 'Gas-phase S0 geometry optimization',
         'source_result_sha256': _sha256(record_path),
         'success': True,
         'optimizer_converged': True,

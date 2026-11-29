@@ -164,8 +164,8 @@ Dynamics engines
    The original constraints are carried through to the returned geometry. Screening and uncertainty
    use raw model forces, including forces on fixed atoms.
 
-   ``examples/simple_water`` includes ``mlmd_config_torchsim.json`` and
-   ``mlmd_config_alchemi.json``; see :doc:`../examples/simple_water`.
+   See :ref:`water-batched-dynamics` for a complete example with TorchSim on CPU or GPU.
+   ``examples/simple_water_multi_builder`` also includes ``mlmd_config_alchemi.json`` for ALCHEMI.
 
 Other differences from ``simple_mlmd_sampling_task``:
 
@@ -829,8 +829,8 @@ Related Examples
      - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
      - HIPPYNN ensemble MLMD sampling.
    * - ``examples/simple_water_multi_builder``
-     - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
-     - Same sampler as simple water; builder throughput changes.
+     - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
+     - Up to five trajectories per task with TorchSim. See :ref:`water-batched-dynamics`.
    * - ``examples/molten_salt``
      - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
      - MLMD sampling for periodic ionic systems.
@@ -846,10 +846,6 @@ Related Examples
    * - UDD workflows
      - ``alframework.samplers.udd_sampling.simple_udd_sampling_task``
      - Biased MLMD sampling toward high ensemble energy uncertainty.
-   * - ``examples/simple_water``, TorchSim and ALCHEMI configs
-     - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
-     - Batched sampling with ``mlmd_config_torchsim.json`` or
-       ``mlmd_config_alchemi.json``.
 
 Sampler API Links
 -----------------

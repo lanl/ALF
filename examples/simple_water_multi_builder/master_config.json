@@ -9,7 +9,7 @@
 	"builder_task":"alframework.builders.builders.simple_multi_condensed_phase_builder_task",
 	"builder_config_path":"builder_config.json",
 	"maximum_builder_structures":5,
-	"sampler_task":"alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task",
+	"sampler_task":"alframework.samplers.batched_mlmd.mlmd_trajectories_task",
 	"sampler_config_path":"mlmd_config.json",
 	"properties_list": {"energy":["energy","system",1.0],"forces":["forces","atomic",1.0],"dipole":["dipole","system",1.0]},
 	"status_path":"status.txt",
@@ -20,7 +20,7 @@
 	"bootstrap_set": 500,
 	"parsl_configuration":"parsl_configs.config_1node",
 	"parsl_debug_configuration":"parsl_configs.config_debug",
-	"gpus_per_node":2,
+	"gpus_per_node":4,
 	"QM_scratch_dir":"orca_scratch/",
 	"plotting_utility":"alframework.tools.plotting.analysis_plot",
 	"plot_dir":"status_plots/"

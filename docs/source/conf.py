@@ -4,15 +4,11 @@
 # list see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
-# -- Path setup --------------------------------------------------------------
+import os
+from uuid import uuid4
 
-# If extensions (or modules to document with autodoc) are in another directory,
-# add these directories to sys.path here. If the directory is relative to the
-# documentation root, use os.path.abspath to make it absolute, like shown here.
-#
-# import os
-# import sys
-# sys.path.insert(0, os.path.abspath('.'))
+import parsl
+from sphinx.errors import SphinxError
 
 
 # -- Project information -----------------------------------------------------
@@ -30,7 +26,7 @@ release = '0.1.0'
 # Add any Sphinx extension module names here, as strings. They can be
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
-extensions = ["sphinx.ext.autodoc", "sphinx.ext.napoleon", "sphinx_rtd_theme", "sphinx.ext.viewcode"]
+extensions = ["sphinx.ext.autodoc", "sphinx.ext.napoleon", "sphinx_rtd_theme"]
 add_module_names = False
 # ALF imports PyTorch and HIPPYNN inside functions, except ml_interfaces.hippynn.final_evaluation, which builds on HIPPYNN's graph classes
 # when imported; the docs build doesn't install either.
@@ -39,9 +35,6 @@ autodoc_mock_imports = ["anitraintools", "ase_interface", "tqdm", "rdkit", "torc
 # @python_app replaces each ALF task with a Parsl app object, which autodoc skips.
 # Keep the plain function during the docs build, so that tasks appear on API pages
 # with their real signatures and docstrings.
-import parsl
-
-
 def _keep_plain_function(function=None, **_):
     return function if function is not None else lambda func: func
 
@@ -80,6 +73,12 @@ html_theme_options = {
 html_static_path = ['_static']
 html_css_files = ['custom.css']
 
+# The Pages deploy sets ALF_DOCS_DEVELOPMENT when it builds development's docs, which
+# are served under dev/. _templates/layout.html then shows a banner pointing to main's.
+html_context = {
+    "alf_stable_docs_url": "https://lanl.github.io/ALF/" if os.environ.get("ALF_DOCS_DEVELOPMENT") else None,
+}
+
 
 def _inference_mode_signature(_app, obj, _bound_method):
     """Recover the wrapped signature when autodoc mocks torch.inference_mode."""
@@ -98,5 +97,25 @@ def _inference_mode_signature(_app, obj, _bound_method):
     obj.__signature__ = original
 
 
+def _check_signature_environment(app, _what, name, _obj, _options, signature, return_annotation):
+    marker = os.environ["ALF_SPHINX_ENV_MARKER"]
+    if marker in (signature or "") or marker in (return_annotation or ""):
+        app._alf_unsafe_signature = name
+        return "()", None
+
+
+def _reject_unsafe_document(app, _doctree):
+    # Autodoc turns exceptions raised by its signature callbacks into warnings.
+    # Abort while reading the document, before either build job can write it.
+    if app._alf_unsafe_signature is not None:
+        raise SphinxError(f"Autodoc signature for {app._alf_unsafe_signature} includes the build environment.")
+
+
 def setup(app):
+    # Sphinx renders default argument values in signatures. Detect an environment
+    # dump without including the signature or any build variables in the error.
+    os.environ["ALF_SPHINX_ENV_MARKER"] = uuid4().hex
+    app._alf_unsafe_signature = None
     app.connect("autodoc-before-process-signature", _inference_mode_signature)
+    app.connect("autodoc-process-signature", _check_signature_environment)
+    app.connect("doctree-read", _reject_unsafe_document)

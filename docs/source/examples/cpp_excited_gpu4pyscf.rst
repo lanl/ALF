@@ -48,15 +48,14 @@ Before You Run
 * Training uses HIPPYNN's Triton message-passing backend on a compatible NVIDIA GPU.
   Install Triton compatible with the worker's PyTorch/CUDA stack. The network, loss,
   and PyTorch optimizer are unchanged by the kernel selection; dense ``pytorch``
-  needs substantially more memory for this HIP-HOP configuration. See the memory
-  qualification below before changing the kernel or batch size.
+  can need more memory for this HIP-HOP configuration. See `Size the run`_
+  before changing the kernel or batch size.
 * **QM workers need native cuTENSOR.** Install a wheel matching your CUDA runtime, and
   put the wheel's ``cutensor/lib`` directory on ``LD_LIBRARY_PATH`` through
-  ``ALF_QM_WORKER_INIT``. ``gpu4pyscf_label_task`` fails before calculating if it's
-  missing, because CPP9 coupling calculations run out of memory on a 40 GB GPU without
-  it. This example has been run with GPU4PySCF 1.9.1, PySCF 2.15.0, CuPy 14.2.0, and
-  ``cutensor-cu12`` 2.8.1 with a CUDA 12 worker environment.
-* Plan for a large GPU. See the memory notes below.
+  ``ALF_QM_WORKER_INIT``. ``gpu4pyscf_label_task`` checks for cuTENSOR before
+  calculating. It reduces the memory needed for GPU contractions.
+* Check how much GPU memory one label needs before launching a run. See
+  `Size the run`_.
 
 Prepare A Run
 -------------
@@ -67,7 +66,7 @@ unchanged. It runs on a CPU and submits nothing.
 .. code-block:: bash
 
    cd examples/CPP_excited_gpu4pyscf
-   python prepare.py --ring-size 9 --solvent dcm --output-dir /scratch/cpp9 --generate-seeds
+   python prepare.py --ring-size 9 --solvent dcm --output-dir "$PWD/cpp9_run" --generate-seeds
 
 .. list-table::
    :header-rows: 1
@@ -101,8 +100,8 @@ unchanged. It runs on a CPU and submits nothing.
    * - ``--model``
      - ``hiphop64``
      - Network: ``hiphop64``, ``hiphop100``, ``hiphop145``, ``hipnn64``, or
-       ``hipnn100``. The production batches were qualified for CPP9/HIP-HOP64;
-       benchmark another profile or ring size before using the same batches.
+       ``hipnn100``. Measure memory for the selected network and ring size
+       before choosing batch sizes.
    * - ``--reference``, ``--energy-offset-ev``
      - None
      - For another ring size, a minimized S0 XYZ file and its energy offset. Don't reuse
@@ -110,7 +109,7 @@ unchanged. It runs on a CPU and submits nothing.
 
 The included references are gas-phase minima, and ``--solvent dcm`` uses them too.
 All are CAM-B3LYP/6-31G, density-fitted S0 optimizations with the theory in
-``QM_config.json``. Each ``references/cppN_s0.json`` records its source, energy,
+``QM_config.json``. Each ``references/cppN_s0.json`` records the reference method, energy,
 residual gradient and the ``energy_offset_eV`` that ``prepare.py`` writes into
 ``QM_config.json``. To add a size, optimize its S0 geometry with the same theory, then
 bundle it with ``python references/import_s0_reference.py /path/to/campaign/cppN``. The
@@ -308,53 +307,29 @@ equilibrium linear-response PCM. The ``vertical_*`` properties come from a separ
 nonequilibrium solve and are meant for vertical spectra. Each DCM label takes longer
 than a gas-phase one, because of the solvent and the extra solve.
 
-Memory
-------
+Size the run
+------------
 
-These are measurements on a 40 GB A100, for CPP9:
+Start with ``--test_qm`` on a representative geometry using the production
+solvent and coupling settings. Observe peak GPU memory and check that all
+requested states and properties are present. Repeat this check if you increase
+the ring size or number of coupled states.
 
-* **QM:** a gas-phase label reached about 39 GiB, close to the card's limit, so a harder
-  geometry may not fit. A CPP6 label reached about 30 GiB.
-* **Larger rings:** in an earlier TDDFT benchmark on the same card, a CPP11 label ran out
-  of memory when the three coupling pairs were solved together. It only fit when the
-  pairs were solved one after another, which this example's labeler does not do. Before a
-  CPP10 or larger campaign, label one seed as a test, or use a larger GPU.
-* **Training with the default** ``hiphop64`` **and Triton:** all four members completed
-  three epochs on 1,000 real DCM bootstrap labels, including evaluation and checkpoint
-  reloads, with training/evaluation batch 200. Peak sampled device use was 31.8 GiB.
-  A maximum of 200 epochs is configured. Earlier step timings projected about 14.6
-  hours for 200 epochs at 40,000 training structures, including evaluation and a 20%
-  overhead allowance; a full 50,000-label training hasn't established that walltime.
-* **Kernel selection matters:** dense ``pytorch`` at the same batch tried to allocate
-  a single 51.3 GiB intermediate and ran out of memory. HIPPYNN's ``triton`` backend
-  computes the same message-passing operations without that dense intermediate;
-  the architecture, loss and optimizer are unchanged. Floating-point reductions
-  can differ slightly, and this capacity test doesn't establish predictive accuracy.
-  The old example benchmark didn't apply the configured kernel, so its estimates
-  didn't qualify dense PyTorch. Both benchmark entry points now explicitly select
-  their kernel; ``benchmark_training.py`` records the requested and active kernel.
-* **Distance settings:** ``dist_soft_min`` 0.85, ``dist_soft_max`` 5.5, and
-  ``dist_hard_max`` 8 Angstrom. The first sensing function sits near the shortest
-  distance the topology check allows, and the last covers contacts between neighboring
-  phenyls. With two interaction layers, information still travels about 16 Angstrom,
-  more than CPP9's largest interatomic distance of 14.6 Angstrom. At 8 Angstrom a CPP9
-  structure has 1,670 pairs rather than 3,170. On CPU at batch 16, this made a training
-  step about 25% faster and an evaluation step about 40% faster. Rerun
-  ``benchmark_training.py``, or
-  ``python -m alframework.benchmark --run-dir`` on a prepared run (see :doc:`../user_guide/gpu_sizing`), to measure
-  them. The cutoff sets the network, so choose it before a campaign's first training.
-* **Other networks and ring sizes:** the default batches aren't qualified for every
-  profile. Measure the selected kernel, precision, energy/force graph and representative
-  geometries before increasing width, ring size, or batch size.
+Use ``benchmark_training.py`` or ``python -m alframework.benchmark --run-dir``
+on a prepared run to compare training and evaluation batch sizes. See
+:doc:`../user_guide/gpu_sizing`. Use the same network, kernel, precision, and
+force settings planned for training. Confirm the chosen sizes with a short fit,
+evaluation, and checkpoint reload on real labels. Check validation errors when
+changing the batch size or learning rate.
 
-Dataset size mainly affects host memory and epoch time; GPU memory depends strongly
-on the batch and its neighbor counts. Run a short real four-member training as well
-as synthetic timing cases. The learning rate hasn't been retuned for batch 200;
-check validation errors before treating this recipe as an accuracy recommendation.
-The portable Parsl template caps roles at eight QM nodes, one training node and one
-sampling node, and releases idle nodes after 15 minutes. Configure the account,
-partition, addresses and allowed port ranges for the actual cluster, and verify
-worker connectivity and CUDA usability on every allocated training GPU.
+The model's distance cutoffs control the number of interacting pairs and the
+size of the intermediates. Choose the cutoffs before the first training and
+check that they cover the contacts you want the model to describe. GPU memory
+also depends on the geometries in a batch. A larger dataset primarily increases
+host memory use and time per epoch.
+
+Set the worker count for each role and verify that workers can connect to
+the coordinator and use their allocated devices. See :doc:`../user_guide/parsl`.
 
 Expected Outputs
 ----------------

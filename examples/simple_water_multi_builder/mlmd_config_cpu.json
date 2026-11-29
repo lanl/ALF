@@ -1,0 +1,22 @@
+{
+  "device": "cpu",
+  "batched_calculator": "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble",
+  "driver": {"strategy": "batched", "engine": "torchsim"},
+  "batching": {"batch_size": 5, "partial_policy": "timeout", "max_wait_seconds": 5.0},
+  "MLMD_calculator_options": {"well_params": {"r_start": 4.0, "force": 0.1}},
+  "translate_to_center": true,
+  "dt": 0.25,
+  "maxt": 0.05,
+  "Ncheck": 5,
+  "Escut": 20.0,
+  "Fscut": 0.005,
+  "distcut": 0.7,
+  "srt_temp": [300.0, 300.0],
+  "end_temp": [300.0, 300.0],
+  "amp_temp": [0.0, 0.0],
+  "per_temp": [1.0, 1.0],
+  "amp_dens": null,
+  "per_dens": null,
+  "end_dens": null,
+  "meta_dir": "sampling_cpu/"
+}

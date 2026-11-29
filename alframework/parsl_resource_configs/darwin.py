@@ -1,12 +1,14 @@
-"""Older Darwin Parsl profiles, kept for reference. Their accounts and executor layouts are out
-of date; start a new run from an example's ``parsl_configs.py`` template instead.
+"""Legacy Slurm profiles kept for import compatibility.
+
+Set ``ALF_ACCOUNT`` if the scheduler requires an account. For new runs, start
+with an example's ``parsl_configs.py`` and adapt it for your system.
 """
+import os
+
 import parsl
 from parsl.config import Config
 from parsl.executors import HighThroughputExecutor
-from parsl.addresses import address_by_interface
 
-# For IC/NERSC:
 from parsl.providers import SlurmProvider
 from parsl.launchers import SrunLauncher
 from parsl.launchers import SingleNodeLauncher
@@ -17,17 +19,12 @@ config_atdm_ml = Config(
         HighThroughputExecutor(
             label='alf_QM_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'atdm-ml',
+                partition='atdm-ml',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 2,
@@ -54,17 +51,12 @@ config_atdm_ml = Config(
         HighThroughputExecutor(
             label='alf_QM_standby_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'atdm-ml',
+                partition='atdm-ml',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 0,
@@ -91,18 +83,13 @@ config_atdm_ml = Config(
         HighThroughputExecutor(
             label='alf_ML_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'atdm-ml',
+                partition='atdm-ml',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 2,
@@ -129,17 +116,12 @@ config_atdm_ml = Config(
         HighThroughputExecutor(
             label='alf_sampler_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=8,
             #cpu_affinity='alternating',
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'atdm-ml',
+                partition='atdm-ml',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -171,18 +153,13 @@ config_atdm_ml_short = Config(
         HighThroughputExecutor(
             label='alf_QM_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'atdm-ml',
+                partition='atdm-ml',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 2,
@@ -209,18 +186,13 @@ config_atdm_ml_short = Config(
         HighThroughputExecutor(
             label='alf_QM_standby_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'atdm-ml',
+                partition='atdm-ml',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 2,
@@ -247,17 +219,12 @@ config_atdm_ml_short = Config(
         HighThroughputExecutor(
             label='alf_ML_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'atdm-ml',
+                partition='atdm-ml',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 2,
@@ -284,16 +251,11 @@ config_atdm_ml_short = Config(
         HighThroughputExecutor(
             label='alf_sampler_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=8,
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'atdm-ml',
+                partition='atdm-ml',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -328,18 +290,13 @@ shared_1node= Config(
             #our parallel qm job gets multiple nodes, but leave nodes_per_block=1 so 
             #that parsl  doesn't assign multiple tasks
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=36,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'skylake-gold',
+                partition='skylake-gold',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 2,
@@ -366,18 +323,13 @@ shared_1node= Config(
         HighThroughputExecutor(
             label='alf_ML_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'shared-gpu-ampere',
+                partition='shared-gpu-ampere',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -406,17 +358,12 @@ shared_1node= Config(
         HighThroughputExecutor(
             label='alf_sampler_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=4,
             #cpu_affinity='alternating',
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'shared-gpu-ampere',
+                partition='shared-gpu-ampere',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 2,

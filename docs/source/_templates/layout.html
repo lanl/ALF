@@ -1,0 +1,11 @@
+{% extends "!layout.html" %}
+{%- block document %}
+{%- if alf_stable_docs_url %}
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="{{ alf_stable_docs_url }}">{{ alf_stable_docs_url }}</a>.</p>
+</div>
+{%- endif %}
+{{ super() }}
+{%- endblock %}

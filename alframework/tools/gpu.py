@@ -18,7 +18,7 @@ def mask_entries(mask):
     return [entry.strip() for entry in mask.split(',') if entry.strip()]
 
 
-def normalize_amd_visibility(environ=os.environ, amd=None):
+def normalize_amd_visibility(environ=None, amd=None):
     """On an AMD GPU node, drop a ``CUDA_VISIBLE_DEVICES`` that only repeats ``ROCR_VISIBLE_DEVICES``.
 
     Parsl's HighThroughputExecutor gives a worker accelerator ``N`` by setting both masks to ``N``. On AMD,
@@ -27,8 +27,10 @@ def normalize_amd_visibility(environ=os.environ, amd=None):
     adds nothing there, so it is removed. NVIDIA nodes, where ``CUDA_VISIBLE_DEVICES`` is the mask that
     counts, and every other combination are left alone. ``amd`` defaults to whether the AMD GPU driver
     (``/dev/kfd``) is present. This must run before the process first uses the GPU runtime, which reads the
-    masks once; importing ``alframework`` runs it. Returns whether the environment changed.
+    masks once; importing ``alframework`` runs it. ``environ`` defaults to the current process
+    environment. Returns whether the environment changed.
     """
+    environ = os.environ if environ is None else environ
     rocr, cuda = environ.get('ROCR_VISIBLE_DEVICES'), environ.get('CUDA_VISIBLE_DEVICES')
     if not rocr or cuda is None or environ.get('HIP_VISIBLE_DEVICES') is not None:
         return False
@@ -40,13 +42,14 @@ def normalize_amd_visibility(environ=os.environ, amd=None):
     return True
 
 
-def _assigned_masks(environ=os.environ, *, amd=False):
+def _assigned_masks(environ=None, *, amd=False):
     """Runtime-relevant GPU assignments, or none when an effective mask hides every GPU.
 
     NVIDIA uses only the CUDA mask. On AMD, ROCr narrows the devices first, then HIP uses its own mask
     if set, otherwise the CUDA mask. An intentional hiding mask at either active layer takes precedence
     over an inherited assignment at the other layer.
     """
+    environ = os.environ if environ is None else environ
     variables = ('CUDA_VISIBLE_DEVICES',)
     if amd:
         inner = 'HIP_VISIBLE_DEVICES' if 'HIP_VISIBLE_DEVICES' in environ else 'CUDA_VISIBLE_DEVICES'

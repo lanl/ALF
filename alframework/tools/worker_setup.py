@@ -120,10 +120,12 @@ def _setup_lines(env_tarball, node_dir, local_caches, cupy_cache, env_python):
     return lines, python
 
 
-def setup_from_environment(role_prefix, environ=os.environ, all_nodes=False):
+def setup_from_environment(role_prefix, environ=None, all_nodes=False):
     """Read the templates' variables: ``ALF_ENV_TARBALL`` (or ``<role_prefix>_ENV_TARBALL``),
     ``ALF_ENV_PYTHON``, ``ALF_NODE_LOCAL_DIR``, ``ALF_NODE_LOCAL_CACHES``, ``ALF_CUPY_CACHE_DIR``, and
-    ``ALF_THP_DISABLE``. ``all_nodes`` is passed to ``worker_setup``, for multi-node blocks."""
+    ``ALF_THP_DISABLE``. ``environ`` defaults to the current process environment.
+    ``all_nodes`` is passed to ``worker_setup``, for multi-node blocks."""
+    environ = os.environ if environ is None else environ
     flags = {}
     for name in ('ALF_NODE_LOCAL_CACHES', 'ALF_THP_DISABLE'):
         value = environ.get(name, '').strip().lower()

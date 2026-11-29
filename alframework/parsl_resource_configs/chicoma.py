@@ -1,12 +1,14 @@
-"""Older Chicoma Parsl profiles, kept for reference. Their accounts and executor layouts are out
-of date; start a new run from an example's ``parsl_configs.py`` template instead.
+"""Legacy Slurm profiles kept for import compatibility.
+
+Set ``ALF_ACCOUNT`` if the scheduler requires an account. For new runs, start
+with an example's ``parsl_configs.py`` and adapt it for your system.
 """
+import os
+
 import parsl
 from parsl.config import Config
 from parsl.executors import HighThroughputExecutor
-from parsl.addresses import address_by_interface
 
-# For IC/NERSC:
 from parsl.providers import SlurmProvider
 from parsl.launchers import SrunLauncher
 from parsl.launchers import SingleNodeLauncher
@@ -20,18 +22,13 @@ config_standard = Config(
             #our parallel qm job gets multiple nodes, but leave nodes_per_block=1 so 
             #that parsl  doesn't assign multiple tasks
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'standard',
+                partition='standard',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 50,
@@ -40,7 +37,7 @@ config_standard = Config(
                 #workers_per_node=1,
 
                 # string to prepend to #SBATCH blocks in the submit
-                scheduler_options='#SBATCH --ntasks-per-node=36 --nodes=1 -A w23_ml4chem',
+                scheduler_options='#SBATCH --ntasks-per-node=36 --nodes=1',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -61,18 +58,13 @@ config_standard = Config(
             #our parallel qm job gets multiple nodes, but leave nodes_per_block=1 so 
             #that parsl  doesn't assign multiple tasks
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'standard',
+                partition='standard',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 50,
@@ -81,7 +73,7 @@ config_standard = Config(
                 #workers_per_node=1,
 
                 # string to prepend to #SBATCH blocks in the submit
-                scheduler_options='#SBATCH --ntasks-per-node=36 --nodes=1 -A w23_ml4chem --qos standby',
+                scheduler_options='#SBATCH --ntasks-per-node=36 --nodes=1 --qos standby',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -99,18 +91,13 @@ config_standard = Config(
         HighThroughputExecutor(
             label='alf_ML_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu',
+                partition='gpu',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -120,7 +107,7 @@ config_standard = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g',
+                scheduler_options='#SBATCH --nodes=1 -p gpu',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -138,17 +125,12 @@ config_standard = Config(
         HighThroughputExecutor(
             label='alf_sampler_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=4,
             #cpu_affinity='alternating',
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu',
+                partition='gpu',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 5,
@@ -158,7 +140,7 @@ config_standard = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g --qos=standby ---time-min=00:10:00',
+                scheduler_options='#SBATCH --nodes=1 -p gpu --qos=standby ---time-min=00:10:00',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -176,17 +158,12 @@ config_standard = Config(
         HighThroughputExecutor(
             label='alf_sampler_standby_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=4,
             #cpu_affinity='alternating',
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu',
+                partition='gpu',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 5,
@@ -196,7 +173,7 @@ config_standard = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g',
+                scheduler_options='#SBATCH --nodes=1 -p gpu',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -222,18 +199,13 @@ config_gpu = Config(
             #our parallel qm job gets multiple nodes, but leave nodes_per_block=1 so 
             #that parsl  doesn't assign multiple tasks
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu',
+                partition='gpu',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 20,
@@ -242,7 +214,7 @@ config_gpu = Config(
                 #workers_per_node=1,
 
                 # string to prepend to #SBATCH blocks in the submit
-                scheduler_options='#SBATCH --ntasks-per-node=32 --nodes=4 -A w23_ml4chem_g',
+                scheduler_options='#SBATCH --ntasks-per-node=32 --nodes=4',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -263,18 +235,13 @@ config_gpu = Config(
             #our parallel qm job gets multiple nodes, but leave nodes_per_block=1 so 
             #that parsl  doesn't assign multiple tasks
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu',
+                partition='gpu',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 20,
@@ -283,7 +250,7 @@ config_gpu = Config(
                 #workers_per_node=1,
 
                 # string to prepend to #SBATCH blocks in the submit
-                scheduler_options='#SBATCH --ntasks-per-node=32 --nodes=4 -A w23_ml4chem_g --qos=standby ---time-min=01:00:00',
+                scheduler_options='#SBATCH --ntasks-per-node=32 --nodes=4 --qos=standby ---time-min=01:00:00',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -301,18 +268,13 @@ config_gpu = Config(
         HighThroughputExecutor(
             label='alf_ML_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu',
+                partition='gpu',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -322,7 +284,7 @@ config_gpu = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g',
+                scheduler_options='#SBATCH --nodes=1 -p gpu',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -340,17 +302,12 @@ config_gpu = Config(
         HighThroughputExecutor(
             label='alf_sampler_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=4,
             #cpu_affinity='alternating',
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu',
+                partition='gpu',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -360,7 +317,7 @@ config_gpu = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g',
+                scheduler_options='#SBATCH --nodes=1 -p gpu',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -384,18 +341,13 @@ config_debug = Config(
         HighThroughputExecutor(
             label='alf_QM_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'debug',
+                partition='debug',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 2,
@@ -404,7 +356,7 @@ config_debug = Config(
                 #workers_per_node=1,
 
                 # string to prepend to #SBATCH blocks in the submit
-                scheduler_options='#SBATCH --ntasks-per-node=36 --nodes=1 -A w23_ml4chem --qos=debug --reservation=debug',
+                scheduler_options='#SBATCH --ntasks-per-node=36 --nodes=1 --qos=debug',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -422,18 +374,13 @@ config_debug = Config(
         HighThroughputExecutor(
             label='alf_ML_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu_debug',
+                partition='gpu_debug',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -443,7 +390,7 @@ config_debug = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g --qos=debug --reservation=gpu_debug',
+                scheduler_options='#SBATCH --nodes=1 -p gpu --qos=debug',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -461,17 +408,12 @@ config_debug = Config(
         HighThroughputExecutor(
             label='alf_sampler_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=4,
             #cpu_affinity='alternating',
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu_debug',
+                partition='gpu_debug',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -481,7 +423,7 @@ config_debug = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g --qos=debug --reservation=gpu_debug',
+                scheduler_options='#SBATCH --nodes=1 -p gpu --qos=debug',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -504,18 +446,13 @@ config_debug_hybrid = Config(
         HighThroughputExecutor(
             label='alf_QM_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'standard',
+                partition='standard',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 50,
@@ -524,7 +461,7 @@ config_debug_hybrid = Config(
                 #workers_per_node=1,
 
                 # string to prepend to #SBATCH blocks in the submit
-                scheduler_options='#SBATCH --ntasks-per-node=36 --nodes=4 -A w23_ml4chem',
+                scheduler_options='#SBATCH --ntasks-per-node=36 --nodes=4',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -542,18 +479,13 @@ config_debug_hybrid = Config(
         HighThroughputExecutor(
             label='alf_ML_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=1,
             #cpu_affinity='alternating',
 
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu_debug',
+                partition='gpu_debug',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -563,7 +495,7 @@ config_debug_hybrid = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g --qos=debug --reservation=gpu_debug',
+                scheduler_options='#SBATCH --nodes=1 -p gpu --qos=debug',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -581,17 +513,12 @@ config_debug_hybrid = Config(
         HighThroughputExecutor(
             label='alf_sampler_executor',
 
-            # Optional: the network interface on the login node to
-            # which compute nodes can communicate
-            #address=address_by_interface('bond0.144'),
             max_workers_per_node=4,
             #cpu_affinity='alternating',
 
             provider=SlurmProvider(
-                # Partition / QOS
-                #'regular',
-                #'ml4chem',
-                'gpu_debug',
+                partition='gpu_debug',
+                account=os.environ.get('ALF_ACCOUNT') or None,
                 init_blocks = 0,
                 min_blocks = 0,
                 max_blocks = 1,
@@ -601,7 +528,7 @@ config_debug_hybrid = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu -A w23_ml4chem_g --qos=debug --reservation=gpu_debug',
+                scheduler_options='#SBATCH --nodes=1 -p gpu --qos=debug',
 
                 # Command to be run before starting a worker
                 #worker_init=

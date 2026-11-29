@@ -98,3 +98,5 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: site
+          # Keep gh-pages to the latest deploy, so pages removed from the site don't stay in its history.
+          force_orphan: true

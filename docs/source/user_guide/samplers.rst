@@ -164,9 +164,8 @@ Dynamics engines
    The original constraints are carried through to the returned geometry. Screening and uncertainty
    use raw model forces, including forces on fixed atoms.
 
-   See :ref:`water-batched-dynamics` for the complete TorchSim example.
-   ``examples/simple_water`` also includes ``mlmd_config_torchsim.json`` and
-   ``mlmd_config_alchemi.json`` for the single-structure builder.
+   See :ref:`water-batched-dynamics` for a complete example with TorchSim on CPU or GPU.
+   ``examples/simple_water_multi_builder`` also includes ``mlmd_config_alchemi.json`` for ALCHEMI.
 
 Other differences from ``simple_mlmd_sampling_task``:
 
@@ -847,10 +846,6 @@ Related Examples
    * - UDD workflows
      - ``alframework.samplers.udd_sampling.simple_udd_sampling_task``
      - Biased MLMD sampling toward high ensemble energy uncertainty.
-   * - ``examples/simple_water``, TorchSim and ALCHEMI configs
-     - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
-     - Batched sampling with ``mlmd_config_torchsim.json`` or
-       ``mlmd_config_alchemi.json``.
 
 Sampler API Links
 -----------------

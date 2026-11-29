@@ -19,6 +19,40 @@ profiles. Each run then has its own stage-test output and campaign files.
 
    A cluster of randomly placed water molecules created by the Builder.
 
+.. _water-builder-preview:
+
+Preview and adjust the builder
+------------------------------
+
+The builder decides which structures start the dataset, so it's worth seeing
+what a configuration produces before anything is labeled. ``--test_builder``
+runs the builder on the machine that starts ALF, without Parsl, QM, or a
+model, so you can try builder settings on a workstation even for a profile
+meant for Slurm. Compare the quickstart's dimers with the solvent-filled
+clusters of the Slurm profiles:
+
+.. code-block:: bash
+
+   python -m alframework --master master_config_cpu.json --test_builder --builder_count 4 --builder_output_dir preview_cpu
+   python -m alframework --master master_config.json --test_builder --builder_count 4 --builder_output_dir preview_slurm
+
+Each directory holds ``structures.extxyz`` to open in a viewer and
+``report.json``, which records each structure's formula, atom count, cell, and
+target and actual density. ``builder_config_cpu.json`` places one fixed pair
+of waters in a 5 Å cell and caps the size at 6 atoms. ``builder_config.json``
+draws a 6–8 Å cell and fills it with water up to the sampled density, which
+gives 30–40 atoms.
+
+To see what a setting does, change it in a copy of the builder configuration
+and preview again. ``solute_molecule_options`` sets which molecules are always
+placed, ``solvent_molecules`` and ``Rrange`` set how the rest of the cell is
+filled, ``max_atoms`` caps the size, and ``min_dist`` sets the closest allowed
+contact. For example, a ``solute_molecule_options`` of
+``[["water.xyz", "water.xyz", "water.xyz"]]`` with ``max_atoms`` 9 gives water
+trimers. A build that can't satisfy its settings is reported in
+``report.json`` with the reason. See :doc:`../user_guide/builders` for every
+builder field.
+
 .. _water-slurm:
 
 Deploy on Slurm
@@ -136,67 +170,48 @@ The run writes to ``h5store_pyscf/``, ``models_pyscf/``, and
 Batched building and dynamics
 -----------------------------
 
-``examples/simple_water_multi_builder`` combines a builder that produces
-several structures per task with TorchSim dynamics on the sampler's GPU.
-The example uses HIPPYNN for training and ORCA for one-structure labels.
+Once simple water runs, ``examples/simple_water_multi_builder`` introduces
+batching. Each ``simple_multi_condensed_phase_builder_task`` builds five water
+structures. ALF buffers them and submits up to five trajectories to each
+``mlmd_trajectories_task``, and TorchSim advances them together. A partial
+batch can launch after five seconds.
 
-Each ``simple_multi_condensed_phase_builder_task`` builds up to five water
-clusters. During active learning, ALF buffers those structures and submits up
-to five trajectories to each ``mlmd_trajectories_task``. TorchSim advances
-them together. A partial batch can launch after five seconds. ORCA labels the
-frames selected by the sampler one structure at a time.
-
-Install the ``torchsim`` extra in the sampler worker environment with the
-PyTorch build for your GPU. The Slurm template requests four GPUs per sampler
-node and runs up to one worker per GPU. Adapt scheduler requests, worker
-counts, and ``gpus_per_node`` together for your hardware. See
-:doc:`../getting_started/installation` and :doc:`../user_guide/batching`.
-
-Follow `Check the cluster setup`_ from a fresh copy of
-``examples/simple_water_multi_builder``. Request five preview structures to
-inspect a full builder batch:
+Try it on CPU first. ``master_config_cpu.json`` uses the quickstart's PySCF
+labels, small HIPPYNN models, and local threads, and adds TorchSim on the CPU.
+Unlike the quickstart, it keeps going after the initial fit, so you can watch
+batched sampling select frames for labeling. Install the ``torchsim`` extra as
+well as ``full``, then from a fresh copy of the example:
 
 .. code-block:: bash
 
-   python -m alframework --master master_config.json --test_builder --builder_count 5
+   python -m pip install -e ".[full,torchsim]"
+   python -m alframework --master master_config_cpu.json --check_config
+   python -m alframework --master master_config_cpu.json --test_builder --builder_count 5
+   OMP_NUM_THREADS=1 python -m alframework --master master_config_cpu.json
 
-``--check_config`` reports the sampler batch width. Once training has
-produced a model, ``--test_sampler`` checks loading and dynamics on one
-trajectory. During an active-learning run, the configured batch width
-determines how many trajectories the worker can advance together. Each task
-writes its trajectory metadata under ``sampling/task-*/``.
+``--check_config`` reports the batch width and that one builder task fills a
+sampler batch. The run labels 15 bootstrap dimers and trains, samples batches
+of five trajectories with that model, labels the frames they select, retrains
+after 10 new labels, and stops at 25, in a few minutes on one core. Each
+sampler task writes one metadata file per trajectory under
+``sampling_cpu/task-*/``.
 
-Use a batched sampler with the single-structure builder
--------------------------------------------------------
+Models trained on so few labels can differ widely in how much they disagree,
+so ``mlmd_config_cpu.json`` sets ``Fscut`` below that range and every
+trajectory selects a frame. That keeps the demonstration reliable, but it
+isn't a cutoff to use for real models. See :doc:`../user_guide/acquisition`
+for choosing cutoffs.
 
-``examples/simple_water`` also includes two sampler configs that advance many water
-trajectories together on one device: ``mlmd_config_torchsim.json`` for TorchSim and
-``mlmd_config_alchemi.json`` for ALCHEMI. They hold the same MD settings and differ
-only in their engine:
-
-.. code-block:: json
-
-   {
-     "batched_calculator": "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble",
-     "driver": {"strategy": "batched", "engine": "torchsim"},
-     "batching": {"batch_size": 32, "partial_policy": "timeout", "max_wait_seconds": 5.0}
-   }
-
-To use one, install its engine in the sampler worker environment (see
-:doc:`../getting_started/installation`) and change two fields in
-``master_config.json``:
-
-.. code-block:: json
-
-   {
-     "sampler_task": "alframework.samplers.batched_mlmd.mlmd_trajectories_task",
-     "sampler_config_path": "mlmd_config_torchsim.json"
-   }
-
-Each sampler task now holds up to 32 trajectories, so the sampler executor needs
-fewer workers for the same ``parallel_samplers``. See
-:ref:`samplers-multi-trajectory` for the engines and :doc:`../user_guide/batching`
-for sizing.
+For GPUs, ``master_config.json`` keeps the Slurm profile, with ORCA labels and
+TorchSim on the sampler GPUs. Install the ``torchsim`` extra in the sampler
+worker environment with the PyTorch build for your GPU. The Slurm template
+requests four GPUs per sampler node and runs up to one worker per GPU. Adapt
+scheduler requests, worker counts, and ``gpus_per_node`` together for your
+hardware, then follow `Check the cluster setup`_ from a fresh copy of the
+example. ``mlmd_config_alchemi.json`` holds the same settings with the ALCHEMI
+engine; set ``sampler_config_path`` to it and install the ``alchemi`` extra
+to use it. See :ref:`samplers-multi-trajectory` for the engines and
+:doc:`../user_guide/batching` for sizing.
 
 Expected Outputs
 ----------------

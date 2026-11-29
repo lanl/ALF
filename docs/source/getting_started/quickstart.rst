@@ -36,7 +36,8 @@ The configuration check validates the task and executor settings before Parsl
 starts. The builder preview runs locally and prints a new directory containing
 ``structures.extxyz`` and ``report.json``. Open the XYZ file in an atomistic
 viewer to inspect the four water dimers. The report lists their sizes, cells,
-and any builder errors. Neither check initializes a campaign.
+and any builder errors. Neither check initializes a campaign. To see how
+builder settings change the structures, see :ref:`water-builder-preview`.
 
 As an optional check, label one structure with PySCF through the configured
 Parsl executor:
@@ -80,7 +81,7 @@ Choose a workflow to adapt
 
 * :ref:`water-slurm` to deploy the same workflow stages on Slurm using another
   profile in ``examples/simple_water``. Use :ref:`water-batched-dynamics` to
-  try batched building and dynamics on GPUs.
+  try batched building and dynamics, on this CPU first and then on GPUs.
 * :doc:`../examples/seeded_active_learning` for starting with existing
   structures or labeled HDF5 data.
 * :doc:`../user_guide/fine_tuning` for adapting existing model weights.

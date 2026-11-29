@@ -244,9 +244,13 @@ def test_streamed_histogram_has_the_whole_split_edges_and_counts(tmp_path):
 NODE_LAUNCHER = str(__import__("pathlib").Path(__file__).parent / "helpers" / "node_launcher.py")
 
 
-def _train_on_two_nodes(tmp_path, launcher_options=()):
-    """A ground-state member on two stand-in nodes of two CPU devices each, started as srun would start them."""
+def _train_on_two_nodes(tmp_path, monkeypatch, launcher_options=()):
+    """A ground-state member on two stand-in nodes of two CPU devices each, started as srun would start them.
+
+    The stand-in nodes share this machine, so node 0 advertises loopback. Its hostname can resolve to a network
+    address that a sandbox or firewall blocks, which leaves the ranks waiting for each other."""
     import sys
+    monkeypatch.setenv("ALF_MASTER_ADDR", "127.0.0.1")
     write_water_shard(tmp_path / "data", frames=32)
     member = tmp_path / "ensemble" / "model-00"
     member.mkdir(parents=True)
@@ -276,7 +280,7 @@ def test_a_member_trains_across_two_nodes_on_shared_node_local_arrays(tmp_path, 
     monkeypatch.setenv("ALF_LIGHTNING_SHARED_DATA", "1")
     monkeypatch.setenv("ALF_LIGHTNING_STREAM_FINAL", "1")
     monkeypatch.setenv("ALF_NODE_LOCAL_DIR", str(local))
-    member = _train_on_two_nodes(tmp_path)
+    member = _train_on_two_nodes(tmp_path, monkeypatch)
     _check_member(member, devices=4, batch_size=8)
     record = json.loads((member / "lightning_training.json").read_text())
     assert record["nodes"] == 2 and record["final_evaluation"] == "streaming"
@@ -295,13 +299,13 @@ def test_a_member_trains_across_two_nodes_on_shared_node_local_arrays(tmp_path, 
 
 
 @pytest.mark.slow
-def test_a_failed_node_fails_the_member(tmp_path):
+def test_a_failed_node_fails_the_member(tmp_path, monkeypatch):
     """When one node's process fails, the launcher stops the others, and the member reports the failure
     rather than waiting for the missing node's ranks."""
     pytest.importorskip("hippynn")
     pytest.importorskip("pytorch_lightning")
     with pytest.raises(RuntimeError, match="on 2 nodes failed"):
-        _train_on_two_nodes(tmp_path, ["--fail-node", "1"])
+        _train_on_two_nodes(tmp_path, monkeypatch, ["--fail-node", "1"])
     assert not (tmp_path / "ensemble" / "model-00" / "lightning_rendezvous.json").exists()
 
 

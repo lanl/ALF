@@ -77,8 +77,11 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, Ncheck, Tamp, Tper,
     max_uncertainty = {}
 
     ase_atoms = molecule_object.get_atoms()
-    if Rend is not None and ('surface_builder' in molecule_object.get_metadata() or has_fixed_atoms(ase_atoms)):
-        raise ValueError('Sampling slabs or structures with FixAtoms requires a fixed cell. Set end_dens to null.')
+    metadata = molecule_object.get_metadata()
+    if Rend is not None and ('surface_builder' in metadata or 'quantum_dot_builder' in metadata
+                             or has_fixed_atoms(ase_atoms)):
+        raise ValueError('Sampling slabs, quantum dots or structures with FixAtoms requires a fixed cell. '
+                         'Set end_dens to null.')
     selected_sources = settings.get("selected_force_signals", ())
     force_atom_indices = resolve_force_atom_indices(settings.get("force_atoms"), ase_atoms,
                                                     molecule_object.get_moleculeid())

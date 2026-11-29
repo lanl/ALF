@@ -86,6 +86,9 @@ Supported Builder Tasks
    * - ``alframework.builders.surface.surface_builder_task``
      - Cleaves a bulk crystal and optionally places a molecule on its surface.
      - Slabs and adslabs, including hybrid perovskites.
+   * - ``alframework.builders.quantum_dot.quantum_dot_builder_task``
+     - Cuts a stoichiometric spherical dot or loads a prepared dot, then optionally adds vacancies and ligands.
+     - Isolated quantum dots and ligand-decorated dots.
 
 Choosing A Builder
 ------------------
@@ -484,7 +487,11 @@ Surface builder
    band. ``random`` samples lateral points
    across the face. ``binding_sites`` samples geometric sites and accepts
    ``site_types`` to restrict placement to a subset of ``ontop``, ``bridge``,
-   and ``hollow``. Both modes vary rotation and tilt (up to
+   and ``hollow``. Bridge and hollow sites join only neighboring eligible
+   atoms, which are within 1.2 times their summed covalent radii or both
+   that close to one shared atom. On CdSe(110) with ``surface_elements:
+   ["Cd"]``, for example, each bridge spans one Cd–Se–Cd step, and the face
+   has no Cd hollows. Both modes vary rotation and tilt (up to
    ``max_tilt_deg``, default 15 degrees) and use a clearance ``gap_A``
    beyond covalent contact (default 0.1 Å). These are initial geometries for
    relaxation. The builder records the cut, face, and placement in
@@ -512,6 +519,103 @@ Surface builder
           {"file": "co.xyz", "anchor_indices": [0], "surface_elements": ["Pb"], "mode": "random"}
         ]
       }
+
+Quantum dot builder
+   Select ``alframework.builders.quantum_dot.quantum_dot_builder_task``.
+   For an ordered periodic binary II–VI input, set ``bulk_file`` and
+   ``radius_A``. The builder tries different cut centers and complete shells
+   within that radius, selecting a connected, stoichiometric parent with at
+   least ``min_coordination`` neighbors per atom (default 2). ``radius_A`` is
+   an upper bound: the realized radius is that of the largest complete shell
+   that passes, and ``max_atoms`` can make it smaller. Use ``min_radius_A`` to
+   require a minimum realized radius. Coordination counts unlike elements
+   within ``neighbor_cutoff_A``, which defaults to 1.2 times the shortest
+   unlike-element distance in the bulk. For ``dot_file``, supply contiguous
+   coordinates and set ``neighbor_cutoff_A`` explicitly. A prepared
+   core–shell dot keeps its original composition, and any source tags are
+   stored separately from its new surface tags.
+
+   Each builder ID draws its dot, vacancies and ligands from separate random
+   streams seeded by ``seed`` (default 0) and the ID. Setting ``decorate`` to
+   ``false`` with the same ID and seed gives the same dot and vacancies
+   without ligands. Both draws reserve the same ligand capacity under
+   ``max_atoms``.
+
+   The following example draws a CdSe or a twice as likely HgTe dot of
+   either radius, removes zero to two surface metal atoms, and places one to
+   four methylamines on metal ontop, bridge or hollow sites.
+
+   .. code-block:: json
+
+      {
+        "radius_A": [9, 12],
+        "min_radius_A": 6,
+        "max_atoms": 250,
+        "materials": [
+          {"id": "CdSe", "bulk_file": "CdSe.extxyz",
+           "vacancies": [{"element": "Cd", "region": "surface", "max_count": 2}]},
+          {"id": "HgTe", "bulk_file": "HgTe.extxyz", "weight": 2,
+           "vacancies": [{"element": "Hg", "region": "surface", "max_count": 2}]}
+        ],
+        "adsorbate_sampling": {"min_count": 1, "max_count": 4},
+        "adsorbates": [
+          {"smiles": "CN", "anchor_elements": ["N"], "surface_elements": ["Cd", "Hg"],
+           "site_types": ["ontop", "bridge", "hollow"]}
+        ]
+      }
+
+   ``radius_A`` is one length or a list. Each ID draws one radius uniformly
+   from the list, and the builder cuts each radius once. ``materials`` holds
+   a pool of dots, each with a unique ``id`` and a positive ``weight``
+   (default 1). Each entry overrides the shared settings. An entry's own
+   ``bulk_file`` or ``dot_file`` replaces the shared source, and a
+   ``dot_file`` entry ignores the shared radii. The builder cuts every
+   material and radius at its first build, so an impossible one stops the
+   run early. Metadata records the drawn ``material_id`` and ``radius_A``.
+
+   Each vacancy entry names an ``element`` and a ``region``, either
+   ``surface`` or ``interior``. ``surface_depth_A`` sets the thickness of the
+   exterior band, measured from the parent's convex hull (default 1 Å).
+   ``count`` fixes the number of vacancies. ``min_count`` (default 0) and
+   ``max_count`` give a range, drawn uniformly. Vacancies are drawn one at a
+   time, and only at sites where every remaining atom keeps
+   ``min_coordination``. If too few such sites remain, or the vacancies would
+   disconnect the dot, the build fails.
+
+   Ligands use the surface builder's input formats, anchors, ``count`` and
+   ``adsorbate_sampling`` settings, and retry limits. By default each ligand
+   binds atop one exposed atom (``mode: binding_sites`` with
+   ``site_types: ["ontop"]``). Set ``site_types`` to any of ``ontop``,
+   ``bridge`` and ``hollow``, or ``mode: random`` for points drawn uniformly
+   by area. The eligible exposed atoms, optionally limited by
+   ``surface_elements``, are triangulated as seen from the dot's center.
+   Bridge and hollow sites join only neighboring atoms, which are bonded or
+   share a bonded atom, so on CdSe a Cd bridge spans one Cd–Se–Cd step. Each
+   binding site holds one ligand. A ligand is tilted by up to
+   ``max_tilt_deg`` from the site's outward normal, then lifted along that
+   normal until it clears the dot. The ``adsorbates`` metadata records each
+   ligand's atoms, site type, ``site_atom_indices`` and outward normal.
+
+   Tags mark the regions: ``0`` for interior atoms, ``1`` for exposed atoms
+   and ``2`` for ligand atoms. The dot is nonperiodic, with a total vacuum
+   gap of ``vacuum_A`` along each axis (default 20 Å). Set ``end_dens`` to
+   ``null`` for fixed-cell sampling. The batched sampler's ``anomaly_check``
+   identifies fragmentation and intact desorption per ligand.
+
+   ``charge`` is the electronic charge and defaults to zero. ``mult`` is
+   optional, and the builder refuses a multiplicity that the dot's electron
+   count can't have. Both go into the dot's metadata, and, as for any
+   structure with its own ``charge`` and ``mult``, labelers use them ahead of
+   their configured values. ORCA and Q-Chem take both. VASP takes the charge,
+   makes a periodic copy and uses a Γ-only mesh. Since a dot needs only the Γ
+   point, run the Γ-only VASP build (for example
+   ``"QM_run_command": "vasp_gam"``), which is cheaper than the standard
+   build. Configure VASP spin in the QM settings, and don't set ``nelect`` or
+   the deprecated ``net_charge``. GPU4PySCF excited-state labeling requires
+   an even-electron singlet. Other ASE calculators get both values only
+   through ``atoms.info``, and many ignore them. Use consistent electronic
+   states across a training set or model the different charge states
+   explicitly.
 
 CFG loader
    ``simple_cfg_loader_task`` loads a random ``.cfg`` file from ``molecule_library_dir``.

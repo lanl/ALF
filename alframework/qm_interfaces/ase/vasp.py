@@ -89,6 +89,24 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
     """Apply the labeler's per-structure reciprocal mesh and slab dipole settings."""
     inputs = qm_config['input'].copy()
     setting, spacing = _kpoint_spacing(qm_config)
+    if 'charge' in metadata:
+        # A structure's own charge takes precedence over the configured one, as in ALF's other labelers.
+        if inputs.get('nelect') is not None:
+            raise ValueError("A structure with its own charge can't also set VASP nelect")
+        if inputs.get('net_charge') is not None:
+            # ASE gives net_charge the opposite sign of charge, and 3.29 no longer reads it.
+            raise ValueError("A structure with its own charge can't also set the deprecated VASP net_charge")
+        inputs['charge'] = metadata['charge']
+    if 'quantum_dot_builder' in metadata:
+        if (qm_config.get(_SLAB_SPACING) is not None or _slab_dipole_enabled(qm_config)
+                or inputs.get('idipol') in (1, 2, 3)):
+            raise ValueError('Quantum dots require Γ-only sampling and cannot use slab-specific VASP settings')
+        if inputs.get('kspacing') is not None or inputs.get('gamma') is False:
+            raise ValueError('Quantum dots require an explicit Γ-only VASP mesh')
+        for mesh in (inputs.get('kpts'), metadata.get('kpoints')):
+            if mesh is not None and not np.array_equal(mesh, [1, 1, 1]):
+                raise ValueError('Quantum dots require a Γ-only 1 × 1 × 1 VASP mesh')
+        return dict(inputs, kpts=[1, 1, 1], gamma=True)
     if spacing is not None:
         if 'kpoints' in metadata:
             raise ValueError(f'{setting} cannot be combined with molecule metadata kpoints.')
@@ -128,6 +146,9 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
 
     metadata = molecule_object.get_metadata()
     calc_input = vasp_input_for_structure(atoms, QM_config, metadata)
+    if 'quantum_dot_builder' in metadata:
+        atoms = atoms.copy()
+        atoms.pbc = True
     if metadata.get('fixed_substrate_indices') and calc_input.get('nsw') in (None, 0):
         # Fixed layers constrain sampling. A static label includes the forces on those sites.
         atoms = atoms.copy()

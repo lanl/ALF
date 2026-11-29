@@ -126,6 +126,13 @@ slab through its vacuum gap. The default is off. When enabling it, leave
 these three INCAR tags and ``NELECT`` unset and use neutral electron counts.
 The policy is recorded in label provenance.
 
+A structure whose metadata has its own ``charge``, such as a dot from the
+quantum dot builder, is labeled with that charge ahead of a configured
+``input.charge``, as in ALF's other labelers. Such a structure can't also
+set ``nelect`` or the deprecated ``net_charge``. A quantum dot also needs a
+Γ-only mesh: leave ``kpts`` at ``[1, 1, 1]`` or unset, and don't set
+``kspacing``, the slab spacing or the slab dipole options.
+
 .. _qm-interface-extension-points:
 
 How ALF Uses QM Interfaces

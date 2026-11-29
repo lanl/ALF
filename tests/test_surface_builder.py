@@ -22,9 +22,9 @@ from scipy.sparse.csgraph import connected_components
 
 from alframework.builders.external_geometry import build_external_geometries
 from alframework.builders.surface import build_surface, surface_builder_task
-from alframework.builders.surface_symmetry import bulk_operations, slab_has_equivalent_faces
 from alframework.testing import check_builder_task
 from alframework.tools.data_shards import store_current_data
+from alframework.tools.geometry import bulk_operations, slab_has_equivalent_faces
 from tests.helpers.driver import PROPERTIES, run_alf_driver
 
 
@@ -454,7 +454,7 @@ def test_bond_file_preserves_geometry_and_validates_formal_charge(copper, tmp_pa
 
 def test_smiles_cleanup_is_reproducible_and_preserves_the_anchor(copper, tmp_path):
     pytest.importorskip('rdkit')
-    from alframework.builders.surface_inputs import load_adsorbate
+    from alframework.builders.ligand_placement import load_adsorbate
 
     entry = dict(smiles='CCO', anchor_indices=[2])
     embedded = load_adsorbate(entry, tmp_path, 0)
@@ -1001,3 +1001,34 @@ def test_material_retry_limits_override_the_shared_ones(prepared_copper, tmp_pat
     config = dict(materials=[material], adsorbates=CROWDED_CO)
     with pytest.raises(ValueError, match='could not fit the requested adsorbates'):
         build_surface('x-0', config, tmp_path)
+
+
+# --- Bridge and hollow sites join neighboring atoms ---------------------------------------------
+
+@pytest.fixture
+def cadmium_bridges(tmp_path):
+    """A CdSe(110) config placing methylamine on Cd bridges; Cd atoms there pair up across one Se."""
+    pytest.importorskip('rdkit')
+    bulks = Path(__file__).resolve().parents[1] / 'examples' / 'surface_training' / 'chalcogenide_bulks'
+    write(tmp_path / 'CdSe.extxyz', read(bulks / 'CdSe.extxyz'))
+    entry = dict(smiles='CN', anchor_elements=['N'], surface_elements=['Cd'], mode='binding_sites',
+                 site_types=['bridge'])
+    return dict(bulk_file='CdSe.extxyz', miller_indices=[[1, 1, 0]], adsorbates=[entry])
+
+
+def test_bridge_sites_lie_between_cadmium_atoms_that_share_a_selenium(cadmium_bridges, tmp_path):
+    for index in range(3):
+        built = build_surface(f'bridge-{index}', cadmium_bridges, tmp_path)
+        atoms, site = built.get_atoms(), np.array(built.get_metadata()['surface_builder']['site'])
+        exposed = atoms[(atoms.get_tags() == 1) & (atoms.numbers == 48)]
+        offsets = exposed.positions - site
+        offsets[:, 2] = 0
+        nearest = np.sort(find_mic(offsets, atoms.cell, pbc=(True, True, False))[1])[:2]
+        # The midpoint of a Cd–Se–Cd step, half the bulk Cd–Cd distance of 4.28 Å from each Cd.
+        np.testing.assert_allclose(nearest, [4.28 / 2] * 2, atol=0.02)
+
+
+def test_hollow_sites_need_three_neighboring_atoms(cadmium_bridges, tmp_path):
+    entry = dict(cadmium_bridges['adsorbates'][0], site_types=['hollow'])
+    with pytest.raises(ValueError, match=r"No \('hollow',\) binding sites found"):
+        build_surface('hollow', dict(cadmium_bridges, adsorbates=[entry]), tmp_path)

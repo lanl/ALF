@@ -34,19 +34,20 @@ def anomaly_check_settings(sampler_config):
 
 def prepare_surface_anomaly_check(molecule, settings):
     """Resolve the original atom indices once, before modifying the trajectory or building its engine."""
-    metadata = molecule.get_metadata().get('surface_builder')
+    builder_metadata = molecule.get_metadata()
+    metadata = builder_metadata.get('surface_builder', builder_metadata.get('quantum_dot_builder'))
     if settings is None or metadata is None:
         return None
     atoms = molecule.get_atoms()
     tags = atoms.get_tags()
     if not isinstance(metadata, dict) or not atoms.has('tags') or not np.isin(tags, (0, 1, 2)).all():
-        raise ValueError('anomaly_check requires ALF slab tags 0, 1 and 2 on their respective regions')
+        raise ValueError('anomaly_check requires ALF substrate and ligand tags 0, 1 and 2')
 
     adsorbate_indices = np.flatnonzero(tags == 2).tolist()
     if 'adsorbates' in metadata:
         placements = metadata['adsorbates']
         if not isinstance(placements, list):
-            raise ValueError('surface_builder.adsorbates must list the original ligand atom groups')
+            raise ValueError('Builder adsorbate metadata must list the original ligand atom groups')
         groups = []
         for placement in placements:
             indices = placement.get('atom_indices') if isinstance(placement, dict) else None
@@ -63,7 +64,7 @@ def prepare_surface_anomaly_check(molecule, settings):
         return None
     surface_indices = np.flatnonzero(tags == 1)
     if not len(surface_indices):
-        raise ValueError('Adsorbate slab has no exposed substrate atoms tagged 1')
+        raise ValueError('Decorated structure has no exposed substrate atoms tagged 1')
     return SurfaceAnomalyCheck(atoms.numbers, groups, surface_indices, settings)
 
 

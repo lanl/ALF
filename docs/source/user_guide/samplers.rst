@@ -352,7 +352,7 @@ The bond check has these requirements:
 Surface anomaly check
 ~~~~~~~~~~~~~~~~~~~~~
 
-For adslabs from the ALF surface builder, enable ``anomaly_check`` in
+For adslabs and ligand-decorated quantum dots, enable ``anomaly_check`` in
 the sampler config. It uses the original ligand atom groups and ASE tags
 to recognize adsorbates (``2``) and exposed substrate (``1``). Pristine
 slabs skip the ligand checks.

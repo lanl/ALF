@@ -504,7 +504,9 @@ def _candidate(molecule, engine, index, signals, decision, time_ps, thermostat_t
                          **{key: decision[key] for key in ('acquisition_trigger_flags', 'acquisition_cutoffs',
                                                           'acquisition_score_terms') if key in decision}},
             "topology_atom_ids": None if 'topology_atom_ids' not in atoms.arrays else
-                atoms.arrays['topology_atom_ids'].copy()}
+                atoms.arrays['topology_atom_ids'].copy(),
+            # Builder tags mark substrate, exposed and ligand atoms; the anomaly check needs them again.
+            "tags": atoms.get_tags().copy() if atoms.has('tags') else None}
     if force_atom_array is not None:
         candidate["force_atom_mask"] = (force_atom_array, atoms.arrays[force_atom_array].copy())
     return candidate
@@ -626,7 +628,8 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
     topology = references if any(reference is not None for reference in references) else None
     surface_settings = anomaly_check_settings(sampler_config)
     check_surfaces = surface_settings is not None and any(
-        'surface_builder' in molecule.get_metadata() for molecule in original_molecules)
+        {'surface_builder', 'quantum_dot_builder'}.intersection(molecule.get_metadata())
+        for molecule in original_molecules)
     if sampler_config.get('max_force_cutoff') is not None:
         validated_force_cutoff(sampler_config['max_force_cutoff'])
     screening = topology is not None or check_surfaces or sampler_config.get('max_force_cutoff') is not None
@@ -705,8 +708,11 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         assert isinstance(molecule, MoleculesObject), 'molecule_objects must contain MoleculesObject instances'
         atoms = molecule.get_atoms()
         fixed = has_fixed_atoms(atoms)
-        if sampler_config.get('end_dens') is not None and ('surface_builder' in molecule.get_metadata() or fixed):
-            raise ValueError('Sampling slabs or structures with FixAtoms requires a fixed cell. Set end_dens to null.')
+        metadata = molecule.get_metadata()
+        if sampler_config.get('end_dens') is not None and (
+                'surface_builder' in metadata or 'quantum_dot_builder' in metadata or fixed):
+            raise ValueError('Sampling slabs, quantum dots or structures with FixAtoms requires a fixed cell. '
+                             'Set end_dens to null.')
         if fixed and sampler_config.get('translate_to_center', False):
             raise ValueError('Sampling with FixAtoms requires translate_to_center=false.')
         seed = trajectory_seed(molecule.get_moleculeid(), sampler_config.get('random_seed'))

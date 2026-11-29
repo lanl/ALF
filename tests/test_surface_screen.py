@@ -286,3 +286,18 @@ def test_packed_engines_retire_only_the_fragmented_trajectory(engine):
     broken, intact = broken.get_metadata(), intact.get_metadata()
     assert (broken['trajectory_outcome'], broken['screen_reject_reason']) == ('rejected', 'adsorbate_fragmentation')
     assert intact['trajectory_outcome'] == 'eligible' and intact['step'] > broken['step']
+
+
+def test_cohort_frames_keep_the_adslab_tags():
+    from alframework.tools.cohorts import CohortPool
+
+    molecule = slab('tagged')
+    tags = molecule.get_atoms().get_tags().copy()
+    pool = CohortPool({'cohort_size': 1, 'k': 1})
+    pool.admit(molecule, 0)
+    config = dict(SAMPLER, acquisition=dict(trajectory_policy='continue',
+                                            selection=dict(mode='cohort_top_k', cohort_size=1, k=1)))
+    sampled, = sample_trajectories([molecule], zero_force_models(6), config)
+    pool.record(sampled)
+    frame, = pool.ready()
+    np.testing.assert_array_equal(frame.get_atoms().get_tags(), tags)

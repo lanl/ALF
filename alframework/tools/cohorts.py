@@ -155,6 +155,8 @@ class CohortPool:
         atoms = Atoms(numbers=candidate["numbers"], positions=candidate["positions"],
                       cell=candidate["cell"], pbc=candidate["pbc"])
         metadata = candidate.get('metadata', {})
+        if candidate.get('tags') is not None:
+            atoms.set_tags(candidate['tags'])
         if fixed := metadata.get('fixed_substrate_indices'):
             atoms.set_constraint(FixAtoms(indices=fixed))
         if candidate.get('topology_atom_ids') is not None:

@@ -1,0 +1,463 @@
+"""Structure inputs and ligand placement shared by the surface and quantum dot builders.
+
+``read_geometry`` reads a bulk, slab or dot file with its charge declarations, and ``check_neutral`` checks them.
+An adsorbate entry names its geometry (``load_adsorbate`` reads a file or embeds a SMILES string), its anchor atoms
+and where it may bind. ``prepare_adsorbates`` validates the entries and the composition settings,
+``draw_composition`` picks the molecules for one structure, and ``sample_adsorbate`` orients one molecule over a
+site and lifts it along the surface normal until it clears the substrate.
+"""
+
+import hashlib
+from dataclasses import dataclass
+from functools import lru_cache
+from numbers import Real
+from pathlib import Path
+
+import numpy as np
+from ase import Atoms
+from ase.data import atomic_numbers, covalent_radii
+from ase.geometry import find_mic
+from ase.io import read
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
+
+from alframework.tools.files import file_key
+
+
+_CHARGE_TOLERANCE = 1e-6
+_BOND_FORMATS = {'.mol', '.mdl', '.sdf'}
+
+
+def source_key(filename, master_directory):
+    if not isinstance(filename, str) or not filename:
+        raise ValueError('Expected a local geometry filename')
+    path = Path(filename).expanduser()
+    if not path.is_absolute():
+        path = Path(master_directory or '.') / path
+    return file_key(path)
+
+
+@dataclass(frozen=True)
+class Geometry:
+    atoms: Atoms
+    charges: tuple = ()
+
+
+@dataclass(frozen=True)
+class AdsorbateInput:
+    source_kind: str
+    source: str
+    atoms: Atoms
+    anchor_count: int
+    charge_sources: tuple
+    force_field: str | None = None
+
+
+def _validate_atoms(atoms, label):
+    if not len(atoms) or not np.isfinite(atoms.positions).all() or (atoms.numbers <= 0).any():
+        raise ValueError(f'{label}: expected nonempty, finite atomic geometry')
+
+
+@lru_cache(maxsize=32)
+def read_geometry(source, *, preserve_tags=False):
+    filename = source[0]
+    try:
+        images = read(filename, index=':', parallel=False)
+    except Exception as exc:
+        raise ValueError(f'{filename}: could not read geometry: {exc}') from exc
+    if len(images) != 1:
+        raise ValueError(f'{filename}: expected exactly one structure')
+    atoms = images[0]
+    _validate_atoms(atoms, filename)
+    for occupancies in atoms.info.get('occupancy', {}).values():
+        if len(occupancies) != 1 or not np.isclose(next(iter(occupancies.values())), 1.0):
+            raise ValueError(f'{filename}: partial occupancies require an ordered input geometry')
+
+    charges = [(f'file:{name}', atoms.info[name]) for name in ('charge', 'total_charge') if name in atoms.info]
+    if atoms.has('initial_charges'):
+        initial = atoms.get_initial_charges()
+        if not np.isfinite(initial).all():
+            raise ValueError(f'{filename}: initial_charges must be finite')
+        charges.append(('file:initial_charges', initial.sum()))
+    # Carry only geometry to the builder, with selected charge declarations alongside it.
+    clean = Atoms(numbers=atoms.numbers, positions=atoms.positions, cell=atoms.cell, pbc=atoms.pbc)
+    if preserve_tags and atoms.has('tags'):
+        clean.set_tags(atoms.get_tags())
+    return Geometry(clean, tuple(charges))
+
+
+def check_neutral(charges, config, key, label):
+    """Check all available charge declarations, returning their provenance."""
+    if key in config:
+        charges = (*charges, (f'config:{key}', config[key]))
+    if any(isinstance(value, (bool, np.bool_)) or not isinstance(value, Real) or not np.isfinite(value)
+           for _, value in charges):
+        raise ValueError(f'{label}: charge declarations must be finite numbers')
+    values = [value for _, value in charges]
+    if values and max(values) - min(values) > _CHARGE_TOLERANCE:
+        raise ValueError(f'{label}: conflicting charge declarations: {dict(charges)}')
+    if any(abs(value) > _CHARGE_TOLERANCE for value in values):
+        raise ValueError(f'{label}: nonzero net charge is not supported: {dict(charges)}')
+    return tuple(name for name, _ in charges)
+
+
+def _molecule_distances(atoms, label):
+    _validate_atoms(atoms, label)
+    if atoms.pbc.any():
+        raise ValueError(f'{label}: adsorbate must be a nonperiodic molecule')
+    radii = covalent_radii[atoms.numbers]
+    contact = radii[:, None] + radii
+    distances = atoms.get_all_distances()
+    if np.triu(distances < 0.65 * contact, k=1).any():
+        raise ValueError(f'{label}: adsorbate contains overlapping atoms')
+    return distances, contact
+
+
+@lru_cache(maxsize=32)
+def _coordinate_molecule(source):
+    geometry = read_geometry(source)
+    distances, contact = _molecule_distances(geometry.atoms, source[0])
+    bonds = csr_matrix(np.triu(distances <= 1.25 * contact, k=1))
+    if connected_components(bonds, directed=False, return_labels=False) != 1:
+        raise ValueError(f'{source[0]}: adsorbate has disconnected fragments')
+    return geometry
+
+
+def _rdkit():
+    try:
+        from rdkit import Chem
+        from rdkit.Chem import AllChem
+    except ImportError as exc:
+        raise ImportError("SMILES and MOL/SDF adsorbates need RDKit. Install ALF with 'pip install .[topology]'.") from exc
+    return Chem, AllChem
+
+
+def _check_bond_graph(molecule, chem, label):
+    if molecule is None or not molecule.GetNumAtoms():
+        raise ValueError(f'{label}: could not parse a nonempty molecule')
+    if len(chem.GetMolFrags(molecule)) != 1:
+        raise ValueError(f'{label}: adsorbate has disconnected fragments')
+
+
+def _rdkit_geometry(molecule, chem, label):
+    if molecule.GetNumConformers() != 1:
+        raise ValueError(f'{label}: expected exactly one molecular geometry')
+    atoms = Atoms(numbers=[atom.GetAtomicNum() for atom in molecule.GetAtoms()],
+                  positions=molecule.GetConformer().GetPositions())
+    distances, contact = _molecule_distances(atoms, label)
+    for bond in molecule.GetBonds():
+        i, j = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+        if distances[i, j] > 1.5 * contact[i, j]:
+            raise ValueError(f'{label}: bond {i}–{j} is too long for an intact adsorbate')
+    return Geometry(atoms, (('rdkit:formal_charge', int(chem.GetFormalCharge(molecule))),))
+
+
+@lru_cache(maxsize=32)
+def _bond_file_molecule(source):
+    filename = source[0]
+    chem, _ = _rdkit()
+    try:
+        if Path(filename).suffix.lower() == '.sdf':
+            supplier = chem.SDMolSupplier(filename, removeHs=False)
+            if len(supplier) != 1:
+                raise ValueError('expected exactly one structure')
+            molecule = supplier[0]
+        else:
+            molecule = chem.MolFromMolFile(filename, removeHs=False)
+    except Exception as exc:
+        raise ValueError(f'{filename}: could not read molecular geometry: {exc}') from exc
+    _check_bond_graph(molecule, chem, filename)
+    geometry = _rdkit_geometry(molecule, chem, filename)
+    try:
+        declarations = tuple((f'file:{name}', float(molecule.GetProp(name)))
+                             for name in ('charge', 'total_charge') if molecule.HasProp(name))
+    except ValueError as exc:
+        raise ValueError(f'{filename}: charge declarations must be finite numbers') from exc
+    return Geometry(geometry.atoms, (*geometry.charges, *declarations))
+
+
+@lru_cache(maxsize=32)
+def _smiles_molecule(smiles, seed, relax):
+    chem, all_chem = _rdkit()
+    label = f'SMILES {smiles!r}'
+    options = chem.SmilesParserParams()
+    options.removeHs = False
+    try:
+        molecule = chem.MolFromSmiles(smiles, options)
+    except Exception as exc:
+        raise ValueError(f'{label}: could not parse molecule: {exc}') from exc
+    _check_bond_graph(molecule, chem, label)
+    # Reject charged species before embedding, including isolated ions.
+    check_neutral((('rdkit:formal_charge', chem.GetFormalCharge(molecule)),), {}, 'charge', label)
+    anchor_count = molecule.GetNumAtoms()
+    try:
+        molecule = chem.AddHs(molecule)
+        parameters = all_chem.ETKDGv3()
+        digest = hashlib.sha256(f'{seed}|{smiles}'.encode()).digest()
+        parameters.randomSeed = int.from_bytes(digest[:4], 'big') % (2**31 - 1)
+        parameters.numThreads = 1
+        result = all_chem.EmbedMolecule(molecule, parameters)
+    except Exception as exc:
+        raise ValueError(f'{label}: RDKit could not generate a conformer: {exc}') from exc
+    if result < 0:
+        raise ValueError(f'{label}: RDKit could not generate a conformer')
+    force_field = _relax_conformer(molecule, all_chem, label) if relax else None
+    return _rdkit_geometry(molecule, chem, label), anchor_count, force_field
+
+
+def _relax_conformer(molecule, all_chem, label):
+    if all_chem.MMFFHasAllMoleculeParams(molecule):
+        name, optimize = 'MMFF94', all_chem.MMFFOptimizeMolecule
+    elif all_chem.UFFHasAllMoleculeParams(molecule):
+        name, optimize = 'UFF', all_chem.UFFOptimizeMolecule
+    else:
+        raise ValueError(f'{label}: neither MMFF94 nor UFF has parameters for this conformer')
+    try:
+        status = optimize(molecule, maxIters=500)
+    except (RuntimeError, ValueError) as exc:
+        raise ValueError(f'{label}: {name} optimization failed: {exc}') from exc
+    if status != 0:
+        raise ValueError(f'{label}: {name} optimization did not converge (status {status})')
+    return name
+
+
+def load_adsorbate(entry, master_directory, seed):
+    if ('file' in entry) == ('smiles' in entry):
+        raise ValueError('Each adsorbate must specify exactly one of file and smiles')
+    relax = entry.get('relax_smiles', False)
+    if type(relax) is not bool or (relax and 'smiles' not in entry):
+        raise ValueError('relax_smiles must be Boolean and can only enable optimization for a SMILES adsorbate')
+    force_field = None
+    if 'smiles' in entry:
+        smiles = entry['smiles']
+        if not isinstance(smiles, str) or not smiles.strip():
+            raise ValueError('adsorbate smiles must be a nonempty string')
+        geometry, anchor_count, force_field = _smiles_molecule(smiles, seed, relax)
+        label = f'SMILES {smiles!r}'
+        kind, name = 'smiles', smiles
+    else:
+        source = source_key(entry['file'], master_directory)
+        label = source[0]
+        reader = _bond_file_molecule if Path(label).suffix.lower() in _BOND_FORMATS else _coordinate_molecule
+        geometry = reader(source)
+        anchor_count = len(geometry.atoms)
+        kind, name = 'file', label
+    sources = check_neutral(geometry.charges, entry, 'charge', label)
+    return AdsorbateInput(kind, name, geometry.atoms, anchor_count, sources, force_field)
+
+
+# --- Placement -------------------------------------------------------------------------------------
+
+_IN_PLANE = (True, True, False)
+
+SITE_TYPES = ('ontop', 'bridge', 'hollow')
+LENGTH_TOLERANCE = 1e-8
+DEFAULT_PLACEMENT_ATTEMPTS = 24
+DEFAULT_ARRANGEMENT_ATTEMPTS = 8
+
+def checked_length(value, name, *, allow_zero=False):
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not np.isfinite(value) or value < 0 or (value == 0 and not allow_zero)):
+        raise ValueError(f'{name} must be a finite {"nonnegative" if allow_zero else "positive"} number')
+    return float(value)
+
+def positive_integer(value, name):
+    if type(value) is not int or value < 1:
+        raise ValueError(f'{name} must be a positive integer')
+    return value
+
+@dataclass(frozen=True)
+class Placement:
+    geometry: AdsorbateInput
+    anchors: tuple
+    mode: str
+    site_types: tuple
+    max_tilt: float
+    gap: float
+    surface_elements: tuple
+    lateral_offset: float
+    additional_height: float
+
+@dataclass(frozen=True)
+class AdsorbateSampling:
+    min_count: int
+    max_count: int
+    mode: str
+
+def prepare_placement(entry, master_directory, seed):
+    geometry = load_adsorbate(entry, master_directory, seed)
+    label = geometry.source
+    if 'anchor_elements' in entry:
+        if 'anchor_indices' in entry:
+            raise ValueError(f'{label}: specify only one of anchor_indices and anchor_elements')
+        anchor_elements = entry['anchor_elements']
+        if (not isinstance(anchor_elements, (list, tuple)) or not anchor_elements
+                or any(not isinstance(symbol, str) or symbol not in atomic_numbers or symbol == 'X'
+                       for symbol in anchor_elements)):
+            raise ValueError(f'{label}: anchor_elements must be a nonempty list of chemical element symbols')
+        symbols = geometry.atoms.get_chemical_symbols()[:geometry.anchor_count]
+        anchors = [index for index, symbol in enumerate(symbols) if symbol in anchor_elements]
+        if not anchors:
+            raise ValueError(f'{label}: no input atoms match anchor_elements {list(anchor_elements)}')
+    else:
+        anchors = entry.get('anchor_indices', [])
+        if (not isinstance(anchors, (list, tuple)) or not anchors
+                or any(type(index) is not int or not 0 <= index < geometry.anchor_count for index in anchors)):
+            raise ValueError(f'{label}: supply anchor_elements or set anchor_indices to valid zero-based input atom indices')
+    mode = entry.get('mode', 'random')
+    if mode not in ('random', 'binding_sites'):
+        raise ValueError('Adsorbate mode must be random or binding_sites')
+    kinds = tuple(entry.get('site_types', SITE_TYPES))
+    if mode == 'binding_sites' and (not kinds or any(kind not in SITE_TYPES for kind in kinds)):
+        raise ValueError('site_types must select from ontop, bridge, and hollow')
+    max_tilt = checked_length(entry.get('max_tilt_deg', 15), 'max_tilt_deg', allow_zero=True)
+    if max_tilt > 90:
+        raise ValueError('max_tilt_deg must not exceed 90 degrees')
+    gap = checked_length(entry.get('gap_A', 0.1), 'gap_A', allow_zero=True)
+    elements = entry.get('surface_elements', [])
+    if (not isinstance(elements, (list, tuple))
+            or any(not isinstance(symbol, str) or symbol not in atomic_numbers or symbol == 'X'
+                   for symbol in elements)):
+        raise ValueError(f'{label}: surface_elements must be a list of chemical element symbols')
+    lateral_offset = checked_length(entry.get('max_lateral_offset_A', 0), 'max_lateral_offset_A', allow_zero=True)
+    additional_height = checked_length(entry.get('max_additional_height_A', 0), 'max_additional_height_A', allow_zero=True)
+    return Placement(geometry, tuple(anchors), mode, kinds, max_tilt, gap, tuple(elements),
+                      lateral_offset, additional_height)
+
+def composition_settings(entries, sampling):
+    if any('count' in entry for entry in entries):
+        if sampling is not None:
+            raise ValueError('adsorbate_sampling cannot be combined with explicit adsorbate counts')
+        if not all('count' in entry for entry in entries):
+            raise ValueError('Set count on every adsorbate entry when requesting a fixed composition')
+        return tuple(positive_integer(entry['count'], 'adsorbate count') for entry in entries), None
+    if sampling is None:
+        return None, None
+    if not isinstance(sampling, dict) or set(sampling) - {'min_count', 'max_count', 'mode'}:
+        raise ValueError('adsorbate_sampling must be an object with max_count and optional min_count and mode')
+    if not entries:
+        raise ValueError('adsorbate_sampling needs a nonempty adsorbates list')
+    minimum = sampling.get('min_count', 1)
+    maximum = positive_integer(sampling.get('max_count'), 'adsorbate_sampling.max_count')
+    if type(minimum) is not int or not 0 <= minimum <= maximum:
+        raise ValueError('adsorbate_sampling.min_count must be an integer from zero through max_count')
+    mode = sampling.get('mode', 'any')
+    if mode not in ('same', 'any'):
+        raise ValueError('adsorbate_sampling.mode must be same or any')
+    return None, AdsorbateSampling(minimum, maximum, mode)
+
+def prepare_adsorbates(config, master_directory, seed, *, defaults=None):
+    """The validated adsorbate placements and composition settings; ``defaults`` fills unset entry options."""
+    entries = config.get('adsorbates', [])
+    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
+        raise ValueError('adsorbates must be a list of objects')
+    counts, sampling = composition_settings(entries, config.get('adsorbate_sampling'))
+    entries = [{**(defaults or {}), **entry} for entry in entries]
+    placements = tuple(prepare_placement(entry, master_directory, seed) for entry in entries)
+    return placements, counts, sampling
+
+
+def reserved_adsorbate_atoms(adsorbates, counts, sampling):
+    sizes = [len(placement.geometry.atoms) for placement in adsorbates]
+    if counts is not None:
+        return sum(count * size for count, size in zip(counts, sizes))
+    return max(sizes, default=0) * (sampling.max_count if sampling else 1)
+
+def draw_composition(adsorbates, counts, sampling, rng):
+    if counts is not None:
+        return [index for index, count in enumerate(counts) for _ in range(count)]
+    if sampling is None:
+        return [int(rng.integers(len(adsorbates)))] if adsorbates else []
+    count = int(rng.integers(sampling.min_count, sampling.max_count + 1))
+    if count == 0:
+        return []
+    if sampling.mode == 'same':
+        return [int(rng.integers(len(adsorbates)))] * count
+    return rng.integers(len(adsorbates), size=count).tolist()
+
+def charge_metadata(sources):
+    return dict(net=0, assumed=not sources, sources=list(sources))
+
+def oriented_adsorbate(geometry, anchor, max_tilt, rng):
+    adsorbate = geometry.copy()
+    adsorbate.translate(-adsorbate.positions[anchor].copy())
+    if len(adsorbate) > 1:
+        vector = adsorbate.positions.mean(axis=0)
+        if np.linalg.norm(vector) < 1e-8:
+            vector = adsorbate.positions[np.argmax(np.linalg.norm(adsorbate.positions, axis=1))]
+        if np.linalg.norm(vector) < 1e-8:
+            raise ValueError('Adsorbate atoms coincide at the binding anchor')
+        adsorbate.rotate(vector, 'z')
+        adsorbate.rotate(rng.uniform(0, 360), 'z')
+        tilt = np.degrees(np.arccos(rng.uniform(np.cos(np.radians(max_tilt)), 1)))
+        azimuth = rng.uniform(0, 2 * np.pi)
+        adsorbate.rotate(tilt, (np.cos(azimuth), np.sin(azimuth), 0))
+    return adsorbate
+
+def place_adsorbate(slab, adsorbate, site, gap, normal=None):
+    adsorbate.translate(site)
+    differences = adsorbate.positions[:, None, :] - slab.positions
+    if normal is None:
+        axial = differences[:, :, 2]
+        lateral = differences.copy()
+        lateral[:, :, 2] = 0
+        distances = find_mic(lateral.reshape(-1, 3), slab.cell, pbc=_IN_PLANE)[1].reshape(lateral.shape[:2])
+        normal = np.array([0., 0., 1.])
+    else:
+        axial = differences @ normal
+        distances = np.linalg.norm(differences - axial[:, :, None] * normal, axis=-1)
+    radii = covalent_radii[adsorbate.numbers, None] + covalent_radii[slab.numbers]
+    needed_z2 = (radii + gap) ** 2 - distances ** 2
+    close = needed_z2 > 0
+    # Lift the whole molecule along the surface normal without distorting internal bonds.
+    lift = np.max(np.sqrt(needed_z2[close]) - axial[close], initial=gap)
+    adsorbate.translate(lift * normal)
+    adsorbate.set_tags(np.full(len(adsorbate), 2))
+    return adsorbate
+
+def sample_adsorbate(slab, entry, kind, site, rng, atom_start, normal=None):
+    geometry = entry.geometry
+    location = site.copy()
+    offset = height = None
+    if entry.lateral_offset:
+        azimuth = rng.uniform(0, 2 * np.pi)
+        offset = entry.lateral_offset * np.sqrt(rng.random()) * np.array([np.cos(azimuth), np.sin(azimuth)])
+        if normal is None:
+            location[:2] += offset
+        else:
+            tangent = np.cross(np.eye(3)[np.argmin(np.abs(normal))], normal)
+            tangent /= np.linalg.norm(tangent)
+            location += offset[0] * tangent + offset[1] * np.cross(normal, tangent)
+    anchor = int(rng.choice(entry.anchors))
+    adsorbate = oriented_adsorbate(geometry.atoms, anchor, entry.max_tilt, rng)
+    if normal is not None:
+        adsorbate.rotate('z', normal)
+    place_adsorbate(slab, adsorbate, location, entry.gap, normal)
+    if entry.additional_height:
+        height = rng.uniform(0, entry.additional_height)
+        if normal is None:
+            adsorbate.positions[:, 2] += height
+        else:
+            adsorbate.translate(height * normal)
+    metadata = {f'adsorbate_{geometry.source_kind}': geometry.source,
+                'adsorbate_charge': charge_metadata(geometry.charge_sources),
+                'mode': entry.mode, 'site_type': kind, 'site': site.tolist(),
+                'anchor_index': anchor, 'anchor_atom_index': atom_start + anchor}
+    if geometry.force_field is not None:
+        metadata['adsorbate_force_field'] = geometry.force_field
+    if offset is not None:
+        metadata['lateral_offset_A'] = offset.tolist()
+    if height is not None:
+        metadata['additional_height_A'] = float(height)
+    return adsorbate, metadata
+
+def adsorbates_clash(adsorbate, placed, gap, pbc=_IN_PLANE):
+    if not len(placed):
+        return False
+    vectors = adsorbate.positions[:, None, :] - placed.positions
+    if np.any(pbc):
+        distances = find_mic(vectors.reshape(-1, 3), placed.cell, pbc=pbc)[1].reshape(vectors.shape[:2])
+    else:
+        distances = np.linalg.norm(vectors, axis=-1)
+    clearance = covalent_radii[adsorbate.numbers, None] + covalent_radii[placed.numbers] + gap
+    return bool(np.any(distances < clearance - LENGTH_TOLERANCE))

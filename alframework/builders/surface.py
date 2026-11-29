@@ -14,34 +14,22 @@ from ase.constraints import FixAtoms
 from ase.data import atomic_numbers, covalent_radii
 from ase.geometry import find_mic, get_layers, minkowski_reduce
 from ase.neighborlist import neighbor_list
-from scipy.spatial import Delaunay, QhullError
+from scipy.spatial import Delaunay, QhullError, cKDTree
 
-from alframework.builders.surface_inputs import AdsorbateInput, check_neutral, load_adsorbate, read_geometry, source_key
-from alframework.builders.surface_symmetry import bulk_operations, slab_has_equivalent_faces
-from alframework.tools.geometry import periodic_gaps
+from alframework.builders.ligand_placement import (
+    DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LENGTH_TOLERANCE, AdsorbateSampling,
+    adsorbates_clash, charge_metadata, checked_length, draw_composition, positive_integer, prepare_adsorbates,
+    check_neutral, read_geometry, reserved_adsorbate_atoms, sample_adsorbate, source_key,
+)
+from alframework.tools.geometry import bulk_operations, periodic_gaps, slab_has_equivalent_faces
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
 
 _IN_PLANE = (True, True, False)
+# Atoms within this many times their summed covalent radii count as bonded when joining binding sites.
+_BOND_SCALE = 1.2
 _BULK_INDEX = 'surface_bulk_index'
-_SITE_TYPES = ('ontop', 'bridge', 'hollow')
-_LENGTH_TOLERANCE = 1e-8
-_DEFAULT_PLACEMENT_ATTEMPTS = 24
-_DEFAULT_ARRANGEMENT_ATTEMPTS = 8
-
-
-def _length(value, name, *, allow_zero=False):
-    if (isinstance(value, bool) or not isinstance(value, (int, float))
-            or not np.isfinite(value) or value < 0 or (value == 0 and not allow_zero)):
-        raise ValueError(f'{name} must be a finite {"nonnegative" if allow_zero else "positive"} number')
-    return float(value)
-
-
-def _positive_integer(value, name):
-    if type(value) is not int or value < 1:
-        raise ValueError(f'{name} must be a positive integer')
-    return value
 
 
 _IN_PLANE_KEYS = frozenset({'min_in_plane_A', *(f'{kind}_{axis}_A' for kind in ('min', 'max', 'target')
@@ -49,14 +37,14 @@ _IN_PLANE_KEYS = frozenset({'min_in_plane_A', *(f'{kind}_{axis}_A' for kind in (
 
 
 def _in_plane_bounds(config):
-    shared_min = _length(config.get('min_in_plane_A', 8), 'min_in_plane_A')
+    shared_min = checked_length(config.get('min_in_plane_A', 8), 'min_in_plane_A')
     bounds = []
     for axis in ('a', 'b'):
         lower_key, upper_key = f'min_{axis}_A', f'max_{axis}_A'
-        lower = _length(config.get(lower_key, shared_min), lower_key)
-        upper = _length(config[upper_key], upper_key) if upper_key in config else float('inf')
+        lower = checked_length(config.get(lower_key, shared_min), lower_key)
+        upper = checked_length(config[upper_key], upper_key) if upper_key in config else float('inf')
         target_key = f'target_{axis}_A'
-        target = _length(config[target_key], target_key) if target_key in config else None
+        target = checked_length(config[target_key], target_key) if target_key in config else None
         if lower > upper:
             raise ValueError(f'{lower_key} must not exceed {upper_key}')
         bounds.append((lower, upper, target))
@@ -115,7 +103,7 @@ def _bond_cutoffs(bonds):
         pair = tuple(sorted((first, second)))
         if pair in pairs:
             raise ValueError(f'Duplicate protected bond {pair}')
-        pairs[pair] = _length(distance, 'protected bond cutoff')
+        pairs[pair] = checked_length(distance, 'protected bond cutoff')
     return tuple((first, second, distance) for (first, second), distance in sorted(pairs.items()))
 
 
@@ -148,9 +136,9 @@ def _nearest_repeat(length, target, lower, upper):
 def _in_plane_repeats(lengths, bounds, substrate_atoms, atom_limit):
     ranges, targets = [], []
     for axis, length, (lower, upper, target) in zip(('a', 'b'), lengths, bounds):
-        repeat = max(1, ceil((lower - _LENGTH_TOLERANCE) / length))
+        repeat = max(1, ceil((lower - LENGTH_TOLERANCE) / length))
         final_length = repeat * length
-        if final_length > upper + _LENGTH_TOLERANCE:
+        if final_length > upper + LENGTH_TOLERANCE:
             raise ValueError(f'|{axis}| cannot fit [{lower:g}, {upper:g}] Å: '
                              f'the smallest repeat meeting the minimum is {final_length:g} Å')
         if target is None:
@@ -159,7 +147,7 @@ def _in_plane_repeats(lengths, bounds, substrate_atoms, atom_limit):
         else:
             maximum = max(repeat, ceil(target / length))
             if np.isfinite(upper):
-                maximum = min(maximum, floor((upper + _LENGTH_TOLERANCE) / length))
+                maximum = min(maximum, floor((upper + LENGTH_TOLERANCE) / length))
             ranges.append((repeat, maximum))
             targets.append(target)
 
@@ -218,9 +206,9 @@ def _facet_slabs(bulk, miller, thickness, bounds, atom_limit, bonds, symmetry, i
                     rejected.add('the slab does not preserve bulk stoichiometry')
                     continue
             occupied = np.ptp(unit.positions[prefix, 2])
-            repeats = max(0, ceil((thickness - occupied - _LENGTH_TOLERANCE) / spacing))
+            repeats = max(0, ceil((thickness - occupied - LENGTH_TOLERANCE) / spacing))
             occupied += repeats * spacing
-            if independent and occupied > best_thickness + _LENGTH_TOLERANCE:
+            if independent and occupied > best_thickness + LENGTH_TOLERANCE:
                 continue
             try:
                 a, b = _in_plane_repeats(unit.cell.lengths()[:2], bounds, repeats * len(unit) + count, atom_limit)
@@ -247,7 +235,7 @@ def _facet_slabs(bulk, miller, thickness, bounds, atom_limit, bonds, symmetry, i
             if symmetry_mode == 'require' and not symmetric:
                 rejected.add("top and bottom faces are inequivalent (slab_symmetry='require')")
                 continue
-            if independent and occupied < best_thickness - _LENGTH_TOLERANCE:
+            if independent and occupied < best_thickness - LENGTH_TOLERANCE:
                 slabs.clear()
                 best_thickness = occupied
             upper_cut = shift + repeats + fraction if independent else None
@@ -311,18 +299,22 @@ def _unwrap_prepared_slab(slab):
     # Compact, already unwrapped references can have no vacuum. Require a unique gap
     # wider than the largest covalent contact before changing the atom images.
     if (width > 2 * covalent_radii[slab.numbers].max()
-            and np.count_nonzero(width - gaps <= _LENGTH_TOLERANCE) == 1):
+            and np.count_nonzero(width - gaps <= LENGTH_TOLERANCE) == 1):
         unwrapped = np.remainder(heights - (ordered[index] + width / 2), period)
-        if np.ptp(unwrapped) < np.ptp(heights) - _LENGTH_TOLERANCE:
+        if np.ptp(unwrapped) < np.ptp(heights) - LENGTH_TOLERANCE:
             heights[:] = unwrapped
     # Ignore the old c-boundary during layer detection and rebuild it after placement.
     slab.pbc = _IN_PLANE
 
 
 class _SurfaceSites:
-    """A periodic 2D mesh, with Cartesian heights interpolated from the exposed atoms."""
+    """A periodic 2D mesh, with Cartesian heights interpolated from the exposed atoms.
 
-    def __init__(self, slab, top):
+    Bridge and hollow sites join only neighboring atoms, which are bonded or share a bonded atom (within
+    ``_BOND_SCALE`` times their covalent radii), so no site spans bare surface between distant eligible atoms.
+    """
+
+    def __init__(self, slab, top, numbers):
         xy_cell = minkowski_reduce(slab.cell, pbc=_IN_PLANE)[0][:2, :2]
         self.cell = xy_cell
         self.inverse = np.linalg.inv(xy_cell)
@@ -336,10 +328,13 @@ class _SurfaceSites:
         offsets = np.array([(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1)]) @ xy_cell
         offsets = np.column_stack((offsets, np.zeros(len(offsets))))
         self.points = (self.ontop[None, :, :] + offsets[:, None, :]).reshape(-1, 3)
+        self.numbers = np.tile(np.asarray(numbers)[highest], len(offsets))
         try:
             self.mesh = Delaunay(self.points[:, :2])
         except QhullError as exc:
             raise ValueError('Could not triangulate the exposed surface atoms') from exc
+        self._slab = slab
+        self._neighbors = None
 
     def _within_cell(self, sites):
         uv = np.round(sites[:, :2] @ self.inverse, decimals=8)
@@ -347,13 +342,48 @@ class _SurfaceSites:
         _, indices = np.unique(np.round(sites, decimals=8), axis=0, return_index=True)
         return sites[indices]
 
+    def _neighboring_edges(self):
+        """Each mesh edge between neighboring atoms, as sorted point-index pairs."""
+        if self._neighbors is None:
+            simplices = self.mesh.simplices
+            edges = {tuple(sorted((int(a), int(b)))) for triangle in simplices
+                     for a, b in ((triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[0], triangle[2]))}
+            shifts = np.array([(a, b) for a in range(-2, 3) for b in range(-2, 3)]) @ self.cell
+            shifts = np.column_stack((shifts, np.zeros(len(shifts))))
+            cloud = (self._slab.positions[None, :, :] + shifts[:, None, :]).reshape(-1, 3)
+            cloud_radii = np.tile(covalent_radii[self._slab.numbers], len(shifts))
+            tree = cKDTree(cloud)
+            radii = covalent_radii[self.numbers]
+            reach = _BOND_SCALE * (radii.max() + cloud_radii.max())
+            neighbors = set()
+            for a, b in edges:
+                first, second = self.points[a], self.points[b]
+                if np.linalg.norm(first - second) <= _BOND_SCALE * (radii[a] + radii[b]):
+                    neighbors.add((a, b))
+                    continue
+                near = np.array(tree.query_ball_point(first, reach), dtype=int)
+                to_first = np.linalg.norm(cloud[near] - first, axis=1)
+                to_second = np.linalg.norm(cloud[near] - second, axis=1)
+                shared = ((to_first > 1e-6) & (to_second > 1e-6)
+                          & (to_first <= _BOND_SCALE * (radii[a] + cloud_radii[near]))
+                          & (to_second <= _BOND_SCALE * (radii[b] + cloud_radii[near])))
+                if shared.any():
+                    neighbors.add((a, b))
+            self._neighbors = neighbors
+        return self._neighbors
+
     def named(self, site_types):
-        triangles = self.points[self.mesh.simplices]
         sites = {'ontop': self.ontop}
+        if 'bridge' in site_types or 'hollow' in site_types:
+            neighbors = self._neighboring_edges()
         if 'bridge' in site_types:
-            sites['bridge'] = self._within_cell(((triangles + np.roll(triangles, 1, axis=1)) / 2).reshape(-1, 3))
+            edges = np.array(sorted(neighbors), dtype=int).reshape(-1, 2)
+            sites['bridge'] = self._within_cell(self.points[edges].mean(axis=1))
         if 'hollow' in site_types:
-            sites['hollow'] = self._within_cell(triangles.mean(axis=1))
+            joined = [triangle for triangle in self.mesh.simplices if all(
+                tuple(sorted((int(a), int(b)))) in neighbors
+                for a, b in ((triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[0], triangle[2])))]
+            sites['hollow'] = self._within_cell(self.points[np.array(joined, dtype=int).reshape(-1, 3)].mean(axis=1))
         return [(kind, point) for kind in site_types for point in sites[kind]]
 
     def random(self, rng):
@@ -366,39 +396,6 @@ class _SurfaceSites:
         weights = transform[:2] @ (xy - transform[2])
         z = np.r_[weights, 1 - weights.sum()] @ self.points[self.mesh.simplices[index], 2]
         return 'random', np.r_[xy, z]
-
-
-def _oriented(geometry, anchor, max_tilt, rng):
-    adsorbate = geometry.copy()
-    adsorbate.translate(-adsorbate.positions[anchor].copy())
-    if len(adsorbate) > 1:
-        vector = adsorbate.positions.mean(axis=0)
-        if np.linalg.norm(vector) < 1e-8:
-            vector = adsorbate.positions[np.argmax(np.linalg.norm(adsorbate.positions, axis=1))]
-        if np.linalg.norm(vector) < 1e-8:
-            raise ValueError('Adsorbate atoms coincide at the binding anchor')
-        adsorbate.rotate(vector, 'z')
-        adsorbate.rotate(rng.uniform(0, 360), 'z')
-        tilt = np.degrees(np.arccos(rng.uniform(np.cos(np.radians(max_tilt)), 1)))
-        azimuth = rng.uniform(0, 2 * np.pi)
-        adsorbate.rotate(tilt, (np.cos(azimuth), np.sin(azimuth), 0))
-    return adsorbate
-
-
-def _place(slab, adsorbate, site, gap):
-    adsorbate.translate(site)
-    differences = adsorbate.positions[:, None, :] - slab.positions
-    lateral = differences.copy()
-    lateral[:, :, 2] = 0
-    distances = find_mic(lateral.reshape(-1, 3), slab.cell, pbc=_IN_PLANE)[1].reshape(lateral.shape[:2])
-    radii = covalent_radii[adsorbate.numbers, None] + covalent_radii[slab.numbers]
-    needed_z2 = (radii + gap) ** 2 - distances ** 2
-    close = needed_z2 > 0
-    # Lift the whole molecule along the surface normal without distorting internal bonds.
-    lift = np.max(np.sqrt(needed_z2[close]) - differences[:, :, 2][close], initial=gap)
-    adsorbate.translate((0, 0, lift))
-    adsorbate.set_tags(np.full(len(adsorbate), 2))
-    return adsorbate
 
 
 def _has_image_clash(atoms):
@@ -420,7 +417,7 @@ def _has_image_clash(atoms):
 def _finish_cell(atoms, vacuum, cell_height):
     if cell_height is not None:
         clearance = cell_height - np.ptp(atoms.positions[:, 2])
-        if clearance < vacuum - _LENGTH_TOLERANCE:
+        if clearance < vacuum - LENGTH_TOLERANCE:
             raise ValueError(f'cell_height_A={cell_height:g} leaves only {clearance:.3f} Å of vacuum; '
                              f'increase it to preserve vacuum_A={vacuum:g}')
         vacuum = clearance
@@ -428,26 +425,6 @@ def _finish_cell(atoms, vacuum, cell_height):
     atoms.center(vacuum=vacuum / 2, axis=2)
     atoms.pbc = True
     return shift
-
-
-@dataclass(frozen=True)
-class _Placement:
-    geometry: AdsorbateInput
-    anchors: tuple
-    mode: str
-    site_types: tuple
-    max_tilt: float
-    gap: float
-    surface_elements: tuple
-    lateral_offset: float
-    additional_height: float
-
-
-@dataclass(frozen=True)
-class _AdsorbateSampling:
-    min_count: int
-    max_count: int
-    mode: str
 
 
 @dataclass(frozen=True)
@@ -466,74 +443,10 @@ class _Material:
     fixed_bottom_depth: float
     adsorbates: tuple
     adsorbate_counts: tuple | None
-    adsorbate_sampling: _AdsorbateSampling | None
+    adsorbate_sampling: AdsorbateSampling | None
     inter_adsorbate_gap: float
     max_placement_attempts: int
     max_arrangement_attempts: int
-
-
-def _prepare_placement(entry, master_directory, seed):
-    geometry = load_adsorbate(entry, master_directory, seed)
-    label = geometry.source
-    if 'anchor_elements' in entry:
-        if 'anchor_indices' in entry:
-            raise ValueError(f'{label}: specify only one of anchor_indices and anchor_elements')
-        anchor_elements = entry['anchor_elements']
-        if (not isinstance(anchor_elements, (list, tuple)) or not anchor_elements
-                or any(not isinstance(symbol, str) or symbol not in atomic_numbers or symbol == 'X'
-                       for symbol in anchor_elements)):
-            raise ValueError(f'{label}: anchor_elements must be a nonempty list of chemical element symbols')
-        symbols = geometry.atoms.get_chemical_symbols()[:geometry.anchor_count]
-        anchors = [index for index, symbol in enumerate(symbols) if symbol in anchor_elements]
-        if not anchors:
-            raise ValueError(f'{label}: no input atoms match anchor_elements {list(anchor_elements)}')
-    else:
-        anchors = entry.get('anchor_indices', [])
-        if (not isinstance(anchors, (list, tuple)) or not anchors
-                or any(type(index) is not int or not 0 <= index < geometry.anchor_count for index in anchors)):
-            raise ValueError(f'{label}: supply anchor_elements or set anchor_indices to valid zero-based input atom indices')
-    mode = entry.get('mode', 'random')
-    if mode not in ('random', 'binding_sites'):
-        raise ValueError('Adsorbate mode must be random or binding_sites')
-    kinds = tuple(entry.get('site_types', _SITE_TYPES))
-    if mode == 'binding_sites' and (not kinds or any(kind not in _SITE_TYPES for kind in kinds)):
-        raise ValueError('site_types must select from ontop, bridge, and hollow')
-    max_tilt = _length(entry.get('max_tilt_deg', 15), 'max_tilt_deg', allow_zero=True)
-    if max_tilt > 90:
-        raise ValueError('max_tilt_deg must not exceed 90 degrees')
-    gap = _length(entry.get('gap_A', 0.1), 'gap_A', allow_zero=True)
-    elements = entry.get('surface_elements', [])
-    if (not isinstance(elements, (list, tuple))
-            or any(not isinstance(symbol, str) or symbol not in atomic_numbers or symbol == 'X'
-                   for symbol in elements)):
-        raise ValueError(f'{label}: surface_elements must be a list of chemical element symbols')
-    lateral_offset = _length(entry.get('max_lateral_offset_A', 0), 'max_lateral_offset_A', allow_zero=True)
-    additional_height = _length(entry.get('max_additional_height_A', 0), 'max_additional_height_A', allow_zero=True)
-    return _Placement(geometry, tuple(anchors), mode, kinds, max_tilt, gap, tuple(elements),
-                      lateral_offset, additional_height)
-
-
-def _adsorbate_composition_settings(entries, sampling):
-    if any('count' in entry for entry in entries):
-        if sampling is not None:
-            raise ValueError('adsorbate_sampling cannot be combined with explicit adsorbate counts')
-        if not all('count' in entry for entry in entries):
-            raise ValueError('Set count on every adsorbate entry when requesting a fixed composition')
-        return tuple(_positive_integer(entry['count'], 'adsorbate count') for entry in entries), None
-    if sampling is None:
-        return None, None
-    if not isinstance(sampling, dict) or set(sampling) - {'min_count', 'max_count', 'mode'}:
-        raise ValueError('adsorbate_sampling must be an object with max_count and optional min_count and mode')
-    if not entries:
-        raise ValueError('adsorbate_sampling needs a nonempty adsorbates list')
-    minimum = sampling.get('min_count', 1)
-    maximum = _positive_integer(sampling.get('max_count'), 'adsorbate_sampling.max_count')
-    if type(minimum) is not int or not 0 <= minimum <= maximum:
-        raise ValueError('adsorbate_sampling.min_count must be an integer from zero through max_count')
-    mode = sampling.get('mode', 'any')
-    if mode not in ('same', 'any'):
-        raise ValueError('adsorbate_sampling.mode must be same or any')
-    return None, _AdsorbateSampling(minimum, maximum, mode)
 
 
 def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
@@ -549,9 +462,9 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
     symmetry = config.get('slab_symmetry', 'off')
     if symmetry not in ('off', 'report', 'require'):
         raise ValueError('slab_symmetry must be off, report, or require')
-    tolerance = _length(config.get('symmetry_tolerance_A', 0.001), 'symmetry_tolerance_A')
+    tolerance = checked_length(config.get('symmetry_tolerance_A', 0.001), 'symmetry_tolerance_A')
     if automatic:
-        maximum = _positive_integer(config['max_miller'], 'max_miller')
+        maximum = positive_integer(config['max_miller'], 'max_miller')
         families = _miller_families(source, maximum, tolerance)
     else:
         millers = tuple(dict.fromkeys(_miller_index(values) for values in config['miller_indices']))
@@ -559,40 +472,32 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
             raise ValueError('At least one entry in miller_indices is required')
         families = tuple((miller,) for miller in millers)
 
-    entries = config.get('adsorbates', [])
-    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
-        raise ValueError('adsorbates must be a list of objects')
-    counts, sampling = _adsorbate_composition_settings(entries, config.get('adsorbate_sampling'))
-    adsorbates = tuple(_prepare_placement(entry, master_directory, seed) for entry in entries)
-    inter_adsorbate_gap = _length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True)
-    max_placement_attempts = _positive_integer(
-        config.get('max_placement_attempts', _DEFAULT_PLACEMENT_ATTEMPTS), 'max_placement_attempts')
-    max_arrangement_attempts = _positive_integer(
-        config.get('max_arrangement_attempts', _DEFAULT_ARRANGEMENT_ATTEMPTS), 'max_arrangement_attempts')
+    adsorbates, counts, sampling = prepare_adsorbates(config, master_directory, seed)
+    inter_adsorbate_gap = checked_length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True)
+    max_placement_attempts = positive_integer(
+        config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS), 'max_placement_attempts')
+    max_arrangement_attempts = positive_integer(
+        config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS), 'max_arrangement_attempts')
     max_atoms, reserved = None, 0
     if 'max_atoms' in config:
-        max_atoms = _positive_integer(config['max_atoms'], 'max_atoms')
-        sizes = [len(placement.geometry.atoms) for placement in adsorbates]
-        if counts is not None:
-            reserved = sum(count * size for count, size in zip(counts, sizes))
-        else:
-            reserved = max(sizes, default=0) * (sampling.max_count if sampling else 1)
+        max_atoms = positive_integer(config['max_atoms'], 'max_atoms')
+        reserved = reserved_adsorbate_atoms(adsorbates, counts, sampling)
     face = config.get('face', 'top')
     if face not in ('top', 'bottom', 'both'):
         raise ValueError('face must be top, bottom, or both')
-    depth = _length(config.get('surface_depth_A', 2), 'surface_depth_A')
-    vacuum = _length(config.get('vacuum_A', 15), 'vacuum_A')
-    cell_height = _length(config['cell_height_A'], 'cell_height_A') if 'cell_height_A' in config else None
+    depth = checked_length(config.get('surface_depth_A', 2), 'surface_depth_A')
+    vacuum = checked_length(config.get('vacuum_A', 15), 'vacuum_A')
+    cell_height = checked_length(config['cell_height_A'], 'cell_height_A') if 'cell_height_A' in config else None
     fixed_bottom_layers = config.get('fixed_bottom_layers', 0)
     if type(fixed_bottom_layers) is not int or fixed_bottom_layers < 0:
         raise ValueError('fixed_bottom_layers must be a nonnegative integer')
-    fixed_bottom_depth = _length(config.get('fixed_bottom_depth_A', 0), 'fixed_bottom_depth_A', allow_zero=True)
+    fixed_bottom_depth = checked_length(config.get('fixed_bottom_depth_A', 0), 'fixed_bottom_depth_A', allow_zero=True)
     if fixed_bottom_layers and fixed_bottom_depth:
         raise ValueError('Set only one of fixed_bottom_layers and fixed_bottom_depth_A to a nonzero value')
     independent = config.get('allow_independent_terminations', False)
     if type(independent) is not bool:
         raise ValueError('allow_independent_terminations must be Boolean')
-    thickness = _length(config.get('min_slab_thickness_A', 10), 'min_slab_thickness_A')
+    thickness = checked_length(config.get('min_slab_thickness_A', 10), 'min_slab_thickness_A')
     if prepared:
         if automatic or len(families) != 1 or symmetry != 'off' or independent or config.get('protected_bonds'):
             raise ValueError('slab_file needs one explicit facet and no bulk-cutting options')
@@ -635,7 +540,7 @@ def _material_pools(config, master_directory, seed):
         if not isinstance(name, str) or not name.strip() or name in seen:
             raise ValueError('materials entries require unique nonempty string IDs')
         seen.add(name)
-        weight = _length(entry.get('weight', 1), f'material {name!r} weight')
+        weight = checked_length(entry.get('weight', 1), f'material {name!r} weight')
         settings = defaults.copy()
         for alternatives in (('miller_indices', 'max_miller'), ('fixed_bottom_layers', 'fixed_bottom_depth_A')):
             if any(key in entry for key in alternatives):
@@ -649,10 +554,6 @@ def _material_pools(config, master_directory, seed):
     return tuple(pools)
 
 
-def _charge_metadata(sources):
-    return dict(net=0, assumed=not sources, sources=list(sources))
-
-
 def _fixed_substrate_indices(slab, material, miller):
     """Select frozen atoms from the oriented substrate before adding an adsorbate."""
     if material.fixed_bottom_layers:
@@ -663,7 +564,7 @@ def _fixed_substrate_indices(slab, material, miller):
         fixed = layers < material.fixed_bottom_layers
     elif material.fixed_bottom_depth:
         heights = slab.positions[:, 2]
-        fixed = heights - heights.min() <= material.fixed_bottom_depth + _LENGTH_TOLERANCE
+        fixed = heights - heights.min() <= material.fixed_bottom_depth + LENGTH_TOLERANCE
         if (fixed & (heights >= heights.max() - material.depth)).any():
             raise ValueError(f'{material.source}: fixed_bottom_depth_A must leave the exposed atoms within '
                              f'surface_depth_A={material.depth:g} mobile for Miller {miller} '
@@ -703,7 +604,7 @@ def build_surface(moleculeid, builder_config, master_directory=None):
     slab.set_tags(exposed.astype(int))
     source_role = 'slab_file' if cut is None else 'bulk_file'
     metadata = dict(miller_index=list(miller), termination_shift=cut, face=face,
-                    bulk_charge=_charge_metadata(material.charge_sources))
+                    bulk_charge=charge_metadata(material.charge_sources))
     metadata[source_role] = material.source
     if upper_cut is not None:
         metadata['upper_termination_shift'] = upper_cut
@@ -712,7 +613,7 @@ def build_surface(moleculeid, builder_config, master_directory=None):
     if symmetric is not None:
         metadata['slab_symmetric'] = symmetric
     if material.adsorbate_counts is not None or material.adsorbate_sampling is not None:
-        composition = _draw_composition(material, rng)
+        composition = draw_composition(material.adsorbates, material.adsorbate_counts, material.adsorbate_sampling, rng)
         slab, placements = _add_adsorbates(slab, exposed, material, composition, rng, metadata)
         area = float(np.linalg.norm(np.cross(slab.cell[0], slab.cell[1])))
         metadata.update(adsorbates=placements, surface_area_A2=area,
@@ -739,44 +640,18 @@ def _placement_sites(slab, exposed, entry, surface_metadata):
         eligible = eligible & np.isin(slab.get_chemical_symbols(), entry.surface_elements)
     if not eligible.any():
         raise ValueError(f'No exposed atoms match surface_elements for {surface_metadata}')
-    mesh = _SurfaceSites(slab, slab.positions[eligible])
+    mesh = _SurfaceSites(slab, slab.positions[eligible], slab.numbers[eligible])
     named = mesh.named(entry.site_types) if entry.mode == 'binding_sites' else None
     if named == []:
         raise ValueError(f'No {entry.site_types} binding sites found for {surface_metadata}')
     return mesh, named
 
 
-def _sample_adsorbate(slab, entry, kind, site, rng, atom_start):
-    geometry = entry.geometry
-    location = site.copy()
-    offset = height = None
-    if entry.lateral_offset:
-        azimuth = rng.uniform(0, 2 * np.pi)
-        offset = entry.lateral_offset * np.sqrt(rng.random()) * np.array([np.cos(azimuth), np.sin(azimuth)])
-        location[:2] += offset
-    anchor = int(rng.choice(entry.anchors))
-    adsorbate = _place(slab, _oriented(geometry.atoms, anchor, entry.max_tilt, rng), location, entry.gap)
-    if entry.additional_height:
-        height = rng.uniform(0, entry.additional_height)
-        adsorbate.positions[:, 2] += height
-    metadata = {f'adsorbate_{geometry.source_kind}': geometry.source,
-                'adsorbate_charge': _charge_metadata(geometry.charge_sources),
-                'mode': entry.mode, 'site_type': kind, 'site': site.tolist(),
-                'anchor_index': anchor, 'anchor_atom_index': atom_start + anchor}
-    if geometry.force_field is not None:
-        metadata['adsorbate_force_field'] = geometry.force_field
-    if offset is not None:
-        metadata['lateral_offset_A'] = offset.tolist()
-    if height is not None:
-        metadata['additional_height_A'] = float(height)
-    return adsorbate, metadata
-
-
 def _add_adsorbate(slab, exposed, entry, material, rng, surface_metadata):
     mesh, named = _placement_sites(slab, exposed, entry, surface_metadata)
     for _ in range(material.max_placement_attempts):
         kind, site = mesh.random(rng) if named is None else named[rng.integers(len(named))]
-        adsorbate, metadata = _sample_adsorbate(slab, entry, kind, site, rng, len(slab))
+        adsorbate, metadata = sample_adsorbate(slab, entry, kind, site, rng, len(slab))
         combined = slab + adsorbate
         shift = _finish_cell(combined, material.vacuum, material.cell_height)
         if not _has_image_clash(combined):
@@ -786,33 +661,12 @@ def _add_adsorbate(slab, exposed, entry, material, rng, surface_metadata):
                      'increase the in-plane dimensions or vacuum_A')
 
 
-def _draw_composition(material, rng):
-    if material.adsorbate_counts is not None:
-        return [index for index, count in enumerate(material.adsorbate_counts) for _ in range(count)]
-    sampling = material.adsorbate_sampling
-    count = int(rng.integers(sampling.min_count, sampling.max_count + 1))
-    if count == 0:
-        return []
-    if sampling.mode == 'same':
-        return [int(rng.integers(len(material.adsorbates)))] * count
-    return rng.integers(len(material.adsorbates), size=count).tolist()
-
-
-def _adsorbates_clash(adsorbate, placed, gap):
-    if not len(placed):
-        return False
-    vectors = adsorbate.positions[:, None, :] - placed.positions
-    distances = find_mic(vectors.reshape(-1, 3), placed.cell, pbc=_IN_PLANE)[1].reshape(vectors.shape[:2])
-    clearance = covalent_radii[adsorbate.numbers, None] + covalent_radii[placed.numbers] + gap
-    return bool(np.any(distances < clearance - _LENGTH_TOLERANCE))
-
-
 def _has_lateral_self_clash(adsorbate, cell):
     adsorbate.set_cell(cell)
     adsorbate.pbc = _IN_PLANE
     radii = covalent_radii[adsorbate.numbers]
     i, j, distance, shift = neighbor_list('ijdS', adsorbate, 2 * radii.max())
-    return bool(np.any(shift.any(axis=1) & (distance < radii[i] + radii[j] - _LENGTH_TOLERANCE)))
+    return bool(np.any(shift.any(axis=1) & (distance < radii[i] + radii[j] - LENGTH_TOLERANCE)))
 
 
 def _unused_named_sites(named, occupied, cell):
@@ -821,7 +675,7 @@ def _unused_named_sites(named, occupied, cell):
     vectors = np.array([site for _, site in named])[:, None, :] - occupied
     vectors[:, :, 2] = 0
     distances = find_mic(vectors.reshape(-1, 3), cell, pbc=_IN_PLANE)[1].reshape(vectors.shape[:2])
-    return [point for point, available in zip(named, (distances > _LENGTH_TOLERANCE).all(axis=1)) if available]
+    return [point for point, available in zip(named, (distances > LENGTH_TOLERANCE).all(axis=1)) if available]
 
 
 def _try_adsorbate_arrangement(slab, material, order, sites, max_span, rng):
@@ -841,10 +695,10 @@ def _try_adsorbate_arrangement(slab, material, order, sites, max_span, rng):
         low, high = combined.positions[:, 2].min(), combined.positions[:, 2].max()
         for _ in range(material.max_placement_attempts):
             kind, site = mesh.random(rng) if named is None else named[rng.integers(len(named))]
-            adsorbate, metadata = _sample_adsorbate(slab, entry, kind, site, rng, start)
+            adsorbate, metadata = sample_adsorbate(slab, entry, kind, site, rng, start)
             z = adsorbate.positions[:, 2]
             if (max(high, z.max()) - min(low, z.min()) > max_span
-                    or _adsorbates_clash(adsorbate, placed, material.inter_adsorbate_gap)
+                    or adsorbates_clash(adsorbate, placed, material.inter_adsorbate_gap)
                     or _has_lateral_self_clash(adsorbate, slab.cell)):
                 continue
             if named is not None:
@@ -866,7 +720,7 @@ def _add_adsorbates(slab, exposed, material, composition, rng, surface_metadata)
                f'({requested})')
     sites = {index: _placement_sites(slab, exposed, material.adsorbates[index], context) for index in counts}
     max_span = float('inf') if material.cell_height is None else (
-        material.cell_height - material.vacuum + _LENGTH_TOLERANCE)
+        material.cell_height - material.vacuum + LENGTH_TOLERANCE)
     for _ in range(material.max_arrangement_attempts):
         arrangement = _try_adsorbate_arrangement(slab, material, rng.permutation(composition), sites, max_span, rng)
         if arrangement is None:

@@ -411,7 +411,7 @@ installing PyTorch and HIPPYNN.
    python examples/atom_resolved_uncertainty/ntk_replay.py
    PYTORCH_ENABLE_MPS_FALLBACK=0 python examples/atom_resolved_uncertainty/ntk_replay.py --device mps
 
-For native GPU qualification on Linux, use a PyTorch build for the target
+For a native GPU run on Linux, use a PyTorch build for the target
 hardware and install ALF's ``torchsim`` extra, plus ``alchemi`` for NVIDIA
 ALCHEMI checks. PyTorch uses the device spelling ``cuda`` for both CUDA and
 ROCm. Run the first two commands on NVIDIA and AMD, and the third on NVIDIA.

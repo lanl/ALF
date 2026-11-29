@@ -26,7 +26,7 @@ nonan-2-one (larger, more flexible ketone). Their purposes are also recorded
 in the panel manifest.
 
 Install ALF and its topology and ALCHEMI extras, HIPPYNN, and GPU4PySCF in
-the worker environments. From the repository root, prepare study runs with the
+the worker environments. From the repository root, prepare runs with the
 same panel and seed:
 
 ```bash
@@ -51,7 +51,7 @@ The example uses ALF's `rdkit_molecules` module for geometry preparation.
 It embeds reference conformers and generates screened distortion pools with
 farthest-point seed selection. The same functionality is available outside
 this example via `python -m alframework.builders.rdkit_molecules`.
-`prepare.py` supplies the study's QM, HIPPYNN, and acquisition settings.
+`prepare.py` supplies the example's QM, HIPPYNN, and acquisition settings.
 The built-in collection builder cycles through the training seed files in
 panel order and draws one geometry per molecule on each pass. Failed labels
 can be replaced from later passes, so accepted counts can vary by molecule.

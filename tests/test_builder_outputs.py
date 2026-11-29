@@ -1,9 +1,18 @@
-"""Builders return one MoleculesObject or a list of them, checked the same way wherever the coordinator harvests."""
+"""Check builder output in the coordinator and in standalone geometry previews."""
 
+import json
+
+import numpy as np
+import parsl
 import pytest
 from ase import Atoms
+from ase.build import bulk
+from ase.constraints import FixAtoms
+from ase.io import read, write
 from parsl import python_app
 
+from alframework.builders.external_geometry_builder import external_geometry_builder_task
+from alframework.builders.surface_builder import surface_builder_task
 from alframework.tools.builder_outputs import builder_outputs
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
@@ -52,17 +61,146 @@ def test_an_unsupported_builder_return_stops_the_coordinator_naming_the_builder(
                                                                                 phase, returned):
     if phase == "active learning":
         (tmp_path / MODEL_PATTERN.format(0)).mkdir(parents=True)
+    if phase == "--test_builder":
+        preview, code = run_preview(tmp_path, monkeypatch, coordinator_builders(UNSUPPORTED[returned]))
+        assert code == 1
+        assert preview["error"]["type"] == "TypeError"
+        assert "Builder mock.builder" in preview["error"]["message"]
+        assert "MoleculesObject" in preview["error"]["message"]
+        return
     with pytest.raises(TypeError, match="Builder mock.builder.*MoleculesObject"):
         run_alf_driver(tmp_path, monkeypatch, **coordinator_builders(UNSUPPORTED[returned]),
                        bootstrap_set=1, parallel_samplers=1, target_queued_QM=1, save_h5_threshold=0,
-                       poll_interval=0.01, arguments=["--test_builder"] if phase == "--test_builder" else [])
+                       poll_interval=0.01)
+
+
+def run_preview(tmp_path, monkeypatch, tasks, args=(), **settings):
+    with pytest.raises(SystemExit) as stopped:
+        run_alf_driver(tmp_path, monkeypatch, **tasks, parallel_samplers=1, target_queued_QM=1,
+                       arguments=["--test_builder", "--builder_output_dir", "preview", *args], **settings)
+    return json.loads((tmp_path / "preview/report.json").read_text()), stopped.value.code
 
 
 def test_test_builder_refuses_a_builder_that_returns_no_structures(tmp_path, monkeypatch):
-    with pytest.raises(ValueError, match="returned no structures for --test_builder"):
-        run_alf_driver(tmp_path, monkeypatch, **coordinator_builders(lambda moleculeid: []),
-                       bootstrap_set=1, parallel_samplers=1, target_queued_QM=1, save_h5_threshold=0,
-                       poll_interval=0.01, arguments=["--test_builder"])
+    preview, code = run_preview(tmp_path, monkeypatch, coordinator_builders(lambda moleculeid: []), bootstrap_set=1)
+    assert code == 1
+    assert preview["missing_ids"] == ["mol-boot-0000000000"]
+    assert "returned no structures for --test_builder" in preview["error"]["message"]
+    assert not (tmp_path / "preview/structures.extxyz").exists()
+
+
+def test_builder_preview_exports_geometry_without_starting_or_touching_the_campaign(tmp_path, monkeypatch):
+    monkeypatch.setattr(parsl, "load", lambda *_: pytest.fail("The local builder preview must not load Parsl"))
+    status = tmp_path / "status.json"
+    status.write_text('{"current_h5_id": 99}')
+    atoms = Atoms("CO", positions=[[0, 0, 0], [1.2, 0, 0]], cell=[5, 6, 7], pbc=True, tags=[1, 2])
+    atoms.set_constraint(FixAtoms(indices=[0]))
+
+    def build(moleculeid):
+        structure = MoleculesObject(atoms, moleculeid)
+        structure.update_metadata({"surface_builder": {"miller_index": np.array([1, 1, 0]), "material_id": "test"}})
+        return structure
+
+    tasks = coordinator_builders(build)
+    tasks["ml"].func.validate_config = lambda *_: pytest.fail("The preview must not validate the ML checkpoint")
+    preview, code = run_preview(tmp_path, monkeypatch, tasks, ["--builder_count", "2"],
+                                maximum_builder_structures=4)
+    assert code == 0 and preview["error"] is None
+    frames = read(tmp_path / "preview/structures.extxyz", index=":")
+    assert [frame.info["molecule_id"] for frame in frames] == ["mol-boot-0000000000", "mol-boot-0000000001"]
+    for frame, row in zip(frames, preview["structures"], strict=True):
+        np.testing.assert_allclose(frame.positions, atoms.positions)
+        np.testing.assert_allclose(frame.cell.array, atoms.cell.array)
+        np.testing.assert_array_equal(frame.pbc, atoms.pbc)
+        np.testing.assert_array_equal(frame.get_tags(), atoms.get_tags())
+        constraint, = frame.constraints
+        assert isinstance(constraint, FixAtoms) and constraint.get_indices().tolist() == [0]
+        assert row["atom_count"] == 2 and row["fixed_atom_indices"] == [0]
+        assert row["metadata"]["surface_builder"] == {"miller_index": [1, 1, 0], "material_id": "test"}
+    assert status.read_text() == '{"current_h5_id": 99}'
+    for name in ("status.json.lock", "runinfo", "models", "h5"):
+        assert not (tmp_path / name).exists()
+
+
+@pytest.mark.parametrize("settings", [
+    {"maximum_builder_structures": 2},
+    {"sizing": {"trajectories_per_sampler_task": 2}},
+], ids=["explicit-width", "sized-width"])
+def test_builder_preview_uses_bootstrap_batch_width_and_reports_unreturned_ids(tmp_path, monkeypatch, settings):
+    calls = []
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeids, current_molecule_id, current_h5_id):
+        calls.append((moleculeids, current_molecule_id, current_h5_id))
+        return [MoleculesObject(Atoms("H"), moleculeids[-1])]
+
+    tasks = coordinator_builders(None) | {"builder": builder}
+    preview, code = run_preview(tmp_path, monkeypatch, tasks, ["--builder_count", "3"], **settings)
+    first, second, third = [f"mol-boot-{i:010d}" for i in range(3)]
+    assert calls == [([first, second], 2, 0), ([third], 3, 0)]
+    assert code == 0
+    assert preview["requested_ids"] == [first, second, third]
+    assert preview["missing_ids"] == [first]
+    assert [record["moleculeid"] for record in preview["structures"]] == [second, third]
+    assert not (tmp_path / "status.json").exists()
+
+
+def test_builder_preview_honors_the_finite_bootstrap_limit_for_a_sequential_source(tmp_path, monkeypatch):
+    write(tmp_path / "source.extxyz", [Atoms("H", positions=[[i, 0, 0]]) for i in range(3)])
+    tasks = coordinator_builders(None) | {"builder": external_geometry_builder_task}
+    builder_config = dict(sources=["source.extxyz"], selection_mode="sequential")
+    preview, code = run_preview(tmp_path, monkeypatch, tasks, ["--builder_count", "8"], builder_config=builder_config,
+                                bootstrap_set=3, finite_bootstrap=True, maximum_builder_structures=2)
+    assert code == 0 and preview["requested_count"] == 8
+    assert len(preview["requested_ids"]) == 3 and preview["missing_ids"] == []
+    assert [entry["metadata"]["geometry_index"] for entry in preview["structures"]] == [0, 1, 2]
+
+
+def test_builder_preview_saves_earlier_structures_after_a_geometry_error(tmp_path, monkeypatch, capsys):
+    def build(moleculeid):
+        atoms = Atoms("H")
+        if moleculeid.endswith("1"):
+            atoms.positions[0, 0] = np.nan
+        return MoleculesObject(atoms, moleculeid)
+
+    preview, code = run_preview(tmp_path, monkeypatch, coordinator_builders(build), ["--builder_count", "3"])
+    assert code == 1
+    assert preview["requested_ids"] == ["mol-boot-0000000000", "mol-boot-0000000001"]
+    assert [record["moleculeid"] for record in preview["structures"]] == ["mol-boot-0000000000"]
+    frame, = read(tmp_path / "preview/structures.extxyz", index=":")
+    assert frame.info["molecule_id"] == "mol-boot-0000000000"
+    assert preview["error"]["requested_ids"] == ["mol-boot-0000000001"]
+    assert "Nonfinite coordinates" in capsys.readouterr().err
+
+
+def test_builder_preview_reports_a_surface_atom_cap_error(tmp_path, monkeypatch, capsys):
+    write(tmp_path / "copper.extxyz", bulk("Cu", "fcc", cubic=True))
+    tasks = coordinator_builders(None) | {"builder": surface_builder_task}
+    config = dict(bulk_file="copper.extxyz", miller_indices=[[1, 1, 1]], max_atoms=1)
+    preview, code = run_preview(tmp_path, monkeypatch, tasks, builder_config=config)
+    assert code == 1 and preview["structures"] == []
+    assert preview["error"]["requested_ids"] == ["mol-boot-0000000000"]
+    assert "max_atoms=1" in capsys.readouterr().err
+
+
+def test_combined_builder_and_qm_check_still_runs_on_the_debug_path(tmp_path, monkeypatch):
+    def build(moleculeid):
+        return MoleculesObject(Atoms("H"), moleculeid)
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        assert molecule_object.get_moleculeid() == "test_builder"
+        molecule_object.store_results({"energy": np.array(-1.), "forces": np.zeros((1, 3))})
+        molecule_object.set_converged_flag(True)
+        return molecule_object
+
+    tasks = coordinator_builders(build) | {"qm": qm}
+    with pytest.raises(SystemExit) as stopped:
+        run_alf_driver(tmp_path, monkeypatch, **tasks, arguments=["--test_builder", "--test_qm"],
+                       parallel_samplers=1, target_queued_QM=1)
+    assert stopped.value.code in (None, 0)
+    assert (tmp_path / "qm_test.h5").is_file()
+    assert not list(tmp_path.glob("builder_preview-*"))
 
 
 def test_a_builder_gets_one_id_unless_it_takes_a_list():

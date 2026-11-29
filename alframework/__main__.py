@@ -33,24 +33,36 @@ from alframework.tools.preflight import check_workflow, reapply_settings
 from alframework.tools.retraining import SAMPLED_WITHOUT_LABEL, ready_to_retrain, retraining_settings
 from alframework.tools.scaling import SCALING
 from alframework.tools.builder_outputs import builder_outputs, builder_width
+from alframework.tools.builder_preview import preview_builder
 from alframework.tools.sampled_frames import SampledFrame
 #import logging
 #logging.basicConfig(level=logging.DEBUG)
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--master',required=True)
-parser.add_argument('--test_builder',action='store_true',default=False)
+parser.add_argument('--test_builder', action='store_true', help='Build and export structures from the bootstrap.')
+parser.add_argument('--builder_count', type=int, help='Requested IDs for standalone --test_builder (default: 1).')
+parser.add_argument('--builder_output_dir', help='New directory for standalone --test_builder output.')
 parser.add_argument('--test_qm',action='store_true',default=False)
 parser.add_argument('--test_sampler',action='store_true',default=False)
 parser.add_argument('--test_ml',action='store_true',default=False)
 parser.add_argument('--check_config', action='store_true', help='Validate configuration without starting the run.')
 args = parser.parse_args()
-debug = args.test_builder or args.test_qm or args.test_sampler or args.test_ml
+other_stage_test = args.test_qm or args.test_sampler or args.test_ml
+debug = args.test_builder or other_stage_test
+builder_preview = args.test_builder and not other_stage_test
 if args.check_config and debug:
     parser.error('--check_config cannot be combined with a test mode.')
+if not builder_preview and (args.builder_count is not None or args.builder_output_dir is not None):
+    parser.error('--builder_count and --builder_output_dir require standalone --test_builder.')
+if args.builder_count is not None and args.builder_count < 1:
+    parser.error('--builder_count must be a positive integer.')
 
-# The master configuration and the four it names, as every reload reads them too.
-configs = load_workflow_configs(args.master)
+# The preview uses the same input lookup order as the coordinator.
+configs = load_workflow_configs(args.master, required=not builder_preview)
+if builder_preview:
+    sys.exit(preview_builder(configs, count=args.builder_count or 1, output_dir=args.builder_output_dir))
+
 master_config, builder_config, sampler_config = configs.master, configs.builder, configs.sampler
 QM_config, ML_config = configs.QM, configs.ML
 

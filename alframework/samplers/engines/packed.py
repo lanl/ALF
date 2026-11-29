@@ -5,7 +5,9 @@ keeps the existing MLMD formulas and NumPy streams common to both engines.
 Cells are stored with lattice vectors as columns internally; the evaluator
 and ASE boundary always receive row-vector cells.
 """
+from copy import deepcopy
 from dataclasses import dataclass
+import logging
 
 
 @dataclass
@@ -34,14 +36,18 @@ class PackedState:
 
 import numpy as np
 from ase import units
-from ase.constraints import FixCom
+from ase.constraints import FixAtoms, FixCom
 from ase.io.trajectory import Trajectory
 
-from alframework.ml_interfaces.ensemble_inference import ASEEnsembleEvaluator
+from alframework.ml_interfaces.ensemble_inference import (ASEEnsembleEvaluator, add_observed_uncertainty,
+                                                          atomic_uncertainty_batch, batched_uncertainty_observations,
+                                                          merge_uncertainty_observations)
 from alframework.tools.geometry import batched_minimum_distances, minimum_distance
 from alframework.tools.gap_seeking import gap_seeking_energy_forces
+from alframework.tools.velocities import has_fixed_atoms
 
 KB_EV_PER_K = 8.617333262145e-5
+logger = logging.getLogger(__name__)
 CALCULATOR_OPTIONS = ("well_params", "udd_bias_weight", "udd_bias_eps", "debug_print")
 WELL_PARAMS = ("r_start", "force", "origin", "zero_properties", "mass_weighted")
 
@@ -64,6 +70,7 @@ class ASECalculatorBatch:
         prediction = self.evaluator.predict(atoms_list)
         # The members' own uncertainty, one dict per system, which the engine passes on (see PackedMLMDEngine).
         self.last_uncertainty = prediction.get("uncertainty")
+        self.last_atomic_uncertainty = prediction.get("atomic_uncertainty")
         return (torch.as_tensor(prediction["energies"]),
                 torch.as_tensor(np.concatenate(prediction["forces"], axis=1)))
 
@@ -87,12 +94,22 @@ class PackedMLMDEngine:
         self._atoms = list(atoms_list)
         if len({tuple(bool(v) for v in atoms.pbc) for atoms in self._atoms}) > 1:
             raise ValueError(f"{self.engine_name} batches must share one periodic boundary condition.")
-        if any(atoms.constraints for atoms in self._atoms):
-            raise NotImplementedError(f"The {self.engine_name} engine does not support ASE constraints.")
-        # Each system's center of mass stays fixed (the 3N-3 degrees of freedom ASE's FixCom leaves), and the
-        # host Atoms say so while they run, so their temperature counts the same degrees of freedom.
-        for atoms in self._atoms:
-            atoms.set_constraint(FixCom())
+        self._constraints = [list(atoms.constraints) for atoms in self._atoms]
+        fixed_masks = []
+        for atoms, constraints in zip(self._atoms, self._constraints):
+            fixed = np.zeros(len(atoms), dtype=bool)
+            for constraint in constraints:
+                if not isinstance(constraint, FixAtoms):
+                    raise NotImplementedError(f"The {self.engine_name} engine only supports ASE FixAtoms constraints.")
+                fixed[constraint.get_indices()] = True
+            if fixed.all():
+                raise ValueError("Packed dynamics requires at least one mobile atom per trajectory.")
+            fixed_masks.append(fixed)
+        # An anchored system keeps its mobile atoms' full degrees of freedom. Other systems use FixCom.
+        remove_com = [not fixed.any() for fixed in fixed_masks]
+        for atoms, enabled in zip(self._atoms, remove_com):
+            if enabled:
+                atoms.set_constraint(FixCom())
         self._options = _calculator_options(calculator_options)
         self._rngs = list(rngs)
         self._temperatures = [float(value) for value in temperatures_K]
@@ -119,12 +136,18 @@ class PackedMLMDEngine:
             energy=torch.zeros(len(counts), dtype=self.dtype, device=self.device),
             forces=torch.zeros((sum(counts), 3), dtype=self.dtype, device=self.device))
         self._rows = list(range(len(self._atoms)))
+        self._fixed_mask = self._com_mask = None
+        if not all(remove_com):
+            self._fixed_mask = tensor(np.concatenate(fixed_masks), torch.bool)[:, None]
+            self._com_mask = tensor(np.repeat(remove_com, counts), torch.bool)[:, None]
         self._layout()
-        self.state.momenta = self._without_center_of_mass(self.state.momenta)
+        self.state.momenta = self._project_motion(self.state.momenta)
         # Find every fully periodic system's minimum distance in one batched search on the device
         # (see geometry.batched_minimum_distances); on the CPU, ASE's per-system search is as fast.
         self.batched_distance_screen = self.device.type != "cpu"
         self._host = self._distances = None
+        self._observed_scores = None
+        self._force_atom_indices = None
         self._evaluate()
 
     # -- packed layout ---------------------------------------------------------------------------
@@ -141,7 +164,9 @@ class PackedMLMDEngine:
         """Copy members back to their Atoms, then remove them from the packed state."""
         for index in indices:
             self._sync(index)
-            self._atoms[index].set_constraint()  # finished Atoms go on to labeling without it
+            self._atoms[index].set_constraint(self._constraints[index])
+            if self._observed_scores is not None:
+                self._observed_scores.pop(index, None)
         keep = [row for row, index in enumerate(self._rows) if index not in set(indices)]
         self._rows = [self._rows[row] for row in keep]
         if self._rows:
@@ -149,15 +174,21 @@ class PackedMLMDEngine:
             atom_mask = self._torch.isin(self.state.system_idx, selection)
             energies, forces = self._members
             self.state = self.state[keep]
+            if self._fixed_mask is not None:
+                self._fixed_mask, self._com_mask = self._fixed_mask[atom_mask], self._com_mask[atom_mask]
             self._members = (energies[:, selection], forces[:, atom_mask])
             if getattr(self, '_state_members', None) is not None:
                 se, sf = self._state_members
                 self._state_members = (se[:, :, selection], sf[:, :, atom_mask])
             if getattr(self, '_uncertainty', None) is not None:
                 self._uncertainty = [self._uncertainty[row] for row in keep]
+            if self._atomic_uncertainty is not None:
+                self._atomic_uncertainty = [self._atomic_uncertainty[row] for row in keep]
         else:
             self.state, self._members = None, None
+            self._fixed_mask = self._com_mask = None
             self._state_members = self._uncertainty = None
+            self._atomic_uncertainty = None
         self._host = self._distances = None
         self._layout()
 
@@ -176,7 +207,7 @@ class PackedMLMDEngine:
         host, atoms = self._host_arrays(), self._atoms[index]
         selection = self._slices[index]
         atoms.set_cell(host["cell"][self._position[index]], scale_atoms=False)
-        # The state already holds the center of mass fixed; FixCom on the host Atoms only counts it.
+        # The packed integration has already applied the trajectory's motion constraints.
         atoms.set_positions(host["positions"][selection], apply_constraint=False)
         atoms.set_momenta(host["momenta"][selection], apply_constraint=False)
 
@@ -195,6 +226,8 @@ class PackedMLMDEngine:
         if self._uncertainty is not None and len(self._uncertainty) != len(self._rows):
             raise ValueError(f'The evaluator reported uncertainty for {len(self._uncertainty)} systems, not '
                              f'{len(self._rows)}.')
+        self._atomic_uncertainty = atomic_uncertainty_batch(
+            getattr(self.evaluator, 'last_atomic_uncertainty', None), self._counts)
         self._host = self._distances = None
         self._stale = False
         energy, force = energies.mean(0), forces.mean(0)
@@ -213,7 +246,7 @@ class PackedMLMDEngine:
                                 torch.zeros_like(spread))
             energy = energy + weight * spread
             force = force + bias * scale[state.system_idx, None]
-        state.energy, state.forces = energy, self._without_center_of_mass(force)
+        state.energy, state.forces = energy, self._project_motion(force)
         bad_atoms = (~torch.isfinite(force)).any(1).to(self.dtype)
         bad = ~torch.isfinite(energy) | (torch.zeros_like(energy).index_add_(0, state.system_idx, bad_atoms) > 0)
         return [self._rows[row] for row in torch.nonzero(bad).flatten().tolist()]
@@ -270,15 +303,22 @@ class PackedMLMDEngine:
         mass = torch.zeros(rows, dtype=values.dtype, device=values.device).index_add_(0, state.system_idx, state.masses)
         return values - state.masses[:, None] * (total / mass[:, None])[state.system_idx]
 
+    def _project_motion(self, values):
+        """Apply FixCom to free systems and zero the update on explicitly fixed atoms."""
+        projected = self._without_center_of_mass(values)
+        if self._fixed_mask is None:
+            return projected
+        return self._torch.where(self._com_mask, projected, values).masked_fill(self._fixed_mask, 0.)
+
     def _ou(self):
-        """Ornstein-Uhlenbeck momentum update, with each system's center of mass held at rest (ASE FixCom)."""
+        """Ornstein-Uhlenbeck momentum update in the mobile degrees of freedom."""
         torch, state = self._torch, self.state
         kT = torch.as_tensor([self._temperatures[index] * KB_EV_PER_K for index in self._rows],
                              dtype=self.dtype, device=self.device)
         c1 = float(np.exp(-self._friction * self._dt))
         kick = torch.sqrt(kT * (1 - c1 * c1))[state.system_idx, None] * torch.sqrt(state.masses)[:, None] \
             * self._noise()
-        state.momenta = c1 * state.momenta + self._without_center_of_mass(kick)
+        state.momenta = c1 * state.momenta + self._project_motion(kick)
 
     def _baoab(self):
         raise NotImplementedError("The numerical engine must supply its BAOAB step.")
@@ -292,6 +332,7 @@ class PackedMLMDEngine:
 
     def step(self, indices, n):
         failures = {}
+        self._observed_scores = None
         retired = [index for index in self._rows if index not in set(indices)]
         if retired:
             self._drop(retired)
@@ -319,11 +360,60 @@ class PackedMLMDEngine:
         return failures
 
     def observe(self, index):
+        return self._observe(index, score_uncertainty=True)
+
+    def observe_physical(self, index):
+        """Read the current physical predictions for screening before dynamics."""
+        return self._observe(index, score_uncertainty=False)
+
+    def set_force_atom_indices(self, selections):
+        """Pass trajectory-local selections only to evaluators that request them."""
+        if getattr(self.evaluator, "requires_force_atom_indices", False):
+            if selections is None:
+                raise ValueError("The packed evaluator requires acquisition.force_atoms.")
+            self._force_atom_indices = selections
+            self._observed_scores = None
+
+    def _batched_scores(self, index):
+        """Score the current packed state once, keyed by stable trajectory index."""
+        state = self.state
+        energies, forces = self._members
+        cells = state.cell.transpose(-1, -2)
+        if self._observed_scores is None:
+            try:
+                options = {} if self._force_atom_indices is None else {
+                    "force_atom_indices": [self._force_atom_indices[i] for i in self._rows]}
+                rows = batched_uncertainty_observations(
+                    self.evaluator, state.atomic_numbers, state.positions, cells, state.pbc,
+                    self._counts, energies, forces, **options)
+            except Exception:
+                if len(self._rows) == 1:
+                    raise
+                # A bad geometry or a batch that exhausts memory must not retire healthy trajectories.
+                logger.debug("Batched uncertainty scoring failed, retrying per trajectory", exc_info=True)
+                self._observed_scores = {}
+            else:
+                self._observed_scores = dict(zip(self._rows, rows))
+        if index not in self._observed_scores:
+            row, selection = self._position[index], self._slices[index]
+            options = {} if self._force_atom_indices is None else {
+                "force_atom_indices": [self._force_atom_indices[index]]}
+            [result] = batched_uncertainty_observations(
+                self.evaluator, state.atomic_numbers[selection], state.positions[selection], cells[row:row + 1],
+                state.pbc, [selection.stop - selection.start], energies[:, row:row + 1], forces[:, selection],
+                **options)
+            self._observed_scores[index] = result
+        return self._observed_scores[index]
+
+    def _observe(self, index, *, score_uncertainty):
         if self._stale:
             self._evaluate()
+        batched = score_uncertainty and callable(getattr(self.evaluator, 'observe_uncertainty_batch', None))
+        observation = self._batched_scores(index) if batched else None
         host = self._host_arrays()
         selection = self._slices[index]
-        prediction = {"energies": host["energies"][:, [self._position[index]]].astype(float),
+        row = self._position[index]
+        prediction = {"energies": host["energies"][:, [row]].astype(float),
                       "forces": [host["forces"][:, selection].astype(float)]}
         if self._state_members is not None:
             energies, forces = self._state_members
@@ -332,6 +422,15 @@ class PackedMLMDEngine:
                               selected_state=self.evaluator.selected_state, gap_pair=self.evaluator.gap_pair)
         if getattr(self, '_uncertainty', None) is not None:
             prediction["uncertainty"] = [self._uncertainty[self._position[index]]]
+        if self._atomic_uncertainty is not None:
+            prediction["atomic_uncertainty"] = [self._atomic_uncertainty[self._position[index]]]
+        if batched:
+            merge_uncertainty_observations(prediction, [observation], [selection.stop - selection.start])
+        elif score_uncertainty:
+            state = self.state
+            add_observed_uncertainty(prediction, self.evaluator, [
+                (state.atomic_numbers[selection], state.positions[selection], state.cell[row].T, state.pbc)
+            ])
         return {"prediction": prediction, "min_distance": self._minimum_distance(index)}
 
     def _minimum_distance(self, index):
@@ -356,7 +455,7 @@ class PackedMLMDEngine:
     def snapshot(self, index):
         """A detached copy of the current frame, without the FixCom MD adds, to label later."""
         atoms = self.atoms(index).copy()
-        atoms.set_constraint()
+        atoms.set_constraint(deepcopy(self._constraints[index]))
         return atoms
 
     def set_temperature(self, index, temperature_K):
@@ -364,10 +463,14 @@ class PackedMLMDEngine:
 
     def scale_cell(self, index, scalar):
         """Scale one system's cell and positions; forces are refreshed before the next step."""
+        if has_fixed_atoms(self._atoms[index]):
+            raise ValueError('Sampling with FixAtoms requires a fixed cell.')
         selection, row = self._slices[index], self._position[index]
         self.state.positions[selection] *= scalar
         self.state.cell[row] *= scalar
         self._host = self._distances = None
+        if self._observed_scores is not None:
+            self._observed_scores.pop(index, None)
         self._stale = True
 
     def finish(self, index):

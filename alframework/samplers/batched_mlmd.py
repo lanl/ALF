@@ -46,11 +46,13 @@ import time
 import numpy as np
 from ase import units
 
-from alframework.ml_interfaces.ensemble_inference import ensemble_statistics, SelectedStateEvaluator
+from alframework.ml_interfaces.ensemble_inference import atomic_uncertainty_batch, ensemble_statistics, SelectedStateEvaluator
 from alframework.samplers.acquisition import (acquisition_settings, assess_frame, custom_terms, frame_id,
-                                              require_members, top_k, worker_retention_limit)
+                                              require_members, resolve_force_atom_indices,
+                                              selected_force_diagnostics, top_k, worker_retention_limit)
 # Keep the old paths importable, including for previously pickled calculators.
-from alframework.samplers.engines.ase import ASEEngine, OBSERVED_PROPERTIES, _PredictedMember, _StateMeanCalculator
+from alframework.samplers.engines.ase import (ASEEngine, OBSERVED_PROPERTIES, _PredictedMember,
+                                             _StateMeanCalculator, has_fixed_atoms)
 from alframework.samplers.engines.factory import make_engine
 from alframework.tools.gap_seeking import adjacent_pairs, gap_seeking_settings, select_trigger
 from alframework.tools.geometry import minimum_distance
@@ -89,8 +91,8 @@ def draw_schedule(sampler_config, rng):
             'Rend': _draw(rng, sampler_config['end_dens'])}
 
 
-def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, seeds=None, *, topology=None, screen_audit=None,
-                          bundle_dir=None):
+def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, seeds=None, *, topology=None,
+                          surface_checks=None, screen_audit=None, bundle_dir=None):
     """Run trajectories in lockstep with first-trigger or final-frame selection.
 
     With ``acquisition.distcut_frames`` "label", a ``distcut`` violation is a frame to label: under first-trigger
@@ -106,6 +108,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
             ``Fscut`` and optional ``distcut``, ``min_time``, ``meta_dir``,
             ``metadata_files``, ``acquisition``.
         seeds (list): Optional per-trajectory seeds to record.
+        surface_checks (list): Optional per-trajectory adsorbate screens prepared at step zero.
         bundle_dir (str): Where ``metadata_files`` "per_task" writes its one file (default ``meta_dir``).
 
     Returns:
@@ -115,6 +118,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
     # The model's own uncertainty the run's acquisition terms read, whose largest values each trajectory records.
     own_uncertainty = tuple(sorted({term['uncertainty'] for term in custom_terms(sampler_config).values()}))
     cohort = settings['selection']['mode'] == 'cohort_top_k'
+    adaptive_ntk = settings['selection'].get('selector') == 'adaptive_ntk'
     final_frame = settings['selection']['mode'] == 'final_frame'
     # final_frame with distcut_frames "label": the first close contact, not the final frame, goes to QM.
     contact_frames = final_frame and settings['distcut_frames'] == 'label'
@@ -129,6 +133,15 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
         final_step = max(1, int(np.ceil(1000 * maxt / dt)))
         n_checks = 1 + (final_step - 1 + Ncheck - 1) // Ncheck
     count = len(molecule_objects)
+    force_atoms = settings.get("force_atoms")
+    selected_sources = settings.get("selected_force_signals", ())
+    force_atom_indices = None if force_atoms is None else [
+        resolve_force_atom_indices(force_atoms, molecule.get_atoms(), molecule.get_moleculeid())
+        for molecule in molecule_objects]
+    set_force_atoms = getattr(engine, "set_force_atom_indices", None)
+    if callable(set_force_atoms):
+        set_force_atoms(force_atom_indices)
+    force_atom_array = None if force_atoms is None else force_atoms.get("array")
     started = time.time()
     state = []
     for index, schedule in enumerate(schedules):
@@ -137,7 +150,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
             (1.66054e-24 / 1.0e-24) * (np.sum(atoms.get_masses()) / atoms.get_volume())
         state.append({'temps': [], 'denss': [], 'rho0': rho0, 'decision': None, 'signals': None,
                       'min_distance': None, 'check': 0, 'outcome': None, 'error': None,
-                      'candidates': [], 'peaks': {}, 'finished_at': None,
+                      'candidates': [], 'candidates_pruned': 0, 'peaks': {}, 'finished_at': None,
                       'step_times': {}})
 
     def finish(index, outcome, error=None):
@@ -204,41 +217,47 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                                       gap_seeking_trigger_time_ps=float(time_ps)))
 
     cutoff = sampler_config.get('max_force_cutoff')
-    screening = topology is not None or cutoff is not None
+    screening = topology is not None or surface_checks is not None or cutoff is not None
     if cutoff is not None:
         from alframework.tools.force_screen import validated_force_cutoff
         cutoff = validated_force_cutoff(cutoff)
 
-    def inspect_frame(index, observation, time_ps):
+    def inspect_frame(index, observe):
         from alframework.tools.molecular_topology import validate_fixed_topology, topology_metadata
         from alframework.tools.force_screen import physical_force_diagnostics, physical_force_exceeds, force_screen_metadata
         molecule = molecule_objects[index]
         atoms = engine.atoms(index)
-        report = topology_metadata(validate_fixed_topology(atoms, topology)) if topology is not None else {}
-        force = physical_force_diagnostics(observation['prediction']) if cutoff is not None else None
+        reference = topology[index] if isinstance(topology, list) else topology
+        report = topology_metadata(validate_fixed_topology(atoms, reference)) if reference is not None else {}
+        step = engine.steps[index]
+        time_ps = step * dt / 1000
+        surface_check = surface_checks[index] if surface_checks is not None else None
+        if surface_check is not None:
+            report.update(surface_check.inspect(atoms, step, time_ps))
+        observation = None if report.get('surface_reject_reason') else observe(index)
+        force = physical_force_diagnostics(observation['prediction']) if cutoff is not None and observation else None
         if force is not None:
             report.update(force_screen_metadata(force))
             report['physical_force_valid'] = not physical_force_exceeds(force, cutoff)
             report['max_force_cutoff'] = cutoff
-        reason = report.get('topology_reject_reason')
+        reason = report.get('topology_reject_reason') or report.get('surface_reject_reason')
         if reason is None and force is not None and not report['physical_force_valid']:
             reason = 'physical_force'
         report['screen_reject_reason'] = reason
         molecule.update_metadata(report)
         if screen_audit is not None:
             diagnostics = dict(report, **({'physical_forces': force['physical_forces']} if force is not None else {}))
-            if engine.steps[index] == 0:
+            if step == 0:
                 screen_audit.record(molecule, 'initial', atoms, 0, 0., diagnostics)
-            screen_audit.record(molecule, 'rejected' if reason else 'last_valid', atoms,
-                                engine.steps[index], engine.steps[index] * dt / 1000, diagnostics)
-        return report, reason
+            screen_audit.record(molecule, 'rejected' if reason else 'last_valid', atoms, step, time_ps, diagnostics)
+        return report, reason, observation
 
     active = list(range(count))
-    if screening:
+    if topology is not None or cutoff is not None:
+        observe_physical = getattr(engine, "observe_physical", engine.observe)
         for index in list(active):
             try:
-                observation = engine.observe(index)
-                report, reason = inspect_frame(index, observation, 0.)
+                report, reason, _ = inspect_frame(index, observe_physical)
                 if reason:
                     state[index].update(decision=dict(outcome='rejected'),
                                         signals={k:v for k,v in report.items() if k == 'Fmeanmax' or k.startswith('physical_F')})
@@ -256,9 +275,8 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
         for index in list(active):
             entry, schedule = state[index], schedules[index]
             try:
-                observation = engine.observe(index)
                 if screening:
-                    report, reason = inspect_frame(index, observation, time_ps)
+                    report, reason, observation = inspect_frame(index, engine.observe)
                     if reason:
                         # Keep the last valid uncertainty, since this frame's is physically suspect.
                         entry.update(decision=dict(outcome='rejected'), check=check,
@@ -266,17 +284,36 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                                               **{k:v for k,v in report.items() if k == 'Fmeanmax' or k.startswith('physical_F')}})
                         finish(index, 'rejected')
                         continue
-                signals = ensemble_statistics(observation['prediction'])[0]
+                else:
+                    observation = engine.observe(index)
+                prediction = observation['prediction']
+                signals = ensemble_statistics(prediction)[0]
+                diagnostics = {}
+                if selected_sources:
+                    diagnostics = selected_force_diagnostics(
+                        signals, selected_sources, force_atom_indices[index], member_forces=prediction["forces"][0],
+                        atomic=(prediction.get("atomic_uncertainty") or [None])[0],
+                        selected=(prediction.get("selected_force_uncertainty") or [None])[0])
                 if screening:
                     signals.update({k:v for k,v in report.items() if k == 'Fmeanmax' or k.startswith('physical_F')})
-                decision = assess_frame(signals, observation['min_distance'], time_ps, sampler_config, settings)
+                decision = assess_frame(
+                    signals, observation['min_distance'], time_ps, sampler_config, settings,
+                    trajectory_id=molecule_objects[index].get_moleculeid(), step=engine.steps[index])
                 entry.update(signals=signals, decision=decision, min_distance=observation['min_distance'],
                              check=check)
                 for key in (*PEAK_SIGNALS, *own_uncertainty):
                     if key in signals:  # gap_std only with a gap_uncertainty pair.
                         entry['peaks'][key] = max(signals[key], entry['peaks'].get(key, signals[key]))
+                returning_frame = decision['outcome'] == 'eligible' or (final_frame and check_step == final_step)
+                if returning_frame and prediction.get('atomic_uncertainty') is not None:
+                    [atomic] = atomic_uncertainty_batch(prediction['atomic_uncertainty'],
+                                                        [len(engine.atoms(index))])
+                    if atomic:
+                        diagnostics['atomic_uncertainty'] = {name: values.copy() for name, values in atomic.items()}
                 if final_frame:
-                    if decision['outcome'] != 'continue' and 'first_threshold_violation' not in entry:
+                    threshold_violation = decision['outcome'] != 'continue' and (
+                        decision['uncertain'] or decision['distcrit'])
+                    if threshold_violation and 'first_threshold_violation' not in entry:
                         atoms = engine.atoms(index)
                         entry['first_threshold_violation'] = {
                             'step': check_step, 'simulationtime': time_ps, 'distmin': observation['min_distance'],
@@ -285,24 +322,35 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                             'positions': atoms.get_positions(wrap=True),
                             'chemical_symbols': atoms.get_chemical_symbols(), 'cell': atoms.get_cell(),
                         }
-                    if contact_frames and decision['distcrit'] and decision['outcome'] != 'continue' \
+                    if contact_frames and decision['distcrit'] and threshold_violation \
                             and 'contact_frame' not in entry:
                         entry['contact_frame'] = {'atoms': engine.snapshot(index), 'step': check_step,
-                                                  'signals': signals, 'decision': decision,
+                                                  'signals': signals, 'decision': decision, 'diagnostics': diagnostics,
                                                   'min_distance': observation['min_distance']}
                     if check_step == final_step:
+                        entry.update(diagnostics)
                         finish(index, 'eligible')
                         continue
                     decision = dict(decision, outcome='continue')
-                if cohort and decision['outcome'] == 'eligible':
-                    entry['candidates'].append(_candidate(molecule_objects[index], engine, index, signals,
-                                                          decision, time_ps,
-                                                          entry['temps'][-1] if entry['temps'] else schedule['Tsrt']))
-                    # A frame outside this trajectory's best can never be selected, so don't hold its geometry.
-                    entry['candidates'] = _prune(entry['candidates'], settings['selection'])
-                    if keep_running:
-                        # Keep sampling; the cohort selects among this trajectory's frames later.
-                        decision = dict(decision, outcome='continue')
+                if decision['outcome'] == 'eligible':
+                    if cohort:
+                        candidate = _candidate(
+                            molecule_objects[index], engine, index, signals, decision, time_ps,
+                            entry['temps'][-1] if entry['temps'] else schedule['Tsrt'], diagnostics=diagnostics,
+                            force_atom_array=force_atom_array)
+                        if adaptive_ntk:
+                            from alframework.samplers.adaptive_ntk import energy_ntk_row
+                            basis, ridge, row = energy_ntk_row(prediction.get('energy_ntk', [None])[0])
+                            candidate['energy_ntk'] = {'basis_id': basis, 'ridge': ridge, 'row': row.copy()}
+                        entry['candidates'].append(candidate)
+                        before = len(entry['candidates'])
+                        entry['candidates'] = _prune(entry['candidates'], settings['selection'])
+                        entry['candidates_pruned'] += before - len(entry['candidates'])
+                        if keep_running:
+                            # Keep sampling; the cohort selects among this trajectory's frames later.
+                            decision = dict(decision, outcome='continue')
+                    else:
+                        entry.update(diagnostics)
                 if decision['outcome'] != 'continue':
                     finish(index, decision['outcome'])
                     continue
@@ -404,12 +452,19 @@ def _record(molecule, entry, schedule, sampler_config, settings, engine, index, 
         meta_dict['ranking_score'] = decision['ranking_score']
     if cohort:
         meta_dict['acquisition_candidates'] = entry['candidates']
+        if settings['selection'].get('selector') == 'adaptive_ntk':
+            meta_dict['acquisition_candidates_pruned'] = entry['candidates_pruned']
     if entry['error'] is not None:
         meta_dict['sampling_error'] = entry['error']
     meta_dict.update(molecule.get_metadata())
     meta_dict.update(kinetic_temperature_K=entry.get('finished_kinetic_temperature_K'),
                      thermostat_temperature_K=entry['temps'][-1] if entry['temps'] else schedule['Tsrt'])
     meta_dict.update(signals)
+    if entry['outcome'] == 'eligible':
+        diagnostics = contact['diagnostics'] if contact is not None else entry
+        for key in ('atomic_uncertainty', 'force_atom_indices', 'selected_force_uncertainty'):
+            if key in diagnostics:
+                meta_dict[key] = diagnostics[key]
     own = {name: peak for name, peak in entry['peaks'].items() if name not in PEAK_SIGNALS}
     if own:
         meta_dict['max_uncertainty'] = own
@@ -431,10 +486,11 @@ def _record(molecule, entry, schedule, sampler_config, settings, engine, index, 
     return meta_dict
 
 
-def _candidate(molecule, engine, index, signals, decision, time_ps, thermostat_temperature_K=None):
+def _candidate(molecule, engine, index, signals, decision, time_ps, thermostat_temperature_K=None, *,
+               diagnostics=None, force_atom_array=None):
     atoms = engine.atoms(index)
     step = engine.steps[index]
-    return {"trajectory_id": molecule.get_moleculeid(), "step": int(step),
+    candidate = {"trajectory_id": molecule.get_moleculeid(), "step": int(step),
             "frame_id": frame_id(molecule.get_moleculeid(), step),
             "time_ps": float(time_ps), "ranking_score": float(decision['ranking_score']),
             "signals": {key: float(value) for key, value in signals.items()},
@@ -442,17 +498,27 @@ def _candidate(molecule, engine, index, signals, decision, time_ps, thermostat_t
             "numbers": atoms.get_atomic_numbers().copy(), "positions": atoms.get_positions().copy(),
             "cell": np.array(atoms.get_cell()), "pbc": atoms.get_pbc().copy(),
             "metadata": {**copy.deepcopy(molecule.get_metadata()),
+                         **(diagnostics or {}),
                          "kinetic_temperature_K": kinetic_temperature(atoms),
                          "thermostat_temperature_K": thermostat_temperature_K,
                          **{key: decision[key] for key in ('acquisition_trigger_flags', 'acquisition_cutoffs',
                                                           'acquisition_score_terms') if key in decision}},
             "topology_atom_ids": None if 'topology_atom_ids' not in atoms.arrays else
-                atoms.arrays['topology_atom_ids'].copy()}
+                atoms.arrays['topology_atom_ids'].copy(),
+            # Builder tags mark substrate, exposed and ligand atoms; the anomaly check needs them again.
+            "tags": atoms.get_tags().copy() if atoms.has('tags') else None}
+    if force_atom_array is not None:
+        candidate["force_atom_mask"] = (force_atom_array, atoms.arrays[force_atom_array].copy())
+    return candidate
 
 
 def _prune(candidates, selection):
-    """Keep a trajectory's best frames; never more than the cohort can select from one trajectory."""
-    return top_k(candidates, worker_retention_limit(selection))
+    """Keep a trajectory's best frames within the selector's retention limit."""
+    limit = worker_retention_limit(selection)
+    if selection.get('selector') == 'adaptive_ntk':
+        from alframework.samplers.adaptive_ntk import initial_energy_score
+        return sorted(candidates, key=lambda c: (-initial_energy_score(c), c['trajectory_id'], c['step']))[:limit]
+    return top_k(candidates, limit)
 
 
 METADATA_FILES = ('per_trajectory', 'per_task', 'none')
@@ -540,38 +606,73 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
     ``engine_class`` overrides the configured ``driver.engine`` (for tests).
     """
     bundle_dir = sampler_config.get('meta_dir')
-    sampler_config = dict(sampler_config, meta_dir=task_meta_dir(sampler_config, list(molecule_objects)))
+    original_molecules = list(molecule_objects)
+    molecule_objects = original_molecules
+    sampler_config = dict(sampler_config, meta_dir=task_meta_dir(sampler_config, original_molecules))
     driver = driver_settings(sampler_config)
     states = state_settings(sampler_config)
+    selection = acquisition_settings(sampler_config)['selection']
+    if selection.get('selector') == 'adaptive_ntk':
+        has_observations = any(callable(getattr(models, hook, None))
+                               for hook in ('observe_uncertainty_batch', 'observe_uncertainty'))
+        if not has_observations or states is not None or (driver['engine'] == 'ase' and engine_class is None):
+            raise ValueError("Adaptive NTK needs a ground-state packed evaluator that reports energy_ntk rows.")
     require_members(models, sampler_config)
-    from alframework.tools.molecular_topology import load_reference_topology, validate_fixed_topology, topology_metadata
+    from alframework.tools.molecular_topology import load_reference_topologies, validate_fixed_topology, topology_metadata
+    from alframework.tools.molecules import MOLECULE_ID
     from alframework.tools.force_screen import validated_force_cutoff
     from alframework.tools.screen_audit import RuntimeScreenAudit
-    topology = load_reference_topology(sampler_config)
+    from alframework.tools.surface_screen import anomaly_check_settings, prepare_surface_anomaly_check
+    references = load_reference_topologies(
+        sampler_config, [molecule.get_metadata().get(MOLECULE_ID) for molecule in original_molecules])
+    topology = references if any(reference is not None for reference in references) else None
+    surface_settings = anomaly_check_settings(sampler_config)
+    check_surfaces = surface_settings is not None and any(
+        {'surface_builder', 'quantum_dot_builder'}.intersection(molecule.get_metadata())
+        for molecule in original_molecules)
     if sampler_config.get('max_force_cutoff') is not None:
         validated_force_cutoff(sampler_config['max_force_cutoff'])
-    screening = topology is not None or sampler_config.get('max_force_cutoff') is not None
-    original_molecules = list(molecule_objects)
+    screening = topology is not None or check_surfaces or sampler_config.get('max_force_cutoff') is not None
     audit = RuntimeScreenAudit(original_molecules, sampler_config) if screening else None
     if states is not None:
         resolved = {resolve_selected_state(m, states) for m in original_molecules}
         if len(resolved) != 1:
             raise ValueError('A sampler task must share one selected state')
-    if topology is not None:
+    surface_checks = None
+    if topology is not None or check_surfaces:
         valid = []
-        for molecule in original_molecules:
+        valid_references = []
+        valid_surface_checks = []
+        for molecule, reference in zip(original_molecules, references):
             atoms = molecule.get_atoms()
-            report = topology_metadata(validate_fixed_topology(atoms, topology))
-            audit.record(molecule, 'initial', atoms, diagnostics=report)
-            molecule.update_metadata(report)
-            if not report['topology_valid']:
+            # With topology checks on, every structure gets topology metadata, as before surface checks.
+            report = topology_metadata(validate_fixed_topology(atoms, reference)) if topology is not None else {}
+            try:
+                surface_check = prepare_surface_anomaly_check(molecule, surface_settings)
+            except ValueError as exc:
+                surface_check = None
+                report.update(surface_reject_reason='adsorbate_identity', anomaly_check_error=str(exc))
+            if surface_check is not None:
+                report.update(surface_check.inspect(atoms, 0, 0.))
+            reason = report.get('topology_reject_reason') or report.get('surface_reject_reason')
+            if report:
+                report['screen_reject_reason'] = reason
+                audit.record(molecule, 'initial', atoms, diagnostics=report)
+                molecule.update_metadata(report)
+                if surface_check is not None and reason is None:
+                    audit.record(molecule, 'last_valid', atoms, diagnostics=report)
+            if reason:
                 molecule.update_metadata(dict(trajectory_outcome='rejected', step=0, simulationtime=0.,
-                    acquisition_candidates=[], screen_reject_reason=report['topology_reject_reason']))
+                                              acquisition_candidates=[]))
                 audit.record(molecule, 'rejected', atoms, diagnostics=report)
                 molecule.update_atoms(None)
             else:
                 valid.append(molecule)
+                valid_references.append(reference)
+                valid_surface_checks.append(surface_check)
         molecule_objects = valid
+        topology = valid_references if topology is not None else None
+        surface_checks = valid_surface_checks if any(check is not None for check in valid_surface_checks) else None
     for molecule in original_molecules:
         molecule.update_metadata(dict(sampling_initial_active_width=len(molecule_objects)))
     if not molecule_objects:
@@ -605,6 +706,15 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
     seeds, rngs, schedules, trajectory_files = [], [], [], []
     for molecule in molecule_objects:
         assert isinstance(molecule, MoleculesObject), 'molecule_objects must contain MoleculesObject instances'
+        atoms = molecule.get_atoms()
+        fixed = has_fixed_atoms(atoms)
+        metadata = molecule.get_metadata()
+        if sampler_config.get('end_dens') is not None and (
+                'surface_builder' in metadata or 'quantum_dot_builder' in metadata or fixed):
+            raise ValueError('Sampling slabs, quantum dots or structures with FixAtoms requires a fixed cell. '
+                             'Set end_dens to null.')
+        if fixed and sampler_config.get('translate_to_center', False):
+            raise ValueError('Sampling with FixAtoms requires translate_to_center=false.')
         seed = trajectory_seed(molecule.get_moleculeid(), sampler_config.get('random_seed'))
         rng = trajectory_rng(seed)
         schedules.append(draw_schedule(sampler_config, rng))
@@ -612,7 +722,6 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         seeds.append(seed)
         rngs.append(rng)
         if sampler_config.get('translate_to_center', False):
-            atoms = molecule.get_atoms()
             atoms.set_positions(atoms.get_positions() - atoms.get_center_of_mass())
 
     maxt = sampler_config['maxt']
@@ -641,7 +750,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
             engine.attach_trajectory(index, meta_dir + "/metadata-" + molecule.get_moleculeid() + '.traj', interval)
     try:
         run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, seeds,
-                              topology=topology, screen_audit=audit, bundle_dir=bundle_dir)
+                              topology=topology, surface_checks=surface_checks, screen_audit=audit, bundle_dir=bundle_dir)
         entered = molecule_objects[0].get_metadata()['sampling_entered_dynamics_width']
         for molecule in original_molecules:
             molecule.update_metadata(dict(sampling_entered_dynamics_width=entered))

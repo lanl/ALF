@@ -30,6 +30,7 @@ FAMILIES = (
     "fine_tuning",
     "mace_fine_tuning",
     "uma_fine_tuning",
+    "surface_training",
     "periodic_water",
     "molten_salt",
     "reactive_sampling",
@@ -71,7 +72,7 @@ def test_example_configs_are_valid(path):
         # A package may give a name defined in one of its modules, such as alframework.ml_interfaces.hippynn's tasks.
         assert any(
             (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name)
-            or (isinstance(node, ast.ImportFrom) and any(alias.name == name for alias in node.names))
+            or (isinstance(node, ast.ImportFrom) and any((alias.asname or alias.name) == name for alias in node.names))
             for node in tree.body
         ), master[field]
     assert all(len(spec) == 3 for spec in master["properties_list"].values())
@@ -466,9 +467,9 @@ def test_cfg_seed_examples_build_clusters(family):
 @pytest.mark.parametrize("path", MASTERS, ids=lambda path: str(path.relative_to(ROOT / "examples")))
 def test_examples_name_current_module_paths(path):
     """Moved modules still import from their old paths, with a FutureWarning; examples use the new ones."""
-    from alframework import ml_interfaces, qm_interfaces, tools
+    from alframework import builders, ml_interfaces, qm_interfaces, tools
 
-    moved = tuple(f"{package.__name__}.{name}." for package in (ml_interfaces, qm_interfaces, tools)
+    moved = tuple(f"{package.__name__}.{name}." for package in (builders, ml_interfaces, qm_interfaces, tools)
                   for name in package.MOVED_MODULES)
     for field, value in read(path).items():
         if isinstance(value, str):
@@ -519,6 +520,8 @@ def test_the_large_scale_parsl_template_runs_one_pool_per_node(monkeypatch):
     monkeypatch.setenv("ALF_THP_DISABLE", "1")
     monkeypatch.setenv("ALF_GPUS_PER_NODE", "8")
     monkeypatch.setenv("ALF_SAMPLER_NODES", "16")
+    # The template finds the coordinator's address on import, which needs this machine's host name to resolve.
+    monkeypatch.setattr("parsl.addresses.address_by_hostname", lambda: "127.0.0.1")
     templates = importlib.import_module("parsl_configs")
     executors = {executor.label: executor for executor in templates.config.executors}
     assert set(executors) == {"alf_sampler_executor", "alf_QM_executor", "alf_ML_executor"}

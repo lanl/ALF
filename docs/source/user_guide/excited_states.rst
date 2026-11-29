@@ -16,7 +16,7 @@ stages fit together like this:
    * - Stage
      - Task
    * - Initial geometries
-     - Any builder. ``alframework.builders.external_geometry.external_geometry_builder_task``
+     - Any builder. ``alframework.builders.external_geometry_builder.external_geometry_builder_task``
        imports existing geometries without their old labels; see :doc:`builders`.
    * - QM labels
      - ``alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task``,
@@ -325,6 +325,13 @@ differences:
      - Optional gap training, such as ``{"enabled": true, "weight": 1.0, "pairs":
        [[0, 1]]}``. Each gap needs a ``dE##`` property, and gaps are derived from
        the state heads rather than trained as separate heads.
+   * - ``split``
+     - Optional. ``{"method": "gap_stratified", "bins": 20, "pairs": [[1, 2]]}`` balances the
+       train, validation, and test splits on the energy gap: frames are ranked by the smallest
+       \|E_j − E_i\| over ``pairs`` (default: every adjacent pair) and grouped into equal-count bins.
+       ALF distributes the requested held-out frame counts across the bins and retains at least one
+       frame per split, including for small datasets. The default is ``{"method": "random"}``.
+       A checkpoint restart reuses the saved split.
    * - ``optimizer``
      - Must be ``AdamW``.
    * - ``batch_size``, ``eval_batch_size``, ``max_epochs``, ``termination_patience``
@@ -336,6 +343,13 @@ differences:
    * - ``hippynn_kernel``
      - HIPPYNN kernel implementation. The default is ``auto``, HIPPYNN's own choice of the fastest
        available (Triton on ROCm); ``pytorch``, ``triton``, ``numba``, ``cupy`` or ``sparse`` select one.
+   * - ``mixed_molecules``
+     - Train one model on several molecules with different atom counts, as the
+       molecular collection builder supplies them. See :ref:`builders-rdkit-collection`
+       for preparing the seed files and topology references from a SMILES panel. The default, ``false``,
+       requires one atomic-number sequence. Mixed training leaves ``n_atoms`` unset and needs
+       ``first_is_interacting`` false. ``possible_species`` must start with the padding species
+       ``0`` and list every element; by default it is ``0`` and the elements in the shards.
 
 The trainer never deletes or overwrites model data, so it doesn't support
 ``remove_existing``. It also doesn't support ``h5_test_dir``; use ``valid_size`` and
@@ -525,3 +539,18 @@ Excited-State API Links
 * :doc:`GPU4PySCF interface module <../api_documentation/alframework.qm_interfaces.pyscf.gpu4pyscf>`
 * :doc:`PySEQM interface module <../api_documentation/alframework.qm_interfaces.pyseqm_interface>`
 * :doc:`HIPPYNN interface module <../api_documentation/alframework.ml_interfaces.hippynn.interface>`
+
+Uncertainty From One Model
+--------------------------
+
+An excited-state HIPPYNN member can report its own NTK uncertainty in the state-aware sampler. Use
+``"model_mode": "excited_state"`` and the same ``state_selection`` settings as for ensemble sampling.
+For the model loader, use ``"batched_calculator":
+"alframework.ml_interfaces.hippynn.ntk.load_hippynn_excited_state_ntk"`` with ``batched_calculator_options``
+giving ``properties_list`` and ``scores`` (see :doc:`acquisition`). Use named NTK acquisition terms,
+such as ``ntk_dE12``. ASE, TorchSim, and ALCHEMI evaluate these scores at acquisition checks. On its first
+load, ALF fits the posterior on the exact training split in the member's ``training_input_manifest.json``.
+It saves ``ntk_basis.npz`` in the member directory and reuses it when the model, training split, and fit
+settings match. An older cache without a recorded split is rebuilt from the manifest. If the training
+shards moved, pass their paths in manifest order as ``batched_calculator_options.shards``. ALF verifies
+the file checksums.

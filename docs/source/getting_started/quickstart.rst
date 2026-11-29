@@ -116,17 +116,28 @@ Use ``python -m alframework --master master_config.json --check_config`` to
 check the workflow settings and executor bindings and print the capacity
 report before starting Parsl. Run it separately from the ``--test_*`` modes.
 
-Run the stages one at a time before starting the full active-learning loop:
+Then preview the first few builder outputs locally:
 
 .. code-block:: bash
 
-   python -m alframework --master master_config.json --test_builder
+   python -m alframework --master master_config.json --test_builder --builder_count 8
+
+Open ``structures.extxyz`` from the printed preview directory in an atomistic
+viewer. In the same directory, ``report.json`` records the atom counts, cells,
+and builder metadata for each frame, including the materials or facets drawn
+when the builder supplies them. A build error reports the failing bootstrap
+IDs and the builder's reason. This preview runs before campaign initialization.
+
+Run the remaining stage checks one at a time before starting active learning:
+
+.. code-block:: bash
+
    python -m alframework --master master_config.json --test_qm
    python -m alframework --master master_config.json --test_ml
    python -m alframework --master master_config.json --test_sampler
 
-These stage commands make it easier to isolate setup problems in structure
-building, ORCA execution, HIPPYNN training, or MLMD sampling before a long run
+These stage commands make it easier to isolate setup problems in ORCA
+execution, HIPPYNN training, or MLMD sampling before a long run
 is queued. They can also be useful outside initial bring-up when you want to run
 one stage deliberately. For example, ``--test_ml`` submits the configured ML
 task once against the current HDF5/model state, so for ensemble ML tasks it can

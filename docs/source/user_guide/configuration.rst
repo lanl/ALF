@@ -461,10 +461,8 @@ point. They are useful during bring-up and for deliberate one-stage work.
      - What it runs
      - Common use
    * - ``--test_builder``
-     - Runs the configured builder task once and prints the returned
-       ``MoleculesObject``.
-     - Check structure loading/building, or generate one builder output for
-       inspection.
+     - Runs the configured builder locally and exports its structures.
+     - Preview geometry and check build-time limits before campaign startup.
    * - ``--test_sampler``
      - Runs the builder once, then runs the configured sampler task once using
        the current model id.
@@ -480,9 +478,22 @@ point. They are useful during bring-up and for deliberate one-stage work.
      - Train or fine-tune one model ensemble job, or check ML data/model
        settings before a full run.
 
-All stage-test commands create or update ``status.txt`` because they enter
-through the main ALF process. ``--test_ml`` can also create a real model
-directory and advance the current training/model ids when training succeeds.
+Standalone ``--test_builder`` starts from the first bootstrap ID and requests
+one structure by default. Use ``--builder_count N`` to request more IDs and
+``--builder_output_dir PATH`` to name a new output directory. The default is
+a fresh ``builder_preview-*`` directory inside ``master_directory``. The
+builder's normal batch width and finite bootstrap seed limit apply. The preview
+writes ``report.json`` and exports successful structures to ``structures.extxyz``
+before exiting. The exported frames keep the builder's tags and fixed atoms,
+which extended XYZ stores as a ``move_mask`` column. The report identifies requested IDs that returned no structure
+and gives the reason on a build failure. A failed build or a preview with zero
+valid structures exits with a nonzero status. The preview runs before ALF opens
+the campaign's status, model, or label stores, so you can inspect builder
+output before setting up a training checkpoint or labeler.
+
+Sampler, QM, and ML stage tests, including when combined with
+``--test_builder``, create or update ``status.txt``. ``--test_ml`` can also
+create a model directory and advance the training and model IDs when training succeeds.
 When ``parsl_debug_configuration`` is present in ``master_config.json``, these
 commands use it instead of the normal ``parsl_configuration``. ALF releases its
 allocations when these commands finish; see :ref:`parsl-releasing-allocations`.

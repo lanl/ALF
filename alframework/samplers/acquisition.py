@@ -31,6 +31,9 @@ uncertainty) is one :data:`SCORE_TERMS` entry naming the signal it reads and
 the configuration cutoff that normalizes it; the inference adapter must supply
 that signal.
 
+``random`` admits frames that pass the time and physical screens and ranks
+them by a seeded score derived from their trajectory ID and step.
+
 Selection is configured with ``trajectory_policy`` and ``selection``::
 
     "acquisition": {"trajectory_policy": "continue",
@@ -57,13 +60,15 @@ by trajectory ID and then step, so selections do not depend on how
 trajectories were grouped into tasks or the order in which tasks finished.
 """
 
+import hashlib
+
 import numpy as np
 
-STRATEGIES = ("uncertainty", "summed", "largest")
+STRATEGIES = ("uncertainty", "summed", "largest", "random")
 TRAJECTORY_POLICIES = ("stop", "continue")
 SELECTION_MODES = ("first_trigger", "final_frame", "cohort_top_k")
 DISTCUT_FRAMES = ("reject", "label")
-COHORT_SELECTORS = ("top_k", "fps")
+COHORT_SELECTORS = ("top_k", "fps", "adaptive_ntk")
 
 # name: (signal key from ensemble statistics, cutoff key in sampler_config, cutoff multiplier)
 SCORE_TERMS = {
@@ -77,6 +82,9 @@ UNCERTAINTY_TERMS = ("energy", "force_mean", "force_max")
 WEIGHT_SHORTHAND = {"w_energy": "energy", "w_force": "force_rms"}
 # The settings each built-in term needs, for runs that use only terms of their own.
 SPREAD_CUTOFFS = ("Escut", "Fscut")
+ENSEMBLE_FORCE_SELECTED = "ensemble_force_selected_max"
+NTK_FORCE_SELECTED = "ntk_force_selected_max"
+SELECTED_FORCE_SIGNALS = (ENSEMBLE_FORCE_SELECTED, NTK_FORCE_SELECTED)
 
 
 def custom_terms(sampler_config):
@@ -120,13 +128,58 @@ def term_signal_and_cutoff(term, sampler_config):
 def used_terms(settings):
     """Every term a run's acquisition reads: its eligibility, its ranking, and its positive weights."""
     ranking = {"uncertainty": UNCERTAINTY_TERMS, "largest": settings["eligibility"],
+               "random": (),
                "summed": [term for term, weight in settings.get("weights", {}).items() if weight > 0]}
     return set(settings["eligibility"]) | set(ranking[settings["strategy"]])
 
 
 def uses_spread(sampler_config):
-    """Whether a run's acquisition reads the ensemble's spread (any built-in term), so needs two or more members."""
-    return any(term in SCORE_TERMS for term in used_terms(acquisition_settings(sampler_config)))
+    """Whether acquisition reads an ensemble spread and therefore needs two or more members."""
+    settings = acquisition_settings(sampler_config)
+    return (any(term in SCORE_TERMS for term in used_terms(settings))
+            or ENSEMBLE_FORCE_SELECTED in settings.get("selected_force_signals", ()))
+
+
+def resolve_force_atom_indices(selection, atoms, trajectory_id):
+    """Resolve a validated selection in this trajectory's original atom order."""
+    if selection is None:
+        return None
+    context = f"acquisition.force_atoms for trajectory {trajectory_id!r}"
+    if "indices" in selection:
+        indices = selection["indices"]
+        if max(indices) >= len(atoms):
+            raise ValueError(f"{context}: an index is out of range for {len(atoms)} atoms.")
+        return indices
+    name = selection["array"]
+    mask = atoms.arrays.get(name)
+    if not isinstance(mask, np.ndarray) or mask.shape != (len(atoms),) or mask.dtype.kind != "b":
+        raise ValueError(f"{context}: ASE atom array {name!r} must be a boolean vector of length {len(atoms)}.")
+    indices = tuple(np.flatnonzero(mask).tolist())
+    if not indices:
+        raise ValueError(f"{context}: ASE atom array {name!r} selects no atoms.")
+    return indices
+
+
+def selected_force_diagnostics(signals, sources, indices, *, member_forces=None, atomic=None, selected=None):
+    """Add selected-atom signals before eligibility and return the corresponding diagnostics."""
+    scores = {}
+    for source in sources:
+        if source == ENSEMBLE_FORCE_SELECTED:
+            if member_forces is None or len(member_forces) < 2:
+                raise ValueError(f"{source} requires forces from at least two ensemble members.")
+            spread = np.std(np.asarray(member_forces, dtype=float)[:, indices, :], axis=0)
+            values = np.linalg.norm(spread, axis=-1)
+        elif selected and source in selected:
+            values = np.asarray(selected[source], dtype=float)
+        elif atomic and "ntk_force" in atomic:
+            values = np.asarray(atomic["ntk_force"], dtype=float)[list(indices)]
+        else:
+            raise ValueError(f"{source} requires exact NTK atom scores. Use force_score='selected' or 'exact'.")
+        if values.shape != (len(indices),) or not np.isfinite(values).all() or np.any(values < 0):
+            raise ValueError(f"Invalid per-atom uncertainty values for {source}.")
+        signals[source] = float(values.max())
+        scores[source] = values.copy()
+    return {"force_atom_indices": list(indices), "selected_force_uncertainty": scores}
 
 
 SINGLE_MEMBER = ("{what} has one member, so no spread, but this run's acquisition reads the ensemble's spread "
@@ -224,7 +277,7 @@ def acquisition_settings(sampler_config):
     """Return validated acquisition settings; ``uncertainty``/``first_trigger`` when unconfigured."""
     block = dict(sampler_config.get("acquisition") or {})
     unknown = set(block) - {"strategy", "weights", "trajectory_policy", "selection", "eligibility", "terms",
-                            "distcut_frames", *WEIGHT_SHORTHAND}
+                            "distcut_frames", "force_atoms", *WEIGHT_SHORTHAND}
     if unknown:
         raise ValueError(f"Unknown acquisition settings: {sorted(unknown)}.")
     strategy = block.get("strategy", "uncertainty")
@@ -233,8 +286,10 @@ def acquisition_settings(sampler_config):
     custom = custom_terms(sampler_config)
     known = {*SCORE_TERMS, *custom}
     settings = {"strategy": strategy}
-    eligibility = block.get('eligibility', list(UNCERTAINTY_TERMS))
-    if not isinstance(eligibility, (list, tuple)) or not eligibility or any(not isinstance(t, str) for t in eligibility) or len(set(eligibility)) != len(eligibility):
+    eligibility = block.get('eligibility', [] if strategy == 'random' else list(UNCERTAINTY_TERMS))
+    if strategy == 'random' and eligibility:
+        raise ValueError('Random acquisition accepts all frames that pass the time and geometry screens.')
+    if not isinstance(eligibility, (list, tuple)) or (not eligibility and strategy != 'random') or any(not isinstance(t, str) for t in eligibility) or len(set(eligibility)) != len(eligibility):
         raise ValueError('acquisition.eligibility requires distinct named score terms')
     if set(eligibility) - known:
         raise ValueError(f'Unknown acquisition eligibility terms {sorted(set(eligibility) - known)}; '
@@ -260,6 +315,26 @@ def acquisition_settings(sampler_config):
     if policy not in TRAJECTORY_POLICIES:
         raise ValueError(f"acquisition.trajectory_policy must be one of {TRAJECTORY_POLICIES}; received {policy!r}.")
     settings["trajectory_policy"] = policy
+    if "force_atoms" in block:
+        selection = block["force_atoms"]
+        if isinstance(selection, dict) and selection.keys() == {"indices"}:
+            indices = selection["indices"]
+            if (not isinstance(indices, (list, tuple)) or not indices
+                    or any(type(index) is not int or index < 0 for index in indices)
+                    or len(set(indices)) != len(indices)):
+                raise ValueError("acquisition.force_atoms.indices requires distinct nonnegative integer indices.")
+            settings["force_atoms"] = {"indices": tuple(indices)}
+        elif (isinstance(selection, dict) and selection.keys() == {"array"}
+              and isinstance(selection["array"], str) and selection["array"]):
+            settings["force_atoms"] = {"array": selection["array"]}
+        else:
+            raise ValueError('acquisition.force_atoms requires either {"indices": [...]} or {"array": "..."}')
+    used_signals = {custom[term]["uncertainty"] for term in used_terms(settings) & custom.keys()}
+    selected_sources = tuple(source for source in SELECTED_FORCE_SIGNALS if source in used_signals)
+    if selected_sources:
+        if "force_atoms" not in settings:
+            raise ValueError("Selected force uncertainty requires acquisition.force_atoms.")
+        settings["selected_force_signals"] = selected_sources
     used = set(eligibility) | {key for key, weight in settings.get('weights', {}).items() if weight > 0}
     if 'gap' in used:
         from alframework.tools.sampler_coordinator import state_settings
@@ -318,7 +393,7 @@ def ranking_score(signals, settings, sampler_config):
     return float(max(score_term(term, signals, sampler_config) for term in terms))
 
 
-def assess_frame(signals, min_distance, time_ps, sampler_config, settings):
+def assess_frame(signals, min_distance, time_ps, sampler_config, settings, *, trajectory_id=None, step=None):
     """Classify one observed frame.
 
     Returns:
@@ -346,6 +421,10 @@ def assess_frame(signals, min_distance, time_ps, sampler_config, settings):
     label_contact = flags["distcrit"] and settings.get("distcut_frames", "reject") == "label"
     if checked and flags["distcrit"] and not label_contact:
         flags["outcome"] = "rejected"
+    elif checked and settings.get('strategy') == 'random':
+        key = f'{sampler_config.get("random_seed", 0)}|{frame_id(trajectory_id, step)}'.encode()
+        score = int.from_bytes(hashlib.sha256(key).digest()[:8], 'big') / 2**64
+        flags.update(outcome='eligible', ranking_score=score, acquisition_score_terms={'random': score})
     elif checked and (flags["uncertain"] or label_contact):
         flags["outcome"] = "eligible"
         flags["ranking_score"] = ranking_score(signals, settings, sampler_config)
@@ -385,7 +464,7 @@ def fps_select(candidates, k):
     """
     if not candidates:
         return []
-    from alframework.builders.rdkit_molecule import farthest_point_order, pair_descriptor
+    from alframework.builders.rdkit_molecules_builder import farthest_point_order, pair_descriptor
     ordered = sorted(candidates, key=lambda candidate: (str(candidate["trajectory_id"]), int(candidate["step"])))
     if any(np.any(candidate["pbc"]) for candidate in ordered):
         raise ValueError("FPS cohort selection supports nonperiodic molecules only.")
@@ -398,18 +477,22 @@ def fps_select(candidates, k):
 
 def select_candidates(candidates, selection):
     """Return the frames a finished cohort sends to QM, in rank order."""
-    if selection.get("selector", "top_k") == "fps":
+    selector = selection.get("selector", "top_k")
+    if selector == "fps":
         return fps_select(candidates, selection["k"])
+    if selector == "adaptive_ntk":
+        from alframework.samplers.adaptive_ntk import select_ntk_candidates
+        return select_ntk_candidates(candidates, selection["k"])
     return top_k(candidates, selection["k"])
 
 
 def worker_retention_limit(selection):
     """Return how many frames one trajectory must keep for this selection.
 
-    Top-K can never select a frame outside a trajectory's own best ``k``. FPS can, so it keeps
-    what ``max_candidates_per_trajectory`` allows, choosing the highest-scoring frames.
+    Top-K can never select a frame outside a trajectory's own best ``k``. FPS and adaptive
+    NTK can, so they keep what the explicit per-trajectory cap allows.
     """
     cap = selection.get("max_candidates_per_trajectory")
-    if selection.get("selector", "top_k") == "fps":
+    if selection.get("selector", "top_k") in ("fps", "adaptive_ntk"):
         return cap
     return selection["k"] if cap is None else min(selection["k"], cap)

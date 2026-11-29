@@ -14,9 +14,25 @@ Prediction layout, for ``n_models`` members and ``n_systems`` structures:
   dropout, an uncertainty head, a latent-space distance, a neural tangent kernel, ...). The evaluator reduces per-atom
   values to one number per structure. Acquisition reads them through ``acquisition.terms``. An ASE calculator reports
   the same in ``results["alf_uncertainty"]``, and ASE ensembles average what their members report.
+- ``atomic_uncertainty`` (optional): one mapping per structure from score name to a nonnegative array
+  of shape ``[n_atoms_i]`` in input atom order. ASE calculators report their mapping as
+  ``results["alf_atomic_uncertainty"]``. These arrays are diagnostics for the sampled frame.
 
 An evaluator may have one member: the spread is then 0, and only its own uncertainty chooses frames.
+
+Packed evaluators may provide ``observe_uncertainty(numbers, positions, cell, pbc)``, called with the
+current tensors of one structure at acquisition checks. It returns a mapping with optional
+``uncertainty`` and ``atomic_uncertainty`` mappings for that structure. Names can be added to the
+ones reported by ``evaluate``. An optional ``energy_ntk`` payload carries a whitened energy
+gradient row, basis ID, and ridge for adaptive cohort selection.
+
+Alternatively, ``observe_uncertainty_batch(numbers, positions, cells, pbc, counts,
+energies, forces)`` receives the packed geometry and unbiased member predictions
+at a check and returns one observation mapping per structure in batch order.
+The batched hook takes precedence over the single-structure hook.
 """
+
+from collections.abc import Mapping
 
 import numpy as np
 
@@ -37,6 +53,10 @@ class SelectedStateEvaluator:
                 raise ValueError('Adjacent gaps require at least two states')
         elif gap_pair is not None and not 0 <= gap_pair[0] < gap_pair[1] < evaluator.n_states:
             raise ValueError('Gap pair is absent from the ensemble')
+        for name in ('observe_uncertainty', 'observe_uncertainty_batch'):
+            hook = getattr(evaluator, name, None)
+            if callable(hook):
+                setattr(self, name, hook)
 
     def predict(self, atoms_list):
         states = self.evaluator.predict_states(atoms_list)
@@ -69,7 +89,7 @@ class ASEEnsembleEvaluator:
 
     def predict(self, atoms_list):
         energies = np.empty((self.n_models, len(atoms_list)))
-        forces, uncertainty = [], []
+        forces, uncertainty, atomic = [], [], []
         for system, atoms in enumerate(atoms_list):
             member_forces = np.empty((self.n_models, len(atoms), 3))
             for member, calculator in enumerate(self.calculators):
@@ -77,10 +97,14 @@ class ASEEnsembleEvaluator:
                 energies[member, system] = calculator.results["energy"]
                 member_forces[member] = calculator.results["forces"]
             forces.append(member_forces)
-            uncertainty.append(member_uncertainty(calculator.results for calculator in self.calculators))
+            member_results = [calculator.results for calculator in self.calculators]
+            uncertainty.append(member_uncertainty(member_results))
+            atomic.append(member_atomic_uncertainty(member_results, len(atoms)))
         prediction = {"energies": energies, "forces": forces}
         if any(uncertainty):
             prediction["uncertainty"] = uncertainty
+        if any(atomic):
+            prediction["atomic_uncertainty"] = atomic
         return prediction
 
 
@@ -92,6 +116,89 @@ def member_uncertainty(results):
         for name, value in (result.get("alf_uncertainty") or {}).items():
             reported.setdefault(name, []).append(float(value))
     return {name: float(np.mean(values)) for name, values in reported.items()}
+
+
+def atomic_uncertainty_arrays(values, n_atoms):
+    """Validate one structure's named atom scores in input order."""
+    if not isinstance(values, Mapping):
+        raise ValueError("Atomic uncertainty must map score names to arrays.")
+    arrays = {}
+    for name, value in values.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError("Atomic uncertainty names must be nonempty strings.")
+        array = np.asarray(value)
+        if array.shape != (n_atoms,) or array.dtype.kind not in 'iuf':
+            raise ValueError(f"Atomic uncertainty {name!r} must be a real array of shape ({n_atoms},).")
+        array = array.astype(float, copy=False)
+        if not np.isfinite(array).all() or np.any(array < 0):
+            raise ValueError(f"Atomic uncertainty {name!r} must be finite and nonnegative.")
+        arrays[name] = array
+    return arrays
+
+
+def atomic_uncertainty_batch(values, counts):
+    """Validate optional per-structure mappings against the evaluator's batch."""
+    if values is None:
+        return None
+    if not isinstance(values, (list, tuple)) or len(values) != len(counts):
+        raise ValueError("Atomic uncertainty must supply one mapping per structure.")
+    return [atomic_uncertainty_arrays(row, count) for row, count in zip(values, counts)]
+
+
+def member_atomic_uncertainty(results, n_atoms):
+    """Average each named array over the ASE members reporting that name."""
+    reported = {}
+    for result in results:
+        arrays = atomic_uncertainty_arrays(result.get("alf_atomic_uncertainty", {}), n_atoms)
+        for name, array in arrays.items():
+            reported.setdefault(name, []).append(array)
+    return {name: np.add.reduce([array / len(arrays) for array in arrays])
+            for name, arrays in reported.items()}
+
+
+def add_observed_uncertainty(prediction, evaluator, frames):
+    """Add the optional packed observation scores to the per-structure prediction."""
+    observe = getattr(evaluator, "observe_uncertainty", None)
+    if observe is None:
+        return
+    frames = list(frames)
+    merge_uncertainty_observations(prediction, (observe(*frame) for frame in frames),
+                                   [len(frame[0]) for frame in frames])
+
+
+def batched_uncertainty_observations(evaluator, numbers, positions, cells, pbc, counts, energies, forces, **options):
+    """Call a packed hook and check that its observation rows can be aligned with the structures."""
+    rows = list(evaluator.observe_uncertainty_batch(numbers, positions, cells, pbc, counts, energies, forces, **options))
+    if len(rows) != len(counts):
+        raise ValueError(f"observe_uncertainty_batch returned {len(rows)} rows for {len(counts)} structures.")
+    return rows
+
+
+def merge_uncertainty_observations(prediction, observations, counts):
+    """Merge observations from either packed hook with scores from ordinary inference."""
+    reported = {"uncertainty": [], "atomic_uncertainty": [], "selected_force_uncertainty": []}
+    energy_ntk = []
+    for index, (observation, count) in enumerate(zip(observations, counts)):
+        if not isinstance(observation, Mapping):
+            raise ValueError("Each uncertainty observation must be a mapping of score fields.")
+        energy_ntk.append(observation.get("energy_ntk"))
+        for field, rows in reported.items():
+            values = observation.get(field, {})
+            if not isinstance(values, Mapping):
+                raise ValueError(f"Uncertainty observation {field!r} must be a mapping.")
+            if field == "atomic_uncertainty":
+                values = {name: array.copy() for name, array in atomic_uncertainty_arrays(values, count).items()}
+            previous = prediction.get(field)
+            base = {} if previous is None else (previous[index] or {})
+            duplicates = base.keys() & values.keys()
+            if duplicates:
+                raise ValueError(f"Score names reported by both evaluate and observe_uncertainty: {sorted(duplicates)}.")
+            rows.append({**base, **values})
+    for field, rows in reported.items():
+        if any(rows):
+            prediction[field] = rows
+    if any(row is not None for row in energy_ntk):
+        prediction["energy_ntk"] = energy_ntk
 
 
 def ensemble_statistics(prediction):

@@ -93,18 +93,25 @@ def validate_fine_tune_config(ML_config, master_config=None):
 
 
 def _label_targets(settings):
+    # A multi-state adapter names its state datasets; shards with the first state's labels train it.
+    energies, forces = settings.get('energy_datasets'), settings.get('forces_datasets')
+    if energies and forces:
+        return energies[0], forces[0], None
+    if settings.get('n_states'):
+        return 'E0', 'F0', None
     return (settings.get('energy_dataset', settings.get('energy_key', 'energy')),
             settings.get('forces_dataset', settings.get('force_key', 'forces')),
             settings.get('quadrupole_key'))
 
 
 def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_workers=None, *,
-                max_inflight_bytes=None):
+                max_inflight_bytes=None, include_frame_ids=False):
     """Read ALF shards as ``ase.Atoms`` carrying ``REF_energy`` and ``REF_forces``.
 
     A shard's ``total_charge`` and ``spin_multiplicity``, if it has them, go to ``atoms.info`` as
     ``charge`` and ``spin``. A shard published over label parts is read from its parts, and a missing part
-    is an error (see :func:`alframework.tools.h5_parallel.read_shard`).
+    is an error (see :func:`alframework.tools.h5_parallel.read_shard`). With ``include_frame_ids``,
+    ``atoms.info['alf_frame']`` records the shard, group, row, and optional ALF structure ID.
     """
     import numpy as np
     from ase import Atoms
@@ -114,8 +121,11 @@ def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_w
     from alframework.tools.h5_parallel import read_shard
 
     keys = {'species', 'coordinates', 'cell', energy_dataset, forces_dataset, *STRUCTURE_STATE_DATASETS}
+    if include_frame_ids:
+        keys.add('_id')
     frames = []
     for shard in shards:
+        source = str(Path(shard).resolve()) if include_frame_ids else None
         for group in read_shard(shard, keys, read_workers, max_inflight_bytes=max_inflight_bytes):
             if energy_dataset not in group:
                 continue
@@ -128,11 +138,15 @@ def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_w
                 raise ValueError(f'{shard}:{group["path"].lstrip("/")} has no {forces_dataset!r} dataset to '
                                  'fine-tune forces on.')
             cells = group.get('cell')
+            ids = group.get('_id')
             for index in range(len(energies)):
                 atoms = Atoms(numbers=rows[index if len(rows) > 1 else 0], positions=coordinates[index],
                               cell=None if cells is None else cells[index], pbc=cells is not None)
                 atoms.info[ENERGY_KEY] = float(energies[index])
                 atoms.arrays[FORCES_KEY] = np.asarray(forces[index], dtype=float)
+                if include_frame_ids:
+                    atoms.info['alf_frame'] = dict(shard=source, group=group['path'], row=index,
+                                                   id=None if ids is None else str(ids[index]))
                 for key, dataset in zip(('charge', 'spin'), STRUCTURE_STATE_DATASETS):
                     if dataset in group:
                         atoms.info[key] = int(group[dataset][index])

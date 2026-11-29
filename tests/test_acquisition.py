@@ -1,7 +1,7 @@
 """Acquisition: deciding which sampled frames are worth labeling.
 
 Covers ensemble uncertainty, the rules that make a frame eligible, ranking scores, top-k selection,
-and gap uncertainty. One test uses a trained HIPPYNN model and skips without HIPPYNN.
+gap uncertainty, and adaptive NTK selection. One test uses a trained HIPPYNN model and skips without HIPPYNN.
 """
 
 import numpy as np
@@ -16,6 +16,7 @@ from alframework.samplers.acquisition import (
     assess_frame,
     frame_id,
     ranking_score,
+    select_candidates,
     top_k,
 )
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
@@ -209,6 +210,48 @@ def test_invalid_settings_are_rejected(block, error):
         acquisition_settings({**CONFIG, "acquisition": block})
 
 
+@pytest.mark.parametrize("selector", [{"indices": []}, {"indices": [0, 0]}, {"indices": [True]},
+                                      {"indices": [-1]}, {"indices": [0], "array": "active_site"}])
+def test_invalid_force_atom_settings(selector):
+    with pytest.raises(ValueError, match="acquisition.force_atoms"):
+        acquisition_settings({**CONFIG, "acquisition": {"force_atoms": selector}})
+
+
+def test_resolving_force_atoms_validates_each_trajectory():
+    atoms = WATER.copy()
+    with pytest.raises(ValueError, match="trajectory 'water'.*out of range"):
+        acquisition.resolve_force_atom_indices({"indices": (3,)}, atoms, "water")
+    for mask in (None, np.ones(3, dtype=int), np.ones((3, 1), dtype=bool)):
+        if mask is not None:
+            atoms.set_array("active_site", None)
+            atoms.new_array("active_site", mask)
+        with pytest.raises(ValueError, match="trajectory 'water'.*boolean vector"):
+            acquisition.resolve_force_atom_indices({"array": "active_site"}, atoms, "water")
+    atoms.set_array("active_site", None)
+    atoms.new_array("active_site", np.zeros(3, dtype=bool))
+    with pytest.raises(ValueError, match="trajectory 'water'.*selects no atoms"):
+        acquisition.resolve_force_atom_indices({"array": "active_site"}, atoms, "water")
+
+
+def test_selected_force_and_total_energy_are_independent_triggers():
+    force_signal = "ntk_force_selected_max"
+    config = {"acquisition": {"strategy": "largest", "force_atoms": {"indices": [0]},
+                              "terms": {"energy_ntk": {"uncertainty": "ntk_energy", "cutoff": 0.1},
+                                        "force_ntk": {"uncertainty": force_signal, "cutoff": 0.2}},
+                              "eligibility": ["energy_ntk", "force_ntk"]}}
+    settings = acquisition_settings(config)
+    for energy, component, flags in [(0.2, 0.1, (True, False)), (0.05, 0.4, (False, True)),
+                                     (0.05, 0.1, (False, False))]:
+        signals = {"ntk_energy": energy}
+        acquisition.selected_force_diagnostics(signals, settings["selected_force_signals"], (0,),
+                                               atomic={"ntk_force": [component, 5.0]})
+        decision = assess_frame(signals, 2.0, 0.0, config, settings)
+        assert decision["acquisition_trigger_flags"] == dict(zip(["energy_ntk", "force_ntk"], flags))
+        assert decision["outcome"] == ("eligible" if any(flags) else "continue")
+        if any(flags):
+            assert decision["ranking_score"] == pytest.approx(2.0)
+
+
 @pytest.mark.parametrize("mode", ["first_trigger", "final_frame"])
 def test_labeled_close_contacts_are_eligible_once_checked(mode):
     calm = {"Es": 0.1, "Fs": 0.1, "Fsmax": 0.1, "Fsrms": 0.1}
@@ -353,3 +396,88 @@ def test_invalid_gap_cutoffs_are_rejected(cutoff):
     )
     with pytest.raises(ValueError, match="positive finite"):
         acquisition_settings(config)
+
+
+# --- Adaptive NTK -----------------------------------------------------------------------------------
+# Selection from fitted energy-gradient rows, independent of the model, workers and reference labels.
+
+def ntk_candidate(index, row):
+    return {
+        "trajectory_id": "trajectory", "step": index,
+        "energy_ntk": {"basis_id": "frozen-model", "ridge": 0.25, "row": np.array(row)},
+    }
+
+
+def duplicate_pool():
+    """Frames 0 and 1 have the same row; frame 2 a smaller, orthogonal one. Given out of order."""
+    a, b, c = [ntk_candidate(i, row) for i, row in enumerate(([2., 0.], [2., 0.], [0., 1.8]))]
+    return [b, c, a]
+
+
+def test_adaptive_ntk_passes_over_duplicate_rows():
+    adaptive = select_candidates(duplicate_pool(), {"selector": "adaptive_ntk", "k": 2})
+    assert [item["step"] for item in adaptive] == [0, 2]
+    assert adaptive[1]["adaptive_ntk"]["selection_score"] == pytest.approx(0.81)
+
+
+def test_adaptive_ntk_breaks_ties_by_frame_identity():
+    from alframework.samplers.adaptive_ntk import select_ntk_candidates
+
+    assert [item["step"] for item in select_ntk_candidates(duplicate_pool(), 2, adaptive=False)] == [0, 1]
+    assert len(select_ntk_candidates(duplicate_pool(), 8)) == 3
+
+
+def test_adaptive_ntk_refuses_rows_from_two_bases():
+    from alframework.samplers.adaptive_ntk import select_ntk_candidates
+
+    pool = duplicate_pool()
+    pool[0]["energy_ntk"]["basis_id"] = "different-checkpoint"
+    with pytest.raises(ValueError, match="one fitted basis"):
+        select_ntk_candidates(pool, 2)
+
+
+def test_adaptive_ntk_rank_one_updates_match_fresh_solves():
+    """36 selections from 43 frames, past the point where the selector refactors its precision."""
+    from alframework.samplers.adaptive_ntk import select_ntk_candidates
+
+    rng = np.random.default_rng(8)
+    rows = rng.normal(size=(43, 6))
+    pool = [ntk_candidate(i, row) for i, row in enumerate(rows)]
+    precision = np.eye(rows.shape[1])
+    remaining = list(range(len(rows)))
+    expected = []
+    for _ in range(36):
+        trial = rows[remaining]
+        scores = 0.25 * np.einsum("ij,ij->i", trial, np.linalg.solve(precision, trial.T).T)
+        index = int(np.argmax(scores))
+        chosen = remaining.pop(index)
+        expected.append((chosen, scores[index]))
+        precision += np.outer(rows[chosen], rows[chosen])
+
+    result = select_ntk_candidates(pool[::-1], 36)
+    assert [item["step"] for item in result] == [index for index, _ in expected]
+    np.testing.assert_allclose([item["adaptive_ntk"]["selection_score"] for item in result],
+                               [score for _, score in expected], rtol=1e-11)
+    assert [item["adaptive_ntk"]["selection_order"] for item in result] == list(range(36))
+    np.testing.assert_array_equal([item["energy_ntk"]["row"] for item in pool], rows)
+    assert all("adaptive_ntk" not in item for item in pool)
+    assert [item["step"] for item in select_ntk_candidates(pool, 36)] == [item["step"] for item in result]
+
+
+ADAPTIVE_COHORT = {"mode": "cohort_top_k", "cohort_size": 2, "k": 1, "selector": "adaptive_ntk"}
+
+
+def test_adaptive_ntk_requires_a_per_trajectory_cap():
+    with pytest.raises(ValueError, match="max_candidates_per_trajectory"):
+        acquisition_settings({"Escut": 0.1, "Fscut": 0.5, "acquisition": {"selection": dict(ADAPTIVE_COHORT)}})
+
+
+def test_adaptive_ntk_cap_keeps_the_best_initial_scores():
+    # The cap applies inside MD workers, before any frame reaches the coordinator.
+    from alframework.samplers.batched_mlmd import _prune
+
+    selection = dict(ADAPTIVE_COHORT, max_candidates_per_trajectory=2)
+    settings = acquisition_settings({"Escut": 0.1, "Fscut": 0.5, "acquisition": {"selection": selection}})
+    pool = [dict(ntk_candidate(i, [i]), ranking_score=3 - i) for i in range(3)]
+    # The cap is independent of k and of a scalar used for eligibility.
+    assert [item["step"] for item in _prune(pool, settings["selection"])] == [2, 1]

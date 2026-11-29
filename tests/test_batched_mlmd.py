@@ -33,7 +33,8 @@ from alframework.samplers.mlmd_sampling import mlmd_sampling
 from alframework.tools.cohorts import CohortPool
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.annealing import annealing_schedule
-from tests.helpers.fakes import PairSpringCalculator, QuadraticStateEnsemble, QuadraticStateMember
+from tests.helpers.engines import require_engine
+from tests.helpers.fakes import FixedCalculator, PairSpringCalculator, QuadraticStateEnsemble, QuadraticStateMember
 from tests.helpers.fakes import spring_ensemble as fake_ensemble
 from tests.helpers.molecules import SPRING_WATER
 
@@ -65,6 +66,59 @@ def run_new(atoms_list, config, schedules, rngs, models=None):
     engine = ASEEngine([a.copy() for a in atoms_list], models or fake_ensemble(), config["dt"], temperatures, rngs)
     molecules = [MoleculesObject(engine.atoms(i), f"mol-{i}") for i in range(len(atoms_list))]
     return run_mlmd_trajectories(molecules, engine, schedules, config), engine
+
+
+@pytest.mark.parametrize("engine", ["ase", "torchsim", "alchemi"])
+def test_selected_ensemble_forces_follow_trajectory_masks_and_cohort_frame(engine):
+    require_engine(engine)
+    signal = "ensemble_force_selected_max"
+    selection = {"mode": "cohort_top_k", "cohort_size": 2, "k": 1}
+    config = dict(BASE, maxt=0.001, Ncheck=1, device="cpu", random_seed=3,
+                  srt_temp=[0, 0], end_temp=[0, 0], amp_temp=[0, 0], per_temp=[1, 1],
+                  amp_dens=None, per_dens=None, end_dens=None,
+                  driver={"strategy": "batched", "engine": engine},
+                  batching={"batch_size": 2},
+                  acquisition={"strategy": "largest", "force_atoms": {"array": "active_site"},
+                               "terms": {"force": {"uncertainty": signal, "cutoff": 0.5}},
+                               "eligibility": ["force"], "selection": selection})
+    forces = np.array([[0.1, 0, 0], [0, 0.2, 0], [3, 4, 0]])
+    masks = [np.array([True, True, False]), np.array([False, True, True])]
+    molecules = []
+    pool = CohortPool(selection)
+    for index, mask in enumerate(masks):
+        atoms = SPRING_WATER.copy()
+        atoms.new_array("active_site", mask)
+        molecule = MoleculesObject(atoms, f"mask-{index}")
+        pool.admit(molecule, 0)
+        molecules.append(molecule)
+    results = sample_trajectories(molecules, [FixedCalculator(0, forces), FixedCalculator(0, -forces)], config)
+    for result in results:
+        pool.record(result)
+    assert [m.get_metadata()["trajectory_outcome"] for m in results] == ["completed", "eligible"]
+    assert results[0].get_metadata()["Fsmax"] == pytest.approx(4.0)
+    assert results[0].get_metadata()[signal] == pytest.approx(0.2)
+    [frame] = pool.ready()
+    meta = frame.get_metadata()
+    assert meta["force_atom_indices"] == [1, 2]
+    assert meta[signal] == pytest.approx(5.0)
+    np.testing.assert_allclose(meta["selected_force_uncertainty"][signal], [0.2, 5.0])
+    np.testing.assert_array_equal(frame.get_atoms().arrays["active_site"], masks[1])
+
+
+def test_scalar_ase_acquisition_records_selected_ensemble_forces():
+    signal = "ensemble_force_selected_max"
+    forces = np.array([[0.1, 0, 0], [0, 0.2, 0], [3, 4, 0]])
+    calculator = MLMD_calculator([FixedCalculator(0, forces), FixedCalculator(0, -forces)])
+    molecule = MoleculesObject(SPRING_WATER.copy(), "selected")
+    config = dict(BASE, acquisition={"strategy": "largest", "force_atoms": {"indices": [2, 1]},
+                                    "terms": {"force": {"uncertainty": signal, "cutoff": 0.5}},
+                                    "eligibility": ["force"]})
+    result = mlmd_sampling(molecule, calculator, **config, **SCHEDULE)
+    assert result.get_atoms() is not None
+    meta = result.get_metadata()
+    assert meta["force_atom_indices"] == [2, 1]
+    assert meta["uncertainty"][signal] == pytest.approx(5.0)
+    np.testing.assert_allclose(meta["selected_force_uncertainty"][signal], [5.0, 0.2])
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
@@ -262,12 +316,19 @@ def test_first_trigger_labels_a_close_contact_only_when_asked(distcut_frames):
 
 @pytest.mark.parametrize("ncheck", [1, 3, 20])
 def test_final_frame_labels_the_first_close_contact_without_changing_the_dynamics(ncheck):
+    class ScoredContacts(ScriptedContacts):
+        def observe(self, index):
+            observation = super().observe(index)
+            scores = np.full(len(self.atoms(index)), self.steps[index], dtype=float)
+            observation["prediction"]["atomic_uncertainty"] = [{"ntk_force": scores}]
+            return observation
+
     contacts = {0: {1, 5}, 1: {8}}  # trajectory 2 never comes close
     runs = {}
     for distcut_frames in ("reject", "label"):
         config = dict(BASE, Escut=100.0, distcut=1.1, maxt=0.004, Ncheck=ncheck,
                       acquisition={"selection": {"mode": "final_frame"}, "distcut_frames": distcut_frames})
-        runs[distcut_frames] = run_scripted(config, contacts, 3)
+        runs[distcut_frames] = run_scripted(config, contacts, 3, engine_class=ScoredContacts)
     (plain, plain_engine), (labeled, engine) = runs["reject"], runs["label"]
     for index in range(3):
         assert engine.steps[index] == plain_engine.steps[index] == 8
@@ -275,6 +336,9 @@ def test_final_frame_labels_the_first_close_contact_without_changing_the_dynamic
         np.testing.assert_array_equal(labeled[index].get_metadata()["temps"], plain[index].get_metadata()["temps"])
         assert labeled[index].get_metadata()["trajectory_outcome"] == "eligible"
     first, last, clean = (molecule.get_metadata() for molecule in labeled)
+    for metadata in (first, last, clean):
+        np.testing.assert_array_equal(metadata["atomic_uncertainty"]["ntk_force"],
+                                      np.full(len(BOX), metadata["step"]))
 
     assert first["step"] == 1 and first["frame_id"] == "mol-0:step-000000001" and first["trajectory_final_step"] == 8
     assert first["simulationtime"] == pytest.approx(BASE["dt"] / 1000)
@@ -296,6 +360,16 @@ def test_final_frame_contact_labels_ignore_uncertainty_violations():
     contact, uncertain = (molecule.get_metadata() for molecule in results)
     assert contact["first_threshold_violation"]["step"] == 1 and contact["step"] == 4
     assert uncertain["first_threshold_violation"]["step"] == 1 and uncertain["step"] == 8
+
+
+def test_final_frame_random_eligibility_is_distinct_from_a_threshold_violation():
+    config = dict(BASE, Escut=100.0, distcut=1.1, maxt=0.004, Ncheck=1,
+                  acquisition={"strategy": "random", "selection": {"mode": "final_frame"},
+                               "distcut_frames": "label"})
+    results, _ = run_scripted(config, {0: {4}}, 2)
+    contact, clean = (molecule.get_metadata() for molecule in results)
+    assert contact["first_threshold_violation"]["step"] == contact["step"] == 4
+    assert clean["step"] == 8 and "first_threshold_violation" not in clean
 
 
 def test_final_frame_contact_labels_need_an_engine_snapshot():
@@ -1045,18 +1119,23 @@ def test_returned_momenta_is_checked_before_any_task_runs(tmp_path):
 
 
 
-def test_the_ase_engine_holds_the_center_of_mass_and_returns_the_original_constraints():
+@pytest.mark.parametrize('frozen', [False, True])
+def test_the_ase_engine_keeps_fixed_atoms_or_holds_the_center_of_mass(frozen):
     from ase.constraints import FixAtoms
     atoms = SPRING_WATER.copy()
-    atoms.set_constraint(FixAtoms(indices=[0]))
+    fixed_position = atoms.positions[0].copy()
+    if frozen:
+        atoms.set_constraint(FixAtoms(indices=[0]))
     atoms.set_momenta(np.random.default_rng(2).normal(size=(len(atoms), 3)))
     engine = ASEEngine([atoms], fake_ensemble(), 0.5, [300.0], [np.random.RandomState(3)])
     assert not engine.step([0], 20)
-    momentum = engine.atoms(0).get_momenta().sum(axis=0)
-    np.testing.assert_allclose(momentum, 0.0, atol=1e-9)
+    if frozen:
+        np.testing.assert_array_equal(engine.atoms(0).positions[0], fixed_position)
+        np.testing.assert_array_equal(engine.atoms(0).get_momenta()[0], np.zeros(3))
+    else:
+        np.testing.assert_allclose(engine.atoms(0).get_momenta().sum(axis=0), 0.0, atol=1e-9)
     engine.finish(0)
-    kept = engine.atoms(0).constraints
-    assert len(kept) == 1 and isinstance(kept[0], FixAtoms), "only the structure's own constraint comes back"
+    assert [type(c) for c in engine.atoms(0).constraints] == ([FixAtoms] if frozen else [])
 
 
 def test_the_scalar_sampler_returns_the_original_constraints():
@@ -1068,6 +1147,25 @@ def test_the_scalar_sampler_returns_the_original_constraints():
     atoms = run_legacy(start, config, schedule, seed=5).get_atoms()
     assert atoms is not None
     assert [type(c) for c in atoms.constraints] == [FixAtoms], "only the structure's own constraint comes back"
+
+
+def anchored_water():
+    from ase.constraints import FixAtoms
+
+    atoms = SPRING_WATER.copy()
+    atoms.set_constraint(FixAtoms(indices=[0]))
+    return MoleculesObject(atoms, "anchored")
+
+
+def test_the_batched_sampler_refuses_a_changing_cell_with_fixed_atoms():
+    config = dict(GROUP_CONFIG, end_dens=[0.004, 0.004])
+    with pytest.raises(ValueError, match="Set end_dens to null"):
+        sample_trajectories([anchored_water()], fake_ensemble(), config)
+
+
+def test_the_batched_sampler_refuses_to_center_fixed_atoms():
+    with pytest.raises(ValueError, match="translate_to_center=false"):
+        sample_trajectories([anchored_water()], fake_ensemble(), dict(GROUP_CONFIG, translate_to_center=True))
 
 
 def test_an_engine_of_your_own_is_named_by_its_import_path():

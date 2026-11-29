@@ -4,7 +4,7 @@ import h5py
 import numpy as np
 import pytest
 
-from alframework.builders.external_geometry import build_external_geometries
+from alframework.builders.external_geometry_builder import build_external_geometries
 from alframework.ml_interfaces.fine_tuning import shard_atoms
 from alframework.tools.label_validation import screen_labels
 from alframework.tools.restarts import HeldLabels

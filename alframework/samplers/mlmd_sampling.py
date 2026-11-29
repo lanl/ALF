@@ -9,6 +9,8 @@ import pickle as pkl
 from alframework.tools.annealing import annealing_schedule
 from alframework.tools.config import load_module_from_config
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
+from alframework.tools.velocities import has_fixed_atoms
+from alframework.ml_interfaces.ensemble_inference import atomic_uncertainty_arrays
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.config import build_input_dict
 from alframework.tools.molecules import MoleculesObject
@@ -63,7 +65,8 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, Ncheck, Tamp, Tper,
     assert isinstance(molecule_object, MoleculesObject), 'molecule_object must be an instance of MoleculesObject'
     # The same frame decision as the multi-trajectory sampler: the ensemble's spread against Escut and Fscut, and any
     # terms of the run's own on the uncertainty its calculators report (acquisition.terms).
-    from alframework.samplers.acquisition import acquisition_settings, assess_frame, custom_terms
+    from alframework.samplers.acquisition import (acquisition_settings, assess_frame, custom_terms,
+                                                  resolve_force_atom_indices, selected_force_diagnostics)
     criteria = {key: value for key, value in dict(Escut=Escut, Fscut=Fscut, distcut=distcut, min_time=min_time,
                                                   acquisition=acquisition).items() if value is not None}
     settings = acquisition_settings(criteria)
@@ -74,6 +77,15 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, Ncheck, Tamp, Tper,
     max_uncertainty = {}
 
     ase_atoms = molecule_object.get_atoms()
+    metadata = molecule_object.get_metadata()
+    if Rend is not None and ('surface_builder' in metadata or 'quantum_dot_builder' in metadata
+                             or has_fixed_atoms(ase_atoms)):
+        raise ValueError('Sampling slabs, quantum dots or structures with FixAtoms requires a fixed cell. '
+                         'Set end_dens to null.')
+    selected_sources = settings.get("selected_force_signals", ())
+    force_atom_indices = resolve_force_atom_indices(settings.get("force_atoms"), ase_atoms,
+                                                    molecule_object.get_moleculeid())
+    force_diagnostics = {}
     T = annealing_schedule(0.0, maxt, Tamp, Tper, Tsrt, Tend)
     molecule_object.update_metadata(initialize_velocities(ase_atoms, T, velocity_initialization,
                                                         molecule_id=molecule_object.get_moleculeid(),
@@ -92,10 +104,9 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, Ncheck, Tamp, Tper,
     # Compute energies
     # ase_atoms.calc.get_potential_energy()
 
-    # Define thermostat. The center of mass stays fixed with ASE's FixCom (Langevin's own fixcm is
-    # deprecated and doesn't sample NVT correctly); the original constraints come back before return.
+    # FixAtoms already anchors the substrate. Adding FixCom would translate the fixed positions.
     constraints = list(ase_atoms.constraints)
-    if not any(isinstance(constraint, FixCom) for constraint in constraints):
+    if not has_fixed_atoms(ase_atoms) and not any(isinstance(constraint, FixCom) for constraint in constraints):
         ase_atoms.set_constraint(constraints + [FixCom()])
     dyn = Langevin(ase_atoms, dt * units.fs, friction=0.02, temperature_K=T, fixcm=False)
     if trajectory_interval is not None:
@@ -125,14 +136,23 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, Ncheck, Tamp, Tper,
             Es = ase_atoms.calc.Estddev * 1000
             Fs, Fsmax = ase_atoms.calc.get_Fstddev()
 
-        signals = {'Es': Es, 'Fs': Fs, 'Fsmax': Fsmax,
-                   **(getattr(ase_atoms.calc, 'results', {}).get('alf_uncertainty') or {})}
+        results = getattr(ase_atoms.calc, 'results', {})
+        own_scores = results.get('alf_uncertainty') or {}
+        signals = {'Es': Es, 'Fs': Fs, 'Fsmax': Fsmax, **own_scores}
+        if selected_sources:
+            member_forces = results.get('forces_contributions')
+            if member_forces is not None:
+                member_forces = member_forces[:getattr(ase_atoms.calc, 'N_models', None)]
+            force_diagnostics = selected_force_diagnostics(
+                signals, selected_sources, force_atom_indices, member_forces=member_forces,
+                atomic=results.get('alf_atomic_uncertainty'))
         for name in own_uncertainty:
             if name in signals:
                 max_uncertainty[name] = max(signals[name], max_uncertainty.get(name, signals[name]))
         dist_min = minimum_distance(ase_atoms)
         # Ecrit, Fcrit and Fmcrit: the energy, mean-force and max-force spreads above Escut, Fscut and 3 Fscut.
-        decision = assess_frame(signals, dist_min, i * Ncheck * dt / 1000, criteria, settings)
+        decision = assess_frame(signals, dist_min, i * Ncheck * dt / 1000, criteria, settings,
+                                trajectory_id=molecule_object.get_moleculeid(), step=1 + i * Ncheck)
         Ecrit, Fcrit, Fmcrit, distcrit = (decision[key] for key in ('Ecrit', 'Fcrit', 'Fmcrit', 'distcrit'))
         if decision['outcome'] != 'continue':  # rejected for distcut, or a frame to label, once min_time has passed
             # (with acquisition.distcut_frames "label", a distcut violation is a frame to label)
@@ -188,6 +208,15 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, Ncheck, Tamp, Tper,
     meta_dict.update(molecule_object.get_metadata())
     meta_dict.update(kinetic_temperature_K=kinetic_temperature(ase_atoms),
                      thermostat_temperature_K=temps[-1] if temps else T)
+    if failed and decision['outcome'] == 'eligible':
+        atomic = atomic_uncertainty_arrays(results.get('alf_atomic_uncertainty', {}), len(ase_atoms))
+        if atomic:
+            meta_dict['atomic_uncertainty'] = {name: values.copy() for name, values in atomic.items()}
+        if atomic or own_scores or force_diagnostics:
+            meta_dict.update(force_diagnostics)
+            meta_dict['uncertainty'] = {**own_scores, **{name: signals[name] for name in selected_sources}}
+            for key in ('acquisition_trigger_flags', 'acquisition_cutoffs', 'acquisition_score_terms'):
+                meta_dict[key] = decision[key]
 
     if meta_dir is not None:
         pkl.dump(meta_dict, open(meta_dir + "/metadata-" + molecule_object.get_moleculeid() + '.p', "wb"))
@@ -286,6 +315,8 @@ def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, curre
         ase_calculator = MLMD_calculator(calculator_list, **sampler_config['MLMD_calculator_options'])
         
     if sampler_config.get('translate_to_center', False):
+        if has_fixed_atoms(molecule_object.atoms):
+            raise ValueError('Sampling with FixAtoms requires translate_to_center=false.')
         molecule_object.atoms.set_positions(molecule_object.atoms.get_positions() - molecule_object.atoms.get_center_of_mass())
     
     # build_input_dict will check for trajectory_frequency from feed_parameters first.

@@ -1220,6 +1220,10 @@ def label_gpu4pyscf_excited_state_molecule(
     options: dict[str, Any] = {}
     device: dict[str, Any] = {}
     try:
+        metadata = molecule_object.get_metadata()
+        if 'charge' in metadata:
+            # A structure's own charge takes precedence over the configured one, as in ALF's other labelers.
+            qm_options['charge'] = metadata['charge']
         options = validate_gpu4pyscf_config(qm_options)
         state_table, gap_table = validate_gpu4pyscf_properties(
             properties_list,
@@ -1244,6 +1248,8 @@ def label_gpu4pyscf_excited_state_molecule(
         atomic_numbers = np.asarray(
             atoms.get_atomic_numbers(), dtype=np.int64
         )
+        if metadata.get('mult', 1) != 1 or (atomic_numbers.sum() - options['charge']) % 2:
+            raise ValueError('GPU4PySCF excited-state labeling requires an even-electron singlet')
         if coordinates.shape != (len(atoms), 3) or not np.all(
             np.isfinite(coordinates)
         ):

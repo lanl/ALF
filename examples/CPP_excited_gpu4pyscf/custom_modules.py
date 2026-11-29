@@ -15,7 +15,7 @@ def _sha256(path):
 
 def build_ring_molecules(moleculeids, builder_config, h5_path=None, current_h5_id=0, master_directory=None):
     """Sequential finite bootstrap, then deterministic closed-shard replay."""
-    from alframework.builders.external_geometry import build_external_geometries
+    from alframework.builders.external_geometry_builder import build_external_geometries
     root = Path(master_directory or '.').expanduser().resolve()
     path = Path(builder_config['seed_manifest_path']).expanduser()
     path = path if path.is_absolute() else root/path

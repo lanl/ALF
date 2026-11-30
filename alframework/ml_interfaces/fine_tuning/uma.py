@@ -72,8 +72,6 @@ class UmaFineTuner:
         if type(alpha) not in (int, float) or not math.isfinite(alpha) or alpha <= 0:
             raise ValueError('fine_tune.lora_alpha must be positive and finite.')
         ntk = settings['ntk']
-        if (settings['freeze_backbone'] or settings['lora'] or ntk is not None) and settings['task'] != 'omol':
-            raise ValueError('UMA freeze_backbone, LoRA, and NTK currently require task omol.')
         if ntk is not None:
             if not settings['freeze_backbone'] and not settings['lora']:
                 raise ValueError('UMA NTK requires freeze_backbone or lora.')
@@ -330,11 +328,13 @@ def fine_tune_uma_member(arguments):
                          settings.get('h5_read_workers'), max_inflight_bytes=settings.get('h5_read_max_inflight_bytes'),
                          include_frame_ids=record)
     train, valid = split(frames, settings['valid_fraction'], seed)
-    if settings.get('ntk') is not None:
+    molecular_ntk = settings.get('ntk') is not None and settings['task'] == 'omol'
+    if molecular_ntk:
+        # omol reads charge and spin, so one NTK basis covers one charge and spin multiplicity.
         states = {(atoms.info.get('charge', 0), atoms.info.get('spin', 1)) for atoms in frames}
         if len(states) != 1 or any(len(atoms) < 2 or atoms.pbc.any() for atoms in frames):
-            raise ValueError('UMA NTK requires nonperiodic molecules with at least two atoms and one charge and '
-                             'spin multiplicity per run.')
+            raise ValueError('UMA NTK for omol requires nonperiodic molecules with at least two atoms and one '
+                             'charge and spin multiplicity per run.')
     write_database(member_dir / 'data' / 'train', train, settings['task'])
     write_database(member_dir / 'data' / 'valid', valid, settings['task'])
     if record:
@@ -344,8 +344,10 @@ def fine_tune_uma_member(arguments):
             split_record[name] = {'file': relative, 'sha256': cached_sha256(member_dir / relative),
                                   'frames': [frame.info['alf_frame'] for frame in subset]}
         if settings.get('ntk') is not None:
+            split_record['ntk'] = settings['ntk']
+        if molecular_ntk:
             charge, spin = next(iter(states))
-            split_record.update(charge=charge, spin=spin, ntk=settings['ntk'])
+            split_record.update(charge=charge, spin=spin)
         write_json_atomic(member_dir / SPLIT_FILE, split_record)
     if settings['E0s'] == 'average':
         labeled = []

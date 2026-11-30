@@ -1030,9 +1030,10 @@ def test_mace_ntk_refuses_species_the_model_lacks(mace_model):
 # --- UMA --------------------------------------------------------------------------------------------
 # Provenance refusals, without UMA weights: they run before FairChem is needed.
 
-def uma_member(directory):
-    manifest = {'version': 1, 'task': 'omol', 'ntk': {}, 'charge': 0, 'spin': 1,
-                'lora': True, 'train': {'frames': [{'id': 'frame-1'}]}}
+def uma_member(directory, task='omol'):
+    manifest = {'version': 1, 'task': task, 'ntk': {}, 'lora': True, 'train': {'frames': [{'id': 'frame-1'}]}}
+    if task == 'omol':
+        manifest.update(charge=0, spin=1)
     (directory / 'training_split.json').write_text(json.dumps(manifest))
     (directory / 'uma.pt').write_bytes(b'model')
     (directory / 'uma_lora.pt').write_bytes(b'factors')
@@ -1057,3 +1058,109 @@ def test_uma_ntk_refuses_a_basis_for_changed_lora_factors(tmp_path):
     (member / 'uma_lora.pt').write_bytes(b'other factors')
     with pytest.raises(ValueError, match='does not match'):
         load_uma_ntk_estimator(member)
+
+
+def test_uma_ntk_refuses_charge_or_spin_for_tasks_that_ignore_them(tmp_path):
+    from alframework.ml_interfaces.ntk.uma import load_uma_ntk_estimator
+
+    with pytest.raises(ValueError, match="doesn't use charge or spin"):
+        load_uma_ntk_estimator(uma_member(tmp_path, task='oc25'), spin=1)
+
+
+# A tiny random UMA, fine-tuned head-only for one task, scored against FairChem's own model.
+
+def copper_slab(seed=0):
+    from ase.build import add_adsorbate, fcc111
+
+    atoms = fcc111('Cu', size=(2, 2, 2), vacuum=5.0)
+    add_adsorbate(atoms, 'O', 1.8, 'fcc')
+    atoms.rattle(0.05, seed=seed)
+    return atoms
+
+
+UMA_STRUCTURES = {'omol': water, 'oc25': copper_slab, 'omat': lambda seed=0: silicon(seed + 1, cubic=False)}
+
+
+@pytest.fixture(scope='module')
+def uma_models(tmp_path_factory):
+    """One fitted member per task, in a model directory that ``load_uma_ntk`` reads."""
+    pytest.importorskip('fairchem.core')
+    from alframework.ml_interfaces.ntk.uma import prepare_uma_ntk
+    from tests.helpers.uma import tiny_uma_member
+
+    roots = {}
+    for task, build in UMA_STRUCTURES.items():
+        root = tmp_path_factory.mktemp(f'uma-{task}')
+        frames = [water(stretch) for stretch in (0.95, 1.0, 1.05)] if task == 'omol' else [build(i) for i in range(3)]
+        prepare_uma_ntk(tiny_uma_member(root / 'model-00', task, frames), device='cpu')
+        roots[task] = root
+    return roots
+
+
+def uma_inputs(atoms):
+    return (torch.tensor(atoms.numbers), torch.tensor(atoms.positions, dtype=torch.float32),
+            torch.tensor(np.asarray(atoms.cell), dtype=torch.float32)[None], torch.tensor(atoms.pbc), [len(atoms)])
+
+
+@pytest.mark.parametrize('task', list(UMA_STRUCTURES))
+def test_uma_ntk_predicts_like_fairchem(uma_models, task):
+    from fairchem.core.calculate.torchsim_interface import FairChemModel
+
+    from alframework.ml_interfaces.ntk.uma import load_uma_ntk
+    from alframework.ml_interfaces.torchsim_ensemble import packed_state
+
+    inputs = uma_inputs(UMA_STRUCTURES[task](7))
+    energies, forces = load_uma_ntk(uma_models[task], device='cpu').evaluate(*inputs)
+    extras = dict(charge=0, spin=1) if task == 'omol' else {}
+    reference = FairChemModel(str(uma_models[task] / 'model-00' / 'uma.pt'), task_name=task,
+                              device=torch.device('cpu'))(packed_state(*inputs, device='cpu', dtype=torch.float32,
+                                                                       **extras))
+    torch.testing.assert_close(energies[0].double(), reference['energy'].double(), atol=1e-5, rtol=1e-5)
+    torch.testing.assert_close(forces[0].double(), reference['forces'].double(), atol=1e-5, rtol=1e-4)
+
+
+@pytest.mark.parametrize('task', ['omol', 'oc25'])
+def test_uma_ntk_rows_match_parameter_finite_differences(uma_models, task):
+    from alframework.ml_interfaces.ntk.uma import load_uma_ntk_estimator
+
+    estimator = load_uma_ntk_estimator(uma_models[task] / 'model-00')
+    adapter, structure = estimator.adapter, estimator.structure_from_atoms(UMA_STRUCTURES[task](7))
+    _, rows = compute_rows(adapter, structure, RowRequest(forces=True), estimator.sketch)
+
+    def predict(step):
+        moved = parameter_step(adapter, estimator.sketch, step)
+        moved.prepare(structure)
+        x = structure.positions.clone().requires_grad_(True)
+        energy = moved.energies(structure, x)[0]
+        gradient, = torch.autograd.grad(energy, x)
+        return energy.detach(), -gradient
+
+    # The adapter runs in float32, so the step is large and the tolerance loose.
+    plus, minus = predict(1e-2), predict(-1e-2)
+    for key, a, b in zip(('energy', 'forces'), plus, minus):
+        torch.testing.assert_close(rows[key][0, ..., 0].double(), ((a - b) / 2e-2).double(), atol=5e-5, rtol=1e-2)
+
+
+def test_uma_ntk_scores_selected_atoms_on_periodic_slabs(uma_models):
+    from alframework.ml_interfaces.ntk.uma import load_uma_ntk
+
+    evaluator = load_uma_ntk(uma_models['oc25'], device='cpu', force_score='selected')
+    slabs = [copper_slab(11), copper_slab(12)]
+    numbers = torch.tensor(np.concatenate([atoms.numbers for atoms in slabs]))
+    positions = torch.tensor(np.concatenate([atoms.positions for atoms in slabs]), dtype=torch.float32)
+    cells = torch.tensor(np.stack([np.asarray(atoms.cell) for atoms in slabs]), dtype=torch.float32)
+    counts = [len(atoms) for atoms in slabs]
+    energies, forces = evaluator.evaluate(numbers, positions, cells, torch.tensor(slabs[0].pbc), counts)
+    selections = [(len(slabs[0]) - 1, 4), (len(slabs[1]) - 1,)]  # The O adsorbate, then a surface Cu.
+    observed = evaluator.observe_uncertainty_batch(numbers, positions, cells, torch.tensor(slabs[0].pbc), counts,
+                                                   energies[0], forces[0], force_atom_indices=selections)
+    for observation, selection in zip(observed, selections):
+        scores = observation['selected_force_uncertainty']['ntk_force_selected_max']
+        assert scores.shape == (len(selection),) and np.all(np.isfinite(scores)) and np.all(scores > 0)
+
+
+def test_uma_ntk_refuses_periodic_structures_for_omol(uma_models):
+    from alframework.ml_interfaces.ntk.uma import load_uma_ntk
+
+    with pytest.raises(ValueError, match='omol supports nonperiodic molecules'):
+        load_uma_ntk(uma_models['omol'], device='cpu').evaluate(*uma_inputs(copper_slab()))

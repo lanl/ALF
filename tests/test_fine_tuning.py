@@ -925,12 +925,11 @@ def uma(tmp_path, **settings):
     (dict(lr=0), "lr must be a positive number"),
     (dict(valid_fraction=1.5), "valid_fraction"),
     (dict(freeze_backbone="true"), "freeze_backbone must be a boolean"),
-    (dict(lora=True, task="omat"), "currently require task omol"),
     (dict(lora_rank=0), "lora_rank must be a positive integer"),
     (dict(ntk={}), "NTK requires freeze_backbone or lora"),
     (dict(lora=True, ntk={"sketch_dim": 0}), "sketch_dim must be a positive integer"),
 ], ids=["no_task", "bad_task", "no_E0s", "mace_E0s", "neither", "both", "batch_size", "lr", "valid_fraction",
-        "freeze_type", "lora_task", "lora_rank", "ntk_full", "ntk_sketch"])
+        "freeze_type", "lora_rank", "ntk_full", "ntk_sketch"])
 def test_uma_refuses_mistakes(tmp_path, settings, message):
     from alframework.ml_interfaces.fine_tuning.uma import UmaFineTuner
 
@@ -939,6 +938,13 @@ def test_uma_refuses_mistakes(tmp_path, settings, message):
         del block[key]
     with pytest.raises(ValueError, match=message):
         UmaFineTuner(fine_tune_settings({"fine_tune": block}))
+
+
+@pytest.mark.parametrize("task", ["omol", "omat", "odac", "oc20", "oc25", "omc"])
+def test_uma_accepts_head_only_lora_and_ntk_for_every_task(tmp_path, task):
+    for settings in (dict(freeze_backbone=True), dict(lora=True), dict(freeze_backbone=True, ntk={}),
+                     dict(lora=True, ntk={"sketch_dim": 8})):
+        assert uma(tmp_path, task=task, **settings).settings["task"] == task
 
 
 def test_uma_startup_check(tmp_path):

@@ -3,7 +3,7 @@
     "adapter": "alframework.ml_interfaces.fine_tuning.uma.UmaFineTuner",
     "foundation_model": "foundation/checkpoints/uma-s-1p2p1.pt",
     "task": "oc25",
-    "n_models": 2,
+    "n_models": 4,
     "seed": 17,
     "device": "cuda",
     "E0s": "foundation",

@@ -3,7 +3,7 @@
 This branch holds the scripts for the ALF 2.0 paper's case studies: pilots, reference preparation,
 qualification, evaluation, and benchmarks. ALF itself, including the features the case studies show, is
 on `development`. This note records the design decisions, the reasons for them, and the checks still to
-run. It describes plans, not results.
+run. It describes plans, not results. [RUNBOOK.md](RUNBOOK.md) lists what to run, in order.
 
 ## The two case studies
 
@@ -122,7 +122,9 @@ the MD force call, for LoRA and head-only copies.
 ### Comparison and validation
 
 - The seed-only arm gets the same label budget as the ALF arm (96 builder labels against 48 bootstrap
-  plus 48 selected). Random selection from the same MD trajectories is the stronger control.
+  plus 48 selected). Random selection from the same kind of MD is the stronger control
+  (`master_chalcogenide_uma_random.json`, which differs from the ALF arm only in its acquisition and
+  run paths).
 - Validate against DFT without DFT MD, which costs days per picosecond at 151 atoms: compare binding
   energies and poses from VASP relaxations with each model's (`chalcogenide.py` reports metal–donor
   distance and donor tilt), and score every model on one test set pooled from every arm's MD. One short
@@ -138,28 +140,33 @@ the MD force call, for LoRA and head-only copies.
 
 ### Sampling
 
-State-selected adiabatic dynamics in every arm, without gap-seeking. NTK's gap scores (`ntk_dE##`) focus
-labels on uncertain gaps without biasing the dynamics, which also keeps sampling away from S0/S1
-crossings, where linear-response TDDFT, TDA included, gets the topology wrong (Levine et al., Mol. Phys.
-2006). Decide in the pilot whether to propagate on S0, S1, or both; on S1, stop or flag trajectories
-whose S1–S0 gap falls below about 0.5 eV. State which model drives MD in each arm (the ensemble mean, or
-the single NTK model).
+State-selected adiabatic dynamics in every arm, without gap-seeking, so every arm draws candidates from
+the same kind of dynamics. NTK's gap scores (`ntk_dE##`) focus labels on uncertain gaps without biasing
+the dynamics. Gap-seeking remains in the paper only as a described ALF capability. Decide in the pilot
+which states to propagate (`prepare.py` cycles over S0–S5 by default). No S1–S0 gap filter is applied:
+earlier work applied one after active learning because it ran nonadiabatic dynamics, and this paper
+doesn't. State which model drives MD in each arm (the ensemble mean, or the single NTK model).
 
 ### Panel
 
-About 100 molecules, H, C, N and O only, mostly 30 atoms or fewer, built from the union of `panel.json`
-(30 carbonyls) and `chromophores.json` (35 molecules in six families with mostly valence excited states),
-filled out in the same families: aromatic carbonyls, substituted benzenes, azines and azoles, polyenes and
-enones. About ten whole molecules are held out, one or two per family, each a stated transfer test.
-`prepare.py` sets the label budget to molecules × (bootstrap per molecule + 12 extra), about 2,000
-six-state labels per arm; price it with the pilot's time per label. Report errors per family and per
+`panel_100.json` (`prepare.py --preset paper`): 100 molecules, H, C, N and O only, at most 30 atoms,
+in nine families (saturated carbonyls, cyclic ketones, conjugated carbonyls, dicarbonyls, aromatic
+carbonyls, benzenoids, aza-aromatics, five-membered heteroaromatics, hydrocarbon π systems). It keeps the
+molecules of `panel.json` and `chromophores.json` up to 30 atoms and adds molecules in the same families.
+84 train, 10 are held out (one per family, two for saturated carbonyls, each with its stated purpose),
+and the 6 of `property_validation.json` form the validation split. One molecule per family is marked for
+qualification. Every stereocenter and double bond is specified, and acetylacetone is its Z enol.
+
+The bootstrap is shared by every arm: 84 × 12 = 1,008 six-state labels, with 4 spare seeds per molecule.
+Each arm then adds 12 labels per training molecule (about 1,000). Three arms and two seeds come to about
+1,000 + 6 × 1,000 labels; price them with the pilot's time per label. Report errors per family and per
 molecule as well as pooled.
 
 ### Reference pilot
 
 The goal is to show ALF's capabilities, including labeling many states at once, so the case study keeps
-S0–S5. Run them on relaxed and distorted carbonyl-panel structures with CAM-B3LYP, comparing 6-31G*,
-def2-TZVP, and def2-TZVPD if affordable. def2-TZVP fits easily on a GPU: the largest molecule,
+S0–S5. Run them on relaxed and distorted structures of the qualification molecules with CAM-B3LYP,
+comparing 6-31G*, def2-TZVP, and def2-TZVPD if affordable (`qualify.py --bases`). def2-TZVP fits easily on a GPU: the largest molecule,
 nonan-2-one, has about 420 basis functions. Report each root's character (valence n→π* or π→π*, or
 Rydberg) per family. Without diffuse functions, the S2–S5 Rydberg states of saturated carbonyls come out
 too high and mix with valence states, so either use def2-TZVPD or weight the panel toward conjugated

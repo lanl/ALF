@@ -120,3 +120,28 @@ def test_uma_pilot_fine_tunes_each_mode_with_one_schedule(tmp_path, monkeypatch,
     else:
         with pytest.raises(ValueError, match='head-only or LoRA'):
             pilot.fine_tune_one_copy(RUN, tmp_path, ['shard.h5'], checkpoint, 5, 'cpu', 'full')
+
+
+def test_random_control_differs_from_the_alf_arm_only_in_acquisition_and_run_paths():
+    from alframework.samplers.acquisition import acquisition_settings
+
+    def load(name):
+        return json.loads((RUN / name).read_text())
+
+    def without_run_paths(config):
+        return {key: value for key, value in config.items()
+                if not (isinstance(value, str) and 'chalcogenide_oc25' in value)}
+
+    alf, control = load('master_chalcogenide_uma.json'), load('master_chalcogenide_uma_random.json')
+    assert control.pop('sampler_config_path') == 'sampler_chalcogenide_uma_random.json'
+    alf.pop('sampler_config_path')
+    assert without_run_paths(alf) == without_run_paths(control)
+    assert all('chalcogenide_oc25_random' in value for value in control.values()
+               if isinstance(value, str) and 'chalcogenide_oc25' in value)
+    alf_sampler, random_sampler = load('sampler_chalcogenide_uma.json'), load('sampler_chalcogenide_uma_random.json')
+    random_acquisition = acquisition_settings(random_sampler)
+    assert random_acquisition['strategy'] == 'random' and random_acquisition['eligibility'] == []
+    assert random_acquisition['selection'] == acquisition_settings(alf_sampler)['selection']
+    for sampler in (alf_sampler, random_sampler):
+        sampler.pop('acquisition'), sampler.pop('meta_dir')
+    assert alf_sampler == random_sampler

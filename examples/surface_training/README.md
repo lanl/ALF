@@ -341,6 +341,45 @@ UDD batch on the same held-out starts. The negative coefficient lowers the
 biased energy in high-disagreement regions. Check stability and bias strength
 on a short pilot before extending the sampling budget.
 
+### Reference relaxations
+
+`relax.py` prepares the DFT-relaxed starting geometries with the settings in
+`vasp_chalcogenide.json`. Each step can start from a UMA relaxation with
+`--uma CHECKPOINT` to save DFT ionic steps, and `--dry-run` only writes the
+VASP inputs:
+
+```bash
+python -m examples.surface_training.relax bulk relaxed/        # ISIF 3, 500 eV, Γ 10 × 10 × 10
+python -m examples.surface_training.relax slab relaxed/        # ISIF 2, label settings, middle 3 layers fixed
+python -m examples.surface_training.relax ligand relaxed/      # each SMILES in a 20 Å box at Γ
+python -m examples.surface_training.relax builder-config relaxed/
+```
+
+`report.json` records each relaxed lattice constant, slab energy, and each
+face's buckling and bond rotation about the [1-10] chain; compare them with
+the literature for (110) II–VI surfaces. `builder-config` writes
+`builder_chalcogenide_relaxed.json` and `builder_chalcogenide_holdout_relaxed.json`,
+which read the relaxed slabs as `slab_file`. Point the master at them for the
+production run.
+
+### UMA pilots
+
+`uma_pilot.py` runs the two pilots that settle the setup before production
+labels. `modes` fine-tunes one copy per fine-tuning mode (full, LoRA,
+head-only) on the same labels and scores each copy, and the foundation
+model, on held-out labels. `ntk-cost` times per-atom NTK scoring of the
+interface atoms against the MD force call:
+
+```bash
+python -m examples.surface_training.uma_pilot modes pilot-modes --train "$RUN"/runs/chalcogenide_oc25/h5/data-0000.h5 --holdout holdout.extxyz --seeds 17 18
+python -m examples.surface_training.uma_pilot modes pilot-modes-30 --train "$RUN"/runs/chalcogenide_oc25/h5/data-0000.h5 --holdout holdout.extxyz --modes lora head --epochs 30
+python -m examples.surface_training.uma_pilot ntk-cost pilot-ntk-lora --mode lora
+python -m examples.surface_training.uma_pilot ntk-cost pilot-ntk-head --mode head
+```
+
+Each writes `report.json`. NTK needs LoRA or head-only fine-tuning; see
+`PAPER.md` at the repository root for how the pilots feed the case study.
+
 ## Extend the low-index facet coverage
 
 | Material family | Starting facet | Follow-up facets |

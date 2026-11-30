@@ -143,8 +143,28 @@ by the builder seed and the candidate ID. Realized counts vary by pair.
 Record the accepted counts for each pair when comparing models.
 
 The supplied bulk cells are illustrative zinc-blende references. For production
-runs, qualify the lattice constants and use consistent conventional bulk
-structures. The builder selects the two cleavage gaps independently and
+runs, start from geometries relaxed at the labels' level of theory:
+
+1. Relax each conventional bulk cell (`ISIF = 3`) with the label functional and
+   dispersion, a higher cutoff to avoid Pulay stress (OC25 used 500 eV), a dense
+   Γ-centered mesh, and `EDIFFG = -0.02`. Converge the mesh and smearing first for
+   semimetals such as HgTe and HgSe. Use these lattice constants, not experimental
+   ones, so the slabs are unstrained at their own level of theory.
+2. Cut the (110) slab from the relaxed bulk and relax it at fixed cell
+   (`ISIF = 2`) with the label settings, both faces free and the middle layers
+   fixed. Zinc-blende (110) surfaces don't reconstruct, but they relax strongly
+   by bond rotation, and a bulk-cut surface carries large forces before any
+   ligand is placed.
+3. Pass the relaxed slab to the builder as `slab_file` in place of `bulk_file`.
+   A prepared slab sets its own lateral size and termination, so drop
+   `target_a_A`, `target_b_A`, `min_in_plane_A`, `slab_symmetry`, and
+   `allow_independent_terminations` for it. `fixed_bottom_depth_A` then freezes
+   the bottom 5 Å in the relaxed geometry.
+
+Adsorption energies need the relaxed clean slab and the relaxed gas-phase
+ligand, computed with the same cell, mesh, frozen layers, and settings.
+
+The builder selects the two cleavage gaps independently and
 requires equivalent faces on the bare slab. With the supplied cells, the
 slab is 17.1–18.3 Å thick. The in-plane repeat is 2 by 2, giving surface
 dimensions of about 17–18 Å by 12–13 Å and 151 atoms including the ligand.

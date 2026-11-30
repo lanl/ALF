@@ -1,4 +1,7 @@
-"""Qualify singlet TDA roots and gradients in two bases on fixed geometries."""
+"""Qualify singlet TDA roots and gradients in two bases on fixed geometries.
+
+Geometries are relaxed in 6-31G*, so every pair of bases is compared on the same structures.
+"""
 
 import argparse
 import json
@@ -98,7 +101,7 @@ def root_data(molecule, scf, solver):
         [x / np.linalg.norm(x) for x, _ in solver.xy]), energies, strengths
 
 
-def compare_roots(left, right, *, min_overlap, gap_shift_eV):
+def compare_roots(left, right, *, min_overlap, gap_shift_eV, bases=BASES):
     from pyscf import gto
 
     mol_l, occ_l, vir_l, amplitudes_l, energies_l, strengths_l = left
@@ -122,8 +125,8 @@ def compare_roots(left, right, *, min_overlap, gap_shift_eV):
         flags.append('transition_density_overlap_low')
     if np.any(np.abs(shifts) > gap_shift_eV):
         flags.append('vertical_energy_shift_large')
-    return dict(energies_eV={BASES[0]: energies_l.tolist(), BASES[1]: energies_r.tolist()},
-                oscillator_strengths={BASES[0]: strengths_l.tolist(), BASES[1]: strengths_r.tolist()},
+    return dict(energies_eV={bases[0]: energies_l.tolist(), bases[1]: energies_r.tolist()},
+                oscillator_strengths={bases[0]: strengths_l.tolist(), bases[1]: strengths_r.tolist()},
                 root_matches_1_based=(matched + 1).tolist(), overlap_matrix=overlap.tolist(),
                 matched_energy_shifts_eV=shifts.tolist(), flags=flags,
                 s1_basis_sensitive=bool(matched[0] != 0 or overlaps[0] < min_overlap
@@ -131,7 +134,7 @@ def compare_roots(left, right, *, min_overlap, gap_shift_eV):
 
 
 def qualify(run, *, all_molecules=False, threads=1, stretch_A=.08, fmax=.03, min_overlap=.8,
-            gap_shift_eV=.2, nroots=NROOTS, gradients=False, gpu_labels=False):
+            gap_shift_eV=.2, nroots=NROOTS, gradients=False, gpu_labels=False, bases=BASES):
     from pyscf import __version__ as pyscf_version, lib
 
     entries = json.loads((run / 'panel_manifest.json').read_text())['molecules']
@@ -142,7 +145,10 @@ def qualify(run, *, all_molecules=False, threads=1, stretch_A=.08, fmax=.03, min
     qm = json.loads((run / 'QM_config.json').read_text())
     settings = validate_gpu4pyscf_config({**qm, 'num_threads': threads})
     lib.num_threads(threads)
-    report = dict(xc=settings['xc'], bases=BASES, n_singlet_roots=nroots, density_fit=False,
+    bases = tuple(bases)
+    if len(bases) != 2 or bases[0] == bases[1]:
+        raise ValueError('Compare exactly two different bases.')
+    report = dict(xc=settings['xc'], bases=bases, n_singlet_roots=nroots, density_fit=False,
                   pyscf_version=pyscf_version, stretch_A=stretch_A, equilibrium_fmax_eV_A=fmax,
                   min_overlap=min_overlap, max_matched_energy_shift_eV=gap_shift_eV,
                   passed=[], flagged=[], failed=[])
@@ -160,9 +166,9 @@ def qualify(run, *, all_molecules=False, threads=1, stretch_A=.08, fmax=.03, min
                             symbols=atoms.get_chemical_symbols(), positions_A=atoms.positions.tolist())
             try:
                 start = perf_counter()
-                solutions = [solve_tda(atoms, basis, settings, nroots) for basis in BASES]
+                solutions = [solve_tda(atoms, basis, settings, nroots) for basis in bases]
                 result = compare_roots(*(root_data(*items) for items in solutions),
-                                       min_overlap=min_overlap, gap_shift_eV=gap_shift_eV)
+                                       min_overlap=min_overlap, gap_shift_eV=gap_shift_eV, bases=bases)
                 if gradients:
                     derivatives = [np.stack([td.nuc_grad_method().kernel(state=i)
                                              for i in range(1, nroots + 1)]) for _, _, td in solutions]
@@ -172,7 +178,7 @@ def qualify(run, *, all_molecules=False, threads=1, stretch_A=.08, fmax=.03, min
                         * units.Hartree / units.Bohr).tolist()
                 result['cpu_seconds'] = perf_counter() - start
                 if gpu_labels:
-                    result['gpu_labels'] = {basis: time_gpu_label(atoms, basis, qm, nroots) for basis in BASES}
+                    result['gpu_labels'] = {basis: time_gpu_label(atoms, basis, qm, nroots) for basis in bases}
             except (RuntimeError, ValueError, np.linalg.LinAlgError) as exc:
                 report['failed'].append(dict(geometry, stage='roots', error=str(exc)))
                 continue
@@ -239,13 +245,15 @@ def main():
     parser.add_argument('--nroots', type=int, choices=range(1, 6), default=NROOTS)
     parser.add_argument('--gradients', action='store_true', help='Compare CPU gradients for the matched roots.')
     parser.add_argument('--gpu-labels', action='store_true', help='Time complete GPU4PySCF labels in both bases.')
+    parser.add_argument('--bases', nargs=2, default=list(BASES), metavar=('FIRST', 'SECOND'),
+                        help='The two bases to compare, for example 6-31g* def2-tzvp.')
     args = parser.parse_args()
     if args.threads < 1:
         parser.error('--threads must be positive.')
     if args.output.exists():
         raise FileExistsError(args.output)
     report = qualify(args.run, all_molecules=args.all_molecules, threads=args.threads,
-                     nroots=args.nroots, gradients=args.gradients, gpu_labels=args.gpu_labels)
+                     nroots=args.nroots, gradients=args.gradients, gpu_labels=args.gpu_labels, bases=args.bases)
     with args.output.open('x') as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
         stream.write('\n')

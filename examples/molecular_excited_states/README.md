@@ -219,3 +219,18 @@ state. It minimizes componentwise dipole MSE in e Å. The scorer reports the
 latent charges in atom order, permanent dipoles, and the error in the change in
 dipole from \(S_0\) to \(S_1\). Use the same `predict` subcommand with
 `charges.pt` for new neutral geometries.
+
+## Paper panel
+
+The `paper` preset prepares the ALF 2.0 paper's six-state comparison from `panel_100.json`. It has 100
+molecules of H, C, N, and O with at most 30 atoms, in nine families. There are 84 training molecules,
+6 validation molecules, and 10 whole-molecule holdouts, one or two per family. The preset labels S0–S5,
+records oscillator strengths and transition dipoles, and gives a bootstrap of 12 geometries per training
+molecule (1,008 labels) with 4 spares each:
+
+```bash
+python -m examples.molecular_excited_states.prepare /scratch/paper-ensemble --preset paper --basis BASIS --mode ensemble
+```
+
+Choose `BASIS` with `qualify.py --bases` on the nine molecules marked `qualification`. Use the same
+`--seed` for every arm, so that all arms share the same bootstrap structures.

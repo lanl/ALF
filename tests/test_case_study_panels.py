@@ -197,6 +197,50 @@ def test_chromophore_preset_builds_six_state_acquisition_from_one_schema(tmp_pat
     assert set(configs['builder_config']['sources']) == {row['seed_path'] for row in entries if row['split'] == 'train'}
 
 
+def test_paper_panel_holds_out_whole_molecules_in_every_family(tmp_path):
+    pytest.importorskip('rdkit')
+    from alframework.qm_interfaces.pyscf.gpu4pyscf import validate_gpu4pyscf_properties
+
+    defaults = prepare.PRESET_DEFAULTS['paper']
+    entries = prepare.load_panel(prepare.PANELS['paper'], defaults['max_atoms'])
+    assert Counter(row['split'] for row in entries) == {'train': 84, 'validation': 6, 'holdout': 10}
+    families = {row['family'] for row in entries}
+    assert len(families) == 9
+    for split in ('holdout', 'train'):
+        assert {row['family'] for row in entries if row['split'] == split} == families
+    assert {row['family'] for row in entries if row.get('qualification') and row['split'] == 'train'} == families
+    assert all(row.get('purpose') for row in entries if row['split'] == 'holdout')
+    assert {atom for row in entries for atom in row['smiles'].upper() if atom.isalpha()} <= set('CHNO')
+    for row in entries:
+        row.update(seed_path=f'{row["name"]}.h5', reference_path=f'{row["name"]}.mol')
+    prepare.configure(tmp_path, entries, mode='ntk', bootstrap_per_molecule=defaults['bootstrap_per_molecule'],
+                      seed_size=defaults['seed_size'], seed=42, local=True, nroots=defaults['nroots'],
+                      model_width=145, optical=defaults['optical'], extra_labels=defaults['extra_labels'])
+    master = json.loads((tmp_path / 'master_config.json').read_text())
+    assert (master['bootstrap_set'], master['bootstrap_spares']) == (1008, 336)
+    assert master['maximum_stored_labels'] == 84 * 24
+    states, gaps = validate_gpu4pyscf_properties(master['properties_list'], nroots=5, compute_nacr=False)
+    assert len(states) == 6 and len(gaps) == 5
+    sampler = json.loads((tmp_path / 'sampler_config.json').read_text())
+    assert 'sampling_windows' not in sampler
+
+
+def test_prepare_command_line_fills_unset_options_from_the_preset(monkeypatch):
+    calls = []
+    monkeypatch.setattr(prepare, 'prepare', lambda **options: calls.append(options) or 'run')
+    monkeypatch.setattr('sys.argv', ['prepare.py', 'out', '--preset', 'paper', '--seed-size', '20'])
+    prepare.main()
+    options = calls[-1]
+    assert options['panel'] == prepare.PANELS['paper'] and options['nroots'] == 5
+    assert (options['bootstrap_per_molecule'], options['seed_size'], options['pool_size']) == (12, 20, 64)
+    assert options['model_width'] == 145 and options['max_conformers'] == 3
+    monkeypatch.setattr('sys.argv', ['prepare.py', 'out'])
+    prepare.main()
+    options = calls[-1]
+    assert options['panel'] == prepare.PANELS['carbonyl']
+    assert (options['nroots'], options['bootstrap_per_molecule'], options['optical'], options['max_atoms']) == (1, 8, False, 30)
+
+
 @pytest.fixture(scope='module')
 def chalcogenide_example():
     pytest.importorskip('rdkit')

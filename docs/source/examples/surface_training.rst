@@ -31,7 +31,8 @@ conventional zinc-blende bulk cells. ``builder_chalcogenide.json`` cuts (110)
 slabs of CdSe, CdTe, and HgTe, then places methylamine or methylphosphine from
 SMILES. Each decorated slab has 151 atoms, with a substrate thickness of 17.1–18.3 Å in a 48 Å
 cell. The same master runs VASP labeling, iterative UMA OC25 fine-tuning,
-and batched TorchSim dynamics with a fixed cell and all atoms mobile.
+and batched TorchSim dynamics with a fixed cell and the bottom 5 Å of the
+substrate frozen.
 ALF ranks frames by the largest per-atom force disagreement on the ligand
 and exposed substrate. A frame also becomes eligible if any atom's force
 disagreement passes a higher all-atom cutoff, so problems elsewhere in the

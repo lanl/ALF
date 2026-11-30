@@ -67,8 +67,9 @@ adsorption-energy reference is a separate DFT calculation.
 
 Use relaxed bulk input cells for the desired lattice constants. To sample
 strain, supply strained bulk cells as additional materials and run
-fixed-cell MD for each candidate. Set `fixed_bottom_layers: 1` in the builder
-config to freeze the bottom plane. Scalar ASE and the batched ASE, TorchSim,
+fixed-cell MD for each candidate. The builder config sets
+`fixed_bottom_depth_A: 5.0`, which freezes the substrate atoms within 5 Å of
+the bottom. Scalar ASE and the batched ASE, TorchSim,
 and ALCHEMI engines support this setting. Keep `end_dens` null and
 `translate_to_center` false.
 
@@ -149,9 +150,10 @@ slab is 17.1–18.3 Å thick. The in-plane repeat is 2 by 2, giving surface
 dimensions of about 17–18 Å by 12–13 Å and 151 atoms including the ligand.
 The cell height is 48 Å with at least 20 Å of vacuum. The reference label
 is a single point on the bulk-cut slab with its ligand. TorchSim trajectories
-hold the cell fixed and keep all atoms mobile by default (`fixed_bottom_layers: 0`).
-For a frozen-bottom run, use `fixed_bottom_layers: 1` for the lowest plane or
-`fixed_bottom_depth_A: 5.0` for the bottom 5 Å in the builder config. The same
+hold the cell fixed and freeze the substrate atoms within 5 Å of the bottom
+(`fixed_bottom_depth_A: 5.0`). A depth works even where molecules split the
+slab into thin planes. Set it to `0` for a fully mobile slab, or use
+`fixed_bottom_layers` to freeze whole planes instead. The same
 batched sampler honors either setting, and the VASP single points still label
 forces on every atom.
 

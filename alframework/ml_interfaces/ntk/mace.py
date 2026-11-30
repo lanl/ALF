@@ -1,5 +1,8 @@
 """MACE models for ALF's NTK uncertainty, molecular or periodic.
 
+``prepare_mace_ntk`` fits the basis of a copy fine-tuned with ``fine_tune.ntk``, on the training split ALF
+recorded, and ``load_mace_ntk`` loads that copy for batched sampling with NTK acquisition.
+
 MACE's forward pass calls ``positions.requires_grad_()``, which ``torch.func`` transforms forbid. So MACE
 rows use batched reverse mode, falling back to one backward pass per output where needed. The neighbor
 list is built once per scored geometry, and its fixed edges and shifts are differentiated through MACE's
@@ -8,6 +11,9 @@ smooth cutoff.
 
 from copy import deepcopy
 import hashlib
+import json
+from pathlib import Path
+import sys
 
 import numpy as np
 import torch
@@ -15,6 +21,9 @@ from ase import Atoms
 from torch.func import functional_call
 
 from alframework.ml_interfaces.ntk.adapter import NTKAdapter, resolve_device_dtype, select_parameters
+from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator, NTKEstimator, read_basis_metadata
+
+__all__ = ['MACENTKAdapter', 'fine_tuned_head', 'load_mace_ntk', 'load_mace_ntk_estimator', 'prepare_mace_ntk']
 
 
 def _mace():
@@ -138,3 +147,116 @@ class MACENTKAdapter(NTKAdapter):
             return energies[None], forces[None]
         # Several states: energies [systems, S] and forces [atoms, S, 3].
         return energies.T.contiguous(), forces.permute(1, 0, 2).contiguous()
+
+
+# --- Fine-tuned copies ------------------------------------------------------------------------------
+
+def fine_tuned_head(model, head=None):
+    """The head ALF fine-tuned: the only head, or the one beside MACE's replay ``pt_head``."""
+    heads = list(getattr(model, "heads", None) or [])
+    if head is not None:
+        if head not in heads:
+            raise ValueError(f"MACE head {head!r} is not one of {heads}.")
+        return head
+    if len(heads) <= 1:
+        return heads[0] if heads else None
+    candidates = [name for name in heads if name != "pt_head"]
+    if len(candidates) != 1:
+        raise ValueError(f"Choose the fine-tuned MACE head with head=, one of {heads}.")
+    return candidates[0]
+
+
+def _member_artifacts(directory):
+    from alframework.ml_interfaces.fine_tuning.mace import MODEL_NAME, SPLIT_FILE
+    from alframework.tools.files import cached_sha256
+
+    directory = Path(directory)
+    try:
+        content = (directory / SPLIT_FILE).read_bytes()
+        split = json.loads(content)
+        if split.get("version") != 1 or not isinstance(split.get("ntk"), dict):
+            raise ValueError("MACE NTK requires a copy fine-tuned with fine_tune.ntk.")
+        provenance = {"split_sha256": hashlib.sha256(content).hexdigest(),
+                      "model_sha256": cached_sha256(directory / f"{MODEL_NAME}.model")}
+    except FileNotFoundError as exc:
+        raise ValueError(f"Missing MACE NTK artifact {exc.filename}. Fine-tune with fine_tune.ntk.") from exc
+    return directory, split, provenance
+
+
+def _copy_adapter(directory, split, device, head):
+    from alframework.ml_interfaces.fine_tuning.mace import MODEL_NAME
+
+    _mace()
+    model = torch.load(directory / f"{MODEL_NAME}.model", map_location="cpu", weights_only=False)
+    selection = split["ntk"]["parameters"]
+    if selection == "readouts":
+        parameters = lambda name, _: name.startswith("readouts.")  # noqa: E731
+    elif selection == "trainable":
+        if split.get("freeze") is not None and all(parameter.requires_grad for parameter in model.parameters()):
+            raise ValueError("The saved MACE copy doesn't record which layers freeze held fixed, so "
+                             'fine_tune.ntk.parameters "trainable" would cover the whole model. Use "readouts".')
+        parameters = "trainable"
+    else:
+        raise ValueError(f"Unknown fine_tune.ntk.parameters {selection!r}.")
+    # The checkpoint's own precision, on any device, so the basis and the sampler's model agree.
+    dtype = next(model.parameters()).dtype
+    return MACENTKAdapter(model, device=device, dtype=dtype, head=fine_tuned_head(model, head),
+                          parameters=parameters)
+
+
+def _scales(split):
+    return {key: value for key, value in split["ntk"].items() if key != "parameters"}
+
+
+def prepare_mace_ntk(member_directory, device="cpu", *, head=None):
+    """Fit the NTK basis of one fine-tuned copy on the training frames ALF recorded for it."""
+    from ase.io import read
+
+    from alframework.ml_interfaces.fine_tuning.mace import BASIS_FILE
+    from alframework.tools.files import cached_sha256
+
+    directory, split, provenance = _member_artifacts(member_directory)
+    train = split["train"]
+    if cached_sha256(directory / train["file"]) != train["sha256"]:
+        raise ValueError("The MACE training frames differ from the recorded split.")
+    frames = read(str(directory / train["file"]), index=":", format="extxyz")
+    if len(frames) != len(train["frames"]):
+        raise ValueError("The MACE training frames differ from the recorded split.")
+    adapter = _copy_adapter(directory, split, device, head)
+    estimator = NTKEstimator(adapter, frames, fit_provenance=dict(provenance, head=adapter.head), **_scales(split))
+    estimator.save_basis(directory / BASIS_FILE)
+    return estimator
+
+
+def load_mace_ntk_estimator(member_directory, device="cpu", *, head=None):
+    """Restore a verified copy and its basis without reading the training frames."""
+    from alframework.ml_interfaces.fine_tuning.mace import BASIS_FILE
+
+    directory, split, provenance = _member_artifacts(member_directory)
+    adapter = _copy_adapter(directory, split, device, head)
+    try:
+        with (directory / BASIS_FILE).open("rb") as stream:
+            metadata = read_basis_metadata(stream)
+            if (metadata.get("fit_provenance") != dict(provenance, head=adapter.head)
+                    or metadata["training_structure_count"] != len(split["train"]["frames"])):
+                raise ValueError("The MACE NTK basis does not match the copy, its head, or its training split.")
+            stream.seek(0)
+            return NTKEstimator.from_basis(adapter, stream)
+    except FileNotFoundError as exc:
+        raise ValueError(f"Missing MACE NTK basis {exc.filename}. Fine-tune with fine_tune.ntk.") from exc
+
+
+def load_mace_ntk(model_directory, device="cuda:0", *, member=0, head=None, force_score="projected",
+                  force_probes=8, energy_score=False):
+    """Load one fine-tuned MACE copy for packed dynamics with NTK acquisition, molecular or periodic."""
+    members = sorted(Path(model_directory).glob("model-*/"))
+    if type(member) is not int or not 0 <= member < len(members):
+        raise ValueError(f"{model_directory} has {len(members)} members, not member {member}.")
+    estimator = load_mace_ntk_estimator(members[member], device=device, head=head)
+    return GroundStateNTKPackedEvaluator(estimator, force_score=force_score, force_probes=force_probes,
+                                        energy_score=energy_score)
+
+
+if __name__ == "__main__":
+    fitted = prepare_mace_ntk(*sys.argv[1:])
+    print(json.dumps({"basis_id": fitted.basis_id, "device": str(fitted.device), **fitted.metadata}, indent=2))

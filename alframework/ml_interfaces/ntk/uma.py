@@ -1,4 +1,9 @@
-"""Single-member NTK for conservative molecular UMA fine-tunes."""
+"""Single-member NTK for conservative UMA fine-tunes, molecular or periodic.
+
+The member's task decides the structures it scores. ``omol`` members score nonperiodic molecules with at
+least two atoms at the training split's charge and spin multiplicity. Members of the other tasks score
+molecules or periodic cells; their models don't read charge or spin.
+"""
 
 import hashlib
 import json
@@ -8,7 +13,7 @@ from time import perf_counter
 
 import torch
 
-from alframework.ml_interfaces.fine_tuning.uma import BASIS_FILE, LORA_FILE, MODEL_NAME, SPLIT_FILE
+from alframework.ml_interfaces.fine_tuning.uma import BASIS_FILE, LORA_FILE, MODEL_NAME, SPLIT_FILE, TASKS
 from alframework.ml_interfaces.ntk.adapter import NTKAdapter, resolve_device_dtype
 from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator, NTKEstimator, read_basis_metadata
 from alframework.ml_interfaces.torchsim_ensemble import packed_state
@@ -29,7 +34,8 @@ class UMANTKAdapter(NTKAdapter):
         self.device, self.dtype = resolve_device_dtype(device, torch.float32)
         if self.device.type not in ('cpu', 'cuda'):
             raise ValueError('UMA NTK requires CPU or CUDA/ROCm.')
-        self.charge, self.spin = split['charge'], split['spin']
+        self.task = split['task']
+        self.charge, self.spin = (split['charge'], split['spin']) if self.task == 'omol' else (None, None)
         checkpoint = directory / MODEL_NAME
         saved = torch.load(checkpoint, map_location='cpu', weights_only=False, mmap=True)
         ema, saved = load_inference_model(str(checkpoint), use_ema=True, preloaded_checkpoint=saved,
@@ -38,7 +44,7 @@ class UMANTKAdapter(NTKAdapter):
         self.model.setup_tasks(saved.tasks_config)
         config = self.model.backbone.regress_config
         if config.direct_forces or not config.forces or 'energy' not in self.model.tasks:
-            raise ValueError('UMA NTK requires a conservative omol energy and force fine-tune.')
+            raise ValueError('UMA NTK requires a conservative energy and force fine-tune.')
         # Derive forces once outside the head from the denormalized energy.
         config.forces = config.stress = config.hessian = False
         self.model.backbone.requires_grad_(False)
@@ -65,13 +71,16 @@ class UMANTKAdapter(NTKAdapter):
     def _data(self, numbers, positions, cells, pbc, counts):
         from fairchem.core.calculate.torchsim_interface import _simstate_to_atomicdata_batch
 
-        if min(counts) < 2 or torch.as_tensor(pbc).any():
-            raise ValueError('UMA NTK supports nonperiodic molecules with at least two atoms.')
+        periodic = bool(torch.as_tensor(pbc).any())
+        if self.task == 'omol' and (min(counts) < 2 or periodic):
+            raise ValueError('UMA NTK for omol supports nonperiodic molecules with at least two atoms.')
+        if min(counts) < 1:
+            raise ValueError('UMA NTK needs at least one atom per structure.')
         if cells is None:
             cells = torch.zeros((len(counts), 3, 3), device=self.device, dtype=self.dtype)
         state = packed_state(numbers, positions, cells, pbc, counts, device=self.device, dtype=self.dtype,
                              charge=self.charge, spin=self.spin)
-        return _simstate_to_atomicdata_batch(state, 'omol', self.dtype)
+        return _simstate_to_atomicdata_batch(state, self.task, self.dtype)
 
     def prepare(self, structure):
         structure.extra['data'] = self._data(structure.numbers, structure.positions, structure.cell[None],
@@ -100,7 +109,8 @@ class UMANTKAdapter(NTKAdapter):
 class UMANTKEstimator(NTKEstimator):
     def structure_from_atoms(self, atoms):
         charge, spin = self.adapter.charge, self.adapter.spin
-        if atoms.info.get('charge', charge) != charge or atoms.info.get('spin', spin) != spin:
+        if self.adapter.task == 'omol' and (atoms.info.get('charge', charge) != charge
+                                            or atoms.info.get('spin', spin) != spin):
             raise ValueError('Structure charge and spin do not match the UMA NTK basis.')
         return super().structure_from_atoms(atoms)
 
@@ -110,8 +120,8 @@ def _member_artifacts(directory):
     try:
         content = (directory / SPLIT_FILE).read_bytes()
         split = json.loads(content)
-        if split.get('version') != 1 or split.get('task') != 'omol' or 'ntk' not in split:
-            raise ValueError('UMA NTK requires an omol member trained with fine_tune.ntk.')
+        if split.get('version') != 1 or split.get('task') not in TASKS or 'ntk' not in split:
+            raise ValueError('UMA NTK requires a member trained with fine_tune.ntk.')
         files = (MODEL_NAME, LORA_FILE) if split['lora'] else (MODEL_NAME,)
         provenance = {'split_sha256': hashlib.sha256(content).hexdigest(),
                       'files': {name: cached_sha256(directory / name) for name in files}}
@@ -150,8 +160,10 @@ def prepare_uma_ntk(member_directory, device='cpu'):
 def load_uma_ntk_estimator(member_directory, device='cpu', *, charge=None, spin=None):
     """Restore a verified member and basis without opening any training databases."""
     directory, split, provenance = _member_artifacts(member_directory)
-    if any(value is not None and (type(value) is not int or value != split[key])
-           for key, value in (('charge', charge), ('spin', spin))):
+    given = {key: value for key, value in (('charge', charge), ('spin', spin)) if value is not None}
+    if given and split['task'] != 'omol':
+        raise ValueError(f"UMA task {split['task']} doesn't use charge or spin; set them only for omol members.")
+    if any(type(value) is not int or value != split[key] for key, value in given.items()):
         raise ValueError('Sampler charge and spin must match the UMA NTK training split.')
     try:
         with (directory / BASIS_FILE).open('rb') as stream:
@@ -168,7 +180,7 @@ def load_uma_ntk_estimator(member_directory, device='cpu', *, charge=None, spin=
 
 def load_uma_ntk(model_directory, device='cuda:0', *, member=0, charge=None, spin=None,
                  force_score='projected', force_probes=8, energy_score=False):
-    """Load one fine-tuned UMA member for packed molecular dynamics with NTK acquisition."""
+    """Load one fine-tuned UMA member for packed dynamics with NTK acquisition, molecular or periodic."""
     members = sorted(Path(model_directory).glob('model-*/'))
     if type(member) is not int or not 0 <= member < len(members):
         raise ValueError(f'{model_directory} has {len(members)} members, not member {member}.')

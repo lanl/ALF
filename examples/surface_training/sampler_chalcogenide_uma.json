@@ -51,7 +51,7 @@
     "terms": {
       "selected_force": {"uncertainty": "ensemble_force_selected_max", "cutoff": 0.20}
     },
-    "eligibility": ["selected_force"],
+    "eligibility": ["selected_force", "force_max"],
     "strategy": "largest",
     "trajectory_policy": "continue",
     "selection": {"mode": "cohort_top_k", "cohort_size": 4, "k": 2, "max_candidates_per_trajectory": 1}

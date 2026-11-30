@@ -1,4 +1,5 @@
 {
+  "fixed_bottom_depth_A": 5.0,
   "bulk_file": "mapi_100K.extxyz",
   "max_miller": 1,
   "min_slab_thickness_A": 15,

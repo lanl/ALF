@@ -138,12 +138,24 @@ def test_chalcogenide_example_selects_interface_frames_from_continued_trajectori
 
     assert settings["force_atoms"] == {"tags": (1, 2)}
     assert settings["selected_force_signals"] == ("ensemble_force_selected_max",)
+    # The all-atom force term keeps the rest of the slab monitored.
+    assert settings["eligibility"] == ["selected_force", "force_max"]
     assert settings["trajectory_policy"] == "continue"
     assert settings["selection"]["mode"] == "cohort_top_k"
     assert settings["selection"]["cohort_size"] == 4
     assert settings["selection"]["k"] == 2
     assert settings["selection"]["max_candidates_per_trajectory"] == 1
     assert sampler["anomaly_check"]["enabled"]
+
+
+@pytest.mark.parametrize("name", ["surface_training/builder_chalcogenide.json",
+                                  "surface_adsorption/builder_config.json",
+                                  "surface_adsorption/builder_materials.json",
+                                  "surface_adsorption/builder_mp_materials.json",
+                                  "surface_adsorption/builder_sweep.json"])
+def test_surface_examples_freeze_the_bottom_five_angstroms(name):
+    config = read(ROOT / "examples" / name)
+    assert config["fixed_bottom_depth_A"] == 5.0 and "fixed_bottom_layers" not in config
 
 
 @pytest.mark.parametrize("name", ["qm_config_teacher_mace.json", "qm_config_teacher_uma.json"])

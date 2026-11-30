@@ -58,6 +58,11 @@ The sampler loads the copies for batched MD, with ``mlmd_trajectories_task`` as 
    * - ``energy_dataset``, ``forces_dataset``
      - The HDF5 datasets read from each shard. Defaults: ``energy`` and ``forces``, which must match
        ``properties_list``.
+   * - ``ntk``
+     - Fit an NTK basis on each copy after training, for single-model acquisition. ``null`` is the
+       default. A supplied block can set ``energy_scale`` (eV), ``force_scale`` (eV/Å), ``sketch_dim``,
+       ``seed``, ``ridge_factor``, and ``parameters``. Defaults in the block are ``0.05``, ``0.1``,
+       ``64``, ``0``, ``0.001``, and ``"readouts"``.
    * - ``mace_options``
      - Other ``mace_run_train`` arguments. By default, MACE's recommended ``ema`` (decay 0.999, or
        0.9999 with replay), ``amsgrad``, ``clip_grad`` 1.0, ``weight_decay`` 0.0, ``energy_weight`` and
@@ -71,6 +76,43 @@ haven't been checked with ALF.
 Each ``models/model-NNNN/model-NN`` holds ``mace.model``, which sampling loads; ``train.xyz``, the
 labels it trained on as extended XYZ; and MACE's own ``train.log``, ``logs/``, ``results/``, and
 ``checkpoints/``.
+
+Single-Model NTK Acquisition
+----------------------------
+
+Set ``fine_tune.n_models`` to ``1`` and supply an ``ntk`` block. ALF then splits each copy's labels
+into training and validation frames itself, with the copy's seed, and passes both files to MACE. It
+records the split in ``training_split.json``, and fits ``ntk_basis.npz`` on the training frames once
+training ends. Choose the two observation scales from reference errors on validation data.
+
+``parameters`` sets what the posterior covers. ``"readouts"`` linearizes the model in its readout
+layers, which is cheap even for a foundation model. After ordinary fine-tuning, where every weight
+changed, it approximates the posterior as if only the readouts had been trained. ``"trainable"``
+covers the parameters that ``freeze`` left trainable, which can be most of the model. MACE merges LoRA
+into the weights, so ``lora`` allows only ``"readouts"``. With a ``replay_file``, the basis uses the
+head fine-tuned on ALF's labels, not the replay ``pt_head``.
+
+Configure TorchSim with the prepared MACE loader and a named acquisition term. This fragment scores
+the exposed substrate and adsorbates of slabs from the surface builder, with an illustrative cutoff:
+
+.. code-block:: json
+
+   {
+     "driver": {"strategy": "batched", "engine": "torchsim"},
+     "batched_calculator": "alframework.ml_interfaces.ntk.mace.load_mace_ntk",
+     "batched_calculator_options": {"force_score": "selected", "energy_score": true},
+     "acquisition": {
+       "force_atoms": {"tags": [1, 2]},
+       "terms": {"site": {"uncertainty": "ntk_force_selected_max", "cutoff": 0.15}},
+       "eligibility": ["site"], "strategy": "largest"
+     }
+   }
+
+The copy scores molecules and periodic cells. The NTK sampler evaluates energies and forces with its
+own resident copy, so it doesn't need MACE's TorchSim interface. For projected whole-frame
+uncertainty, use ``force_score: "projected"`` and ``ntk_force_rms``. Keep ``training_split.json``,
+``ntk_train.xyz``, and ``ntk_basis.npz`` with ``mace.model``. For offline replay, call
+``load_mace_ntk_estimator`` with the individual copy's directory.
 
 Walkthrough
 -----------

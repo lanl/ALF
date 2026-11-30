@@ -114,6 +114,10 @@ python examples/molecular_excited_states/evaluate.py compare holdout.h5 \
 
 The command reads the actual label counts from the training manifests and
 gives each held-out molecule equal weight in the summary force and gap MAEs.
+It scores each arm's ensemble mean. For an arm with several members it also
+scores every member alone and reports their mean and range, so an ensemble
+arm can be compared model for model with a one-model arm. `score --member N`
+scores one member.
 Use `--timelines ENSEMBLE NTK RANDOM` with the worker timelines through
 the corresponding study endpoints to include stage timing and NTK fit
 seconds, which are already part of sampler time. Report time separately

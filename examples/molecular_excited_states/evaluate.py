@@ -73,7 +73,8 @@ def assert_independent(ensemble, test_frames, *, whole_molecules):
             raise ValueError(f'External benchmark overlaps model data for {field}: {overlap}')
 
 
-def evaluate(ensemble, shards, *, device, whole_molecules=True, batch_size=16, properties=PROPERTIES):
+def evaluate(ensemble, shards, *, device, whole_molecules=True, batch_size=16, properties=PROPERTIES, member=None):
+    """Per-molecule errors of the ensemble mean, or of one member when ``member`` is its index."""
     arrays, summary = load_excited_state_h5_arrays(
         None, properties, mixed_molecules=True, shards=[str(path.resolve()) for path in shards])
     assert_independent(ensemble, summary['frames'], whole_molecules=whole_molecules)
@@ -88,13 +89,17 @@ def evaluate(ensemble, shards, *, device, whole_molecules=True, batch_size=16, p
             structures.append(Atoms(numbers=arrays['species'][index, keep],
                                     positions=arrays['coordinates'][index, keep]))
         prediction = model.predict_states(structures)
-        energies = prediction['state_energies'].mean(axis=0).T
+        state_energies = prediction['state_energies']
+        if member is not None and not 0 <= member < len(state_energies):
+            raise ValueError(f'{ensemble} has {len(state_energies)} members; member {member} does not exist.')
+        energies = (state_energies.mean(axis=0) if member is None else state_energies[member]).T
         forces = prediction['state_forces']
         for i, (frame, atoms) in enumerate(zip(frames, structures)):
             index = start + i
             expected = np.array([arrays[row['energy_db_name']][index] / properties[row['energy_key']][2]
                                  for row in states])
-            force_error = [np.abs(forces[i][:, state].mean(axis=0) - arrays[row['force_db_name']][index, :len(atoms)]
+            predicted_forces = forces[i].mean(axis=0) if member is None else forces[i][member]
+            force_error = [np.abs(predicted_forces[state] - arrays[row['force_db_name']][index, :len(atoms)]
                                   / properties[row['force_key']][2]).mean() for state, row in enumerate(states)]
             groups[frame[MOLECULE_ID]].append((expected, energies[i], force_error))
     report = {}
@@ -111,6 +116,20 @@ def evaluate(ensemble, shards, *, device, whole_molecules=True, batch_size=16, p
             'adjacent_gap_MAE_eV': np.abs(np.diff(energy_error, axis=1)).mean(axis=0).tolist(),
         }
     return report
+
+
+def molecule_means(holdout):
+    """Errors averaged over held-out molecules, each molecule weighted equally."""
+    means = {
+        'S1_force_MAE_eV_A': float(np.mean([row['state_force_MAE_eV_A'][1] for row in holdout.values()])),
+        'S1_S0_gap_MAE_eV': float(np.mean([row['gap_MAE_eV'] for row in holdout.values()])),
+    }
+    if all('adjacent_gap_MAE_eV' in row for row in holdout.values()):
+        means.update(
+            state_force_MAE_eV_A=np.mean([row['state_force_MAE_eV_A'] for row in holdout.values()], axis=0).tolist(),
+            adjacent_gap_MAE_eV=np.mean([row['adjacent_gap_MAE_eV'] for row in holdout.values()], axis=0).tolist(),
+        )
+    return means
 
 
 def compare_at_equal_budget(models, shards, *, device, whole_molecules=True, timelines=None, properties=None):
@@ -131,18 +150,19 @@ def compare_at_equal_budget(models, shards, *, device, whole_molecules=True, tim
     for policy, directory in models.items():
         options = {} if properties is None else {'properties': properties}
         holdout = evaluate(directory, shards, device=device, whole_molecules=whole_molecules, **options)
-        result = {
-            'holdout': holdout,
-            'mean_over_molecules': {
-                'S1_force_MAE_eV_A': float(np.mean([row['state_force_MAE_eV_A'][1] for row in holdout.values()])),
-                'S1_S0_gap_MAE_eV': float(np.mean([row['gap_MAE_eV'] for row in holdout.values()])),
-            },
-        }
-        if all('adjacent_gap_MAE_eV' in row for row in holdout.values()):
-            result['mean_over_molecules'].update(
-                state_force_MAE_eV_A=np.mean([row['state_force_MAE_eV_A'] for row in holdout.values()], axis=0).tolist(),
-                adjacent_gap_MAE_eV=np.mean([row['adjacent_gap_MAE_eV'] for row in holdout.values()], axis=0).tolist(),
-            )
+        # mean_over_molecules scores the ensemble mean, which is the model itself for a one-model arm.
+        result = {'holdout': holdout, 'mean_over_molecules': molecule_means(holdout)}
+        n_members = len(sorted(directory.glob('model-*/')))
+        if n_members > 1:
+            # Each member alone, so an ensemble arm can also be compared model for model.
+            members = [molecule_means(evaluate(directory, shards, device=device, whole_molecules=whole_molecules,
+                                               member=index, **options)) for index in range(n_members)]
+            result['members'] = members
+            result['mean_over_members'] = {key: np.mean([row[key] for row in members], axis=0).tolist()
+                                           for key in members[0]}
+            result['range_over_members'] = {key: [np.min([row[key] for row in members], axis=0).tolist(),
+                                                  np.max([row[key] for row in members], axis=0).tolist()]
+                                            for key in members[0]}
         if timelines is not None:
             records = read_timeline(timelines[policy])
             if not records:
@@ -169,6 +189,7 @@ def main():
     score.add_argument('--device', default='cpu')
     score.add_argument('--run', type=Path, help='Prepared run with the state schema.')
     score.add_argument('--trajectory-holdout', action='store_true')
+    score.add_argument('--member', type=int, help='Score this member alone instead of the ensemble mean.')
     compare = commands.add_parser('compare')
     compare.add_argument('shards', type=Path, nargs='+')
     for policy in ('ensemble', 'ntk', 'random'):
@@ -184,7 +205,7 @@ def main():
         label_holdout(args.run, args.output, frames_per_molecule=args.frames_per_molecule, split=args.split)
     elif args.command == 'score':
         print(json.dumps(evaluate(args.model, args.shards, device=args.device,
-                                  whole_molecules=not args.trajectory_holdout,
+                                  whole_molecules=not args.trajectory_holdout, member=args.member,
                                   properties=PROPERTIES if args.run is None else run_properties(args.run)),
                          indent=2, allow_nan=False))
     else:

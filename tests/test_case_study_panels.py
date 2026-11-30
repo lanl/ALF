@@ -160,9 +160,55 @@ def test_policy_comparison_checks_accepted_labels_and_counts_ntk_fit(tmp_path, m
     assert report['policies']['ntk']['mean_over_molecules'] == {'S1_force_MAE_eV_A': 0.3, 'S1_S0_gap_MAE_eV': 0.1}
     assert report['policies']['ntk']['timing']['ntk_fit_seconds_in_sampler'] == 1.
     assert report['policies']['ensemble']['timing']['ntk_fit_seconds_in_sampler'] == 0.
+    assert 'members' not in report['policies']['ntk']
     (member / 'training_input_manifest.json').write_text(json.dumps({'frames': [{}]}))
     with pytest.raises(ValueError, match='equal accepted QM label counts'):
         evaluate.compare_at_equal_budget(models, [], device='cpu')
+
+
+def test_policy_comparison_scores_an_ensemble_as_its_mean_and_member_by_member(tmp_path, monkeypatch):
+    models = {}
+    for policy, count in (('ensemble', 2), ('ntk', 1), ('random', 1)):
+        models[policy] = tmp_path / policy
+        for index in range(count):
+            member = models[policy] / f'model-{index:02d}'
+            member.mkdir(parents=True)
+            (member / 'training_input_manifest.json').write_text(json.dumps({'frames': [{}, {}]}))
+    errors = {None: 0.1, 0: 0.2, 1: 0.4}
+    monkeypatch.setattr(evaluate, 'evaluate', lambda *args, member=None, **kwargs: {
+        'C=O': {'gap_MAE_eV': errors[member], 'state_force_MAE_eV_A': [0., errors[member]]},
+    })
+    report = evaluate.compare_at_equal_budget(models, [], device='cpu')['policies']['ensemble']
+    assert report['mean_over_molecules']['S1_S0_gap_MAE_eV'] == 0.1
+    assert [row['S1_S0_gap_MAE_eV'] for row in report['members']] == [0.2, 0.4]
+    assert report['mean_over_members']['S1_S0_gap_MAE_eV'] == pytest.approx(0.3)
+    assert report['range_over_members']['S1_S0_gap_MAE_eV'] == [0.2, 0.4]
+
+
+def test_scoring_one_member_reads_its_own_predictions(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    energies = np.array([[[1.0], [3.0]], [[2.0], [5.0]]])  # members x states x frames
+    forces = [np.array([np.zeros((2, 1, 3)), np.ones((2, 1, 3))])]  # frames: members x states x atoms x 3
+    model = SimpleNamespace(predict_states=lambda structures: {'state_energies': energies, 'state_forces': forces})
+    states = [{'energy_db_name': f'E{i}', 'force_db_name': f'F{i}', 'energy_key': f'E{i}', 'force_key': f'F{i}'}
+              for i in range(2)]
+    arrays = {'species': np.array([[1]]), 'coordinates': np.zeros((1, 1, 3)),
+              'E0': np.array([1.0]), 'E1': np.array([4.0]), 'F0': np.zeros((1, 1, 3)), 'F1': np.zeros((1, 1, 3))}
+    summary = {'frames': [{'molecule_id': 'H'}], 'state_table': states}
+    monkeypatch.setattr(evaluate, 'load_excited_state_h5_arrays', lambda *args, **kwargs: (arrays, summary))
+    monkeypatch.setattr(evaluate, 'assert_independent', lambda *args, **kwargs: None)
+    monkeypatch.setattr(evaluate, 'load_hippynn_excited_state_ensemble', lambda *args: model)
+    properties = {key: [key, 'system', 1.0] for key in ('E0', 'E1', 'F0', 'F1')}
+    mean, first, second = (evaluate.evaluate(tmp_path, [], device='cpu', properties=properties, member=m)['H']
+                           for m in (None, 0, 1))
+    assert mean['state_energy_MAE_eV'] == pytest.approx([0.5, 0.0])
+    assert first['state_energy_MAE_eV'] == pytest.approx([0.0, 1.0])
+    assert second['state_energy_MAE_eV'] == pytest.approx([1.0, 1.0])
+    assert first['state_force_MAE_eV_A'] == pytest.approx([0.0, 0.0])
+    assert second['state_force_MAE_eV_A'] == pytest.approx([1.0, 1.0])
+    with pytest.raises(ValueError, match='member 2 does not exist'):
+        evaluate.evaluate(tmp_path, [], device='cpu', properties=properties, member=2)
 
 
 def test_chromophore_preset_builds_six_state_acquisition_from_one_schema(tmp_path):

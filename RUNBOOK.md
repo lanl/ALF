@@ -256,6 +256,9 @@ python -m examples.molecular_excited_states.evaluate compare "$RUNS/M5/holdout.h
   --ensemble ... --ntk ... --random ... --timelines ENSEMBLE NTK RANDOM
 ```
 
+- `compare` reports the ensemble arm twice: as its ensemble mean (`mean_over_molecules`) and member by
+  member (`members`, `mean_over_members`, `range_over_members`). Report both. The NTK and random arms
+  have one model each, which both comparisons use.
 - TDA trajectories: about 0.5 ps at 0.5 fs on S0 and on S1 for two or three held-out molecules. This
   needs a new script on `alf2_paper`. Compare distributions of the C=O length, pyramidalization, key
   dihedrals and gaps with each model's MD from the same starts, and score every model on the frames.

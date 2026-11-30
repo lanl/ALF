@@ -182,6 +182,9 @@ timings also size the reference trajectories below.
   across S1–S5 from each model's S0 MD against TDDFT single points on the same geometries, the showcase
   for many-state labeling, with the cost ratio; and a test set pooled from every arm's MD. Experimental
   vertical excitations test TDDFT rather than ALF, so they serve only as context.
+- Score the ensemble arm both as its ensemble mean and member by member (mean and range over the four
+  members), against the single models of the NTK and random arms. The member scores compare the labels
+  each policy chose; the ensemble mean also credits the ensemble's averaging.
 - Measure "cheaper": GPU hours and wall time for 4 ensemble copies against one model plus the basis fit
   and NTK scoring, at equal accepted labels. With about 2,000 training frames and six states the basis
   fit is substantial; include it, and measure whether fewer force rows keep the ranking. Plot uncertainty against actual error per state and per gap

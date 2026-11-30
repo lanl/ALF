@@ -1006,6 +1006,36 @@ def test_uma_train_config_freezes_backbone_and_selects_lora_initializer(tmp_path
         assert (model["rank"], model["alpha"]) == (4, 1.0)
 
 
+@pytest.mark.parametrize("task, expected", [("omol", [(0, 1), (1, 2)]), ("oc25", [(0, 0), (0, 0)])])
+def test_uma_training_database_matches_the_samplers_charge_and_spin(tmp_path, task, expected):
+    pytest.importorskip("fairchem.core")
+    import torch
+    from ase.build import molecule
+    from fairchem.core.calculate.torchsim_interface import _simstate_to_atomicdata_batch
+    from fairchem.core.datasets import AseDBDataset
+
+    from alframework.ml_interfaces.fine_tuning import ENERGY_KEY, FORCES_KEY
+    from alframework.ml_interfaces.fine_tuning.uma import write_database
+    from alframework.ml_interfaces.torchsim_ensemble import packed_state
+
+    frames = []
+    for info in ({}, {"charge": 1, "spin": 2}):  # The second as a labeler's shard records it.
+        atoms = molecule("H2O")
+        atoms.info.update(info, **{ENERGY_KEY: -1.0})
+        atoms.arrays[FORCES_KEY] = np.zeros((3, 3))
+        frames.append(atoms)
+    write_database(tmp_path, frames, task)
+    dataset = AseDBDataset(dict(src=str(tmp_path), a2g_args={"r_data_keys": ["spin", "charge"]}))
+    assert [(int(dataset[i].charge), int(dataset[i].spin)) for i in range(len(dataset))] == expected
+    if task != "omol":
+        # The batched UMA sampler passes no charge or spin for these tasks, so fairchem uses 0 and 0 there too.
+        atoms = frames[0]
+        state = packed_state(torch.tensor(atoms.numbers), torch.tensor(atoms.positions), torch.zeros((1, 3, 3)),
+                             torch.zeros(3, dtype=torch.bool), [len(atoms)], device="cpu", dtype=torch.float32)
+        sampled = _simstate_to_atomicdata_batch(state, task)
+        assert (int(sampled.charge[0]), int(sampled.spin[0])) == expected[0]
+
+
 def test_uma_splits_differ_by_seed_and_keep_one_structure_aside(tmp_path):
     from alframework.ml_interfaces.fine_tuning.uma import split
 

@@ -152,6 +152,10 @@ Charge and spin
 neutral singlets. ALF's batched samplers don't pass charge or spin per structure, so the sampler's
 ``charge`` and ``spin`` apply to every structure sampled in a run. They default to 0 and 1.
 
+The other tasks were pretrained at charge 0 and spin 0, and ALF samples them that way. Fine-tuning
+uses the same values for them, whatever the shard records, because UMA's charge and spin embeddings
+feed every task.
+
 What a UMA round writes
 -----------------------
 

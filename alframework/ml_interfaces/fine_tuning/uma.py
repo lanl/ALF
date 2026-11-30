@@ -185,7 +185,7 @@ def training_config(settings, train_dir, valid_dir, references, normalizer_rmsd,
     task = settings['task']
     dataset = dict(format='ase_db', transforms=dict(common_transform=dict(dataset_name='${data.dataset_name}'),
                                                     stress_reshape_transform=dict(dataset_name='${data.dataset_name}')))
-    # Every task reads charge and spin; omol's model uses them, and they default to 0 and 1.
+    # Every task reads charge and spin. write_database sets them as fairchem does for each task.
     dataset['a2g_args'] = {'r_data_keys': ['spin', 'charge']}
     normalizer = {'_target_': 'fairchem.core.modules.normalization.normalizer.Normalizer', 'mean': 0.0,
                   'rmsd': '${data.normalizer_rmsd}'}
@@ -287,8 +287,13 @@ def fairchem_main():
     return next(iter(found)).load()
 
 
-def write_database(directory, frames):
-    """Write frames as fairchem's ASE-LMDB, with the atom counts its samplers read."""
+def write_database(directory, frames, task):
+    """Write frames as fairchem's ASE-LMDB, with the atom counts its samplers read.
+
+    UMA mixes charge and spin embeddings into every task. ``omol`` frames keep the labeler's charge and
+    spin multiplicity, defaulting to a neutral singlet. Every other task is pretrained, and sampled, at
+    charge 0 and spin 0, so its frames get those values whatever the shard records.
+    """
     import numpy as np
     from ase.calculators.singlepoint import SinglePointCalculator
     from ase.db import connect
@@ -300,8 +305,11 @@ def write_database(directory, frames):
             atoms = atoms.copy()
             energy, forces = atoms.info.pop(ENERGY_KEY), atoms.arrays.pop(FORCES_KEY)
             atoms.calc = SinglePointCalculator(atoms, energy=energy, forces=forces)
-            atoms.info.setdefault('charge', 0)
-            atoms.info.setdefault('spin', 1)
+            if task == 'omol':
+                atoms.info.setdefault('charge', 0)
+                atoms.info.setdefault('spin', 1)
+            else:
+                atoms.info.update(charge=0, spin=0)
             database.write(atoms, data=atoms.info)
     np.savez_compressed(directory / 'metadata.npz', natoms=[len(atoms) for atoms in frames])
 
@@ -327,8 +335,8 @@ def fine_tune_uma_member(arguments):
         if len(states) != 1 or any(len(atoms) < 2 or atoms.pbc.any() for atoms in frames):
             raise ValueError('UMA NTK requires nonperiodic molecules with at least two atoms and one charge and '
                              'spin multiplicity per run.')
-    write_database(member_dir / 'data' / 'train', train)
-    write_database(member_dir / 'data' / 'valid', valid)
+    write_database(member_dir / 'data' / 'train', train, settings['task'])
+    write_database(member_dir / 'data' / 'valid', valid, settings['task'])
     if record:
         split_record = {'version': 1, 'seed': seed, 'task': settings['task'], 'lora': bool(settings.get('lora'))}
         for name, subset in (('train', train), ('valid', valid)):

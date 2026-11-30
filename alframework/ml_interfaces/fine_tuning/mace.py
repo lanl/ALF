@@ -7,6 +7,7 @@ loads the copies for the TorchSim and ALCHEMI sampling engines.
 
 Nothing here imports MACE or Torch until it's used, so ALF runs without them installed.
 """
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,15 @@ from alframework.ml_interfaces.fine_tuning import ENERGY_KEY, FORCES_KEY, shard_
 from alframework.ml_interfaces.torchsim_ensemble import TorchSimBatchedEnsemble
 
 MODEL_NAME = 'mace'
+# With fine_tune.ntk, ALF makes each copy's training and validation split itself and records it, so the
+# NTK basis covers exactly the frames the copy trained on.
+FRAMES_FILE = 'train_frames.json'
+NTK_TRAIN, NTK_VALID = 'ntk_train.xyz', 'ntk_valid.xyz'
+SPLIT_FILE = 'training_split.json'
+BASIS_FILE = 'ntk_basis.npz'
+NTK_PARAMETERS = ('readouts', 'trainable')
+NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3,
+                    parameters='readouts')
 DTYPES = ('float32', 'float64')
 E0_CHOICES = ('average', 'foundation', 'estimated')
 # Arguments ALF sets itself, from fine_tune settings or per copy.
@@ -51,6 +61,12 @@ class MaceFineTuner:
     ``lora`` (with ``lora_rank``, default 4, and ``lora_alpha``, default 1) freezes the foundation model and
     trains low-rank adapters in it, through MACE's own ``--lora``. MACE merges them into the model's
     weights when training ends, so the saved copy loads like any other.
+
+    ``ntk`` fits a single-model NTK basis on each copy after training, for ``ntk.mace.load_mace_ntk``.
+    The block can set ``energy_scale`` (eV), ``force_scale`` (eV/Å), ``sketch_dim``, ``seed``,
+    ``ridge_factor``, and ``parameters``. ``parameters`` is ``"readouts"`` (the default), the readout
+    layers, or ``"trainable"``, the parameters ``freeze`` left trainable. LoRA is merged into the weights,
+    so it allows only ``"readouts"``.
     """
 
     def __init__(self, settings):
@@ -69,6 +85,7 @@ class MaceFineTuner:
         settings.setdefault('energy_dataset', 'energy')
         settings.setdefault('forces_dataset', 'forces')
         settings.setdefault('mace_options', {})
+        settings.setdefault('ntk', None)
         if 'E0s' not in settings:
             raise ValueError("fine_tune.E0s is required, because it depends on the labels' level of theory: "
                              f"one of {E0_CHOICES}, a dictionary from atomic number to energy, or a .json file.")
@@ -97,6 +114,22 @@ class MaceFineTuner:
         clash = sorted(MANAGED & set(options))
         if clash:
             raise ValueError(f'fine_tune.mace_options may not set {clash}; ALF sets them from fine_tune settings.')
+        ntk = settings['ntk']
+        if ntk is not None:
+            if not isinstance(ntk, dict) or set(ntk) - set(NTK_DEFAULTS):
+                raise ValueError(f'fine_tune.ntk takes settings from {sorted(NTK_DEFAULTS)}.')
+            ntk = {**NTK_DEFAULTS, **ntk}
+            for key in ('energy_scale', 'force_scale', 'ridge_factor'):
+                _positive(ntk, key, float)
+            _positive(ntk, 'sketch_dim', int)
+            if isinstance(ntk['seed'], bool) or not isinstance(ntk['seed'], int) or ntk['seed'] < 0:
+                raise ValueError('fine_tune.ntk.seed must be a nonnegative integer.')
+            if ntk['parameters'] not in NTK_PARAMETERS:
+                raise ValueError(f'fine_tune.ntk.parameters must be one of {NTK_PARAMETERS}.')
+            if settings['lora'] and ntk['parameters'] == 'trainable':
+                raise ValueError('MACE merges LoRA into the weights, so fine_tune.ntk.parameters must be '
+                                 '"readouts" with lora.')
+            settings['ntk'] = ntk
         # MACE's recommended options, under any the user sets; recorded in full in the lineage.
         settings['mace_options'] = {**recipe['options'], **options}
         self.settings = settings
@@ -126,21 +159,27 @@ class MaceFineTuner:
     def prepare_data(self, shards, member_dir):
         """Write every labeled frame in ``shards`` to ``member_dir/train.xyz``, in eV and eV/Å."""
         from ase.io import write
+        record = self.settings['ntk'] is not None
         frames = shard_atoms(shards, self.settings['energy_dataset'], self.settings['forces_dataset'],
                              self.settings.get('h5_read_workers'),
-                             max_inflight_bytes=self.settings.get('h5_read_max_inflight_bytes'))
+                             max_inflight_bytes=self.settings.get('h5_read_max_inflight_bytes'),
+                             include_frame_ids=record)
         if not frames:
             raise ValueError('There are no labeled frames to fine-tune on.')
-        from alframework.tools.files import replaced_atomically
+        from alframework.tools.files import replaced_atomically, write_json_atomic
+        if record:
+            # Frame IDs go beside the extended XYZ, in the same order, rather than into its comment lines.
+            write_json_atomic(Path(member_dir) / FRAMES_FILE, [atoms.info.pop('alf_frame') for atoms in frames])
         path = Path(member_dir) / 'train.xyz'
         with replaced_atomically(path, suffix='.tmp', durable=False) as temporary:
             write(str(temporary), frames, format='extxyz')
         return str(path)
 
-    def command(self, data, member_dir, seed, device):
+    def command(self, data, member_dir, seed, device, valid_file=None):
         s = self.settings
+        validation = dict(valid_file=valid_file) if valid_file is not None else dict(valid_fraction=s['valid_fraction'])
         arguments = dict(name=MODEL_NAME, work_dir=member_dir, model_dir=member_dir, seed=seed,
-                         foundation_model=s['foundation_model'], train_file=data, valid_fraction=s['valid_fraction'],
+                         foundation_model=s['foundation_model'], train_file=data, **validation,
                          E0s=s['E0s'], energy_key=ENERGY_KEY, forces_key=FORCES_KEY, lr=s['learning_rate'],
                          max_num_epochs=s['max_num_epochs'], batch_size=s['batch_size'],
                          valid_batch_size=s['batch_size'], device=device, default_dtype=s['dtype'],
@@ -161,17 +200,57 @@ class MaceFineTuner:
                 command.append(f'--{key}={value}')
         return command
 
+    def record_split(self, data, member_dir, seed):
+        """Split ``data`` with this copy's seed, write both parts, and record which frames each holds."""
+        from ase.io import read, write
+
+        from alframework.ml_interfaces.fine_tuning import split_frames
+        from alframework.tools.files import cached_sha256, write_json_atomic
+        member_dir = Path(member_dir)
+        frames = read(data, index=':', format='extxyz')
+        ids = json.loads((member_dir / FRAMES_FILE).read_text())
+        if len(ids) != len(frames):
+            raise ValueError(f'{member_dir / FRAMES_FILE} lists {len(ids)} frames for {len(frames)} in {data}.')
+        for atoms, frame in zip(frames, ids):
+            atoms.info['alf_frame'] = frame
+        train, valid = split_frames(frames, self.settings['valid_fraction'], seed)
+        record = {'version': 1, 'seed': seed, 'ntk': self.settings['ntk'], 'freeze': self.settings['freeze'],
+                  'lora': self.settings['lora'], 'replay': self.settings['replay_file'] is not None}
+        for name, file, subset in (('train', NTK_TRAIN, train), ('valid', NTK_VALID, valid)):
+            frames_ids = [atoms.info.pop('alf_frame') for atoms in subset]
+            write(str(member_dir / file), subset, format='extxyz')
+            record[name] = {'file': file, 'sha256': cached_sha256(member_dir / file), 'frames': frames_ids}
+        write_json_atomic(member_dir / SPLIT_FILE, record)
+        return str(member_dir / NTK_TRAIN), str(member_dir / NTK_VALID)
+
     def train_member(self, data, member_dir, member, seed, device, environment):
-        log = Path(member_dir) / 'train.log'
+        member_dir = Path(member_dir)
+        valid = None
+        if self.settings['ntk'] is not None:
+            data, valid = self.record_split(data, member_dir, seed)
+        log = member_dir / 'train.log'
         with open(log, 'w') as handle:
-            finished = subprocess.run(self.command(data, str(member_dir), seed, device), cwd=member_dir,
-                                      env=environment, stdout=handle, stderr=subprocess.STDOUT)
+            finished = subprocess.run(self.command(data, str(member_dir), seed, device, valid_file=valid),
+                                      cwd=member_dir, env=environment, stdout=handle, stderr=subprocess.STDOUT)
         if finished.returncode != 0:
             tail = log.read_text(errors='replace').strip().splitlines()[-5:]
             raise RuntimeError(f'MACE training in {member_dir} exited with {finished.returncode}: ' + ' | '.join(tail))
+        if self.settings['ntk'] is not None:
+            fit_device = 'cuda:0' if device == 'cuda' else device
+            log = member_dir / 'ntk_fit.log'
+            command = [sys.executable, '-m', 'alframework.ml_interfaces.ntk.mace', str(member_dir), fit_device]
+            with log.open('w') as handle:
+                finished = subprocess.run(command, cwd=member_dir, env=environment, stdout=handle,
+                                          stderr=subprocess.STDOUT)
+            if finished.returncode:
+                tail = log.read_text(errors='replace').strip().splitlines()[-5:]
+                raise RuntimeError(f'MACE NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
 
     def member_complete(self, member_dir):
-        return (Path(member_dir) / f'{MODEL_NAME}.model').is_file()
+        files = [f'{MODEL_NAME}.model']
+        if self.settings['ntk'] is not None:
+            files.extend((SPLIT_FILE, BASIS_FILE))
+        return all((Path(member_dir) / name).is_file() for name in files)
 
 
 class MaceBatchedEnsemble(TorchSimBatchedEnsemble):

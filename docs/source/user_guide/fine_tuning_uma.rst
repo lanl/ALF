@@ -95,14 +95,15 @@ copies' input and output tensor precision; selecting ``float64`` does not increa
 Single-Model NTK Acquisition
 ----------------------------
 
-Use a conservative UMA-S ``omol`` checkpoint. Set ``fine_tune.n_models`` to ``1``, enable
+Use a conservative UMA-S checkpoint with any of its tasks. Set ``fine_tune.n_models`` to ``1``, enable
 ``freeze_backbone`` or ``lora``, and supply an ``ntk`` block. Choose the two observation scales from
 reference errors on validation data. With a frozen backbone, the basis covers the trainable head.
 With LoRA, it covers the factors and head used by the exported model's EMA snapshot. The fit uses
 the same assigned device as training and only the frames in the recorded training split.
 
-Configure TorchSim with the prepared UMA loader and a named acquisition term. This fragment uses
-zero-based atom indices and an illustrative cutoff.
+Configure TorchSim with the prepared UMA loader and a named acquisition term. This fragment scores
+the exposed substrate and adsorbates of slabs from the surface builder, which tags them ``1`` and
+``2``, with an illustrative cutoff. ``force_atoms`` also takes zero-based ``indices``.
 
 .. code-block:: json
 
@@ -112,7 +113,7 @@ zero-based atom indices and an illustrative cutoff.
      "batched_calculator": "alframework.ml_interfaces.ntk.uma.load_uma_ntk",
      "batched_calculator_options": {"force_score": "selected", "energy_score": true},
      "acquisition": {
-       "force_atoms": {"indices": [0, 2]},
+       "force_atoms": {"tags": [1, 2]},
        "terms": {"site": {"uncertainty": "ntk_force_selected_max", "cutoff": 0.15}},
        "eligibility": ["site"], "strategy": "largest"
      }
@@ -121,9 +122,13 @@ zero-based atom indices and an illustrative cutoff.
 The sampler uses one resident model for batched energies and forces. It scores uncertainty at
 acquisition checks. For projected whole-frame uncertainty, use ``force_score: "projected"`` and
 ``ntk_force_rms``. With ``energy_score`` enabled, ``ntk_energy`` is available as a second named term.
-See :doc:`acquisition` for calibration and combining terms. The NTK workflow supports nonperiodic
-molecules with at least two atoms and a common charge and spin multiplicity. The sampler inherits
-these from its basis unless you supply matching ``charge`` and ``spin`` values explicitly.
+See :doc:`acquisition` for calibration and combining terms.
+
+The member's task decides which structures it scores. An ``omol`` member scores nonperiodic
+molecules with at least two atoms, and its training frames must share one charge and spin
+multiplicity. The sampler inherits them from the basis unless you supply matching ``charge`` and
+``spin`` values. Members of the other tasks score periodic cells as well as molecules, at charge 0
+and spin 0, and refuse ``charge`` and ``spin`` settings.
 
 Keep ``training_split.json``, ``ntk_basis.npz``, and the LoRA artifact, when present, with the
 checkpoint. For offline replay call ``load_uma_ntk_estimator`` with the individual member directory.
@@ -151,6 +156,10 @@ Charge and spin
 ``total_charge`` and ``spin_multiplicity``, and fine-tuning reads them; structures without them are
 neutral singlets. ALF's batched samplers don't pass charge or spin per structure, so the sampler's
 ``charge`` and ``spin`` apply to every structure sampled in a run. They default to 0 and 1.
+
+The other tasks were pretrained at charge 0 and spin 0, and ALF samples them that way. Fine-tuning
+uses the same values for them, whatever the shard records, because UMA's charge and spin embeddings
+feed every task.
 
 What a UMA round writes
 -----------------------

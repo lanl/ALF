@@ -72,8 +72,6 @@ class UmaFineTuner:
         if type(alpha) not in (int, float) or not math.isfinite(alpha) or alpha <= 0:
             raise ValueError('fine_tune.lora_alpha must be positive and finite.')
         ntk = settings['ntk']
-        if (settings['freeze_backbone'] or settings['lora'] or ntk is not None) and settings['task'] != 'omol':
-            raise ValueError('UMA freeze_backbone, LoRA, and NTK currently require task omol.')
         if ntk is not None:
             if not settings['freeze_backbone'] and not settings['lora']:
                 raise ValueError('UMA NTK requires freeze_backbone or lora.')
@@ -148,12 +146,8 @@ class UmaFineTuner:
 
 def split(frames, fraction, seed):
     """Training and validation frames, split with this copy's seed. Each gets at least one."""
-    import numpy as np
-    if len(frames) < 2:
-        raise ValueError(f'UMA fine-tuning needs at least 2 labeled structures, not {len(frames)}.')
-    order = np.random.default_rng(seed).permutation(len(frames))
-    n_valid = min(len(frames) - 1, max(1, int(fraction * len(frames))))
-    return [frames[i] for i in order[n_valid:]], [frames[i] for i in order[:n_valid]]
+    from alframework.ml_interfaces.fine_tuning import split_frames
+    return split_frames(frames, fraction, seed)
 
 
 def fitted_references(frames):
@@ -185,7 +179,7 @@ def training_config(settings, train_dir, valid_dir, references, normalizer_rmsd,
     task = settings['task']
     dataset = dict(format='ase_db', transforms=dict(common_transform=dict(dataset_name='${data.dataset_name}'),
                                                     stress_reshape_transform=dict(dataset_name='${data.dataset_name}')))
-    # Every task reads charge and spin; omol's model uses them, and they default to 0 and 1.
+    # Every task reads charge and spin. write_database sets them as fairchem does for each task.
     dataset['a2g_args'] = {'r_data_keys': ['spin', 'charge']}
     normalizer = {'_target_': 'fairchem.core.modules.normalization.normalizer.Normalizer', 'mean': 0.0,
                   'rmsd': '${data.normalizer_rmsd}'}
@@ -287,8 +281,13 @@ def fairchem_main():
     return next(iter(found)).load()
 
 
-def write_database(directory, frames):
-    """Write frames as fairchem's ASE-LMDB, with the atom counts its samplers read."""
+def write_database(directory, frames, task):
+    """Write frames as fairchem's ASE-LMDB, with the atom counts its samplers read.
+
+    UMA mixes charge and spin embeddings into every task. ``omol`` frames keep the labeler's charge and
+    spin multiplicity, defaulting to a neutral singlet. Every other task is pretrained, and sampled, at
+    charge 0 and spin 0, so its frames get those values whatever the shard records.
+    """
     import numpy as np
     from ase.calculators.singlepoint import SinglePointCalculator
     from ase.db import connect
@@ -300,8 +299,11 @@ def write_database(directory, frames):
             atoms = atoms.copy()
             energy, forces = atoms.info.pop(ENERGY_KEY), atoms.arrays.pop(FORCES_KEY)
             atoms.calc = SinglePointCalculator(atoms, energy=energy, forces=forces)
-            atoms.info.setdefault('charge', 0)
-            atoms.info.setdefault('spin', 1)
+            if task == 'omol':
+                atoms.info.setdefault('charge', 0)
+                atoms.info.setdefault('spin', 1)
+            else:
+                atoms.info.update(charge=0, spin=0)
             database.write(atoms, data=atoms.info)
     np.savez_compressed(directory / 'metadata.npz', natoms=[len(atoms) for atoms in frames])
 
@@ -322,13 +324,15 @@ def fine_tune_uma_member(arguments):
                          settings.get('h5_read_workers'), max_inflight_bytes=settings.get('h5_read_max_inflight_bytes'),
                          include_frame_ids=record)
     train, valid = split(frames, settings['valid_fraction'], seed)
-    if settings.get('ntk') is not None:
+    molecular_ntk = settings.get('ntk') is not None and settings['task'] == 'omol'
+    if molecular_ntk:
+        # omol reads charge and spin, so one NTK basis covers one charge and spin multiplicity.
         states = {(atoms.info.get('charge', 0), atoms.info.get('spin', 1)) for atoms in frames}
         if len(states) != 1 or any(len(atoms) < 2 or atoms.pbc.any() for atoms in frames):
-            raise ValueError('UMA NTK requires nonperiodic molecules with at least two atoms and one charge and '
-                             'spin multiplicity per run.')
-    write_database(member_dir / 'data' / 'train', train)
-    write_database(member_dir / 'data' / 'valid', valid)
+            raise ValueError('UMA NTK for omol requires nonperiodic molecules with at least two atoms and one '
+                             'charge and spin multiplicity per run.')
+    write_database(member_dir / 'data' / 'train', train, settings['task'])
+    write_database(member_dir / 'data' / 'valid', valid, settings['task'])
     if record:
         split_record = {'version': 1, 'seed': seed, 'task': settings['task'], 'lora': bool(settings.get('lora'))}
         for name, subset in (('train', train), ('valid', valid)):
@@ -336,8 +340,10 @@ def fine_tune_uma_member(arguments):
             split_record[name] = {'file': relative, 'sha256': cached_sha256(member_dir / relative),
                                   'frames': [frame.info['alf_frame'] for frame in subset]}
         if settings.get('ntk') is not None:
+            split_record['ntk'] = settings['ntk']
+        if molecular_ntk:
             charge, spin = next(iter(states))
-            split_record.update(charge=charge, spin=spin, ntk=settings['ntk'])
+            split_record.update(charge=charge, spin=spin)
         write_json_atomic(member_dir / SPLIT_FILE, split_record)
     if settings['E0s'] == 'average':
         labeled = []

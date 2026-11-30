@@ -150,6 +150,14 @@ def resolve_force_atom_indices(selection, atoms, trajectory_id):
         if max(indices) >= len(atoms):
             raise ValueError(f"{context}: an index is out of range for {len(atoms)} atoms.")
         return indices
+    if "tags" in selection:
+        if not atoms.has("tags"):
+            raise ValueError(f"{context}: the structure has no explicit ASE tags.")
+        tags = selection["tags"]
+        indices = tuple(np.flatnonzero(np.isin(atoms.get_tags(), tags)).tolist())
+        if not indices:
+            raise ValueError(f"{context}: ASE tags {list(tags)} select no atoms.")
+        return indices
     name = selection["array"]
     mask = atoms.arrays.get(name)
     if not isinstance(mask, np.ndarray) or mask.shape != (len(atoms),) or mask.dtype.kind != "b":
@@ -327,8 +335,14 @@ def acquisition_settings(sampler_config):
         elif (isinstance(selection, dict) and selection.keys() == {"array"}
               and isinstance(selection["array"], str) and selection["array"]):
             settings["force_atoms"] = {"array": selection["array"]}
+        elif isinstance(selection, dict) and selection.keys() == {"tags"}:
+            tags = selection["tags"]
+            if (not isinstance(tags, (list, tuple)) or not tags
+                    or any(type(tag) is not int for tag in tags) or len(set(tags)) != len(tags)):
+                raise ValueError("acquisition.force_atoms.tags requires distinct integer ASE tags.")
+            settings["force_atoms"] = {"tags": tuple(tags)}
         else:
-            raise ValueError('acquisition.force_atoms requires either {"indices": [...]} or {"array": "..."}')
+            raise ValueError('acquisition.force_atoms requires {"indices": [...]}, {"array": "..."}, or {"tags": [...]}')
     used_signals = {custom[term]["uncertainty"] for term in used_terms(settings) & custom.keys()}
     selected_sources = tuple(source for source in SELECTED_FORCE_SIGNALS if source in used_signals)
     if selected_sources:

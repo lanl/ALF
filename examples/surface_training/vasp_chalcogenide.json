@@ -1,11 +1,11 @@
 {
   "QM_run_command": "vasp_std",
-  "kpoint_spacing_A_inv": 0.15,
+  "kpoint_length_A": 40,
   "input": {
     "xc": "RPBE",
     "ivdw": 11,
-    "encut": 450,
-    "ediff": 1e-07,
+    "encut": 400,
+    "ediff": 1e-05,
     "nelm": 200,
     "amin": 0.01,
     "ismear": 0,
@@ -16,9 +16,10 @@
     "nsw": 0,
     "ibrion": -1,
     "lreal": false,
-    "prec": "Accurate",
+    "prec": "Normal",
     "lwave": false,
-    "lcharg": false
+    "lcharg": false,
+    "lasph": true
   },
   "slab_dipole_correction": true
 }

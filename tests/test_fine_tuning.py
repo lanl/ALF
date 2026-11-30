@@ -311,8 +311,12 @@ def test_mace_command_turns_on_lora(tmp_path):
     (dict(freeze=True), "freeze"),
     (dict(valid_fraction=1.0), "valid_fraction"),
     (dict(mace_options={"lr": 0.1, "seed": 3}), r"may not set \['lr', 'seed'\]"),
+    (dict(ntk={"sketch": 8}), "fine_tune.ntk takes settings"),
+    (dict(ntk={"sketch_dim": 0}), "sketch_dim"),
+    (dict(ntk={"parameters": "all"}), "ntk.parameters must be one of"),
+    (dict(lora=True, ntk={"parameters": "trainable"}), "merges LoRA"),
 ], ids=["no_E0s", "lora", "lora_rank", "lora_option", "bad_E0s", "dtype", "learning_rate", "freeze",
-         "valid_fraction", "managed_options"])
+         "valid_fraction", "managed_options", "ntk_key", "ntk_sketch", "ntk_parameters", "ntk_lora"])
 def test_mace_refuses_mistakes(tmp_path, settings, message):
     if settings.get("E0s", "") is None:
         block = dict(adapter=MACE, foundation_model="x")
@@ -407,6 +411,42 @@ def test_mace_failure_reports_the_end_of_its_log(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="exited with 1: epoch 1 | RuntimeError: CUDA out of memory"):
         mace(tmp_path).train_member("train.xyz", tmp_path, 0, 0, "cpu", dict(os.environ))
     assert not mace(tmp_path).member_complete(tmp_path)
+
+
+def test_mace_ntk_copy_trains_on_its_recorded_split_then_fits_the_basis(tmp_path, monkeypatch):
+    import subprocess
+
+    from alframework.ml_interfaces.fine_tuning.mace import BASIS_FILE, MODEL_NAME, SPLIT_FILE
+
+    store_current_data(str(tmp_path / "data-0000.h5"), [labeled(f"w{i}", energy=-float(i)) for i in range(5)],
+                       PROPERTIES)
+    member = tmp_path / "model-00"
+    member.mkdir()
+    adapter = mace(tmp_path, ntk={"sketch_dim": 8})
+    data = adapter.prepare_data([str(tmp_path / "data-0000.h5")], member)
+    commands = []
+
+    def runs(command, cwd, env, stdout, stderr):
+        commands.append(command)
+        output = MODEL_NAME + ".model" if "mace.cli.run_train" in command else BASIS_FILE
+        (member / output).write_bytes(b"written")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", runs)
+    adapter.train_member(data, member, 0, 3, "cpu", dict(os.environ))
+    args = arguments(commands[0])
+    assert (args["train_file"], args["valid_file"]) == (str(member / "ntk_train.xyz"), str(member / "ntk_valid.xyz"))
+    assert "valid_fraction" not in args
+    assert commands[1][1:] == ["-m", "alframework.ml_interfaces.ntk.mace", str(member), "cpu"]
+    split = json.loads((member / SPLIT_FILE).read_text())
+    rows = sorted(frame["row"] for part in ("train", "valid") for frame in split[part]["frames"])
+    assert rows == list(range(5)) and split["seed"] == 3 and split["ntk"]["parameters"] == "readouts"
+    from ase.io import read
+    trained = read(str(member / "ntk_train.xyz"), index=":")
+    assert len(trained) == len(split["train"]["frames"]) and all("alf_frame" not in a.info for a in trained)
+    assert adapter.member_complete(member)
+    (member / BASIS_FILE).unlink()
+    assert not adapter.member_complete(member)
 
 
 def test_torchsim_ensemble_evaluates_every_copy_on_the_batch():
@@ -925,12 +965,11 @@ def uma(tmp_path, **settings):
     (dict(lr=0), "lr must be a positive number"),
     (dict(valid_fraction=1.5), "valid_fraction"),
     (dict(freeze_backbone="true"), "freeze_backbone must be a boolean"),
-    (dict(lora=True, task="omat"), "currently require task omol"),
     (dict(lora_rank=0), "lora_rank must be a positive integer"),
     (dict(ntk={}), "NTK requires freeze_backbone or lora"),
     (dict(lora=True, ntk={"sketch_dim": 0}), "sketch_dim must be a positive integer"),
 ], ids=["no_task", "bad_task", "no_E0s", "mace_E0s", "neither", "both", "batch_size", "lr", "valid_fraction",
-        "freeze_type", "lora_task", "lora_rank", "ntk_full", "ntk_sketch"])
+        "freeze_type", "lora_rank", "ntk_full", "ntk_sketch"])
 def test_uma_refuses_mistakes(tmp_path, settings, message):
     from alframework.ml_interfaces.fine_tuning.uma import UmaFineTuner
 
@@ -939,6 +978,13 @@ def test_uma_refuses_mistakes(tmp_path, settings, message):
         del block[key]
     with pytest.raises(ValueError, match=message):
         UmaFineTuner(fine_tune_settings({"fine_tune": block}))
+
+
+@pytest.mark.parametrize("task", ["omol", "omat", "odac", "oc20", "oc25", "omc"])
+def test_uma_accepts_head_only_lora_and_ntk_for_every_task(tmp_path, task):
+    for settings in (dict(freeze_backbone=True), dict(lora=True), dict(freeze_backbone=True, ntk={}),
+                     dict(lora=True, ntk={"sketch_dim": 8})):
+        assert uma(tmp_path, task=task, **settings).settings["task"] == task
 
 
 def test_uma_startup_check(tmp_path):
@@ -1004,6 +1050,36 @@ def test_uma_train_config_freezes_backbone_and_selects_lora_initializer(tmp_path
     assert settings["ntk"]["sketch_dim"] == 16
     if lora:
         assert (model["rank"], model["alpha"]) == (4, 1.0)
+
+
+@pytest.mark.parametrize("task, expected", [("omol", [(0, 1), (1, 2)]), ("oc25", [(0, 0), (0, 0)])])
+def test_uma_training_database_matches_the_samplers_charge_and_spin(tmp_path, task, expected):
+    pytest.importorskip("fairchem.core")
+    import torch
+    from ase.build import molecule
+    from fairchem.core.calculate.torchsim_interface import _simstate_to_atomicdata_batch
+    from fairchem.core.datasets import AseDBDataset
+
+    from alframework.ml_interfaces.fine_tuning import ENERGY_KEY, FORCES_KEY
+    from alframework.ml_interfaces.fine_tuning.uma import write_database
+    from alframework.ml_interfaces.torchsim_ensemble import packed_state
+
+    frames = []
+    for info in ({}, {"charge": 1, "spin": 2}):  # The second as a labeler's shard records it.
+        atoms = molecule("H2O")
+        atoms.info.update(info, **{ENERGY_KEY: -1.0})
+        atoms.arrays[FORCES_KEY] = np.zeros((3, 3))
+        frames.append(atoms)
+    write_database(tmp_path, frames, task)
+    dataset = AseDBDataset(dict(src=str(tmp_path), a2g_args={"r_data_keys": ["spin", "charge"]}))
+    assert [(int(dataset[i].charge), int(dataset[i].spin)) for i in range(len(dataset))] == expected
+    if task != "omol":
+        # The batched UMA sampler passes no charge or spin for these tasks, so fairchem uses 0 and 0 there too.
+        atoms = frames[0]
+        state = packed_state(torch.tensor(atoms.numbers), torch.tensor(atoms.positions), torch.zeros((1, 3, 3)),
+                             torch.zeros(3, dtype=torch.bool), [len(atoms)], device="cpu", dtype=torch.float32)
+        sampled = _simstate_to_atomicdata_batch(state, task)
+        assert (int(sampled.charge[0]), int(sampled.spin[0])) == expected[0]
 
 
 def test_uma_splits_differ_by_seed_and_keep_one_structure_aside(tmp_path):

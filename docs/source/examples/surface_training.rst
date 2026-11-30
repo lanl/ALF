@@ -32,5 +32,17 @@ slabs of CdSe, CdTe, and HgTe, then places methylamine or methylphosphine from
 SMILES. HgSe has a separate builder config for evaluation. Each decorated
 slab has 151 atoms, with a substrate thickness of 17.1–18.3 Å in a 48 Å
 cell. The same master runs VASP labeling, iterative UMA OC25 fine-tuning,
+<<<<<<< HEAD
 and batched TorchSim dynamics with a fixed cell and all atoms mobile.
 The README covers the inputs and benchmark comparisons.
+=======
+and batched TorchSim dynamics with a fixed cell and the bottom 5 Å of the
+substrate frozen.
+ALF ranks frames by the largest per-atom force disagreement on the ligand
+and exposed substrate. A frame also becomes eligible if any atom's force
+disagreement passes a higher all-atom cutoff, so problems elsewhere in the
+slab still get labeled. Trajectories continue after crossing a cutoff, and
+ALF selects up to two frames per cohort of four trajectories. VASP labels
+the entire structure.
+The README covers the inputs and reference settings.
+>>>>>>> origin/development

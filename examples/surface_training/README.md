@@ -67,8 +67,9 @@ adsorption-energy reference is a separate DFT calculation.
 
 Use relaxed bulk input cells for the desired lattice constants. To sample
 strain, supply strained bulk cells as additional materials and run
-fixed-cell MD for each candidate. Set `fixed_bottom_layers: 1` in the builder
-config to freeze the bottom plane. Scalar ASE and the batched ASE, TorchSim,
+fixed-cell MD for each candidate. The builder config sets
+`fixed_bottom_depth_A: 5.0`, which freezes the substrate atoms within 5 Å of
+the bottom. Scalar ASE and the batched ASE, TorchSim,
 and ALCHEMI engines support this setting. Keep `end_dens` null and
 `translate_to_center` false.
 
@@ -229,19 +230,40 @@ by the builder seed and the candidate ID. Realized counts vary by pair.
 Record the accepted counts for each pair when comparing models. HgSe has a
 [separate holdout config](builder_chalcogenide_holdout.json).
 
-The supplied bulk cells are illustrative zinc-blende references. For paper
-runs, qualify the lattice constants and use consistent conventional bulk
-structures. The builder selects the two cleavage gaps independently and
+The supplied bulk cells are illustrative zinc-blende references. For production
+runs, start from geometries relaxed at the labels' level of theory:
+
+1. Relax each conventional bulk cell (`ISIF = 3`) with the label functional and
+   dispersion, a higher cutoff to avoid Pulay stress (OC25 used 500 eV), a dense
+   Γ-centered mesh, and `EDIFFG = -0.02`. Converge the mesh and smearing first for
+   semimetals such as HgTe and HgSe. Use these lattice constants, not experimental
+   ones, so the slabs are unstrained at their own level of theory.
+2. Cut the (110) slab from the relaxed bulk and relax it at fixed cell
+   (`ISIF = 2`) with the label settings, both faces free and the middle layers
+   fixed. Zinc-blende (110) surfaces don't reconstruct, but they relax strongly
+   by bond rotation, and a bulk-cut surface carries large forces before any
+   ligand is placed.
+3. Pass the relaxed slab to the builder as `slab_file` in place of `bulk_file`.
+   A prepared slab sets its own lateral size and termination, so drop
+   `target_a_A`, `target_b_A`, `min_in_plane_A`, `slab_symmetry`, and
+   `allow_independent_terminations` for it. `fixed_bottom_depth_A` then freezes
+   the bottom 5 Å in the relaxed geometry.
+
+Adsorption energies need the relaxed clean slab and the relaxed gas-phase
+ligand, computed with the same cell, mesh, frozen layers, and settings.
+
+The builder selects the two cleavage gaps independently and
 requires equivalent faces on the bare slab. With the supplied cells, the
 slab is 17.1–18.3 Å thick. The in-plane repeat is 2 by 2, giving surface
 dimensions of about 17–18 Å by 12–13 Å and 151 atoms including the ligand.
 The cell height is 48 Å with at least 20 Å of vacuum. The reference label
 is a single point on the bulk-cut slab with its ligand. TorchSim trajectories
-hold the cell fixed and keep all atoms mobile by default (`fixed_bottom_layers: 0`).
-For a frozen-bottom run, use `fixed_bottom_layers: 1` for the lowest plane or
-`fixed_bottom_depth_A: 5.0` for the bottom 5 Å in the training and holdout
-builder configs. The same batched sampler honors either setting, and the VASP
-single points still label forces on every atom.
+hold the cell fixed and freeze the substrate atoms within 5 Å of the bottom
+(`fixed_bottom_depth_A: 5.0`) in the training and holdout builder configs. A depth works even where molecules split the
+slab into thin planes. Set it to `0` for a fully mobile slab, or use
+`fixed_bottom_layers` to freeze whole planes instead. The same
+batched sampler honors either setting, and the VASP single points still label
+forces on every atom.
 
 From the repository root, enter `examples/surface_training`. Set the
 checkpoint path in [`uma_chalcogenide.json`](uma_chalcogenide.json), the VASP
@@ -255,22 +277,38 @@ python -m alframework --master master_chalcogenide_uma.json --test_qm
 python -m alframework --master master_chalcogenide_uma.json
 ```
 
-The VASP reference uses RPBE-D3 with zero damping, 450 eV, Gaussian
-smearing of 0.05 eV, a Γ-centered reciprocal mesh with 0.15 Å⁻¹ in-plane
-spacing, and a slab dipole correction. It uses `AMIN = 0.01` to damp charge
+The VASP reference follows the OC25 dataset that the UMA `oc25` task was
+trained on: RPBE-D3 with zero damping, no spin polarization, 400 eV,
+`PREC = Normal`, `LASPH = .TRUE.`, and a slab dipole correction. Its
+k-points follow the Open Catalyst rule, `kpoint_length_A: 40`, which gives
+round(40 Å / |a|) points along each in-plane vector and one along the vacuum
+axis, on a Γ-centered mesh. These slabs get 2 × 3 × 1. It differs from OC25
+where accuracy matters more than a match: Gaussian smearing of 0.05 eV,
+`LREAL = .FALSE.`, and `EDIFF = 1e-5`. It uses `AMIN = 0.01` to damp charge
 sloshing during electronic convergence. [VASP dipole correction guide](https://vasp.at/wiki/LDIPOL)
 
-Use a consistent licensed PBE PAW
-release across workers. Set `VASP_PP_PATH` and optionally `VASP_PP_VERSION`
-as in the perovskite example. Check reference convergence and compare SOC on
-matched HgTe and HgSe geometries before generating the production labels.
+Use a consistent licensed PBE PAW release across workers. Set `VASP_PP_PATH`
+to the parent of the `potpaw_PBE` directory, and set `VASP_PP_VERSION` for a
+versioned directory such as `potpaw_PBE.54`. ASE's default `minimal` setups
+use the plain element potentials (Hg, Cd, Se, Te, C, N, P, H), as OC25 does.
+Record their `TITEL` lines with the labels. Check reference convergence
+before generating the production labels. The labels omit spin–orbit coupling,
+which these energies and forces don't need.
 
-Both UMA members start each fit from the original OC25 checkpoint and train
+All four UMA members start each fit from the original OC25 checkpoint and train
 on cumulative accepted labels with the existing 20:2 energy and force loss.
 The pilot retains the foundation elemental references. Check PAW and energy
 conventions before comparing absolute energies. The first fit uses bootstrap
 labels. Later generations drive fixed-cell batched TorchSim trajectories.
-Adjust the acquisition thresholds if ordinary MD finds too few eligible frames.
+ALF ranks frames by the largest per-atom force disagreement on the exposed
+substrate and ligand (ASE tags `1` and `2`). Trajectories continue after
+crossing the `0.20 eV/Å` cutoff, subject to the runtime geometry screens.
+A frame is also eligible when any atom's force disagreement exceeds
+`3 × Fscut` (`0.9 eV/Å`), so the rest of the slab is still monitored.
+ALF retains the highest-scoring eligible frame per trajectory and labels up
+to two frames from each cohort of four. VASP labels all atoms, and fine-tuning
+uses all reference forces. Check how often cohorts fill both label slots in a
+short pilot and adjust the cutoff before scaling.
 
 ### Chalcogenide benchmarks
 
@@ -283,7 +321,6 @@ directory containing your master and its input files:
 
 ```bash
 python -m examples.surface_training.chalcogenide label "$RUN" holdout holdout.extxyz
-python -m examples.surface_training.chalcogenide label "$RUN" holdout holdout-soc.extxyz --soc --count 8
 python -m examples.surface_training.chalcogenide score holdout.extxyz /path/to/uma-s-1p2p1.pt
 python -m examples.surface_training.chalcogenide score holdout.extxyz "$RUN/runs/chalcogenide_oc25/models/model-0000"
 ```

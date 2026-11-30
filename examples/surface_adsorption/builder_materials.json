@@ -1,4 +1,5 @@
 {
+  "fixed_bottom_depth_A": 5.0,
   "max_miller": 1,
   "vacuum_A": 18,
   "max_atoms": 300,

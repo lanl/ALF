@@ -316,10 +316,17 @@ def every_chalcogenide_pose(chalcogenide_bootstrap, chalcogenide_benchmarks):
     return [*chalcogenide_bootstrap, *fixed, *holdout]
 
 
-def test_chalcogenide_poses_have_151_mobile_periodic_atoms(every_chalcogenide_pose):
+def test_chalcogenide_poses_have_151_periodic_atoms_with_the_bottom_frozen(every_chalcogenide_pose):
+    from ase.constraints import FixAtoms
+
     for frame in every_chalcogenide_pose:
         atoms = frame.get_atoms()
-        assert len(atoms) == 151 and atoms.pbc.all() and not atoms.constraints
+        assert len(atoms) == 151 and atoms.pbc.all()
+        fixed = sorted({index for constraint in atoms.constraints if isinstance(constraint, FixAtoms)
+                        for index in constraint.index})
+        # The bottom 5 Å of the substrate; no exposed or ligand atom is frozen.
+        assert fixed and not np.isin(atoms.get_tags()[fixed], [1, 2]).any()
+        assert atoms.positions[fixed, 2].max() - atoms.positions[:, 2].min() <= 5.0 + 1e-6
 
 
 def test_chalcogenide_poses_share_each_compositions_cell(every_chalcogenide_pose):
@@ -343,8 +350,9 @@ def test_chalcogenide_builder_frames_get_slab_vasp_settings(chalcogenide_example
     sample = chalcogenide_bootstrap[0]
     qm = json.loads((run / master['QM_config_path']).read_text())
     vasp = vasp_input_for_structure(sample.get_atoms(), qm, sample.get_metadata())
-    assert vasp['kpts'][2] == 1 and vasp['gamma'] and vasp['idipol'] == 3
-    assert (vasp['encut'], vasp['sigma'], vasp['amin']) == (450, .05, .01)
+    # The Open Catalyst k-point rule and OC25's level of theory.
+    assert vasp['kpts'] == [2, 3, 1] and vasp['gamma'] and vasp['idipol'] == 3
+    assert (vasp['encut'], vasp['prec'], vasp['lasph'], vasp['sigma'], vasp['amin']) == (400, 'Normal', True, .05, .01)
 
 
 def test_chalcogenide_label_refuses_output_in_the_training_directory(chalcogenide_example):

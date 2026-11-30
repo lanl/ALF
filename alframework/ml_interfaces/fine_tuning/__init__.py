@@ -104,6 +104,16 @@ def _label_targets(settings):
             settings.get('quadrupole_key'))
 
 
+def split_frames(frames, fraction, seed):
+    """Training and validation frames, split with a copy's seed. Each gets at least one."""
+    import numpy as np
+    if len(frames) < 2:
+        raise ValueError(f'Fine-tuning with a recorded split needs at least 2 labeled structures, not {len(frames)}.')
+    order = np.random.default_rng(seed).permutation(len(frames))
+    n_valid = min(len(frames) - 1, max(1, int(fraction * len(frames))))
+    return [frames[i] for i in order[n_valid:]], [frames[i] for i in order[:n_valid]]
+
+
 def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_workers=None, *,
                 max_inflight_bytes=None, include_frame_ids=False):
     """Read ALF shards as ``ase.Atoms`` carrying ``REF_energy`` and ``REF_forces``.

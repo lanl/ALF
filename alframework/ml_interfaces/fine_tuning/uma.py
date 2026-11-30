@@ -146,12 +146,8 @@ class UmaFineTuner:
 
 def split(frames, fraction, seed):
     """Training and validation frames, split with this copy's seed. Each gets at least one."""
-    import numpy as np
-    if len(frames) < 2:
-        raise ValueError(f'UMA fine-tuning needs at least 2 labeled structures, not {len(frames)}.')
-    order = np.random.default_rng(seed).permutation(len(frames))
-    n_valid = min(len(frames) - 1, max(1, int(fraction * len(frames))))
-    return [frames[i] for i in order[n_valid:]], [frames[i] for i in order[:n_valid]]
+    from alframework.ml_interfaces.fine_tuning import split_frames
+    return split_frames(frames, fraction, seed)
 
 
 def fitted_references(frames):

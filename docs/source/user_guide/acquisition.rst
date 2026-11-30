@@ -339,7 +339,9 @@ fit one estimator, and return a list containing its calculator:
                               device=device)
    calculators = [NTKASECalculator(estimator, hessian_probes=4)]
 
-For MACE, use ``NTKEstimator(MACENTKAdapter.from_checkpoint(path, device=device), training_atoms, ...)``
+For a MACE copy fine-tuned by ALF, ``fine_tune.ntk`` fits the basis for you; see
+:doc:`fine_tuning_mace`. For another MACE model, use
+``NTKEstimator(MACENTKAdapter.from_checkpoint(path, device=device), training_atoms, ...)``
 from ``alframework.ml_interfaces.ntk``. Each training geometry adds the rows its loss supervised, each
 divided by its scale. The scales are an energy scale in eV and an optional force scale in eV/Å. An
 optional ``hessian_scale`` in eV/Å² applies to geometries trained on Hessians:

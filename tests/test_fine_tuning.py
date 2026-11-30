@@ -311,8 +311,12 @@ def test_mace_command_turns_on_lora(tmp_path):
     (dict(freeze=True), "freeze"),
     (dict(valid_fraction=1.0), "valid_fraction"),
     (dict(mace_options={"lr": 0.1, "seed": 3}), r"may not set \['lr', 'seed'\]"),
+    (dict(ntk={"sketch": 8}), "fine_tune.ntk takes settings"),
+    (dict(ntk={"sketch_dim": 0}), "sketch_dim"),
+    (dict(ntk={"parameters": "all"}), "ntk.parameters must be one of"),
+    (dict(lora=True, ntk={"parameters": "trainable"}), "merges LoRA"),
 ], ids=["no_E0s", "lora", "lora_rank", "lora_option", "bad_E0s", "dtype", "learning_rate", "freeze",
-         "valid_fraction", "managed_options"])
+         "valid_fraction", "managed_options", "ntk_key", "ntk_sketch", "ntk_parameters", "ntk_lora"])
 def test_mace_refuses_mistakes(tmp_path, settings, message):
     if settings.get("E0s", "") is None:
         block = dict(adapter=MACE, foundation_model="x")
@@ -407,6 +411,42 @@ def test_mace_failure_reports_the_end_of_its_log(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="exited with 1: epoch 1 | RuntimeError: CUDA out of memory"):
         mace(tmp_path).train_member("train.xyz", tmp_path, 0, 0, "cpu", dict(os.environ))
     assert not mace(tmp_path).member_complete(tmp_path)
+
+
+def test_mace_ntk_copy_trains_on_its_recorded_split_then_fits_the_basis(tmp_path, monkeypatch):
+    import subprocess
+
+    from alframework.ml_interfaces.fine_tuning.mace import BASIS_FILE, MODEL_NAME, SPLIT_FILE
+
+    store_current_data(str(tmp_path / "data-0000.h5"), [labeled(f"w{i}", energy=-float(i)) for i in range(5)],
+                       PROPERTIES)
+    member = tmp_path / "model-00"
+    member.mkdir()
+    adapter = mace(tmp_path, ntk={"sketch_dim": 8})
+    data = adapter.prepare_data([str(tmp_path / "data-0000.h5")], member)
+    commands = []
+
+    def runs(command, cwd, env, stdout, stderr):
+        commands.append(command)
+        output = MODEL_NAME + ".model" if "mace.cli.run_train" in command else BASIS_FILE
+        (member / output).write_bytes(b"written")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", runs)
+    adapter.train_member(data, member, 0, 3, "cpu", dict(os.environ))
+    args = arguments(commands[0])
+    assert (args["train_file"], args["valid_file"]) == (str(member / "ntk_train.xyz"), str(member / "ntk_valid.xyz"))
+    assert "valid_fraction" not in args
+    assert commands[1][1:] == ["-m", "alframework.ml_interfaces.ntk.mace", str(member), "cpu"]
+    split = json.loads((member / SPLIT_FILE).read_text())
+    rows = sorted(frame["row"] for part in ("train", "valid") for frame in split[part]["frames"])
+    assert rows == list(range(5)) and split["seed"] == 3 and split["ntk"]["parameters"] == "readouts"
+    from ase.io import read
+    trained = read(str(member / "ntk_train.xyz"), index=":")
+    assert len(trained) == len(split["train"]["frames"]) and all("alf_frame" not in a.info for a in trained)
+    assert adapter.member_complete(member)
+    (member / BASIS_FILE).unlink()
+    assert not adapter.member_complete(member)
 
 
 def test_torchsim_ensemble_evaluates_every_copy_on_the_batch():

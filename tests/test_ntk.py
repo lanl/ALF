@@ -1027,6 +1027,99 @@ def test_mace_ntk_refuses_species_the_model_lacks(mace_model):
         estimator.predict(Atoms("Na", positions=[[0, 0, 0]]))
 
 
+# A copy laid out as the MACE fine-tuner writes one with fine_tune.ntk, scored against MACE's calculator.
+
+def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None):
+    from ase.io import write
+
+    from alframework.ml_interfaces.fine_tuning.mace import NTK_DEFAULTS
+    from alframework.tools.files import cached_sha256
+
+    directory.mkdir(parents=True)
+    torch.save(model, directory / "mace.model")
+    write(str(directory / "ntk_train.xyz"), frames, format="extxyz")
+    split = {"version": 1, "seed": 0, "ntk": {**NTK_DEFAULTS, "sketch_dim": 8, "parameters": parameters},
+             "freeze": freeze, "lora": False, "replay": False,
+             "train": {"file": "ntk_train.xyz", "sha256": cached_sha256(directory / "ntk_train.xyz"),
+                       "frames": [{"row": index} for index in range(len(frames))]}}
+    (directory / "training_split.json").write_text(json.dumps(split))
+    return directory
+
+
+@pytest.mark.parametrize("periodic", [False, True])
+def test_mace_ntk_copy_predicts_like_maces_calculator(mace_model, tmp_path, periodic):
+    from mace.calculators import MACECalculator
+
+    from alframework.ml_interfaces.ntk.mace import load_mace_ntk, prepare_mace_ntk
+
+    frames = [silicon(seed, cubic=False) for seed in (2, 3)] if periodic else [water(0.95), water(1.05)]
+    prepare_mace_ntk(mace_copy(tmp_path / "model-00", mace_model, frames))
+    evaluator = load_mace_ntk(tmp_path, device="cpu", force_score="exact")
+    atoms = silicon(4, cubic=False) if periodic else water(1.1)
+    inputs = (torch.tensor(atoms.numbers), torch.tensor(atoms.positions), torch.tensor(np.asarray(atoms.cell))[None],
+              torch.tensor(atoms.pbc), [len(atoms)])
+    energies, forces = evaluator.evaluate(*inputs)
+    atoms.calc = MACECalculator(model_paths=str(tmp_path / "model-00" / "mace.model"), device="cpu",
+                                default_dtype="float64")
+    # MACE's calculator builds its own neighbor list, so periodic results agree to rounding, not bitwise.
+    assert float(energies[0, 0]) == pytest.approx(atoms.get_potential_energy(), abs=1e-6)
+    np.testing.assert_allclose(forces[0].numpy(), atoms.get_forces(), atol=1e-6)
+    observed = evaluator.observe_uncertainty(*inputs[:4])
+    assert np.isfinite(observed["uncertainty"]["ntk_force_max"]) and observed["uncertainty"]["ntk_force_max"] > 0
+
+
+def test_mace_ntk_covers_the_readouts_or_what_freeze_left_trainable(mace_model, tmp_path):
+    from alframework.ml_interfaces.ntk.mace import load_mace_ntk_estimator, prepare_mace_ntk
+
+    readouts = prepare_mace_ntk(mace_copy(tmp_path / "readouts", mace_model, [water()]))
+    assert set(readouts.adapter.live_parameters()) == {name for name, _ in mace_model.named_parameters()
+                                                       if name.startswith("readouts.")}
+    frozen = copy.deepcopy(mace_model)
+    for name, parameter in frozen.named_parameters():
+        parameter.requires_grad_(name.startswith("interactions.1."))
+    trainable = prepare_mace_ntk(mace_copy(tmp_path / "trainable", frozen, [water()], parameters="trainable",
+                                           freeze=4))
+    assert set(trainable.adapter.live_parameters()) == {name for name, _ in frozen.named_parameters()
+                                                        if name.startswith("interactions.1.")}
+    assert load_mace_ntk_estimator(tmp_path / "trainable").basis_id == trainable.basis_id
+
+
+def test_mace_ntk_refuses_trainable_when_the_copy_lost_its_frozen_layers(mace_model, tmp_path):
+    from alframework.ml_interfaces.ntk.mace import prepare_mace_ntk
+
+    member = mace_copy(tmp_path / "model-00", mace_model, [water()], parameters="trainable", freeze=4)
+    with pytest.raises(ValueError, match="doesn't record which layers"):
+        prepare_mace_ntk(member)
+
+
+def test_mace_ntk_refuses_a_basis_for_a_changed_copy(mace_model, tmp_path):
+    from alframework.ml_interfaces.ntk.mace import load_mace_ntk_estimator, prepare_mace_ntk
+
+    member = mace_copy(tmp_path / "model-00", mace_model, [water()])
+    prepare_mace_ntk(member)
+    changed = copy.deepcopy(mace_model)
+    with torch.no_grad():
+        next(changed.parameters()).add_(0.01)
+    torch.save(changed, member / "mace.model")
+    with pytest.raises(ValueError, match="does not match"):
+        load_mace_ntk_estimator(member)
+
+
+def test_mace_ntk_picks_the_head_fine_tuned_beside_the_replay_head():
+    from types import SimpleNamespace
+
+    from alframework.ml_interfaces.ntk.mace import fine_tuned_head
+
+    assert fine_tuned_head(SimpleNamespace(heads=["pt_head", "Default"])) == "Default"
+    assert fine_tuned_head(SimpleNamespace(heads=["Default"])) == "Default"
+    assert fine_tuned_head(SimpleNamespace(heads=None)) is None
+    assert fine_tuned_head(SimpleNamespace(heads=["pt_head", "Default"]), "pt_head") == "pt_head"
+    with pytest.raises(ValueError, match="Choose the fine-tuned MACE head"):
+        fine_tuned_head(SimpleNamespace(heads=["pt_head", "water", "salt"]))
+    with pytest.raises(ValueError, match="is not one of"):
+        fine_tuned_head(SimpleNamespace(heads=["Default"]), "salt")
+
+
 # --- UMA --------------------------------------------------------------------------------------------
 # Provenance refusals, without UMA weights: they run before FairChem is needed.
 

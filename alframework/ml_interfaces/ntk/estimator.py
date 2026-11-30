@@ -76,8 +76,13 @@ class NTKEstimator:
     @torch.inference_mode(False)
     def __init__(self, adapter, training_geometries=(), *, energy_scale=1.0, force_scale=None,
                  hessian_scale=None, hessian_fit_probes=4, sketch_dim=64, seed=0, ridge=None,
-                 ridge_factor=1e-3, engine="auto", probe_seed=0, sketch_store=None, fit_provenance=None):
+                 ridge_factor=1e-3, engine="auto", probe_seed=0, sketch_store=None, fit_provenance=None,
+                 direction_batch=None):
         self.adapter = adapter
+        if direction_batch is not None and (type(direction_batch) is not int or direction_batch < 1):
+            raise ValueError("direction_batch must be a positive integer or None.")
+        # Forward-mode rows push this many sketch directions at once; fewer lowers peak memory, not the result.
+        self.direction_batch = direction_batch
         self._fit_provenance = deepcopy(fit_provenance)
         self.energy_scale = _positive("energy_scale", energy_scale)
         if self.energy_scale is None:
@@ -162,7 +167,8 @@ class NTKEstimator:
                 raise ValueError(f"hessian_states {sorted(unknown)} are not model states {list(self.state_names)}.")
             hessian_states = [self.state_names.index(name) for name in names]
         request = RowRequest(energy=True, forces=self.force_scale is not None, hvp_probes=hvp_probes)
-        _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine)
+        _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
+                               direction_batch=self.direction_batch)
         self.posterior.add(rows["energy"], self.energy_scale, "energy")
         if self.force_scale is not None:
             self.posterior.add(rows["forces"], self.force_scale, "force")
@@ -185,7 +191,7 @@ class NTKEstimator:
 
     @classmethod
     @torch.inference_mode(False)
-    def from_basis(cls, adapter, path, *, engine="auto", probe_seed=0):
+    def from_basis(cls, adapter, path, *, engine="auto", probe_seed=0, direction_batch=None):
         """Restore a saved fit for ``adapter``, which must hold the same model snapshot."""
         with np.load(path, allow_pickle=False) as saved:
             metadata = json.loads(saved["metadata"].item())
@@ -205,7 +211,8 @@ class NTKEstimator:
             raise ValueError("This NTK basis was fit on model outputs, which ALF no longer scores. Refit it on energies.")
         estimator = cls(adapter, None, energy_scale=scales["energy"], force_scale=scales["force"],
                         hessian_scale=scales["hessian"], sketch_dim=width, seed=metadata["seed"],
-                        engine=engine, probe_seed=probe_seed, fit_provenance=metadata.get("fit_provenance"))
+                        engine=engine, probe_seed=probe_seed, fit_provenance=metadata.get("fit_provenance"),
+                        direction_batch=direction_batch)
         if metadata["sketch"] != estimator.sketch.digest:
             raise ValueError("The NTK basis does not match this model's parameter sketch.")
         estimator.posterior.information = torch.from_numpy(information).to(
@@ -256,7 +263,8 @@ class NTKEstimator:
             n_atoms = len(atom_indices)
         request = RowRequest(energy=include_energy, forces=count == 0, force_atom_indices=atom_indices,
                              force_probes=self._probes(_FORCE_PROBES, count, structure.n_atoms))
-        _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine)
+        _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
+                               direction_batch=self.direction_batch)
         scores = self._force_uncertainty(rows, n_atoms)
         if include_energy:
             scores["energy_uncertainty_score"] = self.posterior.variance(rows["energy"]).sqrt()
@@ -289,7 +297,8 @@ class NTKEstimator:
         bilinear = (probes(_BILINEAR_U, k_h), probes(_BILINEAR_V, k_h)) if k_h else None
         request = RowRequest(energy=True, forces=bool(forces), force_probes=probes(_FORCE_PROBES, k_f),
                              hvp_probes=probes(_HVP_PROBES, k_v), bilinear_probes=bilinear, force_values=True)
-        values, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine)
+        values, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
+                               direction_batch=self.direction_batch)
         result = {"energy": values["energy"], "forces": values["forces"],
                   "energy_uncertainty_score": variance(rows["energy"]).sqrt()}
         if len(self.state_names) > 1:
@@ -326,7 +335,8 @@ class NTKEstimator:
     def candidate_features(self, numbers, positions, pbc, cell=None, *, state=0):
         """The whitened energy row of one state, its basis ID, and the ridge, for AdaptNTK selection."""
         structure = self.adapter.structure(numbers, positions, cell, pbc)
-        _, rows = compute_rows(self.adapter, structure, RowRequest(energy=True), self.sketch, engine=self.engine)
+        _, rows = compute_rows(self.adapter, structure, RowRequest(energy=True), self.sketch, engine=self.engine,
+                               direction_batch=self.direction_batch)
         whitened = self.posterior.whiten(rows["energy"][state])
         if not torch.isfinite(whitened).all():
             raise FloatingPointError("Nonfinite whitened energy NTK row.")

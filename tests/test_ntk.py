@@ -475,6 +475,30 @@ def test_hippynn_ntk_engines_give_the_same_rows(hippynn_ntk, graph, atoms, perio
 
 
 @pytest.mark.parametrize("periodic", [False, True])
+def test_ntk_direction_batches_change_memory_not_rows(hippynn_ntk, graph, atoms, periodic):
+    graph, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
+    structure = estimator.structure_from_atoms(atoms)
+    u = gaussian_probes(2, len(atoms), seed=1, device=estimator.device, dtype=estimator.dtype)
+    request = RowRequest(energy=True, forces=True, hvp_probes=u)
+    values, rows = compute_rows(estimator.adapter, structure, request, estimator.sketch, engine="forward")
+    # 16 directions in batches of 3: five full batches and one of one.
+    batched_values, batched = compute_rows(estimator.adapter, structure, request, estimator.sketch,
+                                           engine="forward", direction_batch=3)
+    for key in rows:
+        torch.testing.assert_close(batched[key], rows[key], rtol=1e-12, atol=1e-14)
+        torch.testing.assert_close(batched_values[key], values[key])
+    fitted = hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8, sketch_dim=16, seed=13,
+                                        engine="forward", direction_batch=5)
+    reference = hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8, sketch_dim=16, seed=13,
+                                           engine="forward")
+    torch.testing.assert_close(fitted.posterior.information, reference.posterior.information, rtol=1e-12, atol=1e-14)
+    assert fitted.direction_batch == 5 and reference.direction_batch is None
+    for bad in (0, 2.0, True):
+        with pytest.raises(ValueError, match="direction_batch"):
+            compute_rows(estimator.adapter, structure, request, estimator.sketch, direction_batch=bad)
+
+
+@pytest.mark.parametrize("periodic", [False, True])
 def test_hippynn_ntk_projection_rows_are_linear_in_the_probes(hippynn_ntk, graph, atoms, periodic):
     _, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
     (u, _), _, rows = all_rows(estimator, atoms, "forward")

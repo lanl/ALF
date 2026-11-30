@@ -5,7 +5,8 @@ of directions with ``vmap``. It costs about p evaluations and gives rows for eve
 reverse mode backpropagates each output with ``is_grads_batched`` and projects the parameter gradients onto
 the sketch. It costs about one backward pass per output, and works for any model that supports autograd to
 third order. The default chooses forward mode when the adapter supports it and the outputs outnumber
-half the sketch width.
+half the sketch width. In forward mode, ``direction_batch`` pushes at most that many directions through the
+model at once. Peak memory scales with it, and the rows don't depend on it.
 """
 
 from dataclasses import dataclass
@@ -125,7 +126,15 @@ def _autograd_values(adapter, structure, request):
     return _assemble(energy, g, lambda v: gradient((g * v).sum((-1, -2))), request)
 
 
-def _forward_rows(adapter, structure, request, sketch, keys):
+def _batched_directions(directions, size):
+    """Split a ``{name: [count, ...]}`` chunk of sketch directions into pieces of at most ``size``."""
+    count = len(next(iter(directions.values())))
+    if size is None or size >= count:
+        return [directions]
+    return [{name: block[start:start + size] for name, block in directions.items()} for start in range(0, count, size)]
+
+
+def _forward_rows(adapter, structure, request, sketch, keys, direction_batch=None):
     params = adapter.parameter_values()
     if tuple(params) != sketch.names:
         raise ValueError("The sketch does not match the adapter's trainable parameters.")
@@ -138,7 +147,8 @@ def _forward_rows(adapter, structure, request, sketch, keys):
 
     with adapter.forward_context():
         primal = {key: value.detach() for key, value in values(params).items()}
-        chunks = [vmap(tangent)(sketch.tangents(c)) for c in range(sketch.n_chunks)] if keys else []
+        chunks = [vmap(tangent)(piece) for c in range(sketch.n_chunks)
+                  for piece in _batched_directions(sketch.tangents(c), direction_batch)] if keys else []
     rows = {key: torch.cat([chunk[key] for chunk in chunks]).movedim(0, -1).detach() for key in keys}
     return primal, rows
 
@@ -185,16 +195,19 @@ def _reverse_rows(adapter, structure, request, sketch, keys, output_chunk):
     return {key: value.detach() for key, value in values.items()}, rows
 
 
-def compute_rows(adapter, structure, request, sketch, *, engine="auto", output_chunk=256):
+def compute_rows(adapter, structure, request, sketch, *, engine="auto", output_chunk=256, direction_batch=None):
     """Return ``(values, rows)`` for one structure.
 
     ``values[key]`` holds the predictions (energies ``[S]``, forces ``[S, N, 3]`` or ``[S, M, 3]`` for a
     selection of ``M`` atoms, projections ``[S, k]``,
     HVPs ``[S, k, N, 3]``). ``rows[key]`` holds the sketched rows, with an extra trailing ``[p]`` axis, for
-    the keys in ``request.row_keys``.
+    the keys in ``request.row_keys``. ``direction_batch`` bounds the directions per forward-mode pass, and
+    ``output_chunk`` the outputs per reverse-mode pass; both trade speed for peak memory without changing rows.
     """
     if engine not in ENGINES:
         raise ValueError(f"engine must be one of {ENGINES}.")
+    if direction_batch is not None and (type(direction_batch) is not int or direction_batch < 1):
+        raise ValueError("direction_batch must be a positive integer or None.")
     keys = request.row_keys
     if engine == "auto":
         many = request.output_count(len(adapter.state_names), structure.n_atoms) > sketch.width // 2
@@ -203,7 +216,7 @@ def compute_rows(adapter, structure, request, sketch, *, engine="auto", output_c
         raise ValueError(f"{type(adapter).__name__} does not support forward-mode rows.")
     with torch.inference_mode(False), torch.enable_grad():
         if engine == "forward":
-            values, rows = _forward_rows(adapter, structure, request, sketch, keys)
+            values, rows = _forward_rows(adapter, structure, request, sketch, keys, direction_batch)
         else:
             values, rows = _reverse_rows(adapter, structure, request, sketch, keys, output_chunk)
     check_finite("predictions or NTK rows", *values.values(), *rows.values())

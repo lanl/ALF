@@ -195,12 +195,12 @@ class EnergyForceNTK(NTKEstimator):
 
     def __init__(self, energy_graph, training_geometries, *, energy_scale, force_scale, hessian_scale=None,
                  hessian_fit_probes=4, sketch_dim=64, seed=0, ridge=None, ridge_factor=1e-3, device="cpu",
-                 dtype=None, engine="auto", probe_seed=0, state_names=None):
+                 dtype=None, engine="auto", probe_seed=0, state_names=None, direction_batch=None):
         super().__init__(HippynnNTKAdapter(energy_graph, device=device, dtype=dtype, state_names=state_names),
                          training_geometries, energy_scale=energy_scale, force_scale=force_scale,
                          hessian_scale=hessian_scale, hessian_fit_probes=hessian_fit_probes,
                          sketch_dim=sketch_dim, seed=seed, ridge=ridge, ridge_factor=ridge_factor,
-                         engine=engine, probe_seed=probe_seed)
+                         engine=engine, probe_seed=probe_seed, direction_batch=direction_batch)
 
 
 class EnergyNTK(NTKEstimator):
@@ -281,7 +281,7 @@ def _member_training_split(member_directory):
     return files, frames, sorted(indices), bool(manifest.get('mixed_molecules', False))
 
 
-def _matching_basis(adapter, path, expected):
+def _matching_basis(adapter, path, expected, direction_batch=None):
     try:
         stream = path.open("rb")
     except FileNotFoundError:
@@ -291,7 +291,7 @@ def _matching_basis(adapter, path, expected):
         if all(metadata.get(key) == value for key, value in expected.items()):
             # Check and restore the same file even if a worker replaces the path concurrently.
             stream.seek(0)
-            return NTKEstimator.from_basis(adapter, stream)
+            return NTKEstimator.from_basis(adapter, stream, direction_batch=direction_batch)
     return None
 
 
@@ -319,12 +319,14 @@ def _split_geometries(adapter, properties_list, shards, files, frames, indices, 
 def load_hippynn_excited_state_ntk_estimator(model_directory, properties_list, *, device="cpu", dtype=None,
                                              member=0, shards=None, energy_scale=0.05, force_scale=0.1,
                                              sketch_dim=64, seed=0, ridge_factor=1e-3, parameters="trainable",
-                                             basis_file=NTK_BASIS_FILE, h5_read_workers=None):
+                                             basis_file=NTK_BASIS_FILE, h5_read_workers=None, direction_batch=None):
     """Fit, or restore, the NTK posterior of one excited-state ensemble member.
 
     The member's training manifest identifies the geometries to use. Supply ``shards`` in manifest order
     to relocate byte-identical files. A cached basis is reused for the same model, training split, and
     fit settings. Set ``force_scale`` and ``energy_scale`` from the model's validation errors.
+    ``direction_batch`` bounds how many sketch directions each forward-mode pass holds in memory, which
+    otherwise grows with the square of the atom count; it doesn't change the fit, so it isn't part of the match.
     """
     members = sorted(Path(model_directory).glob("model-*/"))
     if not 0 <= member < len(members):
@@ -351,14 +353,14 @@ def load_hippynn_excited_state_ntk_estimator(model_directory, properties_list, *
                 "training_structure_count": len(indices),
                 "scales": {"energy": energy_scale, "force": force_scale, "hessian": None}}
     path = directory / basis_file
-    estimator = _matching_basis(adapter, path, expected)
+    estimator = _matching_basis(adapter, path, expected, direction_batch)
     if estimator is not None:
         return estimator
     # Workers may all load the same newly published checkpoint at once.
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.with_name(f".{path.name}.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        estimator = _matching_basis(adapter, path, expected)
+        estimator = _matching_basis(adapter, path, expected, direction_batch)
         if estimator is None:
             from alframework.tools.task_timeline import phase
 
@@ -367,7 +369,7 @@ def load_hippynn_excited_state_ntk_estimator(model_directory, properties_list, *
                                               read_workers=h5_read_workers, mixed_molecules=mixed_molecules)
                 estimator = NTKEstimator(adapter, geometries, energy_scale=energy_scale, force_scale=force_scale,
                                          sketch_dim=sketch_dim, seed=seed, ridge_factor=ridge_factor,
-                                         fit_provenance=provenance)
+                                         fit_provenance=provenance, direction_batch=direction_batch)
                 estimator.save_basis(path)
     return estimator
 

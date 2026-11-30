@@ -105,7 +105,10 @@ ASE atom array with one entry per atom. For an array named ``active_site``, use
 ``"force_atoms": {"array": "active_site"}``. Each structure must select at least
 one atom. The ensemble score for one atom is the norm of the three force
 component standard deviations across the unbiased member predictions.
-The cutoff above is illustrative and has units of eV/Å.
+The cutoff above is illustrative and has units of eV/Å. The built-in
+``force_max`` term reads a different quantity, the largest single component
+standard deviation over all atoms, so on the same atom a selected-atom score can
+be up to √3 times the ``force_max`` signal. Choose each cutoff for its own term.
 
 For structures with explicit ASE tags, ``"force_atoms": {"tags": [1, 2]}``
 selects every atom with either tag. The surface and quantum dot builders assign

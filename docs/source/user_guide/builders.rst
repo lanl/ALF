@@ -345,6 +345,8 @@ Surface builder
    thickness, selecting the exposed face, or freezing substrate atoms.
    Supply contiguous coordinates if the input has no distinct vacuum gap.
    The builder checks the final atom cap and sets the vacuum after placement.
+   It ignores constraints stored in the file, such as those left by a relaxation
+   with fixed layers; fix atoms with ``fixed_bottom_layers`` or ``fixed_bottom_depth_A``.
    Bulk-cutting and face-symmetry options apply to slabs generated from bulk.
 
    Optional ``target_a_A`` and ``target_b_A`` select whole repeats

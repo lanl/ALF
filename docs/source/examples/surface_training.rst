@@ -34,9 +34,9 @@ cell. The same master runs VASP labeling, iterative UMA OC25 fine-tuning,
 and batched TorchSim dynamics with a fixed cell and the bottom 5 Å of the
 substrate frozen.
 ALF ranks frames by the largest per-atom force disagreement on the ligand
-and exposed substrate. A frame also becomes eligible if any atom's force
-disagreement passes a higher all-atom cutoff, so problems elsewhere in the
-slab still get labeled. Trajectories continue after crossing a cutoff, and
+and exposed substrate. A frame also becomes eligible if the largest force
+component disagreement on any atom passes a higher cutoff (``force_max``), so
+problems elsewhere in the slab still get labeled. Trajectories continue after crossing a cutoff, and
 ALF selects up to two frames per cohort of four trajectories. VASP labels
 the entire structure.
 The README covers the inputs and reference settings.

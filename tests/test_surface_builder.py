@@ -620,6 +620,25 @@ def test_slab_file_keeps_the_prepared_lateral_cell(prepared_copper, tmp_path):
     _check_cell(atoms, 16)
 
 
+def test_slab_file_ignores_constraints_stored_with_the_slab(prepared_copper, tmp_path):
+    from ase.constraints import FixAtoms
+
+    path = tmp_path / prepared_copper['slab_file']
+    relaxed = read(path)
+    middle = np.flatnonzero(np.abs(relaxed.positions[:, 2] - relaxed.positions[:, 2].mean()) < 2.5)
+    relaxed.set_constraint(FixAtoms(indices=middle))
+    write(path, relaxed)
+    assert read(path).constraints
+    free = build_surface('seed', dict(prepared_copper, adsorbates=[_co_placement()]), tmp_path)
+    assert not free.get_atoms().constraints and 'fixed_substrate_indices' not in free.get_metadata()
+    frozen = build_surface('seed', dict(prepared_copper, adsorbates=[_co_placement()], fixed_bottom_layers=2),
+                           tmp_path)
+    [constraint] = frozen.get_atoms().constraints
+    heights = frozen.get_atoms().positions[:, 2]
+    assert sorted(constraint.index.tolist()) == frozen.get_metadata()['fixed_substrate_indices']
+    assert np.all(heights[constraint.index] < np.sort(np.unique(np.round(heights[:len(relaxed)], 3)))[2])
+
+
 def build_wrapped_and_contiguous(prepared_copper, tmp_path, face, freeze):
     """The same decorated slab built from a contiguous file and from one wrapped across c."""
     path = tmp_path / prepared_copper['slab_file']

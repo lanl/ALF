@@ -121,6 +121,17 @@ For example:
 
    python -m pip install -e ".[full,torchsim]"
 
+.. _gpu4pyscf-cuda-libraries:
+
+.. note::
+
+   The ``gpu4pyscf`` extra doesn't install the CUDA libraries that GPU4PySCF loads when it is imported,
+   such as cuSOLVER. Make a CUDA 12 toolkit's libraries visible to the QM workers, for example by
+   loading your site's CUDA module in Parsl's ``worker_init``. CuPy's CUDA wheels
+   (``cupy-cuda12x[ctk]``) aren't enough on their own: GPU4PySCF 1.9.3 looks for an unversioned
+   ``libcusolver.so``, and the wheel ships only ``libcusolver.so.11``. To check an environment, run
+   ``python -c "import gpu4pyscf"`` on a GPU node.
+
 Install the PyTorch build that matches your hardware (CPU, CUDA, or ROCm) before
 installing the ``torchsim`` or ``alchemi`` extras. ALCHEMI also needs
 ``torchvision``, which must come from the same PyTorch index as ``torch``:

@@ -169,18 +169,25 @@ python -m alframework --master master_chalcogenide_uma.json --test_qm
 python -m alframework --master master_chalcogenide_uma.json
 ```
 
-The VASP reference uses RPBE-D3 with zero damping, 450 eV, Gaussian
-smearing of 0.05 eV, a Γ-centered reciprocal mesh with 0.15 Å⁻¹ in-plane
-spacing, and a slab dipole correction. It uses `AMIN = 0.01` to damp charge
+The VASP reference follows the OC25 dataset that the UMA `oc25` task was
+trained on: RPBE-D3 with zero damping, no spin polarization, 400 eV,
+`PREC = Normal`, `LASPH = .TRUE.`, and a slab dipole correction. Its
+k-points follow the Open Catalyst rule, `kpoint_length_A: 40`, which gives
+round(40 Å / |a|) points along each in-plane vector and one along the vacuum
+axis, on a Γ-centered mesh. These slabs get 2 × 3 × 1. It differs from OC25
+where accuracy matters more than a match: Gaussian smearing of 0.05 eV,
+`LREAL = .FALSE.`, and `EDIFF = 1e-5`. It uses `AMIN = 0.01` to damp charge
 sloshing during electronic convergence. [VASP dipole correction guide](https://vasp.at/wiki/LDIPOL)
 
-Use a consistent licensed PBE PAW
-release across workers. Set `VASP_PP_PATH` to the parent of the `potpaw_PBE`
-directory, and set `VASP_PP_VERSION` for a versioned directory such as
-`potpaw_PBE.64`. Check reference convergence and compare SOC on
-matched HgTe and HgSe geometries before generating the production labels.
+Use a consistent licensed PBE PAW release across workers. Set `VASP_PP_PATH`
+to the parent of the `potpaw_PBE` directory, and set `VASP_PP_VERSION` for a
+versioned directory such as `potpaw_PBE.54`. ASE's default `minimal` setups
+use the plain element potentials (Hg, Cd, Se, Te, C, N, P, H), as OC25 does.
+Record their `TITEL` lines with the labels. Check reference convergence
+before generating the production labels. The labels omit spin–orbit coupling,
+which these energies and forces don't need.
 
-Both UMA members start each fit from the original OC25 checkpoint and train
+All four UMA members start each fit from the original OC25 checkpoint and train
 on cumulative accepted labels with the existing 20:2 energy and force loss.
 The example retains the foundation elemental references. Check PAW and energy
 conventions before comparing absolute energies. The first fit uses bootstrap

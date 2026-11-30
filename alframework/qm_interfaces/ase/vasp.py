@@ -12,19 +12,21 @@ from .generic import ase_label_source
 
 _CELL_SPACING = 'kpoint_spacing_A_inv'
 _SLAB_SPACING = 'slab_kspacing_A_inv'
+# The Open Catalyst rule: round(length / |a|) points along each periodic axis, as fairchem's
+# calculate_surface_k_points writes them for OC20 and OC25 with a length of 40 Å.
+_KPOINT_LENGTH = 'kpoint_length_A'
 _CELL_AXES = ('a', 'b', 'c')
 
 
 def _kpoint_spacing(config):
-    setting = _CELL_SPACING
-    spacing = config.get(setting)
-    if spacing is None:
-        setting = _SLAB_SPACING
-        spacing = config.get(setting)
-    elif config.get(_SLAB_SPACING) is not None:
-        raise ValueError(f'{_CELL_SPACING} cannot be combined with {_SLAB_SPACING}.')
-    if spacing is None:
+    """The one per-structure mesh setting in use, and its value, or ``(None, None)``."""
+    chosen = [name for name in (_CELL_SPACING, _SLAB_SPACING, _KPOINT_LENGTH) if config.get(name) is not None]
+    if len(chosen) > 1:
+        raise ValueError(f'{chosen[0]} cannot be combined with {chosen[1]}.')
+    if not chosen:
         return None, None
+    setting, = chosen
+    spacing = config[setting]
     if isinstance(spacing, bool) or not isinstance(spacing, (int, float)) or not np.isfinite(spacing) or spacing <= 0:
         raise ValueError(f'{setting} must be a finite positive number.')
     options = config['input']
@@ -70,16 +72,30 @@ def _slab_dipole_center(atoms, metadata):
     return [0.5, 0.5, float(center % 1)]
 
 
+def _length_kpoints(atoms, length, vacuum_axes):
+    """``max(1, round(length / |a_i|))`` points along each lattice vector, and one along vacuum axes."""
+    cell = atoms.cell
+    if not atoms.pbc.all() or not np.isfinite(cell.array).all() or cell.volume == 0:
+        raise ValueError(f'{_KPOINT_LENGTH} requires a full periodic cell.')
+    _check_vacuum_axes(vacuum_axes)
+    return [1 if axis in vacuum_axes else max(1, round(length / size))
+            for axis, size in zip(_CELL_AXES, cell.lengths())]
+
+
+def _check_vacuum_axes(vacuum_axes):
+    if (not isinstance(vacuum_axes, (list, tuple))
+            or any(not isinstance(axis, str) or axis not in _CELL_AXES for axis in vacuum_axes)
+            or len(set(vacuum_axes)) != len(vacuum_axes)):
+        raise ValueError("vacuum_axes must be a list of distinct lattice axes chosen from 'a', 'b', and 'c'.")
+
+
 def _spacing_kpoints(atoms, setting, spacing, vacuum_axes):
     cell = atoms.cell
     if not atoms.pbc.all() or not np.isfinite(cell.array).all() or cell.volume == 0:
         raise ValueError(f'{setting} requires a full periodic cell.')
     if setting == _SLAB_SPACING and not np.allclose(cell.angles()[:2], 90, rtol=0, atol=1e-5):
         raise ValueError(f'{setting} requires c to be perpendicular to a and b.')
-    if (not isinstance(vacuum_axes, (list, tuple))
-            or any(not isinstance(axis, str) or axis not in _CELL_AXES for axis in vacuum_axes)
-            or len(set(vacuum_axes)) != len(vacuum_axes)):
-        raise ValueError("vacuum_axes must be a list of distinct lattice axes chosen from 'a', 'b', and 'c'.")
+    _check_vacuum_axes(vacuum_axes)
     reciprocal_lengths = 2 * np.pi * np.linalg.norm(cell.reciprocal(), axis=1)
     return [1 if axis in vacuum_axes else max(1, int(np.ceil(length / spacing)))
             for axis, length in zip(_CELL_AXES, reciprocal_lengths)]
@@ -111,7 +127,9 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
         if 'kpoints' in metadata:
             raise ValueError(f'{setting} cannot be combined with molecule metadata kpoints.')
         vacuum_axes = ('c',) if setting == _SLAB_SPACING else metadata.get('vacuum_axes', ())
-        inputs.update(kpts=_spacing_kpoints(atoms, setting, spacing, vacuum_axes), gamma=True)
+        mesh = (_length_kpoints(atoms, spacing, vacuum_axes) if setting == _KPOINT_LENGTH
+                else _spacing_kpoints(atoms, setting, spacing, vacuum_axes))
+        inputs.update(kpts=mesh, gamma=True)
     elif 'kpoints' in metadata:
         inputs['kpts'] = metadata['kpoints']
     if _slab_dipole_enabled(qm_config) and 'surface_builder' in metadata:
@@ -126,7 +144,8 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     Args:
         molecule_object (MoleculesObject): An object from the class MoleculesObject.
         QM_config (dict): The QM configuration: ``QM_run_command``, the VASP calculator's ``input`` settings,
-                          and optional ``kpoint_spacing_A_inv`` and ``slab_dipole_correction``.
+                          and optional ``kpoint_spacing_A_inv`` or ``kpoint_length_A``, and
+                          ``slab_dipole_correction``.
         QM_scratch_dir (str): Directory under which each molecule gets its own calculation directory.
         properties_list (dict): Dict whose keys are the properties that we would like ASE to extract from the OUTCAR
                                 file and that will be stored in the database.

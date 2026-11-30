@@ -107,6 +107,13 @@ one atom. The ensemble score for one atom is the norm of the three force
 component standard deviations across the unbiased member predictions.
 The cutoff above is illustrative and has units of eV/Å.
 
+For structures with explicit ASE tags, ``"force_atoms": {"tags": [1, 2]}``
+selects every atom with either tag. The surface and quantum dot builders assign
+these tags to the exposed substrate and adsorbates, respectively, and tag the
+remaining substrate ``0``. The selection follows the
+tags in each structure's atom order. Every structure must have explicit tags
+and at least one matching atom. See :doc:`../examples/surface_training`.
+
 For NTK, use ``ntk_force_selected_max`` with the same selector and an exact atom
 score provider. The prepared HIPPYNN sampler has a mode that computes only
 the selected atoms' sensitivity rows. Both methods evaluate the full structure

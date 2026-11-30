@@ -183,4 +183,12 @@ on cumulative accepted labels with the existing 20:2 energy and force loss.
 The example retains the foundation elemental references. Check PAW and energy
 conventions before comparing absolute energies. The first fit uses bootstrap
 labels. Later generations drive fixed-cell batched TorchSim trajectories.
-Adjust the acquisition thresholds if ordinary MD finds too few eligible frames.
+ALF ranks frames by the largest per-atom force disagreement on the exposed
+substrate and ligand (ASE tags `1` and `2`). Trajectories continue after
+crossing the `0.20 eV/Å` cutoff, subject to the runtime geometry screens.
+A frame is also eligible when any atom's force disagreement exceeds
+`3 × Fscut` (`0.9 eV/Å`), so the rest of the slab is still monitored.
+ALF retains the highest-scoring eligible frame per trajectory and labels up
+to two frames from each cohort of four. VASP labels all atoms, and fine-tuning
+uses all reference forces. Check how often cohorts fill both label slots in a
+short pilot and adjust the cutoff before scaling.

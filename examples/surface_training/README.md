@@ -270,16 +270,25 @@ on cumulative accepted labels with the existing 20:2 energy and force loss.
 The pilot retains the foundation elemental references. Check PAW and energy
 conventions before comparing absolute energies. The first fit uses bootstrap
 labels. Later generations drive fixed-cell batched TorchSim trajectories.
-Adjust the acquisition thresholds if ordinary MD finds too few eligible frames.
+ALF ranks frames by the largest per-atom force disagreement on the exposed
+substrate and ligand (ASE tags `1` and `2`). Trajectories continue after
+crossing the `0.20 eV/Å` cutoff, subject to the runtime geometry screens.
+ALF retains the highest-scoring eligible frame per trajectory and labels up
+to two frames from each cohort of four. VASP labels all atoms, and fine-tuning
+uses all reference forces. Check how often cohorts fill both label slots in a
+short pilot and adjust the cutoff before scaling.
 
 ### Chalcogenide benchmarks
 
-The optional benchmark commands use the same ALF builder inputs for balanced,
-independent panels. The fixed pool uses additional geometries from training
-compositions. The held-out panel uses independent geometries from those same
-compositions and every sampled HgSe geometry. Score the same reference labels at
-each checkpoint. From the repository root, with `RUN` pointing to the
-directory containing your master and its input files:
+Use the same independent holdout labels to score the pretrained UMA model,
+the bootstrap ensemble, and the last trained ensemble from the campaign.
+The evaluator reports force MAE per component for the ligand, exposed
+substrate, and slab interior, and relative placement energy errors within
+each material–ligand pair. Report in-composition and HgSe holdouts separately.
+Keep the holdout labels outside the training directories.
+
+From the repository root, set `RUN` to the directory containing your master
+and its input files.
 
 ```bash
 python -m examples.surface_training.chalcogenide label "$RUN" holdout holdout.extxyz
@@ -288,21 +297,14 @@ python -m examples.surface_training.chalcogenide score holdout.extxyz /path/to/u
 python -m examples.surface_training.chalcogenide score holdout.extxyz "$RUN/runs/chalcogenide_oc25/models/model-0000"
 ```
 
-For a fixed-pool comparison, use a separate run directory with the same
-configuration and bootstrap shard. Label the same number of additional
-structures as the active-learning run accepts. Write those labels to the
-second run's HDF5 directory with `label RUN fixed OUTPUT.h5 --count N`, then
-use `--test_ml` to fit to both shards. Keep all holdout labels outside the
-training directories.
+Repeat `score` with the last trained model directory. For each ensemble,
+record how many accepted labels it trained on. Labels that finish while a
+campaign is stopping can be stored after the final fit.
 
 Use `chalcogenide md RUN OUTPUT --frame 0 --seed 42` to generate the VASP
 reference trajectory. Pass a UMA file or ensemble with `--checkpoint` to run
 the corresponding model trajectory from the same start. The `trajectory`
 subcommand reports donor distance and tilt percentiles from the saved frames.
-Use `sample RUN MODEL OUTPUT --udd-weight -0.1` for a separate ordinary versus
-UDD batch on the same held-out starts. The negative coefficient lowers the
-biased energy in high-disagreement regions. Check stability and bias strength
-on a short pilot before extending the sampling budget.
 
 ## Extend the low-index facet coverage
 

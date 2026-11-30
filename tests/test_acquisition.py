@@ -211,7 +211,9 @@ def test_invalid_settings_are_rejected(block, error):
 
 
 @pytest.mark.parametrize("selector", [{"indices": []}, {"indices": [0, 0]}, {"indices": [True]},
-                                      {"indices": [-1]}, {"indices": [0], "array": "active_site"}])
+                                      {"indices": [-1]}, {"indices": [0], "array": "active_site"},
+                                      {"tags": []}, {"tags": [1, 1]}, {"tags": [True]}, {"tags": [1.0]},
+                                      {"tags": "1"}, {"tags": [1], "indices": [0]}])
 def test_invalid_force_atom_settings(selector):
     with pytest.raises(ValueError, match="acquisition.force_atoms"):
         acquisition_settings({**CONFIG, "acquisition": {"force_atoms": selector}})
@@ -231,6 +233,45 @@ def test_resolving_force_atoms_validates_each_trajectory():
     atoms.new_array("active_site", np.zeros(3, dtype=bool))
     with pytest.raises(ValueError, match="trajectory 'water'.*selects no atoms"):
         acquisition.resolve_force_atom_indices({"array": "active_site"}, atoms, "water")
+
+
+@pytest.mark.parametrize("tags, order, expected", [([0, 1, 1], [2, 0, 1], (0, 2)),
+                                                   ([0, 1, 2], [0, 2, 1], (1, 2))])
+def test_force_tag_selection_follows_the_slab_atom_order(tags, order, expected):
+    atoms = WATER.copy()
+    atoms.set_tags(tags)
+    settings = acquisition_settings({**CONFIG, "acquisition": {"force_atoms": {"tags": [1, 2]}}})
+    indices = acquisition.resolve_force_atom_indices(settings["force_atoms"], atoms[order], "slab")
+    assert indices == expected
+
+
+def test_force_tag_selection_reports_missing_tags_or_matches():
+    atoms = WATER.copy()
+    with pytest.raises(ValueError, match="trajectory 'slab'.*no explicit ASE tags"):
+        acquisition.resolve_force_atom_indices({"tags": (0,)}, atoms, "slab")
+    atoms.set_tags([0, 0, 0])
+    with pytest.raises(ValueError, match="trajectory 'slab'.*select no atoms"):
+        acquisition.resolve_force_atom_indices({"tags": (1, 2)}, atoms, "slab")
+
+
+def test_force_tag_selection_can_change_rank_without_changing_interface_scores():
+    atoms = WATER.copy()
+    atoms.set_tags([0, 1, 2])
+    interface = acquisition.resolve_force_atom_indices({"tags": (1, 2)}, atoms, "adslab")
+    all_atoms = acquisition.resolve_force_atom_indices({"tags": (0, 1, 2)}, atoms, "adslab")
+    signal = acquisition.ENSEMBLE_FORCE_SELECTED
+    scores = []
+    for values in ((4., 1., 1.), (1., 2., 3.)):
+        forces = np.zeros((2, 3, 3))
+        forces[0, :, 0] = values
+        forces[1, :, 0] = -forces[0, :, 0]
+        broad, focused = {}, {}
+        full = acquisition.selected_force_diagnostics(broad, (signal,), all_atoms, member_forces=forces)
+        local = acquisition.selected_force_diagnostics(focused, (signal,), interface, member_forces=forces)
+        np.testing.assert_array_equal(local["selected_force_uncertainty"][signal],
+                                      full["selected_force_uncertainty"][signal][list(interface)])
+        scores.append((broad[signal], focused[signal]))
+    assert scores[0][0] > scores[1][0] and scores[0][1] < scores[1][1]
 
 
 def test_selected_force_and_total_energy_are_independent_triggers():

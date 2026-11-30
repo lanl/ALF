@@ -115,7 +115,13 @@ def score(labels, checkpoint, device):
     else:
         from perovskite_benchmark import score as score_frames
 
-    return score_frames(read(labels, index=':'), uma_calculator(checkpoint, device))
+    frames = read(labels, index=':')
+    calculator = uma_calculator(checkpoint, device)
+    return {name: score_frames(panel, calculator, by_surface_tag=True)
+            for name, panel in (
+                ('in_composition', [a for a in frames if a.info['composition'] != 'HgSe']),
+                ('hgse', [a for a in frames if a.info['composition'] == 'HgSe']),
+            )}
 
 
 def matched_trajectory(run, output, *, checkpoint, frame, seed, steps, temperature, device):

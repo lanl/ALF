@@ -33,4 +33,7 @@ SMILES. HgSe has a separate builder config for evaluation. Each decorated
 slab has 151 atoms, with a substrate thickness of 17.1–18.3 Å in a 48 Å
 cell. The same master runs VASP labeling, iterative UMA OC25 fine-tuning,
 and batched TorchSim dynamics with a fixed cell and all atoms mobile.
-The README covers the inputs and benchmark comparisons.
+ALF ranks frames by the largest per-atom force disagreement on the ligand
+and exposed substrate. Trajectories continue after crossing the cutoff, and
+ALF selects up to two frames per cohort of four trajectories. VASP labels
+the entire structure. The README covers the inputs and holdout evaluation.

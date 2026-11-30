@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from ase import Atoms
 from ase.calculators.calculator import Calculator, all_changes
 from ase.calculators.singlepoint import SinglePointCalculator
 from ase.io import read
@@ -16,6 +17,7 @@ from examples.molecular_excited_states import evaluate, prepare, qualify
 from examples.surface_training.custom_modules import perovskite_training_builder_task
 from examples.surface_training import perovskite_benchmark as benchmark
 from examples.surface_training import perovskite_bulk as bulk
+from tests.helpers.fakes import FixedCalculator
 
 
 def test_four_relaxed_end_members_and_separate_ordered_alloy(tmp_path, monkeypatch):
@@ -353,3 +355,15 @@ def test_chalcogenide_label_refuses_output_in_the_training_directory(chalcogenid
     run, master, _ = chalcogenide_example
     with pytest.raises(ValueError, match='outside the active training directory'):
         label(run, 'holdout', run / master['h5_path'].format(10))
+
+
+def test_chalcogenide_force_errors_are_separated_by_surface_tag():
+    atoms = Atoms('CdSeN', positions=[[0, 0, 0], [0, 0, 2], [0, 0, 3.5]], tags=[0, 1, 2])
+    atoms.info['material'] = 'CdSe_methylamine'
+    forces = np.repeat([[3.], [2.], [1.]], 3, axis=1)
+    atoms.calc = SinglePointCalculator(atoms, energy=1.0, forces=forces)
+    calculator = FixedCalculator(1.0, np.zeros((3, 3)))
+    report, = benchmark.score([atoms], calculator, by_surface_tag=True).values()
+    assert report['adsorbate_error_eV_A'] == 1.0
+    assert report['exposed_substrate_error_eV_A'] == 2.0
+    assert report['slab_interior_error_eV_A'] == 3.0

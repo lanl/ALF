@@ -106,30 +106,37 @@ def label_heldout(frames, qm_config, scratch):
         yield atoms
 
 
-def score(frames, calculator, near_radius=3.5):
+def score(frames, calculator, near_radius=3.5, *, by_surface_tag=False):
     """Compare forces and relative energies within fixed compositions."""
     groups = defaultdict(list)
     for reference in frames:
         predicted = reference.copy()
         predicted.calc = calculator
         error = np.abs(predicted.get_forces() - reference.get_forces())
-        adsorbate = np.flatnonzero(reference.get_tags() == 2)
+        tags = reference.get_tags()
+        adsorbate = np.flatnonzero(tags == 2)
         if not len(adsorbate):
             raise ValueError('The held-out frames must identify adsorbate atoms with ASE tag 2.')
-        substrate = np.flatnonzero(reference.get_tags() != 2)
+        substrate = np.flatnonzero(tags != 2)
         close = np.zeros(len(reference), dtype=bool)
         for anchor in adsorbate:
             close[substrate] |= reference.get_distances(anchor, substrate, mic=True) <= near_radius
         if not np.any(close):
             raise ValueError('The near-adsorbate region contains no substrate atoms.')
         key = (reference.info['material'], reference.get_chemical_formula())
-        groups[key].append(dict(
+        case = dict(
             reference_eV=reference.get_potential_energy(), model_eV=predicted.get_potential_energy(),
             site_metal=reference.info.get('site_metal'),
             adsorbate_error_eV_A=error[adsorbate].mean(),
             near_slab_error_eV_A=error[close].mean(),
             all_force_error_eV_A=error.mean(),
-        ))
+        )
+        if by_surface_tag:
+            for name, tag in (('exposed_substrate', 1), ('slab_interior', 0)):
+                if not np.any(tags == tag):
+                    raise ValueError(f'The held-out frames must identify {name} atoms with ASE tag {tag}.')
+                case[f'{name}_error_eV_A'] = float(error[tags == tag].mean())
+        groups[key].append(case)
     report = {}
     for key, cases in groups.items():
         reference_site = min(cases, key=lambda case: case['reference_eV'])
@@ -151,7 +158,7 @@ def score_subset(cases):
                      if case['relative_energy_error_eV'] is not None]
     return dict(frames=len(cases), relative_energy_MAE_eV=float(np.mean(energy_errors)) if energy_errors else None,
                 **{key: float(np.mean([case[key] for case in cases]))
-                   for key in ('adsorbate_error_eV_A', 'near_slab_error_eV_A', 'all_force_error_eV_A')})
+                   for key in cases[0] if key.endswith('_error_eV_A')})
 
 
 def summarize_trajectory(frames):

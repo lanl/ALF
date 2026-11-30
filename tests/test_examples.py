@@ -130,6 +130,22 @@ def test_multi_builder_alchemi_config_differs_only_in_engine():
     assert alchemi == torchsim
 
 
+def test_chalcogenide_example_selects_interface_frames_from_continued_trajectories():
+    folder = ROOT / "examples" / "surface_training"
+    master = read(folder / "master_chalcogenide_uma.json")
+    sampler = read(folder / master["sampler_config_path"])
+    settings = acquisition_settings(sampler)
+
+    assert settings["force_atoms"] == {"tags": (1, 2)}
+    assert settings["selected_force_signals"] == ("ensemble_force_selected_max",)
+    assert settings["trajectory_policy"] == "continue"
+    assert settings["selection"]["mode"] == "cohort_top_k"
+    assert settings["selection"]["cohort_size"] == 4
+    assert settings["selection"]["k"] == 2
+    assert settings["selection"]["max_candidates_per_trajectory"] == 1
+    assert sampler["anomaly_check"]["enabled"]
+
+
 @pytest.mark.parametrize("name", ["qm_config_teacher_mace.json", "qm_config_teacher_uma.json"])
 def test_teacher_water_configs_are_valid(name, tmp_path):
     from alframework.qm_interfaces.teacher_interface import validate_teacher_config

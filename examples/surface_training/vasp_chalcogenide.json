@@ -1,6 +1,6 @@
 {
   "QM_run_command": "vasp_std",
-  "kpoint_length_A": 40,
+  "kpoint_spacing_A_inv": 0.2,
   "input": {
     "xc": "RPBE",
     "ivdw": 11,

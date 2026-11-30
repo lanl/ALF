@@ -192,9 +192,9 @@ python -m alframework --master master_chalcogenide_uma.json
 The VASP reference follows the OC25 dataset that the UMA `oc25` task was
 trained on: RPBE-D3 with zero damping, no spin polarization, 400 eV,
 `PREC = Normal`, `LASPH = .TRUE.`, and a slab dipole correction. Its
-k-points follow the Open Catalyst rule, `kpoint_length_A: 40`, which gives
-round(40 Å / |a|) points along each in-plane vector and one along the vacuum
-axis, on a Γ-centered mesh. These slabs get 2 × 3 × 1. It differs from OC25
+Γ-centered mesh uses a reciprocal spacing of 0.2 Å⁻¹ in plane and one point
+along the vacuum axis. That gives 2 × 3 × 1 for these slabs, the same mesh as
+the OC25 dataset. It differs from OC25
 where accuracy matters more than a match: Gaussian smearing of 0.05 eV,
 `LREAL = .FALSE.`, and `EDIFF = 1e-5`. It uses `AMIN = 0.01` to damp charge
 sloshing during electronic convergence. [VASP dipole correction guide](https://vasp.at/wiki/LDIPOL)
@@ -215,8 +215,11 @@ labels. Later generations drive fixed-cell batched TorchSim trajectories.
 ALF ranks frames by the largest per-atom force disagreement on the exposed
 substrate and ligand (ASE tags `1` and `2`). Trajectories continue after
 crossing the `0.20 eV/Å` cutoff, subject to the runtime geometry screens.
-A frame is also eligible when any atom's force disagreement exceeds
-`3 × Fscut` (`0.9 eV/Å`), so the rest of the slab is still monitored.
+A frame is also eligible when the largest force component disagreement on
+any atom (`force_max`) exceeds `3 × Fscut` (`0.9 eV/Å`), so the rest of the
+slab is still monitored. That signal is one component's spread, where the
+interface score is the norm of an atom's three, so the same atom can score up
+to √3 higher on the interface term.
 ALF retains the highest-scoring eligible frame per trajectory and labels up
 to two frames from each cohort of four. VASP labels all atoms, and fine-tuning
 uses all reference forces. Check how often cohorts fill both label slots in a

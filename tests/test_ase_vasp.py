@@ -59,33 +59,28 @@ def test_slab_mesh_uses_reciprocal_lengths_and_keeps_one_point_through_vacuum(h2
     assert _spacing_kpoints(h2_atoms, 'kpoint_spacing_A_inv', 0.18, ['c']) == [3, 5, 1]
 
 
-def test_vasp_kpoint_length_follows_the_open_catalyst_rule():
+def test_chalcogenide_example_mesh_is_two_by_three_on_every_slab():
+    import json
+    from pathlib import Path
+
     from ase import Atoms
 
     from alframework.qm_interfaces.ase.vasp import vasp_input_for_structure
 
-    slab = Atoms('Cu', positions=[[0, 0, 0]], cell=[17.11, 12.1, 48.0], pbc=True)
-    config = {'kpoint_length_A': 40, 'input': {}}
-    # round(40 / 17.11) = 2 and round(40 / 12.1) = 3, as fairchem's calculate_surface_k_points gives.
-    assert vasp_input_for_structure(slab, config, {'vacuum_axes': ['c']})['kpts'] == [2, 3, 1]
-    assert vasp_input_for_structure(slab, config, {'vacuum_axes': ['c']})['gamma'] is True
-    bulk = Atoms('Cu', positions=[[0, 0, 0]], cell=[3.6, 3.6, 3.6], pbc=True)
-    assert vasp_input_for_structure(bulk, config, {})['kpts'] == [11, 11, 11]
-    long = Atoms('Cu', positions=[[0, 0, 0]], cell=[90.0, 12.1, 48.0], pbc=True)
-    assert vasp_input_for_structure(long, config, {'vacuum_axes': ['c']})['kpts'] == [1, 3, 1]
+    config = json.loads((Path(__file__).parents[1] / 'examples' / 'surface_training'
+                         / 'vasp_chalcogenide.json').read_text())
+    # The (110) cells of CdSe, CdTe, HgTe and HgSe, and the CdTe cell 3% larger after relaxation.
+    for a, b in ((17.11, 12.10), (18.33, 12.96), (18.27, 12.92), (17.23, 12.18), (18.88, 13.35)):
+        slab = Atoms('Cu', positions=[[0, 0, 0]], cell=[a, b, 48.0], pbc=True)
+        inputs = vasp_input_for_structure(slab, config, {'vacuum_axes': ['c']})
+        assert inputs['kpts'] == [2, 3, 1] and inputs['gamma'] is True
 
 
-@pytest.mark.parametrize('config, message', [
-    ({'kpoint_length_A': 40, 'kpoint_spacing_A_inv': 0.15, 'input': {}}, 'cannot be combined with'),
-    ({'kpoint_length_A': 40, 'input': {'kpts': [2, 2, 1]}}, 'cannot be combined with input.kpts'),
-    ({'kpoint_length_A': 40, 'input': {'gamma': False}}, 'Gamma-centered'),
-    ({'kpoint_length_A': 0, 'input': {}}, 'finite positive'),
-])
-def test_vasp_kpoint_length_refuses_conflicting_settings(config, message):
+def test_vasp_kpoint_spacing_refuses_a_second_mesh_setting():
     from alframework.qm_interfaces.ase.vasp import validate_vasp_config
 
-    with pytest.raises(ValueError, match=message):
-        validate_vasp_config(config)
+    with pytest.raises(ValueError, match='cannot be combined with'):
+        validate_vasp_config({'kpoint_spacing_A_inv': 0.2, 'slab_kspacing_A_inv': 0.2, 'input': {}})
 
 
 @pytest.mark.parametrize('setting', ['kpoint_spacing_A_inv', 'slab_kspacing_A_inv'])

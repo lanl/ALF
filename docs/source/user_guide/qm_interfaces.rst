@@ -113,12 +113,7 @@ sets ``vacuum_axes`` to ``["c"]``, so one run can label both bulk cells and slab
 The spacing is recorded in label provenance and the mesh is written to
 ``KPOINTS`` in the calculation directory.
 
-Alternatively, set ``kpoint_length_A`` to use the Open Catalyst rule:
-``max(1, round(L / |a|))`` points along each lattice vector, with ``L`` in Å, and one point
-along ``vacuum_axes``, on a Γ-centered mesh. ``40`` reproduces the meshes of the OC20 and
-OC25 datasets, which matters when labels should match a UMA Open Catalyst task.
-
-Use either ``kpoint_spacing_A_inv``, ``kpoint_length_A``, a fixed ``input.kpts``, or VASP's
+Use either ``kpoint_spacing_A_inv``, a fixed ``input.kpts``, or VASP's
 ``input.kspacing``. The ALF spacing option also requires you to omit
 per-structure ``kpoints``. The older ``slab_kspacing_A_inv`` option always
 uses one point along ``c`` and requires ``c`` to be perpendicular to the slab plane.

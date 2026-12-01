@@ -453,7 +453,7 @@ if status['current_model_id'] < 0:
     else:
         print("Bootstrap network failed to train")
         print("User Investigation Required")
-        exit()
+        sys.exit(1)
 
 
 ##################################

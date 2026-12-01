@@ -180,7 +180,7 @@ def test_a_coordinator_run_records_its_alf_version(tmp_path, arguments, recorded
 
     coordinator = start_coordinator(tmp_path, "fails_to_train" if recorded else "trains", arguments=arguments)
     output, _ = coordinator.communicate(timeout=120)
-    assert coordinator.returncode == 0, output
+    assert coordinator.returncode == int(recorded), output  # The run fails its first training.
     assert any(line.startswith(f"ALF {alframework.__version__}") for line in output.splitlines()), output
     record = tmp_path / "alf_versions.jsonl"
     assert record.exists() is recorded
@@ -203,7 +203,7 @@ def assert_cleaned_up(tmp_path):
     "ml_task,arguments,expected_code,expected_output",
     [
         ("trains", ["--test_ml"], 0, "New Model: 0000"),
-        ("fails_to_train", [], 0, "Bootstrap network failed to train"),
+        ("fails_to_train", [], 1, "Bootstrap network failed to train"),
         ("crashes", [], 1, "mock training error"),
     ],
     ids=["test_ml", "failed_bootstrap_training", "uncaught_error"],

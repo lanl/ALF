@@ -13,7 +13,6 @@
 "Fscut":0.044,
 "meta_dir":"sampling/",
 "use_potential_specific_code":"neurochem",
-"ase_calculator":"alframework.ml_interfaces.neurochem_interface.NeuroChemCalculator",
-"ase_calculator_options":null
+"ase_calculator":"alframework.ml_interfaces.neurochem_interface.NeuroChemCalculator"
 }
 

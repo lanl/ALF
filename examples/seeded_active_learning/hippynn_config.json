@@ -17,7 +17,7 @@
             },
 "cell_key":null,
 "force_key":"forces",
-"hippynn_order":"vector",
+"hipnn_order":"vector",
 "energy_mae_loss_weight":1e2,
 "energy_rmse_loss_weight":1e2,
 "force_mae_loss_weight":1.0,

@@ -332,6 +332,10 @@ During a run, ALF writes a standard set of outputs:
      - Optional run report, with ``run_report`` true or from ``python -m alframework.tools.run_report``.
    * - ``coordinator_memory.csv``
      - Optional samples of the coordinator's memory, with ``coordinator_memory_sample``.
+   * - ``alf_versions.jsonl``
+     - One line each time the coordinator starts the run: the time, ALF's version and, when ALF
+       runs from a git checkout, its commit and whether tracked files had uncommitted changes.
+       The coordinator also prints the version when it starts, and the run report lists every start.
 
 If ``status.txt`` exists, ALF restarts from it. If no status file exists, ALF
 checks existing model and HDF5 paths to decide whether to bootstrap, start from

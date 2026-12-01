@@ -1,7 +1,13 @@
+import re
+
 import setuptools
 
 with open("README.md", "r") as fh:
     long_description = fh.read()
+
+# Read without importing alframework, which sets up the GPU environment when imported.
+with open("alframework/__init__.py") as fh:
+    version = re.search(r'^__version__ = "([^"]+)"$', fh.read(), re.MULTILINE).group(1)
 
 # Required Dependencies
 install_requirements=[
@@ -58,7 +64,7 @@ gpu4pyscf_requirements = ["pyscf", "gpu4pyscf-cuda12x", "cupy-cuda12x"]
 
 setuptools.setup(
     name="alf",
-    version="0.1.0",
+    version=version,
     author="",
     author_email="",
     python_requires=">3.9",

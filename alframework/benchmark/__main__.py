@@ -215,7 +215,8 @@ def report(records, args, memory, visible, run):
               f'{s["structures_per_second"]:.0f} MD steps/s in total; "batching": {{"batch_size": '
               f'{s["trajectories_per_gpu"]}}} and "parallel_samplers": {s["parallel_samplers"]} for '
               f'{s["sampler_gpus"]} sampler GPU(s).')
-    environment = dict(python=platform.python_version(), platform=platform.platform())
+    from alframework.tools.provenance import alf_source
+    environment = dict(python=platform.python_version(), platform=platform.platform(), **alf_source())
     for package in ('torch', 'hippynn'):
         try:
             environment[package] = __import__(package).__version__

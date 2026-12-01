@@ -210,6 +210,19 @@ def test_a_run_without_records_gets_a_summary_saying_what_was_missing(tmp_path):
     assert len(summary["skipped"]) == len(run_report.FIGURES)
 
 
+def test_the_summary_lists_the_alf_version_of_every_coordinator_start(tmp_path):
+    from alframework.tools import provenance
+
+    run_dir = make_run(tmp_path / "run", with_memory=False)
+    for commit in ("a" * 40, "b" * 40):
+        provenance.record_start(run_dir / "status.txt", {"alf_version": "0.2.0", "alf_commit": commit,
+                                                         "alf_uncommitted_changes": False})
+    run_report.write_report(run_dir, tmp_path / "report")
+    starts = json.loads((tmp_path / "report" / "run_report.json").read_text())["alf_versions"]
+    assert [start["alf_commit"] for start in starts] == ["a" * 40, "b" * 40]
+    assert starts[0]["time"] <= starts[1]["time"]
+
+
 def test_the_command_writes_the_report_into_the_run(tmp_path, capsys):
     run_dir = make_run(tmp_path / "run", with_memory=False)
     run_report.main([str(run_dir)])

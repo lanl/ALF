@@ -16,7 +16,8 @@ It reads the records described in :mod:`alframework.tools.run_records` and write
 - ``run-report-health.png``: GPU memory peaks per stage, the coordinator's memory over the run, and failed tasks;
 - ``run-report-loop.png``: with ``coordinator_loop_path``, how the coordinator's loop divided its time among its
   phases over the run, and how long each pass took;
-- ``run_report.json``: the numbers behind them, with the gaps between stages and the slowest hosts.
+- ``run_report.json``: the numbers behind them, with the gaps between stages, the slowest hosts, and the ALF
+  version and commit each coordinator start used.
 
 A figure whose records are missing is skipped, and the summary lists what was missing. With ``run_report: true``
 in the master config, the coordinator refreshes the report with its progress plots, in a separate process.
@@ -692,6 +693,7 @@ def summary(records):
                                 peak_coordinator_gib=float(memory["coordinator_gib"].max())) if not memory.empty
         else {},
         coordinator_loop=_loop_summary(records["loop"]),
+        alf_versions=records.get("alf_versions", []),
     ))
 
 

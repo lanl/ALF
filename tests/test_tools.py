@@ -252,3 +252,49 @@ def test_hippynn_reads_shards_with_and_without_charge_and_spin(tmp_path):
                                    targets=None, **schema)
     assert len(database.arr_dict["energy"]) == 6
     assert "total_charge" not in database.arr_dict, "structure state isn't a training target"
+
+
+def git_checkout(path):
+    import subprocess
+    path.mkdir()
+    (path / 'tracked.txt').write_text('first\n')
+    for command in (['init', '-q'], ['add', 'tracked.txt'],
+                    ['-c', 'user.name=ALF', '-c', 'user.email=alf@example.invalid', 'commit', '-q', '-m', 'first']):
+        subprocess.run(['git', '-C', str(path), *command], check=True, capture_output=True)
+    return subprocess.run(['git', '-C', str(path), 'rev-parse', 'HEAD'], check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def test_provenance_reads_the_commit_of_a_git_checkout(tmp_path, monkeypatch):
+    import alframework
+    from alframework.tools import provenance
+
+    commit = git_checkout(tmp_path / 'checkout')
+    monkeypatch.setattr(provenance, 'CHECKOUT', tmp_path / 'checkout')
+    assert provenance.alf_source() == {'alf_version': alframework.__version__, 'alf_commit': commit,
+                                       'alf_uncommitted_changes': False}
+    (tmp_path / 'checkout' / 'tracked.txt').write_text('changed\n')
+    assert provenance.alf_source()['alf_uncommitted_changes'] is True
+    assert provenance.describe(provenance.alf_source()) == (
+        f'ALF {alframework.__version__} (commit {commit[:12]}, with uncommitted changes)')
+
+
+def test_provenance_of_an_installed_copy_is_its_version(tmp_path, monkeypatch):
+    import alframework
+    from alframework.tools import provenance
+
+    monkeypatch.setattr(provenance, 'CHECKOUT', tmp_path)
+    assert provenance.alf_source() == {'alf_version': alframework.__version__}
+    assert provenance.describe(provenance.alf_source()) == f'ALF {alframework.__version__}'
+
+
+def test_the_package_version_is_the_one_setup_installs():
+    import subprocess
+    import sys
+
+    import alframework
+
+    root = Path(__file__).resolve().parents[1]
+    output = subprocess.run([sys.executable, 'setup.py', '--version'], cwd=root, check=True, capture_output=True,
+                            text=True).stdout.split()
+    assert output[-1] == alframework.__version__

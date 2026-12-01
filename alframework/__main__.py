@@ -17,7 +17,7 @@ from alframework.tools.data_shards import store_current_data
 from alframework.tools.parsl_tasks import ParslTaskQueue, release_allocations_at_exit, stop_if_executor_failed
 from alframework.tools.serialization import use_data_serializer
 from alframework.tools.files import hold_lock
-from alframework.tools import memory_sampler
+from alframework.tools import memory_sampler, provenance
 from alframework.tools.memory import coordinator_huge_pages
 from alframework.tools.progress_plots import ProgressPlots
 from alframework.tools.h5_parallel import read_shard
@@ -66,6 +66,8 @@ if builder_preview:
 master_config, builder_config, sampler_config = configs.master, configs.builder, configs.sampler
 QM_config, ML_config = configs.QM, configs.ML
 
+alf_source = provenance.alf_source()
+print(provenance.describe(alf_source), flush=True)
 startup = check_workflow(master_config, builder_config, sampler_config, QM_config, ML_config,
                          debug=debug, test_sampler=args.test_sampler, test_qm=args.test_qm)
 if args.check_config:
@@ -75,6 +77,8 @@ if args.check_config:
 # These settings change the running workflow. Apply them only after successful preflight.
 coordinator_huge_pages(master_config)
 hold_lock(master_config['status_path'] + '.lock')
+if not debug:  # A stage test isn't part of the run's history.
+    provenance.record_start(master_config['status_path'], alf_source)
 coordinator_memory_sampler = memory_sampler.start(master_config)
 use_data_serializer(startup.serializer)
 release_allocations_at_exit(parsl.load(startup.parsl_config))

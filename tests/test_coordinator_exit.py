@@ -174,6 +174,21 @@ def test_check_config_warns_about_a_master_key_nothing_reads(tmp_path):
     assert output.count('Nothing in ALF or the configured tasks reads') == 1
 
 
+@pytest.mark.parametrize("arguments,recorded", [([], True), (["--test_ml"], False)], ids=["run", "test_ml"])
+def test_a_coordinator_run_records_its_alf_version(tmp_path, arguments, recorded):
+    import alframework
+
+    coordinator = start_coordinator(tmp_path, "fails_to_train" if recorded else "trains", arguments=arguments)
+    output, _ = coordinator.communicate(timeout=120)
+    assert coordinator.returncode == 0, output
+    assert any(line.startswith(f"ALF {alframework.__version__}") for line in output.splitlines()), output
+    record = tmp_path / "alf_versions.jsonl"
+    assert record.exists() is recorded
+    if recorded:
+        [start] = [json.loads(line) for line in record.read_text().splitlines()]
+        assert start["alf_version"] == alframework.__version__ and "time" in start
+
+
 def parsl_log(tmp_path):
     return next(tmp_path.glob("runinfo/*/parsl.log")).read_text()
 

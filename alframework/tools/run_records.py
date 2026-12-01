@@ -10,6 +10,8 @@ says what it lacks. The records:
 - the members' ``training_summary.json`` and ``lightning_stats`` (``model_path``): one row per member per round;
 - the coordinator memory samples (``coordinator_memory_path``, :mod:`alframework.tools.memory_sampler`);
 - the coordinator's loop passes (``coordinator_loop_path``, :mod:`alframework.tools.loop_timing`).
+- the ALF version and commit of each coordinator start (``alf_versions.jsonl`` beside the status file,
+  :mod:`alframework.tools.provenance`).
 
 A task's *cycle* is the model the run had when the task started: the latest training round finished by then
 (see :func:`assign_cycles`), the same number as a trajectory's ``model``.
@@ -23,6 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from alframework.tools.provenance import RECORD_NAME as VERSIONS, read_starts
 from alframework.tools.task_timeline import read_timeline
 from alframework.tools.tasks import executor_stages
 from alframework.tools.trajectory_summary import COLUMNS as TRAJECTORY_COLUMNS, read_trajectory_summary
@@ -256,7 +259,8 @@ def run_records(run_dir, master_config=None, timeline_dir=None):
                  labels=_resolve(run_dir, master.get('h5_path')),
                  models=_resolve(run_dir, master.get('model_path')),
                  memory=_resolve(run_dir, setting(master, 'coordinator_memory_path', 'coordinator_memory.csv')),
-                 loop=_resolve(run_dir, setting(master, 'coordinator_loop_path')))
+                 loop=_resolve(run_dir, setting(master, 'coordinator_loop_path')),
+                 versions=str(Path(_resolve(run_dir, master.get('status_path', 'status.txt'))).parent / VERSIONS))
     task_table = tasks(paths['timeline'])
     training_table = training(paths['models'])
     finishes = round_finish_times(training_table)
@@ -271,4 +275,5 @@ def run_records(run_dir, master_config=None, timeline_dir=None):
     return dict(paths=paths, tasks=task_table, blocks=blocks, block_waits=block_waits(blocks, task_table),
                 trajectories=trajectories(paths['trajectories']), labels=labels_per_round(paths['labels']),
                 training=training_table, round_finishes=finishes, memory=memory, loop=loop,
+                alf_versions=read_starts(paths['versions']),
                 run_start=float(min(starts)) if starts else None)

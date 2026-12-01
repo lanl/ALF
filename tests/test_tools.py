@@ -288,13 +288,19 @@ def test_provenance_of_an_installed_copy_is_its_version(tmp_path, monkeypatch):
     assert provenance.describe(provenance.alf_source()) == f'ALF {alframework.__version__}'
 
 
-def test_the_package_version_is_the_one_setup_installs():
-    import subprocess
+def test_the_package_version_is_the_one_setup_installs(monkeypatch):
+    import runpy
     import sys
+    import types
 
     import alframework
 
-    root = Path(__file__).resolve().parents[1]
-    output = subprocess.run([sys.executable, 'setup.py', '--version'], cwd=root, check=True, capture_output=True,
-                            text=True).stdout.split()
-    assert output[-1] == alframework.__version__
+    # A stand-in setuptools records what setup.py would install; pip builds with its own, so it may not be installed.
+    installed = {}
+    setuptools = types.ModuleType('setuptools')
+    setuptools.setup = installed.update
+    setuptools.find_packages = lambda **kwargs: []
+    monkeypatch.setitem(sys.modules, 'setuptools', setuptools)
+    monkeypatch.chdir(Path(__file__).resolve().parents[1])
+    runpy.run_path('setup.py')
+    assert installed['version'] == alframework.__version__

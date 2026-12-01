@@ -27,7 +27,9 @@ from tests.helpers.interface_checks import check_ase_calculator_interface, check
     ids=["worker_rank", "explicit_gpu", "explicit_cpu"],
 )
 def test_reactive_sampler_selects_its_device_like_mlmd(monkeypatch, sampler_name, config, rank, expected):
-    fake_torch = SimpleNamespace(cuda=SimpleNamespace(is_available=lambda: True, device_count=lambda: 4))
+    current = []
+    fake_torch = SimpleNamespace(device=str, cuda=SimpleNamespace(is_available=lambda: True, device_count=lambda: 4,
+                                                                  set_device=current.append))
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
     monkeypatch.setenv("PARSL_WORKER_RANK", rank)
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
@@ -44,6 +46,8 @@ def test_reactive_sampler_selects_its_device_like_mlmd(monkeypatch, sampler_name
     with pytest.raises(Loaded):
         getattr(reactive_sampler, sampler_name)(SimpleNamespace(metadata={}), config, "model-{:04d}", 0, 3, 1, 4)
     assert requested == [expected]
+    # A worker's GPU becomes its current device before the models load.
+    assert current == ([expected] if expected.startswith("cuda:") else [])
 
 
 def test_reactive_sampler_fails_without_a_gpu_unless_cpu_is_requested(monkeypatch):

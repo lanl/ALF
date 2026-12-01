@@ -447,6 +447,20 @@ configuration and task, binds the tasks to the Parsl executors, applies the
 starts no Parsl executors and writes no run files, so it can run on a login node
 before a job is submitted. A run checks the same things when it starts.
 
+Settings reach tasks by name, and an optional setting that no key names keeps its
+default, so a misspelled key would be ignored without notice. The check therefore
+warns about top-level keys in the master, builder, sampler, QM, and ML configs
+that neither ALF nor the configured tasks read, and names the closest setting:
+
+.. code-block:: text
+
+   Warning: Nothing in ALF or the configured tasks reads these keys in mlmd_config.json
+   (sampler configuration), so they have no effect: 'min_tme' (did you mean 'min_time'?).
+
+A key counts as read when ALF's source, a configured task's module, or a Python
+file beside that module names it. Nested blocks, such as a calculator's ``input``,
+aren't checked. The warning never stops a run.
+
 .. _stage-test-commands:
 
 Stage Test Commands

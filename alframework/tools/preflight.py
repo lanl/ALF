@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from alframework.samplers.acquisition import SINGLE_MEMBER, uses_spread
-from alframework.tools import config, memory
+from alframework.tools import config, config_keys, memory
 from alframework.tools.bootstrap import bootstrap_spare_count
 from alframework.tools.builder_outputs import builder_width, builds_batches
 from alframework.tools.capabilities import require, validate_task_config
@@ -128,6 +128,9 @@ def reapply_settings(configs, scaling, derived):
 def check_workflow(master, builder_config, sampler_config, qm_config, ml_config, *, debug=False,
                    test_sampler=False, test_qm=False):
     """Validate the loaded configuration and return the tasks and settings for runtime."""
+    # The keys as written, before scaling and sizing add theirs.
+    written = dict(zip(config_keys.ROLES, (dict(master), dict(builder_config), dict(sampler_config),
+                                            dict(qm_config), dict(ml_config))))
     scaling = apply_scaling(master, sampler_config, ml_config)
     if scaling:
         print(describe_scaling(scaling), flush=True)
@@ -154,6 +157,9 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
                                 for key in ('builder_task', 'sampler_task', 'QM_task', 'ML_task'))
     validate_task_config(builder, builder_config, master)
     validate_task_config(sampler, sampler_config, master)
+    for line in config_keys.describe(config_keys.unread_keys(written, config_keys.read_names((builder, sampler, qm, ml))),
+                                     master):
+        print('Warning: ' + line, flush=True)
 
     sizing, derived = resolve_sizing(master, sampler_config, qm_config, executors, builder, sampler, ml_config, ml)
     if sizing:

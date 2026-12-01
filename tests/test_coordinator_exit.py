@@ -164,6 +164,16 @@ def test_check_config_never_starts_the_run(tmp_path, extra, error):
         path.name for path in tmp_path.iterdir()}
 
 
+def test_check_config_warns_about_a_master_key_nothing_reads(tmp_path):
+    coordinator = start_coordinator(tmp_path, 'trains', arguments=['--check_config'], trained_labels=False,
+                                    master_extra={'target_queued_qm': 5})
+    output, _ = coordinator.communicate(timeout=120)
+    assert coordinator.returncode == 0, output
+    assert ("Warning: Nothing in ALF or the configured tasks reads these keys in the master configuration, so they "
+            "have no effect: 'target_queued_qm' (did you mean 'target_queued_QM'?).") in output
+    assert output.count('Nothing in ALF or the configured tasks reads') == 1
+
+
 def parsl_log(tmp_path):
     return next(tmp_path.glob("runinfo/*/parsl.log")).read_text()
 

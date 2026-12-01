@@ -14,7 +14,9 @@ import pytest
 
 from alframework.qm_interfaces.pyscf.gpu4pyscf import validate_gpu4pyscf_config
 from alframework.samplers.acquisition import acquisition_settings
+from alframework.tools import config_keys
 from alframework.tools.batching import batching_settings
+from alframework.tools.config import load_workflow_configs
 from alframework.tools.labeling_coordinator import labeling_batch_settings
 from alframework.tools.sampler_coordinator import driver_settings
 from alframework.tools.sizing import apply_sizing, derive_sizing, sizing_block
@@ -90,6 +92,23 @@ def test_example_tasks_can_be_imported(path, monkeypatch):
         else:
             loaded = importlib.import_module(module)
         assert callable(getattr(loaded, name))
+
+
+@pytest.mark.parametrize("path", MASTERS, ids=lambda p: str(p.relative_to(ROOT / "examples")))
+def test_example_configs_have_no_key_that_nothing_reads(path, monkeypatch):
+    monkeypatch.syspath_prepend(str(path.parent))
+    monkeypatch.delitem(sys.modules, "custom_modules", raising=False)
+    tasks = []
+    for field in TASKS:
+        module, name = read(path)[field].rsplit(".", 1)
+        if module == "alframework.ml_interfaces.neurochem_interface":
+            loaded = import_neurochem_with_fake_backend(monkeypatch)
+        else:
+            loaded = importlib.import_module(module)
+        tasks.append(getattr(loaded, name))
+    configs = load_workflow_configs(str(path), base=str(path.parent))
+    written = dict(zip(config_keys.ROLES, (configs.master, configs.builder, configs.sampler, configs.QM, configs.ML)))
+    assert config_keys.describe(config_keys.unread_keys(written, config_keys.read_names(tasks)), configs.master) == []
 
 
 @pytest.mark.parametrize("name", ["mlmd_config.json", "mlmd_config_alchemi.json", "mlmd_config_cpu.json"])

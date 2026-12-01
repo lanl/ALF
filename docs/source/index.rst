@@ -7,17 +7,22 @@ configurations, and retrains the models as the dataset grows. Sampling can use
 uncertainty from ensemble disagreement or from a single model.
 
 Start with the :doc:`CPU quickstart <getting_started/quickstart>` to label,
-train, and sample with a small water example. See
-:doc:`getting_started/what_is_alf` for the workflow and
-:doc:`user_guide/configuration` for adapting a run to your system.
+train, sample and retrain with a small water example. See
+:doc:`getting_started/how_active_learning_works` for the ideas behind the loop,
+:doc:`getting_started/first_cluster_run` for moving a run to a cluster, and
+:doc:`getting_started/your_own_system` for adapting a run to your system.
 
 .. toctree::
    :maxdepth: 2
    :caption: Getting Started
 
    getting_started/what_is_alf
+   getting_started/how_active_learning_works
    getting_started/installation
    getting_started/quickstart
+   getting_started/first_cluster_run
+   getting_started/your_own_system
+   getting_started/troubleshooting
 
 .. toctree::
    :maxdepth: 2
@@ -27,6 +32,7 @@ train, and sample with a small water example. See
    user_guide/builders
    user_guide/samplers
    user_guide/acquisition
+   user_guide/uncertainty_sources
    user_guide/ml_interfaces
    user_guide/qm_interfaces
    user_guide/monitoring
@@ -97,7 +103,7 @@ train, and sample with a small water example. See
    api_documentation/modules
    license
 
-Indices and tables
+Indices And Tables
 ==================
 
 * :ref:`genindex`

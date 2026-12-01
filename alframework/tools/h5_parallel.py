@@ -6,7 +6,7 @@ process, which returns the group's datasets exactly as hippynn's ``AniDataLoader
 file's group order.
 The file is read in place; nothing is written.
 
-``ALF_H5_READ_WORKERS`` sets the number of processes (1 reads serially, as before). By default files
+``ALF_H5_READ_WORKERS`` sets the number of processes (1 reads serially). By default files
 of at least ``PARALLEL_MIN_BYTES`` use one process per available core, up to one per group. A label
 snapshot counts the parts it references, and its virtual datasets are read from those parts directly.
 """

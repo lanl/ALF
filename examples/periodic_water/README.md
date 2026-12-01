@@ -1,12 +1,14 @@
-# Periodic water with PySCF
+# Periodic Water With PySCF
 
 ALF learns liquid water in periodic boxes, labeled with periodic DFT (PBE, GTH-DZVP, Γ point) from
-PySCF or GPU4PySCF, and trains a periodic HIPPYNN ensemble (`cell_key: "cell"`).
+PySCF or GPU4PySCF, and trains a periodic HIPPYNN ensemble. The full walkthrough is in the
+[periodic water example docs](https://lanl.github.io/ALF/dev/examples/periodic_water.html).
 
-- `qm_config.json` runs on a GPU (`"backend": "gpu"`), and needs GPU4PySCF: `pip install "alf[gpu4pyscf]"`
-  for CUDA 12, or the builds matching your CUDA.
-- `qm_config_cpu.json` runs on the CPU with PySCF: `pip install "alf[pyscf]"`. Use it for bring-up by setting it
-  as `QM_config_path` in `master_config.json`. A 15-water box took about a minute on a laptop.
+- `qm_config.json` runs on a GPU with GPU4PySCF: `pip install "alf[gpu4pyscf]"`.
+- `qm_config_cpu.json` runs on the CPU with PySCF: `pip install "alf[pyscf]"`. For bring-up without a GPU,
+  set it as `QM_config_path` in `master_config.json`.
+
+## Running
 
 Set the machine in `parsl_configs.py`, then:
 
@@ -16,5 +18,5 @@ python -m alframework --master master_config.json --test_qm
 python -m alframework --master master_config.json
 ```
 
-The builder makes periodic boxes (`"periodic": true`) with `min_dist` 1.6 and `shake` 0.02: randomly
-packed boxes that are too strained can fail to converge. See the PySCF section of the QM interfaces guide.
+If many structures fail to converge, the builder's boxes are probably too strained: raise `min_dist` or
+lower the density range in `builder_config.json`.

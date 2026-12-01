@@ -1,7 +1,7 @@
 """Sampler task submission for the ALF coordinator.
 
-Existing single-structure sampler tasks (``molecule_object``) are submitted
-one task per structure exactly as before. Multi-trajectory sampler tasks
+Single-structure sampler tasks (``molecule_object``) are submitted one task
+per structure. Multi-trajectory sampler tasks
 (``molecule_objects``, e.g. ``batched_mlmd.mlmd_trajectories_task``) select
 their grouping with the sampler configuration's ``driver`` block:
 
@@ -312,7 +312,7 @@ class SamplerCoordinator(BatchedSubmitter):
     def harvest(self, sampler_results):
         """Return the frames to label from harvested sampler results.
 
-        Without cohorts these are the results whose ``atoms`` is set, as before.
+        Without cohorts these are the results whose ``atoms`` is set.
         With cohorts, results (and members of failed tasks) are recorded in the
         pool and the selected frames of every completed cohort are returned.
         """

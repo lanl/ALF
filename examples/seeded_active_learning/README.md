@@ -1,47 +1,26 @@
-# Seeded Active Learning Example
+# Seeded Active Learning
 
-This example starts ALF from user-provided structures and optional existing
-ALF/HIPPYNN HDF5 data. It is useful when you already have representative
-starting structures or labels and want to avoid a random bootstrap stage.
+ALF starts from structures you provide, and optionally from labels you already have, in place of a
+random bootstrap. The full walkthrough is in the
+[seeded active learning example docs](https://lanl.github.io/ALF/dev/examples/seeded_active_learning.html).
 
-Put starting structures under:
+## Before You Run
 
-```text
-fragment_library/*.cfg
-```
+1. Put starting structures in `fragment_library/` as ASE-readable `.cfg` files.
+2. Optionally, put labeled data in `h5store/` as ALF shards (`data-0000.h5`, `data-0001.h5`, ...). When
+   `status.txt` is absent and `h5store/data-0000.h5` exists, ALF skips bootstrap labeling and trains
+   `models/model-0000` from those shards. Match the species and data keys in `hippynn_config.json` to them.
+3. Set `QM_run_command` in `orca_config.json`, and the machine in `parsl_configs.py`.
 
-If you already have labeled data, put it under:
-
-```text
-h5store/data-0000.h5
-h5store/data-0001.h5
-...
-```
-
-If `status.txt` is absent and `h5store/data-0000.h5` exists, ALF detects the
-existing HDF5 store, skips random bootstrap labeling, and trains
-`models/model-0000` from those data. The configured builder then draws future
-starting structures from `fragment_library/`.
-
-Run staged checks from this directory:
+## Running
 
 ```bash
 python -m alframework --master master_config.json --test_builder
 python -m alframework --master master_config.json --test_ml
 python -m alframework --master master_config.json --test_sampler
 python -m alframework --master master_config.json --test_qm
-```
-
-Then start active learning:
-
-```bash
 python -m alframework --master master_config.json
 ```
 
-ORCA labels through ASE's ORCA calculator, `ase.calculators.orca.ORCA`, with its
-settings under `input` in `orca_config.json`. ASE gives eV and eV/Angstrom, so the
-energy and force multipliers are 1.0, and the builder makes nonperiodic clusters,
-since ORCA labels molecules. Set `QM_run_command` to the ORCA executable or a wrapper
-that loads its environment. ORCA runs on one core unless `orcablocks` sets
-`%pal nprocs N end`. Start in new output directories: data from this example's legacy
-ORCA version is in other units.
+Run `--test_ml` once `h5store/` holds at least one shard, and `--test_sampler` once
+`models/model-0000` exists.

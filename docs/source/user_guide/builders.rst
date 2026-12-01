@@ -21,7 +21,7 @@ In a master configuration, the selected builder is specified with the
      "builder_config_path": "builder_config.json"
    }
 
-Most builder tasks run on the ``alf_sampler_executor`` Parsl executor because
+Builder tasks run on the ``alf_sampler_executor`` Parsl executor because
 they feed candidate structures into the sampler queue. To write one of your own, see
 :doc:`extending`; ``alframework.testing.check_builder_task`` checks it in your tests.
 
@@ -55,7 +55,7 @@ Supported Builder Tasks
      - Molten salts or other ionic atomic systems.
    * - ``alframework.builders.builders.TiAl_builder_task``
      - Creates a specialized binary Ti/Al random atomic system.
-     - Ti/Al alloy-style test or demonstration systems.
+     - Ti/Al alloy-style test or demonstration systems. No example uses it.
    * - ``alframework.builders.reactive_builder.load_reactive_task``
      - Loads reactant, transition-state, and product structures and stores the
        reaction set in metadata.
@@ -76,7 +76,8 @@ Supported Builder Tasks
        :ref:`builders-rdkit-seeds`.
    * - ``alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task``
      - Interleaves the training molecules' seed files during bootstrap, then
-       samples from seed files and stored labels.
+       samples from seed files and stored labels. The same task is
+       ``alframework.builders.external_geometry_builder.molecular_collection_builder_task``.
      - Isolated-molecule collections with optional validation and holdout splits.
        See :ref:`builders-rdkit-collection`.
    * - ``alframework.builders.defect_crystal_builder.defect_cell_builder_task``
@@ -85,7 +86,7 @@ Supported Builder Tasks
      - Crystals with point defects.
    * - ``alframework.builders.surface_builder.surface_builder_task``
      - Cleaves a bulk crystal and optionally places a molecule on its surface.
-     - Slabs and adslabs, including hybrid perovskites.
+     - Slabs and adslabs, including crystals that contain molecular ions.
    * - ``alframework.builders.quantum_dot_builder.quantum_dot_builder_task``
      - Cuts a stoichiometric spherical dot or loads a prepared dot, then optionally adds vacancies and ligands.
      - Isolated quantum dots and ligand-decorated dots.
@@ -127,554 +128,668 @@ geometry, so it never inherits results or calculator settings from the source fi
 Use ``surface_builder_task`` to generate new surface geometries during a run.
 It uses ASE and SciPy for geometry generation and returns one candidate per task.
 
-Common Configuration Fields
----------------------------
-
-Fragment and condensed-phase builders
-   These fields are used by ``simple_condensed_phase_builder_task``,
-   ``simple_multi_condensed_phase_builder_task``, and related condensed-phase
-   builders.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``molecule_library_dir`` or ``molecule_library_path``
-        - Directory containing molecular fragment files. Older examples may use
-          either spelling depending on the builder task.
-      * - ``solute_molecule_options``
-        - List of possible solute fragment sets. A builder task chooses one set
-          for a generated structure.
-      * - ``solvent_molecules``
-        - Solvent fragments, optionally with relative sampling weights.
-      * - ``cell_range``
-        - Per-axis simulation-cell size ranges.
-      * - ``Rrange``
-        - Density or packing range sampled for generated structures.
-      * - ``min_dist``
-        - Minimum allowed interatomic distance during placement.
-      * - ``max_patience``
-        - Number of failed placement attempts before giving up on a structure.
-      * - ``center_first_molecule``
-        - Whether to center the first solute without random rotation.
-      * - ``max_atoms``
-        - Optional atom-count cap for generated systems. A fragment is added only if the
-          structure stays within it, so solvent filling stops at the cap.
-      * - ``shake``
-        - Random coordinate perturbation applied during placement or loading.
-      * - ``periodic``
-        - ``true`` (the default) builds a periodic box. ``false`` builds a cluster inside the cell,
-          for labelers and models that treat structures as non-periodic. ORCA ignores the cell, so
-          use ``false`` whenever a teacher or a fine-tuned model must see the same structure that
-          ORCA labels. The two simple condensed-phase builder tasks take this setting.
-
-   Every solute in the chosen set is placed, even once the target density is reached, and
-   an ``early_stop_probability`` can end only the solvent filling. A solute that can't fit
-   within ``max_atoms``, or can't be placed within ``max_patience`` attempts, fails the
-   build. The packing tasks don't change the solute sets in their configuration.
-
-Atomic-system builders
-   These fields are used by ``atomic_system_task`` and related atomic box
-   builders.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``atom_charges``
-        - Mapping from element symbol to formal charge used to choose a neutral
-          composition.
-      * - ``target_num_atoms``
-        - Target system size. The final count may differ slightly so the system
-          can remain neutral.
-      * - ``min_distance``
-        - Minimum atom-atom distance in Angstroms.
-      * - ``box_length_range``
-        - Range from which the cubic simulation-box length is sampled.
-
-Reactive builders
-   These fields are used by ``load_reactive_task``.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``molecule_library_dir``
-        - Directory containing reaction structure files.
-      * - ``r_files``
-        - Reactant structure file or file pattern read by ASE.
-      * - ``ts_files``
-        - Transition-state structure file or file pattern read by ASE.
-      * - ``p_files``
-        - Product structure file or file pattern read by ASE.
-      * - ``N_reactions``
-        - Number of reaction entries available in the files.
-      * - ``rattle``
-        - Whether to randomly displace the reactant, transition state and product: a boolean,
-          or the string ``"true"`` or ``"false"``. The default is ``true``.
-
-External geometry builder
-   These fields are used by ``external_geometry_builder_task``.
-
-   .. code-block:: json
-
-      {
-        "sources": ["geometries/start.xyz", "geometries/more.h5"],
-        "selection_mode": "deterministic_hash",
-        "selection_seed": 7
-      }
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``sources``
-        - Required list of ``.xyz``, ``.extxyz``, ``.h5``, or ``.hdf5`` files.
-          Relative paths start from ``master_directory``. HDF5 groups need
-          ``coordinates`` shaped ``[frames, atoms, 3]`` and ``species``, and can also
-          provide ``cell`` and ``pbc``. A frame with a ``cell`` but no ``pbc``, as in ALF's
-          own shards, is fully periodic.
-      * - ``selection_mode``
-        - ``"deterministic_hash"`` (default) picks a frame from the molecule ID and
-          seed, and can pick the same frame more than once. ``"sequential"`` uses the
-          trailing number in the molecule ID as the frame number, and fails once the
-          sources run out of frames. ``"sequential_interleave"`` takes the sources'
-          groups (each file, or each HDF5 group) in turn: number *n* is frame *n* // *G*
-          of group *n* mod *G*, for *G* groups. Every group must hold the same number of
-          frames.
-      * - ``selection_seed``
-        - Seed for ``"deterministic_hash"``. The default is ``0``.
-
-   Molecule metadata records where each frame came from, including the source's
-   SHA-256. To return several structures from one task, set
-   ``maximum_builder_structures``.
-
-   Each worker reads and hashes a source once, and reuses the result while the
-   file's size, modified time, and inode stay the same. Replacing or editing a
-   source is noticed, and it's read again. A task opens each HDF5 source once,
-   however many molecules it builds.
-
-   A frame can name its molecule with ``molecule_id``: an ``info`` entry in an
-   ``.xyz`` or ``.extxyz`` file, or a string dataset in an HDF5 group. The
-   builder records it in the molecule's metadata, and labeled shards keep it.
-
-Molecular collection builder
-   ``molecular_collection_builder_task`` builds several molecules in one run from
-   the external-geometry fields above, for mixed-molecule excited-state training.
-   It sets ``selection_mode`` itself: the bootstrap uses ``"sequential_interleave"``,
-   so each molecule's seed file contributes in turn, and later rounds use
-   ``"deterministic_hash"``. After the bootstrap it also samples from the run's
-   closed label shards, unless ``replay_closed_shards`` is ``false``. Every frame
-   must carry a ``molecule_id``. :ref:`builders-rdkit-collection` describes how
-   to generate its seed files and configuration from SMILES.
-
-Defect crystal builder
-   ``defect_cell_builder_task`` reads these fields:
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``cfg_dir``
-        - Directory containing ``.cfg`` structure files. Include the trailing ``/``.
-      * - ``maxVac``, ``maxInt``, ``maxRep``
-        - Most vacancies, interstitials, and replacements to apply. Each task picks a
-          random count up to this value. The defaults are ``0``.
-      * - ``typInt``, ``typRep``
-        - Lists of element types for interstitials and replacements.
-      * - ``rattle``, ``cRattle``
-        - Standard deviations of random atom displacements and random changes to the
-          cell lengths, in Angstroms. The defaults are ``0.0``. Atoms move with the cell, so
-          a cell change keeps their fractional coordinates.
-      * - ``cScaleRange``
-        - Range from which a cell scaling factor is drawn.
-      * - ``maxAt``
-        - The structure is repeated into a supercell with fewer than this many atoms.
-          The default is ``100``.
-
-   Replacements choose distinct sites of the host element. Vacancies are then
-   selected from the host sites remaining after replacement and removed together.
-   A request for more replacements or vacancies than the available host sites
-   raises an error; choose the maximum counts to fit the starting structure.
-
-Surface builder
-   A slab is the pristine surface model. An adslab contains the slab and
-   one or more adsorbates.
-
-   Select ``alframework.builders.surface_builder.surface_builder_task`` in the master
-   config. In the builder config, set ``bulk_file`` to a local ASE-readable
-   file containing one ordered, fully periodic conventional cell. File paths
-   start from ``master_directory``. Specify either ``miller_indices``, a
-   list such as ``[[1, 0, 0]]``, or ``max_miller``, a positive integer.
-   Both modes use the molecule ID and ``seed`` (default ``0``) to select
-   a candidate.
-
-   Automatic enumeration considers primitive triples for which the largest
-   absolute index is at most ``max_miller``. The builder detects which
-   lattice operations preserve the atomic geometry and element identities
-   in the input crystal. It uses these to group equivalent planes.
-   ``symmetry_tolerance_A`` defaults to 0.001 Å. Each surviving facet family is equally likely, then
-   one of its valid cuts is selected. A family with no valid cut is reported
-   and skipped. If no family survives, or any explicitly listed facet has
-   no valid cut, the builder raises an error.
-
-   ``min_slab_thickness_A`` sets the minimum thickness of the substrate
-   (default 10 Å). ``min_a_A`` and ``min_b_A`` default individually to
-   ``min_in_plane_A`` (default 8 Å). Optional ``max_a_A`` and ``max_b_A``
-   bound the final vector lengths. By default the builder uses the smallest whole
-   repeats that meet the minima. Optional ``max_atoms`` caps the total atoms
-   in the slab or adslab, including hydrogens. Omitting it leaves
-   the atom count uncapped.
-
-   Use ``slab_file`` in place of ``bulk_file`` to build an adslab from a prepared slab.
-   Supply one explicit Miller index and a right-handed periodic cell with
-   ``c`` along +z. The file provides the lateral dimensions and termination,
-   so the builder refuses the in-plane size options with it.
-   For a slab that crosses the periodic ``c`` boundary, the builder uses a
-   distinct vacuum gap to recover contiguous coordinates before measuring
-   thickness, selecting the exposed face, or freezing substrate atoms.
-   Supply contiguous coordinates if the input has no distinct vacuum gap.
-   The builder checks the final atom cap and sets the vacuum after placement.
-   It ignores constraints stored in the file, such as those left by a relaxation
-   with fixed layers; fix atoms with ``fixed_bottom_layers`` or ``fixed_bottom_depth_A``.
-   Bulk-cutting and face-symmetry options apply to slabs generated from bulk.
-
-   Optional ``target_a_A`` and ``target_b_A`` select whole repeats
-   closest to the requested lengths. The builder minimizes the sum of
-   absolute length differences and prefers fewer atoms in a tie. Hard
-   bounds and the total atom cap still apply. An axis without a target
-   uses its smallest feasible repeat.
-
-   Set ``allow_independent_terminations: true`` to consider different
-   cleavage gaps at the two faces. Each facet uses its thinnest valid
-   cut at or above ``min_slab_thickness_A``. Cuts must preserve bulk
-   stoichiometry, protected neighbors, and any requested face symmetry.
-   The builder records the lower and upper gaps as ``termination_shift``
-   and ``upper_termination_shift`` in fractional bulk-plane periods before
-   orienting the selected face for adsorption. The upper gap includes
-   the intervening repeats. The default is whole-repeat cleavage with
-   matching gaps.
-
-   The slab normal and ``c`` point along Cartesian +z. ``vacuum_A`` is
-   the total gap between periodic images of the finished structure
-   (default 15 Å). The builder centers the finished geometry along z and
-   keeps all three axes periodic. Set ``cell_height_A`` to use a common
-   length for ``c`` across structures. In that mode ``vacuum_A`` is the minimum
-   gap, and a structure that needs a taller cell raises an error.
-   Set ``face`` to ``top`` (default),
-   ``bottom``, or ``both`` to sample either face. ``surface_depth_A`` is
-   the depth of the exposed atom band measured from the highest slab atom
-   (default 2 Å).
-   Sample builder-generated slabs with a fixed cell (``end_dens: null``)
-   to preserve the vacuum gap.
-
-   Set ``fixed_bottom_layers`` to freeze that many substrate planes on the
-   bottom of the oriented slab. Use ``fixed_bottom_depth_A`` to freeze the
-   substrate atoms within that distance in Å of the lowest substrate atom.
-   The depth cutoff uses the actual heights, including when a relaxed plane
-   buckles. Both options default to zero. Set at most one to a nonzero value
-   per material. ``fixed_bottom_layers`` must leave at least one plane
-   mobile, and ``fixed_bottom_depth_A`` must leave the exposed atoms within
-   ``surface_depth_A`` mobile. The builder
-   attaches ASE ``FixAtoms`` and records ``fixed_substrate_indices`` in the
-   structure metadata. Scalar ASE and batched ASE, TorchSim, and ALCHEMI
-   honor the constraint. Set ``end_dens: null`` and
-   ``translate_to_center: false`` to keep the cell and fixed positions.
-   Static VASP labels retain forces on the fixed atoms.
-
-   Set ``slab_symmetry`` to ``report`` to record whether the top and
-   bottom of the bare substrate are equivalent, or to ``require`` to
-   discard cuts with inequivalent faces. The default ``off`` skips the
-   check. The face swap must map every atom onto an atom of the same element
-   with in-plane periodicity. Adsorption can still be on just one face.
-   Neither symmetry feature requires spglib.
-
-   Each ``protected_bonds`` entry is a pair of elements and a cutoff in
-   Angstrom, such as ``["C", "N", 1.7]``. For a hybrid perovskite, set the
-   cutoffs for the internal bonds of its molecular ions. A cut is accepted
-   only if these neighbors are preserved in the slab, including across the
-   in-plane periodic boundaries.
-
-   Leave ``adsorbates`` empty to generate slabs. Each entry specifies exactly
-   one of ``file`` or ``smiles``. The ``topology`` extra (RDKit) is
-   required for SMILES and bond-aware MOL/SDF files. A SMILES entry generates
-   a seeded conformer with hydrogens, which count toward ``max_atoms``.
-   Set ``relax_smiles: true`` on a SMILES entry to minimize its embedded
-   conformer with MMFF94 or UFF if MMFF94 parameters are unavailable.
-   The builder records the force field and reports optimization failures.
-   Coordinate files such as XYZ work with ASE alone. The builder rejects
-   disconnected or overlapping geometries. Each entry must specify either
-   ``anchor_indices`` or ``anchor_elements``. Indices are zero-based, in
-   file order or in RDKit input order before hydrogens are added. Element
-   selectors such as ``["N", "O"]`` make every matching input atom eligible.
-   For SMILES, hydrogens added during embedding are excluded from both
-   selectors. By default, each draw chooses one entry and one of its eligible
-   anchor atoms. An element selector with no matching atoms raises an error.
-
-   To place a fixed composition, set a positive integer ``count`` on every
-   adsorbate entry. For example, add these settings to a bulk or slab config
-   to generate an adslab with three ligands per cell.
-
-   .. code-block:: json
-
-      {
-        "max_atoms": 200,
-        "adsorbates": [
-          {"smiles": "CN", "anchor_elements": ["N"], "count": 2},
-          {"smiles": "CP", "anchor_elements": ["P"], "count": 1}
-        ]
-      }
-
-   To vary the composition across candidates, omit all entry counts and use
-   ``adsorbate_sampling``. For example, this draws one to four ligands per cell.
-
-   .. code-block:: json
-
-      {
-        "max_atoms": 200,
-        "adsorbate_sampling": {"min_count": 1, "max_count": 4, "mode": "any"},
-        "adsorbates": [
-          {"smiles": "CN", "anchor_elements": ["N"]},
-          {"smiles": "CP", "anchor_elements": ["P"]}
-        ]
-      }
-
-   The count is uniform over the inclusive range. ``min_count`` defaults to
-   one and may be zero to include slabs. In ``any`` mode (the default),
-   each molecule is drawn independently and uniformly from the list, so both
-   repeats and mixtures can occur. In ``same`` mode, the builder draws one
-   entry uniformly and repeats it for the sampled count. When ``max_atoms``
-   is set for count-based placement, the builder reserves room for the fixed
-   composition or for ``max_count`` copies of the largest entry. The default
-   single-adsorbate placement reserves room for one copy of the largest entry.
-
-   To specify coverage as a fraction of available sites, use
-   ``adsorbate_sampling: {"site_fraction": 0.5}`` for a fixed target or give
-   two ordered bounds in the interval from 0 to 1. This example samples
-   n-butylamine coverages between 25% and 75% of exposed Cd sites.
-
-   .. code-block:: json
-
-      {
-        "adsorbate_sampling": {"site_fraction": [0.25, 0.75]},
-        "adsorbates": [
-          {
-            "smiles": "CCCCN",
-            "anchor_elements": ["N"],
-            "mode": "binding_sites",
-            "site_types": ["ontop"],
-            "surface_elements": ["Cd"]
-          }
-        ]
-      }
-
-   Fractional coverage requires atop sites and a common ``surface_elements``
-   filter across the ligand pool. It is mutually exclusive with ``count``,
-   ``min_count``, and ``max_count``. The builder counts unique periodic
-   atop sites on the selected face, draws a uniform target for ranged
-   coverage, and rounds the resulting ligand count to the nearest integer
-   with ties rounded up. The achieved fraction can fall outside the
-   configured bounds after rounding. Zero ligands gives a pristine slab.
-   A positive target with no eligible sites raises an error.
-
-   With ``site_fraction``, the builder selects the substrate first and checks
-   the substrate plus the drawn ligands against ``max_atoms`` before placement.
-   If the total exceeds the cap, change the coverage, cell size, or cap.
-   The ``site_coverage`` metadata records the requested fraction, any fraction
-   range, the eligible site count, the requested and placed ligand counts,
-   and the achieved fraction. For zero eligible sites, the achieved fraction
-   is ``null``.
-
-   Set ``max_placement_attempts`` to cap how many times the builder tries to
-   place each molecule (default 24). For multi-adsorbate placement, ``max_arrangement_attempts``
-   caps the number of complete attempts starting from the pristine slab
-   (default 8, including the first attempt). Each attempt keeps the same
-   composition. Both limits are positive integers and can be overridden per
-   material. Each pair of atoms on different molecules must be at least the
-   sum of their covalent radii plus ``inter_adsorbate_gap_A`` (default 0.1 Å)
-   apart, including across lateral periodic boundaries. Increase
-   the lateral cell or reduce coverage if the requested packing fails.
-   The ``surface_builder.adsorbates`` metadata list records the site, anchor,
-   and global atom indices of each placed molecule. ``surface_area_A2``
-   gives the area of one face, and ``coverage_molecules_per_nm2`` gives the
-   molecular count per unit area of that face.
-
-   ``max_lateral_offset_A`` samples a displacement within a disk around
-   the chosen site. ``max_additional_height_A`` samples an upward
-   displacement after establishing clash clearance. Both default to zero.
-   When set, the placement metadata records the sampled ``lateral_offset_A``
-   and ``additional_height_A``.
-
-   The builder checks declared net charge from ``bulk_charge`` on the
-   material, ``charge`` on an adsorbate, file-level ``charge`` or
-   ``total_charge``, ASE initial charges when present, and RDKit formal charge.
-   It rejects conflicts or a known nonzero charge. Where charge is absent,
-   it assumes neutrality and records that assumption in ``surface_builder``
-   metadata. It does not assign oxidation states or spin.
-
-   Optional ``surface_elements`` restricts site finding within the exposed
-   band. ``random`` samples lateral points
-   across the face. ``binding_sites`` samples geometric sites and accepts
-   ``site_types`` to restrict placement to a subset of ``ontop``, ``bridge``,
-   and ``hollow``. Bridge and hollow sites join only neighboring eligible
-   atoms, which are within 1.2 times their summed covalent radii or both
-   that close to one shared atom. On CdSe(110) with ``surface_elements:
-   ["Cd"]``, for example, each bridge spans one Cd–Se–Cd step, and the face
-   has no Cd hollows. Both modes vary rotation and tilt (up to
-   ``max_tilt_deg``, default 15 degrees) and use a clearance ``gap_A``
-   beyond covalent contact (default 0.1 Å). These are initial geometries for
-   relaxation. The builder records the cut, face, and placement in
-   ``surface_builder`` metadata and tags interior, exposed, and adsorbate
-   atoms as 0, 1, and 2, respectively.
-
-   Use a ``materials`` list to sample multiple materials. Each entry supplies
-   ``id`` and either a ``bulk_file`` or a ``slab_file``. The builder draws a
-   material using its positive ``weight``, which defaults to 1, then uses
-   that material's composition settings. Entries override shared settings.
-   Use ``adsorbate_sampling: null`` to disable inherited sampling and an
-   empty ``adsorbates`` list to generate slabs. If an entry selects its own
-   Miller indices or maximum, it replaces shared facet selection.
-   The builder validates every material pool. For an example, see
-   ``examples/surface_adsorption/builder_materials.json``.
-
-   .. code-block:: json
-
-      {
-        "bulk_file": "mapi_100K.extxyz",
-        "miller_indices": [[1, 0, 0]],
-        "protected_bonds": [["C", "N", 1.7], ["C", "H", 1.25], ["N", "H", 1.25]],
-        "surface_depth_A": 4,
-        "adsorbates": [
-          {"file": "co.xyz", "anchor_indices": [0], "surface_elements": ["Pb"], "mode": "random"}
-        ]
-      }
-
-Quantum dot builder
-   Select ``alframework.builders.quantum_dot_builder.quantum_dot_builder_task``.
-   For an ordered periodic binary II–VI input, set ``bulk_file`` and
-   ``radius_A``. The builder tries different cut centers and complete shells
-   within that radius, selecting a connected, stoichiometric parent with at
-   least ``min_coordination`` neighbors per atom (default 2). ``radius_A`` is
-   an upper bound: the realized radius is that of the largest complete shell
-   that passes, and ``max_atoms`` can make it smaller. Use ``min_radius_A`` to
-   require a minimum realized radius. Coordination counts unlike elements
-   within ``neighbor_cutoff_A``, which defaults to 1.2 times the shortest
-   unlike-element distance in the bulk. For ``dot_file``, supply contiguous
-   coordinates and set ``neighbor_cutoff_A`` explicitly. A prepared
-   core–shell dot keeps its original composition, and any source tags are
-   stored separately from its new surface tags.
-
-   Each builder ID draws its dot, vacancies and ligands from separate random
-   streams seeded by ``seed`` (default 0) and the ID. Setting ``decorate`` to
-   ``false`` with the same ID and seed gives the same dot and vacancies
-   without ligands. Both draws reserve the same ligand capacity under
-   ``max_atoms``.
-
-   The following example draws a CdSe or a twice as likely HgTe dot of
-   either radius, removes zero to two surface metal atoms, and places one to
-   four methylamines on metal ontop, bridge or hollow sites.
-
-   .. code-block:: json
-
-      {
-        "radius_A": [9, 12],
-        "min_radius_A": 6,
-        "max_atoms": 250,
-        "materials": [
-          {"id": "CdSe", "bulk_file": "CdSe.extxyz",
-           "vacancies": [{"element": "Cd", "region": "surface", "max_count": 2}]},
-          {"id": "HgTe", "bulk_file": "HgTe.extxyz", "weight": 2,
-           "vacancies": [{"element": "Hg", "region": "surface", "max_count": 2}]}
-        ],
-        "adsorbate_sampling": {"min_count": 1, "max_count": 4},
-        "adsorbates": [
-          {"smiles": "CN", "anchor_elements": ["N"], "surface_elements": ["Cd", "Hg"],
-           "site_types": ["ontop", "bridge", "hollow"]}
-        ]
-      }
-
-   ``radius_A`` is one length or a list. Each ID draws one radius uniformly
-   from the list, and the builder cuts each radius once. ``materials`` holds
-   a pool of dots, each with a unique ``id`` and a positive ``weight``
-   (default 1). Each entry overrides the shared settings. An entry's own
-   ``bulk_file`` or ``dot_file`` replaces the shared source, and a
-   ``dot_file`` entry ignores the shared radii. The builder cuts every
-   material and radius at its first build, so an impossible one stops the
-   run early. Metadata records the drawn ``material_id`` and ``radius_A``.
-
-   Each vacancy entry names an ``element`` and a ``region``, either
-   ``surface`` or ``interior``. ``surface_depth_A`` sets the thickness of the
-   exterior band, measured from the parent's convex hull (default 1 Å).
-   ``count`` fixes the number of vacancies. ``min_count`` (default 0) and
-   ``max_count`` give a range, drawn uniformly. Vacancies are drawn one at a
-   time, and only at sites where every remaining atom keeps
-   ``min_coordination``. If too few such sites remain, or the vacancies would
-   disconnect the dot, the build fails.
-
-   Ligands use the surface builder's input formats, anchors, ``count`` and
-   ``adsorbate_sampling`` settings, and retry limits. By default each ligand
-   binds atop one exposed atom (``mode: binding_sites`` with
-   ``site_types: ["ontop"]``). Set ``site_types`` to any of ``ontop``,
-   ``bridge`` and ``hollow``, or ``mode: random`` for points drawn uniformly
-   by area. The eligible exposed atoms, optionally limited by
-   ``surface_elements``, are triangulated as seen from the dot's center.
-   Bridge and hollow sites join only neighboring atoms, which are bonded or
-   share a bonded atom, so on CdSe a Cd bridge spans one Cd–Se–Cd step. Each
-   binding site holds one ligand. A ligand is tilted by up to
-   ``max_tilt_deg`` from the site's outward normal, then lifted along that
-   normal until it clears the dot. The ``adsorbates`` metadata records each
-   ligand's atoms, site type, ``site_atom_indices`` and outward normal.
-
-   For fractional coverage, ``site_fraction`` counts eligible exposed
-   atoms remaining after vacancies. It uses the same fixed or ranged
-   targets, atom cap check, and ``site_coverage`` metadata as the slab builder.
-
-   Tags mark the regions: ``0`` for interior atoms, ``1`` for exposed atoms
-   and ``2`` for ligand atoms. The dot is nonperiodic, with a total vacuum
-   gap of ``vacuum_A`` along each axis (default 20 Å). Set ``end_dens`` to
-   ``null`` for fixed-cell sampling. The batched sampler's ``anomaly_check``
-   identifies fragmentation and intact desorption per ligand.
-
-   ``charge`` is the electronic charge and defaults to zero. ``mult`` is
-   optional, and the builder refuses a multiplicity that the dot's electron
-   count can't have. Both go into the dot's metadata, and, as for any
-   structure with its own ``charge`` and ``mult``, labelers use them ahead of
-   their configured values. ORCA and Q-Chem take both. VASP takes the charge,
-   makes a periodic copy and uses a Γ-only mesh. Since a dot needs only the Γ
-   point, run the Γ-only VASP build (for example
-   ``"QM_run_command": "vasp_gam"``), which is cheaper than the standard
-   build. Configure VASP spin in the QM settings, and don't set ``nelect`` or
-   the deprecated ``net_charge``. GPU4PySCF excited-state labeling requires
-   an even-electron singlet. Other ASE calculators get both values only
-   through ``atoms.info``, and many ignore them. Use consistent electronic
-   states across a training set or model the different charge states
-   explicitly.
-
-CFG loader
-   ``simple_cfg_loader_task`` loads a random ``.cfg`` file from ``molecule_library_dir``.
-   Its optional ``periodic`` setting overrides the file's periodicity: leave it out to keep
-   the file's, or set it to ``false`` to label the structure as a molecule, as ORCA and
-   Q-Chem do. The cell is kept either way. The ORCA examples that start from CFG seeds set
-   ``false``.
-
-Batched builders
-   ``maximum_builder_structures`` belongs in the master configuration, not the
-   builder configuration. It tells ALF how many candidate structures one builder
-   task may return, and applies to builders that take ``moleculeids``: each task
-   gets that many IDs. A builder that takes one ``moleculeid`` always gets one. Use it with
-   ``simple_multi_condensed_phase_builder_task`` or
-   ``external_geometry_builder_task``. See :doc:`batching` for how builder width
-   relates to sampler and QM batches.
+Use ``rdkit_molecule_builder_task`` for one isolated molecule that needs varied
+starting geometries, and ``rdkit_collection_builder_task`` for a panel of
+molecules with whole-molecule validation and holdout splits. Both replay
+geometries prepared ahead of time with RDKit; see :ref:`builders-rdkit-seeds`
+and :ref:`builders-rdkit-collection`.
+
+Use ``defect_cell_builder_task`` for crystals with random point defects that
+start from ``.cfg`` files, and ``quantum_dot_builder_task`` for isolated dots,
+with optional vacancies and ligands.
+
+To combine a built-in builder with a small change of your own, wrap it in a task
+of your own. The surface training example's ``custom_modules.py`` calls
+``surface_builder_task`` and then rattles the atoms.
+
+Checking Builder Output
+-----------------------
+
+Run the builder alone before a full run:
+
+.. code-block:: bash
+
+   python -m alframework --master master_config.json --test_builder --builder_count 10
+
+This builds structures for the first bootstrap IDs without opening the run's
+status, model or label stores. It writes ``structures.extxyz``, which keeps the
+builder's tags and fixed atoms (as a ``move_mask`` column), and ``report.json``,
+which names any ID that returned no structure and why. Open the structures in
+ASE or another viewer to check the cell, vacuum, coverage and frozen atoms.
+:ref:`stage-test-commands` describes the options.
+
+Condensed-Phase Builders
+------------------------
+
+These fields are used by ``simple_condensed_phase_builder_task``,
+``simple_multi_condensed_phase_builder_task``, and related condensed-phase
+builders.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``molecule_library_dir``
+     - Directory containing molecular fragment files. A ``molecule_library_path``
+       key also works: ALF turns any ``*_path`` key into a ``*_dir`` key that
+       names the directory holding that path.
+   * - ``solute_molecule_options``
+     - List of possible solute fragment sets. A builder task chooses one set
+       for a generated structure.
+   * - ``solvent_molecules``
+     - Solvent fragments, optionally with relative sampling weights.
+   * - ``cell_range``
+     - Per-axis simulation-cell size ranges.
+   * - ``Rrange``
+     - Range of target densities in g/cm³. Each structure draws one uniformly.
+   * - ``min_dist``
+     - Minimum allowed interatomic distance during placement.
+   * - ``max_patience``
+     - Number of failed placement attempts before giving up on a structure.
+   * - ``center_first_molecule``
+     - Whether to center the first solute without random rotation.
+   * - ``max_atoms``
+     - Optional atom-count cap for generated systems. A fragment is added only if the
+       structure stays within it, so solvent filling stops at the cap.
+   * - ``shake``
+     - Each atom of a placed molecule moves by a uniform random amount of up to
+       this many Å along each axis (default 0.05).
+   * - ``periodic``
+     - ``true`` (the default) builds a periodic box. ``false`` builds a cluster inside the cell,
+       for labelers and models that treat structures as non-periodic. ORCA ignores the cell, so
+       use ``false`` whenever a teacher or a fine-tuned model must see the same structure that
+       ORCA labels. The two simple condensed-phase builder tasks take this setting.
+
+Every solute in the chosen set is placed, even once the target density is reached, and
+an ``early_stop_probability`` can end only the solvent filling. A solute that can't fit
+within ``max_atoms``, or can't be placed within ``max_patience`` attempts, fails the
+build. The packing tasks don't change the solute sets in their configuration.
+
+Atomic-System Builders
+----------------------
+
+These fields are used by ``atomic_system_task`` and related atomic box
+builders.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``atom_charges``
+     - Mapping from element symbol to formal charge used to choose a neutral
+       composition.
+   * - ``target_num_atoms``
+     - Target system size. The final count may differ slightly so the system
+       can remain neutral.
+   * - ``min_distance``
+     - Minimum atom-atom distance in Angstroms.
+   * - ``box_length_range``
+     - Range from which the cubic simulation-box length is sampled.
+
+Reactive Builder
+----------------
+
+These fields are used by ``load_reactive_task``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``molecule_library_dir``
+     - Directory containing reaction structure files.
+   * - ``r_files``
+     - Reactant structure file or file pattern read by ASE.
+   * - ``ts_files``
+     - Transition-state structure file or file pattern read by ASE.
+   * - ``p_files``
+     - Product structure file or file pattern read by ASE.
+   * - ``N_reactions``
+     - Number of reaction entries available in the files.
+   * - ``rattle``
+     - Whether to randomly displace the reactant, transition state and product: a boolean,
+       or the string ``"true"`` or ``"false"``. The default is ``true``.
+
+External Geometry Builder
+-------------------------
+
+These fields are used by ``external_geometry_builder_task``.
+
+.. code-block:: json
+
+   {
+     "sources": ["geometries/start.xyz", "geometries/more.h5"],
+     "selection_mode": "deterministic_hash",
+     "selection_seed": 7
+   }
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``sources``
+     - Required list of ``.xyz``, ``.extxyz``, ``.h5``, or ``.hdf5`` files.
+       Relative paths start from ``master_directory``. HDF5 groups need
+       ``coordinates`` shaped ``[frames, atoms, 3]`` and ``species``, and can also
+       provide ``cell`` and ``pbc``. A frame with a ``cell`` but no ``pbc``, as in ALF's
+       own shards, is fully periodic.
+   * - ``selection_mode``
+     - ``"deterministic_hash"`` (default) picks a frame from the molecule ID and
+       seed, and can pick the same frame more than once. ``"sequential"`` uses the
+       trailing number in the molecule ID as the frame number, and fails once the
+       sources run out of frames. ``"sequential_interleave"`` takes the sources'
+       groups (each file, or each HDF5 group) in turn: number *n* is frame *n* // *G*
+       of group *n* mod *G*, for *G* groups. Every group must hold the same number of
+       frames.
+   * - ``selection_seed``
+     - Seed for ``"deterministic_hash"``. The default is ``0``.
+
+Molecule metadata records where each frame came from, including the source's
+SHA-256. To return several structures from one task, set
+``maximum_builder_structures``.
+
+Each worker reads and hashes a source once, and reuses the result while the
+file's size, modified time, and inode stay the same. Replacing or editing a
+source is noticed, and it's read again. A task opens each HDF5 source once,
+however many molecules it builds.
+
+A frame can name its molecule with ``molecule_id``: an ``info`` entry in an
+``.xyz`` or ``.extxyz`` file, or a string dataset in an HDF5 group. The
+builder records it in the molecule's metadata, and labeled shards keep it.
+
+Molecular Collection Builder
+----------------------------
+
+``alframework.builders.external_geometry_builder.molecular_collection_builder_task``, also
+importable as ``alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task``,
+builds several molecules in one run from
+the external-geometry fields above, for mixed-molecule excited-state training.
+It sets ``selection_mode`` itself: the bootstrap uses ``"sequential_interleave"``,
+so each molecule's seed file contributes in turn, and later rounds use
+``"deterministic_hash"``. After the bootstrap it also samples from the run's
+closed label shards, unless ``replay_closed_shards`` is ``false``. Every frame
+must carry a ``molecule_id``. :ref:`builders-rdkit-collection` describes how
+to generate its seed files and configuration from SMILES.
+
+Defect Crystal Builder
+----------------------
+
+``defect_cell_builder_task`` reads these fields:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``cfg_dir``
+     - Directory containing ``.cfg`` structure files. Include the trailing ``/``.
+   * - ``maxVac``, ``maxInt``, ``maxRep``
+     - Most vacancies, interstitials, and replacements to apply. Each task picks a
+       random count up to this value. The defaults are ``0``.
+   * - ``typInt``, ``typRep``
+     - Lists of element types for interstitials and replacements.
+   * - ``rattle``, ``cRattle``
+     - Standard deviations of random atom displacements and random changes to the
+       cell lengths, in Angstroms. The defaults are ``0.0``. Atoms move with the cell, so
+       a cell change keeps their fractional coordinates.
+   * - ``cScaleRange``
+     - Range from which a cell scaling factor is drawn.
+   * - ``maxAt``
+     - The structure is repeated into a supercell with fewer than this many atoms.
+       The default is ``100``.
+
+Replacements choose distinct sites of the host element. Vacancies are then
+selected from the host sites remaining after replacement and removed together.
+A request for more replacements or vacancies than the available host sites
+raises an error; choose the maximum counts to fit the starting structure.
+
+The builder grows the supercell along randomly chosen axes until another repeat
+would reach ``maxAt``, so cells of the same crystal can have different shapes.
+``cRattle`` changes only the diagonal cell entries, and the interstitial search
+uses a grid along the Cartesian axes and places each interstitial at the grid
+point farthest from its nearest atom, so it suits orthogonal cells. Defects are drawn
+with Python's global random state, and the builder records the drawn settings in
+the structure's metadata but no seed.
+
+CFG Loader
+----------
+
+``simple_cfg_loader_task`` loads a random ``.cfg`` file from ``molecule_library_dir``.
+Its optional ``periodic`` setting overrides the file's periodicity: leave it out to keep
+the file's, or set it to ``false`` to label the structure as a molecule, as ORCA and
+Q-Chem do. The cell is kept either way. The ORCA examples that start from CFG seeds set
+``false``.
+
+Batched Builders
+----------------
+
+``maximum_builder_structures`` belongs in the master configuration, not the
+builder configuration. It tells ALF how many candidate structures one builder
+task may return, and applies to builders that take ``moleculeids``: each task
+gets that many IDs. A builder that takes one ``moleculeid`` always gets one. Use it with
+``simple_multi_condensed_phase_builder_task`` or
+``external_geometry_builder_task``. See :doc:`batching` for how builder width
+relates to sampler and QM batches.
+
+Surface Builder
+---------------
+
+A slab is the pristine surface model. An adslab contains the slab and
+one or more adsorbates.
+
+Select ``alframework.builders.surface_builder.surface_builder_task`` in the master
+config. In the builder config, set ``bulk_file`` to a local ASE-readable
+file containing one ordered, fully periodic conventional cell. File paths
+start from ``master_directory``. Specify either ``miller_indices``, a
+list such as ``[[1, 0, 0]]``, or ``max_miller``, a positive integer.
+Both modes use the molecule ID and ``seed`` (default ``0``) to select
+a candidate.
+
+This configuration cuts slabs on every low-index facet of the crystal in
+``bulk.extxyz`` and binds the molecule in ``adsorbate.xyz`` through its first
+atom at a surface site. ``examples/surface_adsorption`` applies these settings
+to real materials.
+
+.. code-block:: json
+
+   {
+     "bulk_file": "bulk.extxyz",
+     "max_miller": 1,
+     "adsorbates": [
+       {"file": "adsorbate.xyz", "anchor_indices": [0], "mode": "binding_sites"}
+     ]
+   }
+
+Facets And Size
+~~~~~~~~~~~~~~~
+
+Automatic enumeration considers primitive triples for which the largest
+absolute index is at most ``max_miller``. The builder detects which
+lattice operations preserve the atomic geometry and element identities
+in the input crystal. It uses these to group equivalent planes.
+``symmetry_tolerance_A`` defaults to 0.001 Å. Each surviving facet family is equally likely, then
+one of its valid cuts is selected. A family with no valid cut is reported
+and skipped. If no family survives, or any explicitly listed facet has
+no valid cut, the builder raises an error.
+
+``min_slab_thickness_A`` sets the minimum thickness of the substrate
+(default 10 Å). ``min_a_A`` and ``min_b_A`` default individually to
+``min_in_plane_A`` (default 8 Å). Optional ``max_a_A`` and ``max_b_A``
+bound the final vector lengths. By default the builder uses the smallest whole
+repeats that meet the minima. Optional ``max_atoms`` caps the total atoms
+in the slab or adslab, including hydrogens. Omitting it leaves
+the atom count uncapped.
+
+Optional ``target_a_A`` and ``target_b_A`` select whole repeats
+closest to the requested lengths. The builder minimizes the sum of
+absolute length differences and prefers fewer atoms in a tie. Hard
+bounds and the total atom cap still apply. An axis without a target
+uses its smallest feasible repeat.
+
+Starting From A Slab File
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``slab_file`` in place of ``bulk_file`` to build an adslab from a prepared slab.
+Supply one explicit Miller index and a right-handed periodic cell with
+``c`` along +z. The file provides the lateral dimensions and termination,
+so the builder refuses the in-plane size options with it.
+For a slab that crosses the periodic ``c`` boundary, the builder uses a
+distinct vacuum gap to recover contiguous coordinates before measuring
+thickness, selecting the exposed face, or freezing substrate atoms.
+Supply contiguous coordinates if the input has no distinct vacuum gap.
+The builder checks the final atom cap and sets the vacuum after placement.
+It ignores constraints stored in the file, such as those left by a relaxation
+with fixed layers; fix atoms with ``fixed_bottom_layers`` or ``fixed_bottom_depth_A``.
+Bulk-cutting and face-symmetry options apply to slabs generated from bulk.
+
+Terminations
+~~~~~~~~~~~~
+
+Set ``allow_independent_terminations: true`` to consider different
+cleavage gaps at the two faces. Each facet uses its thinnest valid
+cut at or above ``min_slab_thickness_A``. Cuts must preserve bulk
+stoichiometry, protected neighbors, and any requested face symmetry.
+The builder records the lower and upper gaps as ``termination_shift``
+and ``upper_termination_shift`` in fractional bulk-plane periods before
+orienting the selected face for adsorption. The upper gap includes
+the intervening repeats. The default is whole-repeat cleavage with
+matching gaps.
+
+Cell And Vacuum
+~~~~~~~~~~~~~~~
+
+The slab normal and ``c`` point along Cartesian +z. ``vacuum_A`` is
+the total gap between periodic images of the finished structure
+(default 15 Å). The builder centers the finished geometry along z and
+keeps all three axes periodic. Set ``cell_height_A`` to use a common
+length for ``c`` across structures. In that mode ``vacuum_A`` is the minimum
+gap, and a structure that needs a taller cell raises an error.
+Set ``face`` to ``top`` (default),
+``bottom``, or ``both`` to sample either face. ``surface_depth_A`` is
+the depth of the exposed atom band measured from the highest slab atom
+(default 2 Å).
+Sample builder-generated slabs with a fixed cell (``end_dens: null``)
+to preserve the vacuum gap.
+
+Fixed Atoms
+~~~~~~~~~~~
+
+Set ``fixed_bottom_layers`` to freeze that many substrate planes on the
+bottom of the oriented slab. Use ``fixed_bottom_depth_A`` to freeze the
+substrate atoms within that distance in Å of the lowest substrate atom.
+The depth cutoff uses the actual heights, including when a relaxed plane
+buckles. Both options default to zero. Set at most one to a nonzero value
+per material. ``fixed_bottom_layers`` must leave at least one plane
+mobile, and ``fixed_bottom_depth_A`` must leave the exposed atoms within
+``surface_depth_A`` mobile. The builder
+attaches ASE ``FixAtoms`` and records ``fixed_substrate_indices`` in the
+structure metadata. Scalar ASE and batched ASE, TorchSim, and ALCHEMI
+honor the constraint. Set ``end_dens: null`` and
+``translate_to_center: false`` to keep the cell and fixed positions.
+Static VASP labels retain forces on the fixed atoms.
+
+Face Symmetry And Protected Bonds
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Set ``slab_symmetry`` to ``report`` to record whether the top and
+bottom of the bare substrate are equivalent, or to ``require`` to
+discard cuts with inequivalent faces. The default ``off`` skips the
+check. The face swap must map every atom onto an atom of the same element
+with in-plane periodicity. Adsorption can still be on just one face.
+Neither symmetry feature requires spglib.
+
+Each ``protected_bonds`` entry is a pair of elements and a cutoff in
+Angstrom, such as ``["C", "N", 1.7]``. For a crystal that contains molecular
+ions, set cutoffs for the ions' internal bonds (for example, C–N in
+methylammonium). A cut is accepted
+only if these neighbors are preserved in the slab, including across the
+in-plane periodic boundaries.
+
+Adsorbates
+~~~~~~~~~~
+
+Leave ``adsorbates`` empty to generate slabs. Each entry specifies exactly
+one of ``file`` or ``smiles``. The ``topology`` extra (RDKit) is
+required for SMILES and bond-aware MOL/SDF files. A SMILES entry generates
+a seeded conformer with hydrogens, which count toward ``max_atoms``.
+Set ``relax_smiles: true`` on a SMILES entry to minimize its embedded
+conformer with MMFF94 or UFF if MMFF94 parameters are unavailable.
+The builder records the force field and reports optimization failures.
+Coordinate files such as XYZ work with ASE alone. The builder rejects
+disconnected or overlapping geometries. Each entry must specify either
+``anchor_indices`` or ``anchor_elements``. Indices are zero-based, in
+file order or in RDKit input order before hydrogens are added. Element
+selectors such as ``["N", "O"]`` make every matching input atom eligible.
+For SMILES, hydrogens added during embedding are excluded from both
+selectors. By default, each draw chooses one entry and one of its eligible
+anchor atoms. An element selector with no matching atoms raises an error.
+
+To place a fixed composition, set a positive integer ``count`` on every
+adsorbate entry. For example, add these settings to a bulk or slab config
+to generate an adslab with three ligands per cell.
+
+.. code-block:: json
+
+   {
+     "max_atoms": 200,
+     "adsorbates": [
+       {"smiles": "CN", "anchor_elements": ["N"], "count": 2},
+       {"smiles": "CP", "anchor_elements": ["P"], "count": 1}
+     ]
+   }
+
+To vary the composition across candidates, omit all entry counts and use
+``adsorbate_sampling``. For example, this draws one to four ligands per cell.
+
+.. code-block:: json
+
+   {
+     "max_atoms": 200,
+     "adsorbate_sampling": {"min_count": 1, "max_count": 4, "mode": "any"},
+     "adsorbates": [
+       {"smiles": "CN", "anchor_elements": ["N"]},
+       {"smiles": "CP", "anchor_elements": ["P"]}
+     ]
+   }
+
+The count is uniform over the inclusive range. ``min_count`` defaults to
+one and may be zero to include slabs. In ``any`` mode (the default),
+each molecule is drawn independently and uniformly from the list, so both
+repeats and mixtures can occur. In ``same`` mode, the builder draws one
+entry uniformly and repeats it for the sampled count. When ``max_atoms``
+is set for count-based placement, the builder reserves room for the fixed
+composition or for ``max_count`` copies of the largest entry. The default
+single-adsorbate placement reserves room for one copy of the largest entry.
+
+Coverage As A Fraction Of Sites
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To specify coverage as a fraction of available sites, use
+``adsorbate_sampling: {"site_fraction": 0.5}`` for a fixed target or give
+two ordered bounds in the interval from 0 to 1. This example samples amine
+coverages between 25% and 75% of the atop sites of ``X``, the element of the
+binding sites.
+
+.. code-block:: json
+
+   {
+     "adsorbate_sampling": {"site_fraction": [0.25, 0.75]},
+     "adsorbates": [
+       {
+         "smiles": "CCCCN",
+         "anchor_elements": ["N"],
+         "mode": "binding_sites",
+         "site_types": ["ontop"],
+         "surface_elements": ["X"]
+       }
+     ]
+   }
+
+Fractional coverage requires atop sites and a common ``surface_elements``
+filter across the ligand pool. It is mutually exclusive with ``count``,
+``min_count``, and ``max_count``. The builder counts unique periodic
+atop sites on the selected face, draws a uniform target for ranged
+coverage, and rounds the resulting ligand count to the nearest integer
+with ties rounded up. The achieved fraction can fall outside the
+configured bounds after rounding. Zero ligands gives a pristine slab.
+A positive target with no eligible sites raises an error.
+
+With ``site_fraction``, the builder selects the substrate first and checks
+the substrate plus the drawn ligands against ``max_atoms`` before placement.
+If the total exceeds the cap, change the coverage, cell size, or cap.
+The ``site_coverage`` metadata records the requested fraction, any fraction
+range, the eligible site count, the requested and placed ligand counts,
+and the achieved fraction. For zero eligible sites, the achieved fraction
+is ``null``.
+
+Placement
+~~~~~~~~~
+
+Optional ``surface_elements`` restricts site finding within the exposed
+band. An adsorbate's ``mode`` chooses how it is placed: ``random`` samples
+lateral points across the face. ``binding_sites`` samples geometric sites and accepts
+``site_types`` to restrict placement to a subset of ``ontop``, ``bridge``,
+and ``hollow``. Bridge and hollow sites join only neighboring eligible
+atoms, which are within 1.2 times their summed covalent radii or both
+that close to one shared atom. With ``surface_elements`` set to the cation
+of a binary compound, for example, each bridge spans one cation–anion–cation
+step. Both modes vary rotation and tilt (up to
+``max_tilt_deg``, default 15 degrees) and use a clearance ``gap_A``
+beyond covalent contact (default 0.1 Å). These are initial geometries for
+relaxation. The builder records the cut, face, and placement in
+``surface_builder`` metadata and tags interior, exposed, and adsorbate
+atoms as 0, 1, and 2, respectively.
+
+Set ``max_placement_attempts`` to cap how many times the builder tries to
+place each molecule (default 24). For multi-adsorbate placement, ``max_arrangement_attempts``
+caps the number of complete attempts starting from the pristine slab
+(default 8, including the first attempt). Each attempt keeps the same
+composition. Both limits are positive integers and can be overridden per
+material. Each pair of atoms on different molecules must be at least the
+sum of their covalent radii plus ``inter_adsorbate_gap_A`` (default 0.1 Å)
+apart, including across lateral periodic boundaries. Increase
+the lateral cell or reduce coverage if the requested packing fails.
+The ``surface_builder.adsorbates`` metadata list records the site, anchor,
+and global atom indices of each placed molecule. ``surface_area_A2``
+gives the area of one face, and ``coverage_molecules_per_nm2`` gives the
+molecular count per unit area of that face.
+
+``max_lateral_offset_A`` samples a displacement within a disk around
+the chosen site. ``max_additional_height_A`` samples an upward
+displacement after establishing clash clearance. Both default to zero.
+When set, the placement metadata records the sampled ``lateral_offset_A``
+and ``additional_height_A``.
+
+Charge
+~~~~~~
+
+The builder checks declared net charge from ``bulk_charge`` on the
+material, ``charge`` on an adsorbate, file-level ``charge`` or
+``total_charge``, ASE initial charges when present, and RDKit formal charge.
+It rejects conflicts or a known nonzero charge. Where charge is absent,
+it assumes neutrality and records that assumption in ``surface_builder``
+metadata. It does not assign oxidation states or spin.
+
+Multiple Materials
+~~~~~~~~~~~~~~~~~~
+
+Use a ``materials`` list to sample multiple materials. Each entry supplies
+``id`` and either a ``bulk_file`` or a ``slab_file``. The builder draws a
+material using its positive ``weight``, which defaults to 1, then uses
+that material's composition settings. Entries override shared settings.
+Use ``adsorbate_sampling: null`` to disable inherited sampling and an
+empty ``adsorbates`` list to generate slabs. If an entry selects its own
+Miller indices or maximum, it replaces shared facet selection.
+The builder validates every material pool. For an example, see
+``examples/surface_adsorption/builder_materials.json``.
+
+Quantum Dot Builder
+-------------------
+
+Select ``alframework.builders.quantum_dot_builder.quantum_dot_builder_task``.
+For an ordered periodic binary compound (for example, CdSe), set ``bulk_file`` and
+``radius_A``. The builder tries different cut centers and complete shells
+within that radius, selecting a connected, stoichiometric parent with at
+least ``min_coordination`` neighbors per atom (default 2). ``radius_A`` is
+an upper bound: the realized radius is that of the largest complete shell
+that passes, and ``max_atoms`` can make it smaller. Use ``min_radius_A`` to
+require a minimum realized radius. Coordination counts unlike elements
+within ``neighbor_cutoff_A``, which defaults to 1.2 times the shortest
+unlike-element distance in the bulk. For ``dot_file``, supply contiguous
+coordinates and set ``neighbor_cutoff_A`` explicitly. A prepared
+core–shell dot keeps its original composition, and any source tags are
+stored separately from its new surface tags.
+
+Random Draws
+~~~~~~~~~~~~
+
+Each builder ID draws its dot, vacancies and ligands from separate random
+streams seeded by ``seed`` (default 0) and the ID. Setting ``decorate`` to
+``false`` with the same ID and seed gives the same dot and vacancies
+without ligands. Both draws reserve the same ligand capacity under
+``max_atoms``.
+
+Sizes And Materials
+~~~~~~~~~~~~~~~~~~~
+
+The following example draws one of two dots, the second twice as likely, of
+either radius. ``X`` and ``Y`` stand for the cations of the two compounds. It
+removes zero to two surface cations and places one to four methylamines on
+cation ontop, bridge or hollow sites.
+
+.. code-block:: json
+
+   {
+     "radius_A": [9, 12],
+     "min_radius_A": 6,
+     "max_atoms": 250,
+     "materials": [
+       {"id": "A", "bulk_file": "A.extxyz",
+        "vacancies": [{"element": "X", "region": "surface", "max_count": 2}]},
+       {"id": "B", "bulk_file": "B.extxyz", "weight": 2,
+        "vacancies": [{"element": "Y", "region": "surface", "max_count": 2}]}
+     ],
+     "adsorbate_sampling": {"min_count": 1, "max_count": 4},
+     "adsorbates": [
+       {"smiles": "CN", "anchor_elements": ["N"], "surface_elements": ["X", "Y"],
+        "site_types": ["ontop", "bridge", "hollow"]}
+     ]
+   }
+
+``radius_A`` is one length or a list. Each ID draws one radius uniformly
+from the list, and the builder cuts each radius once. ``materials`` holds
+a pool of dots, each with a unique ``id`` and a positive ``weight``
+(default 1). Each entry overrides the shared settings. An entry's own
+``bulk_file`` or ``dot_file`` replaces the shared source, and a
+``dot_file`` entry ignores the shared radii. The builder cuts every
+material and radius at its first build, so an impossible one stops the
+run early. Metadata records the drawn ``material_id`` and ``radius_A``.
+
+Vacancies
+~~~~~~~~~
+
+Each vacancy entry names an ``element`` and a ``region``, either
+``surface`` or ``interior``. ``surface_depth_A`` sets the thickness of the
+exterior band, measured from the parent's convex hull (default 1 Å).
+``count`` fixes the number of vacancies. ``min_count`` (default 0) and
+``max_count`` give a range, drawn uniformly. Vacancies are drawn one at a
+time, and only at sites where every remaining atom keeps
+``min_coordination``. If too few such sites remain, or the vacancies would
+disconnect the dot, the build fails.
+
+Ligands
+~~~~~~~
+
+Ligands use the surface builder's input formats, anchors, ``count`` and
+``adsorbate_sampling`` settings, and retry limits. By default each ligand
+binds atop one exposed atom (``mode: binding_sites`` with
+``site_types: ["ontop"]``). Set ``site_types`` to any of ``ontop``,
+``bridge`` and ``hollow``, or ``mode: random`` for points drawn uniformly
+by area. The eligible exposed atoms, optionally limited by
+``surface_elements``, are triangulated as seen from the dot's center.
+Bridge and hollow sites join only neighboring atoms, which are bonded or
+share a bonded atom, so on a binary compound such as CdSe a cation bridge
+spans one cation–anion–cation step. Each
+binding site holds one ligand. A ligand is tilted by up to
+``max_tilt_deg`` from the site's outward normal, then lifted along that
+normal until it clears the dot. The ``adsorbates`` metadata records each
+ligand's atoms, site type, ``site_atom_indices`` and outward normal.
+
+For fractional coverage, ``site_fraction`` counts eligible exposed
+atoms remaining after vacancies. It uses the same fixed or ranged
+targets, atom cap check, and ``site_coverage`` metadata as the slab builder.
+
+Tags, Cell And Charge
+~~~~~~~~~~~~~~~~~~~~~
+
+Tags mark the regions: ``0`` for interior atoms, ``1`` for exposed atoms
+and ``2`` for ligand atoms. The dot is nonperiodic, with a total vacuum
+gap of ``vacuum_A`` along each axis (default 20 Å). Set ``end_dens`` to
+``null`` for fixed-cell sampling. The multi-trajectory sampler's ``anomaly_check``
+identifies fragmentation and intact desorption per ligand.
+
+``charge`` is the electronic charge and defaults to zero. ``mult`` is
+optional, and the builder refuses a multiplicity that the dot's electron
+count can't have. Both go into the dot's metadata, and, as for any
+structure with its own ``charge`` and ``mult``, labelers use them ahead of
+their configured values. ORCA and Q-Chem take both. VASP takes the charge,
+makes a periodic copy and uses a Γ-only mesh. Since a dot needs only the Γ
+point, run the Γ-only VASP build (for example
+``"QM_run_command": "vasp_gam"``), which is cheaper than the standard
+build. Configure VASP spin in the QM settings, and don't set ``nelect`` or
+the deprecated ``net_charge``. GPU4PySCF excited-state labeling requires
+an even-electron singlet. Other ASE calculators get both values only
+through ``atoms.info``, and many ignore them. Use consistent electronic
+states across a training set or model the different charge states
+explicitly.
 
 .. _builders-rdkit-seeds:
 
@@ -768,7 +883,7 @@ keeping only the geometry and atom identities. Its atoms carry the
 
 .. _builders-rdkit-collection:
 
-Preparing a SMILES Collection With RDKit
+Preparing A SMILES Collection With RDKit
 ----------------------------------------
 
 Prepare a collection of isolated molecules with the ``topology`` extra on CPU.
@@ -840,6 +955,12 @@ Related Examples
    * - ``examples/UO2``
      - ``alframework.builders.builders.simple_cfg_loader_task``
      - Loads pre-generated ``.cfg`` structures.
+   * - ``examples/seeded_active_learning`` and ``examples/fine_tuning``
+     - ``alframework.builders.builders.simple_cfg_loader_task``
+     - Start from a seed structure and existing labels or models.
+   * - ``examples/large_scale``
+     - ``alframework.builders.builders.simple_multi_condensed_phase_builder_task``
+     - Several condensed-phase candidates per builder task at scale.
    * - ``examples/reactive_sampling``
      - ``alframework.builders.reactive_builder.load_reactive_task``
      - Loads reactant, transition-state, and product structures.
@@ -849,9 +970,19 @@ Related Examples
    * - ``examples/AcAc_excited_pyseqm``
      - ``alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task``
      - RDKit seeds for one molecule.
+   * - ``examples/molecular_excited_states``
+     - ``alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task``
+     - ``prepare.py`` builds the seed files and configuration for a SMILES panel.
+   * - ``examples/CPP_excited_gpu4pyscf``
+     - ``custom_modules.ring_molecule_builder_task``
+     - A builder of the example's own that replays prepared ring-molecule seeds.
    * - ``examples/surface_adsorption``
      - ``alframework.builders.surface_builder.surface_builder_task``
-     - Clean MAPbI₃ (100) slabs and CO placements.
+     - Slabs and adslabs from several bulk crystals, material pools, and size sweeps.
+   * - ``examples/surface_training``
+     - ``custom_modules.surface_training_builder_task``
+     - Wraps ``surface_builder_task`` to rattle the atoms; a pool of slabs with
+       ligands and frozen bottom layers.
 
 Builder API Links
 -----------------
@@ -860,9 +991,11 @@ You can link from this guide directly to API pages:
 
 * :doc:`Builders package API <../api_documentation/alframework.builders>`
 * :doc:`Core builders module <../api_documentation/alframework.builders.builders>`
-* :doc:`Molten-salt builder module <../api_documentation/alframework.builders.moltensalt_builder>`
 * :doc:`Reactive builder module <../api_documentation/alframework.builders.reactive_builder>`
 * :doc:`External geometry module <../api_documentation/alframework.builders.external_geometry_builder>`
 * :doc:`RDKit molecule module <../api_documentation/alframework.builders.rdkit_molecules_builder>`
 * :doc:`Defect crystal module <../api_documentation/alframework.builders.defect_crystal_builder>`
 * :doc:`Surface builder module <../api_documentation/alframework.builders.surface_builder>`
+* :doc:`Quantum dot builder module <../api_documentation/alframework.builders.quantum_dot_builder>`
+* :doc:`Adsorbate loading and placement module <../api_documentation/alframework.builders.ligand_placement>`
+* :doc:`RDKit condensed-phase module <../api_documentation/alframework.builders.rdkit_condensed_phase_builder>`

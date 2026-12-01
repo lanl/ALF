@@ -89,8 +89,8 @@ Configuration Files
    * - ``ani_config.json``
      - Defines NeuroChem/ANI model and training settings.
    * - ``custom_modules.py``
-     - Defines the custom two-step VASP QM task. This file is still required by
-       the provided master config.
+     - Defines the custom two-step VASP QM task, which the provided master config
+       uses.
    * - ``parsl_configs.py``
      - Generic CPU/GPU Slurm template copied from the water example.
 

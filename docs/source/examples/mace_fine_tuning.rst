@@ -33,8 +33,8 @@ ALF first labels a bootstrap set of 100 structures. Each round then fine-tunes f
 starting from the original checkpoint, on all labels stored so far. The copies' disagreement during MD
 picks the next structures to label.
 
-Settings in ``fine_tune_config.json`` follow MACE's naive fine-tuning recipe
-(https://mace-docs.readthedocs.io/en/latest/guide/finetuning.html). ``E0s`` is ``estimated``, as that
+Settings in ``fine_tune_config.json`` follow MACE's naive `fine-tuning recipe
+<https://mace-docs.readthedocs.io/en/latest/guide/finetuning.html>`__. ``E0s`` is ``estimated``, as that
 recipe recommends when isolated-atom energies aren't available; use ``foundation`` only when the labels
 share the foundation model's level of theory. ASE returns eV and eV/Å, as MACE expects, so ``properties_list`` uses multipliers of 1.0. The builder makes clusters because ORCA labels each structure as a
 cluster, and the fine-tuned model must learn the same thing.
@@ -64,14 +64,14 @@ recording the checkpoint's SHA-256, the settings, the shards, and each copy's se
 
 See :doc:`uma_fine_tuning` for the same workflow with UMA, and :doc:`fine_tuning` for HIPPYNN.
 
-ASE labeling configuration
+ASE Labeling Configuration
 --------------------------
 
 ``orca_config.json`` labels with ASE's ORCA calculator, ``ase.calculators.orca.ORCA``,
 through ``ase_calculator_task``, with the calculator's settings under ``input``. ASE gives
 eV and eV/Angstrom, so the energy and force multipliers are ``1.0``. It doesn't read
-Hirshfeld charges or quadrupoles, so the example doesn't request them. Start this example
-in new output directories: data from its legacy ORCA version is in other units.
+Hirshfeld charges or quadrupoles, so the example doesn't request them. Keep its labels
+apart from any made with the legacy ORCA task, which uses other units.
 The builder makes nonperiodic clusters, since ORCA labels molecules.
 
 ORCA runs on one core unless ``orcablocks`` sets ``%pal nprocs N end``; match it to the

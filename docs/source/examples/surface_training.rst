@@ -1,4 +1,4 @@
-Train on CO/Cu(111) with UMA or HIPPYNN
+Train On CO/Cu(111) With UMA Or HIPPYNN
 =======================================
 
 The files in ``examples/surface_training`` show two active learning workflows
@@ -23,7 +23,7 @@ checks, and guidance on MACE and r²SCAN comparisons.
 See :doc:`../user_guide/builders` for surface settings and
 :doc:`../user_guide/fine_tuning_uma` for UMA settings.
 
-Chalcogenide adsorption with UMA OC25
+Chalcogenide Adsorption With UMA OC25
 -------------------------------------
 
 Use ``master_chalcogenide_uma.json`` to run the built-in surface builder on

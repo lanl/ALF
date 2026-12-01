@@ -7,11 +7,14 @@ look while it runs, and what each source tells you.
 The Coordinator's Output
 ------------------------
 
-Every loop, about once a minute, the coordinator prints the state of each task queue: builders,
-samplers, QM, and ML, with counts of queued, running, and finished tasks. Lines starting
-``Training 0003:`` report a training's members as they finish. When the run stops at its label budget,
-it prints what it stored and what it dropped. Keep this output, for example by redirecting it to a file
-or running the coordinator under ``nohup``.
+When it starts, the coordinator prints ALF's version (with its git commit when ALF runs from a checkout),
+the capacity report, and any warnings, such as configuration keys that nothing reads (see
+:ref:`configuration-check`). Then every loop, every ``poll_interval`` seconds (60 by default), it prints
+the state of each task queue: builders, samplers, QM, and ML, with counts of queued, running, and
+finished tasks. With the multi-node training tasks, lines starting ``Training 0003:`` report a training's
+members as they finish. When the run stops at its label budget, it prints what it stored and what it
+dropped. Keep this output, for example by redirecting it to a file or running the coordinator under
+``nohup``.
 
 The Status File
 ---------------
@@ -24,6 +27,10 @@ so don't edit it while the coordinator runs. See :ref:`configuration-restarts`.
 Rising failure counts are the first sign of trouble: ``lifetime_failed_QM_structures`` for labels that
 didn't converge, and ``lifetime_failed_sampler_structures`` for trajectories that ended in error.
 
+Beside the status file, ``alf_versions.jsonl`` gets one line each time the coordinator starts the run: the
+time, ALF's version and, from a git checkout, its commit and whether tracked files had uncommitted
+changes. A run restarted on newer code lists every version it used, and the run report includes them.
+
 Sampling
 --------
 
@@ -31,16 +38,110 @@ With ``trajectory_summary_path`` set in the master configuration, the coordinato
 trajectory: how it ended, when, its peak uncertainties, and its electronic state. This is the file to
 tune uncertainty cutoffs from: if almost every trajectory triggers at once, the cutoffs are too low for
 the current model; if most run to the end without triggering, QM runs short of work. The progress plots
-in :ref:`samplers-progress-plots` are drawn from the same data. A rejected trajectory's ``reason`` says why:
+below are drawn from the same data. A rejected trajectory's ``reason`` says why:
 ``distcut``, when two atoms came closer than the sampler's ``distcut``, or the reason a topology or physical-force
 screen gave.
 
-The scalar and multi-trajectory MLMD samplers also record the initial and final
+The single-structure and multi-trajectory MLMD samplers also record the initial and final
 kinetic temperatures and the last thermostat target as
 ``initial_kinetic_temperature_K``, ``kinetic_temperature_K`` and
 ``thermostat_temperature_K``. Compare these when short trajectories stop before
 warming up; the target is not a measurement of the actual kinetic temperature.
 See :ref:`samplers-initial-velocities` for optional thermal starts.
+
+.. _samplers-progress-plots:
+
+Progress Plots
+~~~~~~~~~~~~~~
+
+Progress plots show how sampling changes as the model improves, with one box per model.
+They work with all samplers, in batches, and with several electronic states. To turn them
+on, add this to the master config:
+
+.. code-block:: json
+
+   {
+     "plotting_utility": "alframework.tools.plotting.analysis_plot",
+     "plot_dir": "status_plots/",
+     "trajectory_summary_path": "status_plots/trajectories.jsonl",
+     "update_plots_every": 30
+   }
+
+With ``trajectory_summary_path``, the coordinator appends one small row per trajectory to
+that file, from metadata it already receives, and plots read only that file. Each row has the
+trajectory's outcome, state, times, and its last and peak ``Es``, ``Fs``, and ``Fsmax``, plus
+``gap_std`` and ``peak_gap_std`` when ``gap_uncertainty`` is set, and with adjacent pairs,
+``gap_lower_state`` for the pair whose spread was largest on the last frame. Those peaks are what to
+compare with the cutoffs when tuning them. Prefer this to
+``meta_dir``, particularly in large runs. ``meta_dir`` writes one file per trajectory into one
+directory per task by default (see ``metadata_files`` and ``meta_dir_layout``), and plots then
+reread all of them on each update. Without ``trajectory_summary_path``, plots read ``meta_dir`` if
+it's set.
+
+ALF writes these to ``plot_dir``, as ``analysis-plot-<name>.png``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+
+   * - Name
+     - Shows
+   * - ``outcomes``
+     - The share of each model's trajectories that were completed (ran to the end), eligible (gave QM
+       a candidate), rejected, or failed. It's only available from samplers that record an outcome,
+       which includes the multi-trajectory sampler. ``task_failed`` means a whole batched task failed.
+   * - ``simtime``, ``log_simtime``
+     - Simulated time per trajectory. This should grow as the model improves.
+   * - ``realtime``, ``log_realtime``
+     - Wall time per trajectory.
+   * - ``Es``, ``Fs``, ``Fsmax``
+     - Energy and force uncertainty, using each trajectory's peak when it's recorded. The title
+       says which. With the sampler's cutoffs, a line marks each trigger threshold (``Escut``,
+       ``Fscut``, and ``3 * Fscut`` for ``Fsmax``), and the title says what share of the latest
+       model's trajectories passed it.
+   * - ``gap_std``
+     - Excited states with ``gap_uncertainty``: the spread of the gap, with ``gap_std_cut``.
+   * - ``<name>-state<N>``
+     - The same box plots for each selected state, when a run has more than one, however many.
+   * - ``sampling-cost``
+     - Simulated time spent per QM candidate, and the share of simulated time in trajectories
+       that gave none. It shows what a cutoff costs in sampling, mostly with
+       ``"trajectory_policy": "stop"``.
+   * - ``rejections``
+     - Each model's rejected trajectories by the reason recorded for them.
+   * - ``cutoff-tuning``
+     - With the cutoffs: for the latest four models, the share of trajectories whose peak would pass
+       the thresholds if every cutoff were multiplied by a factor from 0.25 to 4, for the signals
+       that trigger QM together and one by one. Trajectories stopped at their first trigger have
+       peaks cut short, so above a factor of 1 the shares are lower bounds.
+   * - ``trigger-time``
+     - With the cutoffs: for the latest model, the simulated time when each trajectory stopped
+       against its peak uncertainty over the threshold. Early triggers mean the model fails fast.
+
+Plots are by ALF iteration (the model in use). Box plots show the middle half of each model's trajectories
+with the median, whiskers from the 5th to
+the 95th percentile, and a tick at the largest value, so a long tail doesn't hide the rest. The
+cutoffs, ``Escut``, ``Fscut`` and ``gap_std_cut``, are read from the sampler config. Which signals
+trigger QM follows the sampler's ``acquisition.eligibility``: energy and both force signals by default,
+and the gap only when ``"gap"`` is listed (see :doc:`acquisition`). With a cutoff of ``0`` or none,
+its line and the cutoff-tuning and trigger-time plots are left out.
+
+A dashed line marks the first model in each sampling window. A plot with no data is skipped, and
+ALF prints which ones it skipped.
+
+What ``simtime`` means depends on ``trajectory_policy``. With ``stop``, trajectories stop at the
+first frame that triggers, so it's the time until uncertainty got too high. With ``continue``, they
+keep going, so it's the time until a screen rejected them or ``maxt``, and it can't exceed ``maxt``.
+
+Each update rereads the whole summary file, so updates take longer and use more memory on the
+coordinator's node as the run grows.
+
+Each update runs in a new Python process (``python -m alframework.tools.progress_plots``), not in a
+fork of the coordinator, so its memory doesn't grow with the labels the coordinator holds. That
+process imports ``plotting_utility`` by its dotted name, using the coordinator's import path, and
+receives the plot settings as JSON. A custom plotting utility must therefore be a function in an
+importable module, not one defined in the script that starts ALF. If the previous update is still
+running when the next one is due, ALF skips the new one and prints that it did.
 
 Labels And Data
 ---------------
@@ -152,15 +253,15 @@ A *cycle* below is the model the run had when a task started, the same number as
        run, waiting included, and each pass's time without waiting.
    * - ``run_report.json``
      - The numbers behind the figures, plus each stage's task count, failures and time percentiles, the
-       gaps between stages in each cycle, the block waits, and hosts whose median task time is at least
-       1.5 times their stage's.
+       gaps between stages in each cycle, the block waits, hosts whose median task time is at least
+       1.5 times their stage's, and the ALF version of each coordinator start.
 
 It reads the task timeline (``task_timeline_dir`` in the master configuration, else
 ``ALF_TASK_TIMELINE_DIR``, else ``RUN_DIR/task_timeline``), Parsl's ``runinfo`` submit scripts, the
 trajectory summary, the label shards (``h5_path``), the members' ``training_summary.json`` and, with
 ``ALF_LIGHTNING_STATS=1``, their per-rank ``lightning_stats``, the coordinator's memory samples
-(``coordinator_memory_sample``), and its loop timing (``coordinator_loop_path``). A figure whose records are missing is skipped, and ``run_report.json`` lists
-it under ``skipped``.
+(``coordinator_memory_sample``), its loop timing (``coordinator_loop_path``), and ``alf_versions.jsonl``.
+A figure whose records are missing is skipped, and ``run_report.json`` lists it under ``skipped``.
 
 Parsl
 -----

@@ -32,7 +32,7 @@ The common executor labels are:
    * - ``alf_ML_executor``
      - Runs model training tasks.
    * - ``alf_sampler_executor``
-     - Runs ML-driven sampling tasks.
+     - Runs ML-driven sampling tasks, and builder tasks.
    * - ``alf_sampler_standby_executor``
      - Optional standby sampler executor.
 
@@ -52,6 +52,49 @@ In the example directories, ``parsl_configs.py`` is a template for Parsl
 executor, Slurm partition, account, walltime, module, and launcher settings.
 The placeholders in those files must be replaced for your cluster before a
 full run.
+
+Configuration Knobs
+-------------------
+
+These are the Parsl settings most users need to edit.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Setting
+     - What to check
+   * - ``partition`` / ``account``
+     - Queue, partition, project, or allocation name required by the scheduler.
+   * - ``walltime``
+     - Maximum runtime for the scheduler allocation.
+   * - ``nodes_per_block``
+     - Number of nodes requested for one Parsl block.
+   * - ``max_blocks``
+     - Maximum number of scheduler allocations Parsl may request for that
+       executor.
+   * - ``max_workers_per_node`` or ``max_workers``
+     - How many ALF tasks may execute on the allocated resources.
+   * - ``scheduler_options``
+     - Extra ``#SBATCH`` lines, such as node counts, task counts, GPUs, QoS, or
+       account overrides.
+   * - ``worker_init``
+     - Commands run before Parsl workers start, such as ``module load`` or
+       environment activation.
+   * - ``launcher``
+     - How Parsl starts workers inside an allocation. Common choices in ALF
+       examples include ``SimpleLauncher`` and ``SingleNodeLauncher``.
+   * - ``address``
+     - Network interface or hostname used when compute nodes must connect back
+       to the submit process.
+
+
+The master configuration selects a Parsl configuration by import string, usually
+``parsl_configs.config_1node`` from the ``parsl_configs.py`` file in the run
+directory. Start from an ``examples/*/parsl_configs.py`` template and set the
+partition, account, modules, walltime, and launcher for your resources.
+The legacy profiles in ``alframework/parsl_resource_configs`` remain importable
+and read the scheduler account from ``ALF_ACCOUNT`` when it is set.
 
 Minimal Single-Node Debug Config
 --------------------------------
@@ -207,8 +250,8 @@ for GPU execution of ML and sampling tasks.
 ALF's MLMD sampler workers preserve scheduler/Parsl GPU visibility and select
 local device ordinals automatically by worker rank. ``gpus_per_node`` caps
 assignment when no visibility mask is set; an existing allocation takes
-precedence. GPU numbering inside a worker is relative to that allocation.
-See :doc:`samplers` for explicit device overrides and legacy defaults.
+precedence. GPU numbering inside a worker is relative to that allocation, and the chosen GPU
+becomes the worker's current CUDA device. See :doc:`samplers` for explicit device settings.
 
 .. _parsl-multinode-training:
 
@@ -251,8 +294,7 @@ all train, but take longer. One-node blocks have these benefits:
 
 All blocks stay allocated until the slowest member finishes, and then for ``max_idletime``, because
 Parsl's default ``simple`` strategy only scales in when no tasks remain. ``strategy="htex_auto_scale"``
-in the Parsl ``Config`` can release idle blocks sooner, but it applies to every executor, and it hasn't
-been qualified with ALF.
+in the Parsl ``Config`` can release idle blocks sooner, but it applies to every executor.
 
 Each block's walltime must cover a member's training, including any retry, and blocks may start at
 different times. A member that takes longer than the walltime fails on every attempt.
@@ -488,55 +530,6 @@ than one pool per GPU. Each pool registers with its executor's interchange as a 
 interchange, one process on the coordinator's host, tracks every manager. With blocks of several
 nodes, a launcher that starts one process per node (``SrunLauncher`` with one task per node, the
 provider's default) does this, and ``available_accelerators`` pins each worker in the pool to its
-own GPU. In one run on 1,024 nodes of 8 GPUs, one pool per GPU gave 8,192 managers per executor, and
-some sampler tasks were never dispatched; one pool per node gave 1,024 managers, every task ran,
-and on 64 nodes the change moved the run's throughput by less than 0.2%. ``examples/large_scale/parsl_configs.py``
-follows this layout.
-
-Configuration Knobs
--------------------
-
-These are the Parsl settings most users need to edit.
-
-In Parsl, a block is one scheduler allocation. For one executor, the largest
-node footprint Parsl may request is ``max_blocks * nodes_per_block``. The
-worker setting then controls how many ALF tasks can run inside those allocated
-resources.
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - Setting
-     - What to check
-   * - ``partition`` / ``account``
-     - Queue, partition, project, or allocation name required by the scheduler.
-   * - ``walltime``
-     - Maximum runtime for the scheduler allocation.
-   * - ``nodes_per_block``
-     - Number of nodes requested for one Parsl block.
-   * - ``max_blocks``
-     - Maximum number of scheduler allocations Parsl may request for that
-       executor.
-   * - ``max_workers_per_node`` or ``max_workers``
-     - How many ALF tasks may execute on the allocated resources.
-   * - ``scheduler_options``
-     - Extra ``#SBATCH`` lines, such as node counts, task counts, GPUs, QoS, or
-       account overrides.
-   * - ``worker_init``
-     - Commands run before Parsl workers start, such as ``module load`` or
-       environment activation.
-   * - ``launcher``
-     - How Parsl starts workers inside an allocation. Common choices in ALF
-       examples include ``SimpleLauncher`` and ``SingleNodeLauncher``.
-   * - ``address``
-     - Network interface or hostname used when compute nodes must connect back
-       to the submit process.
-
-
-The master configuration selects a Parsl configuration by import string, usually
-``parsl_configs.config_1node`` from the ``parsl_configs.py`` file in the run
-directory. Start from an ``examples/*/parsl_configs.py`` template and set the
-partition, account, modules, walltime, and launcher for your resources.
-The legacy profiles in ``alframework/parsl_resource_configs`` remain importable
-and read the scheduler account from ``ALF_ACCOUNT`` when it is set.
+own GPU. With one pool per GPU on hundreds of nodes, the interchange tracks many times more managers,
+and tasks can go undispatched; one pool per node avoids that without slowing the run.
+``examples/large_scale/parsl_configs.py`` follows this layout.

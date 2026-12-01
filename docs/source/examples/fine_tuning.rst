@@ -6,8 +6,8 @@ structures that ALF selects and labels with ORCA. The files are in ``examples/fi
 fine-tuning settings and how a round works are covered in :doc:`../user_guide/fine_tuning`.
 
 You supply the pretrained ensemble; ALF ships no model weights. HIPPYNN has no official
-fine-tuning recipe, so the one here is ALF's own; see :ref:`fine-tuning-licenses` and the guide's
-"Whose recipe ALF runs". HIPPYNN checkpoints load through PyTorch, which can run code stored in the
+fine-tuning recipe, so the one here is ALF's own; see :ref:`fine-tuning-licenses` and
+:ref:`fine-tuning-recipes`. HIPPYNN checkpoints load through PyTorch, which can run code stored in the
 file, so use only files you trust.
 
 If you want to start from your own structures or labels, without model weights, see
@@ -125,14 +125,14 @@ Outputs
 Check a round's ``training_log.txt`` files for ``Training complete``. A copy that fails stops that
 round from replacing the current model, and the next store starts a new round.
 
-ASE labeling configuration
+ASE Labeling Configuration
 --------------------------
 
 ``orca_config.json`` labels with ASE's ORCA calculator, ``ase.calculators.orca.ORCA``,
 through ``ase_calculator_task``, with the calculator's settings under ``input``. ASE gives
 eV and eV/Angstrom, so the energy and force multipliers are ``1.0``. It doesn't read
-Hirshfeld charges or quadrupoles, so the example doesn't request them. Start this example
-in new output directories: data from its legacy ORCA version is in other units.
+Hirshfeld charges or quadrupoles, so the example doesn't request them. Keep its labels
+apart from any made with the legacy ORCA task, which uses other units.
 The builder makes nonperiodic clusters, since ORCA labels molecules.
 
 ORCA runs on one core unless ``orcablocks`` sets ``%pal nprocs N end``; match it to the

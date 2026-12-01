@@ -71,11 +71,11 @@ These commands pass errors back to the terminal to enable easier debugging. Erro
 ## ▶️ Execution:
 
 Start active learning to label the bootstrap structures and train the first model or ensemble.
-```
+```bash
 python -m alframework --master master_config.json
 ```
 
-It is generally advised to run the master process on a head node inside a terminal multiplexer ([screen](https://www.gnu.org/software/screen/), [tmux](https://github.com/tmux/tmux/wiki), [zellij](https://zellij.dev/about/)) for session persistence. This will allow the ALF master process to continue to run over multiple days/weeks, even after you disconnect. It will automatically interface with the queueing system and run future jobs on compute nodes. 
+It is generally advised to run the master process on a head node inside a terminal multiplexer ([screen](https://www.gnu.org/software/screen/), [tmux](https://github.com/tmux/tmux/wiki), [zellij](https://zellij.dev/about/)) for session persistence. This will allow the ALF master process to continue to run over multiple days/weeks, even after you disconnect. It will automatically interface with the queueing system and run future jobs on compute nodes. See the [first cluster run guide](https://lanl.github.io/ALF/dev/getting_started/first_cluster_run.html) for a step-by-step walkthrough. 
 
 ## 📃 Citations:
 

@@ -35,16 +35,16 @@ structures to label.
 
 ORCA's level of theory differs from ``omol``'s (ωB97M-V), so ``E0s`` is ``average``, which refits
 UMA's per-element reference energies to the labels. ``epochs`` is 10, above fairchem's default of 1,
-because early rounds have few labels; see fairchem's guide at
-https://facebookresearch.github.io/fairchem/fine-tuning. Sampling treats every structure as a neutral
+because early rounds have few labels; see fairchem's `fine-tuning guide
+<https://facebookresearch.github.io/fairchem/fine-tuning>`__. Sampling treats every structure as a neutral
 singlet (``charge`` 0 and ``spin`` 1 in ``mlmd_config.json``). The builder makes clusters because ORCA
 labels each structure as a cluster, and ``omol`` was trained only on non-periodic structures.
 
 Before You Run
 --------------
 
-1. On a machine with network access, accept UMA's license at https://huggingface.co/facebook/UMA,
-   then download the checkpoint. Compute nodes only read the file.
+1. On a machine with network access, accept UMA's license at
+   `huggingface.co/facebook/UMA <https://huggingface.co/facebook/UMA>`__, then download the checkpoint. Compute nodes only read the file.
 
    .. code-block:: bash
 
@@ -71,14 +71,14 @@ recording the checkpoint's SHA-256, the settings, the shards, and each copy's se
 
 See :doc:`mace_fine_tuning` for the same workflow with MACE, and :doc:`fine_tuning` for HIPPYNN.
 
-ASE labeling configuration
+ASE Labeling Configuration
 --------------------------
 
 ``orca_config.json`` labels with ASE's ORCA calculator, ``ase.calculators.orca.ORCA``,
 through ``ase_calculator_task``, with the calculator's settings under ``input``. ASE gives
 eV and eV/Angstrom, so the energy and force multipliers are ``1.0``. It doesn't read
-Hirshfeld charges or quadrupoles, so the example doesn't request them. Start this example
-in new output directories: data from its legacy ORCA version is in other units.
+Hirshfeld charges or quadrupoles, so the example doesn't request them. Keep its labels
+apart from any made with the legacy ORCA task, which uses other units.
 The builder makes nonperiodic clusters, since ORCA labels molecules.
 
 ORCA runs on one core unless ``orcablocks`` sets ``%pal nprocs N end``; match it to the

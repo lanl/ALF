@@ -32,8 +32,8 @@ Install the teacher's package in the QM workers' environment, with ALF's ``teach
 ``teacher-uma`` extra. Use a separate environment for each, because ``mace-torch`` and
 ``fairchem-core`` have needed different versions of ``e3nn``.
 
-Download the checkpoint once, and point the configuration at the local file. Compute nodes often
-have no network, and ALF records the checkpoint's hash with every label.
+Download the checkpoint once, and point the configuration at the local file (see `Getting A
+Checkpoint`_). Compute nodes often have no network, and ALF records the checkpoint's hash with every label.
 
 In the QM configuration:
 
@@ -141,27 +141,22 @@ Your own teacher
    ``supports_charge_spin``. ``TorchSimTeacher`` wraps any TorchSim model in batches, and
    ``AseTeacher`` wraps any ASE calculator, one structure at a time.
 
-Walkthrough: A Water Student From MACE-MP
------------------------------------------
+Getting A Checkpoint
+--------------------
 
-This uses ``examples/simple_water``, which has a teacher configuration beside its ORCA one:
-``master_config_teacher.json`` and ``qm_config_teacher_mace.json``. Run each step from that
-directory. The outputs shown came from running these steps on a CPU.
+Download each checkpoint once, on a machine with network access, and point ``checkpoint`` at the
+local file.
 
-1. Get the checkpoint
-~~~~~~~~~~~~~~~~~~~~~
-
-On a machine with network access and ``mace-torch`` installed, let MACE download its small MP model:
+**MACE.** With ``mace-torch`` installed, let MACE download its small MP model:
 
 .. code-block:: bash
 
    python -c "from mace.calculators import mace_mp; mace_mp(model='small')"
 
-MACE saves it under ``~/.cache/mace/``. Copy that ``.model`` file to
-``teachers/mace-mp-0-small.model`` in the example directory, where ``qm_config_teacher_mace.json``
-looks for it.
+MACE saves it under ``~/.cache/mace/``. Copy that ``.model`` file to where the configuration's
+``checkpoint`` points, such as ``teachers/mace-mp-0-small.model``.
 
-**For UMA instead,** the weights are gated on Hugging Face, so the download needs your account. Only
+**UMA.** The weights are gated on Hugging Face, so the download needs your account. Only
 the download does: compute nodes read the local file and never need a token.
 
 1. Sign in at `huggingface.co/facebook/UMA <https://huggingface.co/facebook/UMA>`__ and accept the
@@ -177,98 +172,16 @@ the download does: compute nodes read the local file and never need a token.
       hf auth whoami     # Check which account is logged in.
       hf download facebook/UMA checkpoints/uma-s-1p2p1.pt --local-dir teachers
 
-   The checkpoint lands at ``teachers/checkpoints/uma-s-1p2p1.pt``, where
-   ``qm_config_teacher_uma.json`` looks for it. It is about 2.3 GB.
+   The checkpoint lands at ``teachers/checkpoints/uma-s-1p2p1.pt``. It is about 2.3 GB.
 
-Use ``qm_config_teacher_uma.json`` as ``QM_config_path`` in ``master_config_teacher.json`` to label
-with UMA. Its ``task`` is ``omol``, for molecules and clusters, and it reads each structure's
-``charge`` and ``mult`` metadata. ``omol`` would refuse the structures if they were periodic, but
-the example builds clusters. Keep a UMA run's shards apart from a MACE run's, since ALF refuses to mix labels
-from two teachers.
+.. _teacher-student-check-qm:
 
-2. Check the teacher's labels
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Build one structure and label it, without starting the loop:
-
-.. code-block:: bash
-
-   python -m alframework --master master_config_teacher.json --test_qm
-
-ALF prints the structure, the teacher's results, and the same values read back from ``qm_test.h5``.
-For a cluster of 12 water molecules, abridged:
-
-.. code-block:: text
-
-   QM labeling: native batches of up to 32 structures (timeout, 30 s)
-   Job Failed: 0
-   Atomic Numbers: [8 1 1 8 1 1 8 1 1 ...]
-   PBCs: [False False False]
-   energy: -146.4834530769415
-   ...
-   Data written to qm_test.h5:
-   Species: H H H H H H H H H H H H H H H H H H H H H H H H O O O O O O O O O O O O
-   energy:
-   [-146.4835]
-
-The stored species are sorted by atomic number, and the energy is in eV, unchanged by the factor of
-1.0 in ``properties_list``. The structure isn't periodic, because the example's builder sets
-``"periodic": false``: ORCA and the student both treat each structure as a cluster, so the teacher
-must too.
-
-3. See what was recorded
-~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. code-block:: python
-
-   from alframework.tools.label_sources import read_label_sources
-   read_label_sources("qm_test.h5")
-
-.. code-block:: text
-
-   [{'adapter': 'TorchSimTeacher', 'teacher': 'mace-mp-0-small',
-     'checkpoint': '.../teachers/mace-mp-0-small.model',
-     'checkpoint_sha256': '2ddb079cee0e131eaaf6912ba581b394551ead283e95c99cfe78c605d10b5736',
-     'package': 'mace-torch', 'package_version': '0.3.17', 'dtype': 'float64', 'task': None,
-     'units': {'energy': 'eV', 'forces': 'eV/Å'}, ...}]
-
-Every shard of the run carries the same record.
-
-4. Run the loop
-~~~~~~~~~~~~~~~
-
-Set the machine settings in ``parsl_configs.py``. The teacher runs on ``alf_QM_executor``, so give
-that executor GPUs if you have them. Then start ALF:
-
-.. code-block:: bash
-
-   python -m alframework --master master_config_teacher.json
-
-The run writes to its own paths, so it can share the directory with the ORCA configuration:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 40 60
-
-   * - Path
-     - Contents
-   * - ``h5store_teacher/data-*.h5``
-     - Teacher labels, each shard with its ``label_sources``.
-   * - ``h5store_teacher_held/``
-     - Labels waiting for the next store; see :ref:`configuration-restarts`.
-   * - ``models_teacher/model-*/``
-     - The student ensembles, each with ``label_sources.json``.
-   * - ``status_teacher.txt``
-     - Progress and restart state.
-
-5. Check the student against QM
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Checking A Student Against QM
+-----------------------------
 
 A student can only be as good as its teacher, and its training metrics compare it with the teacher.
 To measure it against QM, keep a few QM-labeled shards in their own directory, for example from a
-short run of the ORCA configuration, ``master_config.json``, or of the PySCF one,
-``master_config_pyscf.json``, which needs no separate QM program. They must be in eV and eV/Å, which both
-configurations' factors give. Then add to ``hippynn_config.json``:
+short QM run on the same system. They must be in eV and eV/Å. Then add to the HIPPYNN configuration:
 
 .. code-block:: json
 
@@ -277,6 +190,8 @@ configurations' factors give. Then add to ``hippynn_config.json``:
 Each member then trains on all the teacher labels except its validation split, and its test metrics
 in ``training_log.txt`` compare it with those QM labels. A relative path is taken from the master
 directory. Keep this directory apart from ``h5_dir``, which the teacher's mixed-label check guards.
+
+For a complete teacher run, see the teacher configuration of :doc:`../examples/simple_water`.
 
 Next Steps
 ----------

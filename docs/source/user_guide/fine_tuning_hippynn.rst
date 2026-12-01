@@ -108,7 +108,7 @@ For a typical model this prints names such as ``hipnn`` and ``henergy``. ``"free
 then fine-tunes only the energy head. A name that matches nothing stops the round with a list of
 the names that would. ``training_log.txt`` reports how many parameters were frozen.
 
-What a HIPPYNN round writes
+What A HIPPYNN Round Writes
 ---------------------------
 
 Each ``models/model-NNNN/model-NN`` holds HIPPYNN's usual output: ``experiment_structure.pt``,
@@ -116,36 +116,9 @@ Each ``models/model-NNNN/model-NN`` holds HIPPYNN's usual output: ``experiment_s
 ``fine_tune_args.json``, recording the copy's source, seed, shards, and settings, and
 ``fine_tune.log``, the copy's own output before HIPPYNN's log starts.
 
-Walkthrough
------------
+Example
+-------
 
-``examples/fine_tuning`` fine-tunes a pretrained HIPPYNN ensemble on water labeled with ORCA. Run
-each step from that directory.
-
-1. Put the pretrained ensemble in ``models/model-0000/model-00``, ``model-01``, and so on, with
-   ``experiment_structure.pt``, ``best_checkpoint.pt``, and ``best_model.pt`` in each.
-2. Optionally, put earlier labels in ``h5store/`` as ALF shards.
-3. Put starting structures in ``fragment_library/``, set ``QM_run_command`` in
-   ``orca_config.json``, and the machine settings in ``parsl_configs.py``.
-4. Check the stages, then start the run:
-
-   .. code-block:: bash
-
-      python -m alframework --master master_config.json --test_builder
-      python -m alframework --master master_config.json --test_sampler
-      python -m alframework --master master_config.json --test_qm
-      python -m alframework --master master_config.json
-
-ALF samples with the pretrained ensemble from the start. The first store starts round 1, written to
-``models/model-0001``, which replaces the pretrained ensemble for sampling once every copy finishes.
-To fine-tune once on labels already in ``h5store/``, without sampling, run ``--test_ml``.
-
-The same loop was run end to end on a CPU through ALF's coordinator, with small HIPPYNN models,
-single water molecules, and EMT standing in for ORCA. Started from a pretrained two-member ensemble
-in ``models/model-0000``, ALF skipped the bootstrap, sampled with the ensemble, stored only sampled
-structures, and promoted round 1. Started instead from one model and a bootstrap, round 0 was
-promoted, sampling on its copies selected new structures, and round 1 fine-tuned from the original
-model on both shards and was promoted. Those copies barely disagreed (see the warning in
-:ref:`Two Ways To Start <fine-tuning-starting>`), so that run used cutoffs of zero.
+:doc:`../examples/fine_tuning` fine-tunes a pretrained HIPPYNN ensemble, starting from model slot 0.
 
 See :doc:`fine_tuning` for what fine-tuning means in ALF, the common setup, and the lineage record.

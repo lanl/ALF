@@ -85,9 +85,10 @@ install the Python packages that ALF can pull in directly:
      - HIPPYNN training and sampling.
    * - ``topology``
      - ``rdkit``
-     - The RDKit builders, ``rdkit_condensed_phase_builder_task`` and
-       ``rdkit_molecule_builder_task``, SMILES collection preparation, and the
-       sampler's ``topology_check``.
+     - The RDKit builders (``rdkit_condensed_phase_builder_task``,
+       ``rdkit_molecule_builder_task`` and ``rdkit_collection_builder_task``), SMILES
+       collection preparation, SMILES adsorbates in the surface and quantum dot builders,
+       and the sampler's ``topology_check``.
    * - ``torchsim``
      - ``torch-sim-atomistic``
      - The TorchSim dynamics engine. Needs Python 3.12 or newer.
@@ -167,18 +168,16 @@ backend-specific configuration patterns.
 HPC And Parsl Setup
 -------------------
 
-ALF installs Parsl as a Python dependency, but users still need to adapt the
-Parsl configuration for the machine where ALF will run. In the example
-directories, ``parsl_configs.py`` controls scheduler partitions, accounts, QoS,
-walltime, worker initialization, launchers, CPU resources, and GPU resources.
-
-See :doc:`../user_guide/parsl` for the executor labels ALF expects and for
-templates covering common Slurm CPU/GPU layouts.
+ALF installs Parsl as a Python dependency. On a cluster, install ALF in an
+environment the compute nodes can see, and describe the machine in the
+example's ``parsl_configs.py``. :doc:`first_cluster_run` walks through a first
+run step by step.
 
 Next Steps
 ----------
 
 * :doc:`quickstart` for the recommended first run.
+* :doc:`first_cluster_run` for running on a Slurm cluster.
 * :doc:`../examples/simple_water` for the full simple-water walkthrough.
 * :doc:`../user_guide/parsl` for cluster and executor setup.
 * :doc:`../user_guide/ml_interfaces` for HIPPYNN and ML backend setup.

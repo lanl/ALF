@@ -21,7 +21,7 @@ profiles. Each run then has its own stage-test output and campaign files.
 
 .. _water-builder-preview:
 
-Preview and adjust the builder
+Preview And Adjust The Builder
 ------------------------------
 
 The builder decides which structures start the dataset, so it's worth seeing
@@ -55,7 +55,7 @@ builder field.
 
 .. _water-slurm:
 
-Deploy on Slurm
+Deploy On Slurm
 ---------------
 
 Choose ``master_config.json`` for ORCA or ``master_config_pyscf.json`` for
@@ -80,8 +80,9 @@ your site before submitting work.
   ``orca_scratch/`` are run outputs. Use a clean working directory or
   archive old output before starting a new production run.
 
-See :doc:`../user_guide/parsl` for details on how Parsl resource configuration
-maps ALF tasks onto local or HPC resources.
+See :doc:`../getting_started/first_cluster_run` for a step-by-step first
+cluster run, and :doc:`../user_guide/parsl` for details on how Parsl resource
+configuration maps ALF tasks onto local or HPC resources.
 
 Workflow Pattern
 ----------------
@@ -106,7 +107,7 @@ ML stage
    HIPPYNN model ensemble from the HDF5 data written by ALF. See
    :doc:`../user_guide/ml_interfaces` for the general ML interface pattern.
 
-Check the cluster setup
+Check The Cluster Setup
 -----------------------
 
 From the run directory, validate the workflow, preview the builder, and check
@@ -139,7 +140,7 @@ separate run directory. See :ref:`stage-test-commands`.
 
 .. _water-pyscf-slurm:
 
-Labeling with PySCF on Slurm
+Labeling With PySCF On Slurm
 ----------------------------
 
 ``master_config_pyscf.json`` uses ``pyscf_task`` and the Slurm executors.
@@ -167,7 +168,7 @@ The run writes to ``h5store_pyscf/``, ``models_pyscf/``, and
 
 .. _water-batched-dynamics:
 
-Batched building and dynamics
+Batched Building And Dynamics
 -----------------------------
 
 Once simple water runs, ``examples/simple_water_multi_builder`` introduces
@@ -207,7 +208,7 @@ TorchSim on the sampler GPUs. Install the ``torchsim`` extra in the sampler
 worker environment with the PyTorch build for your GPU. The Slurm template
 requests four GPUs per sampler node and runs up to one worker per GPU. Adapt
 scheduler requests, worker counts, and ``gpus_per_node`` together for your
-hardware, then follow `Check the cluster setup`_ from a fresh copy of the
+hardware, then follow `Check The Cluster Setup`_ from a fresh copy of the
 example. ``mlmd_config_alchemi.json`` holds the same settings with the ALCHEMI
 engine; set ``sampler_config_path`` to it and install the ``alchemi`` extra
 to use it. See :ref:`samplers-multi-trajectory` for the engines and
@@ -232,7 +233,7 @@ During staged checks and full runs, expect these files and directories:
    * - ``models/model-*``
      - Directories containing trained HIPPYNN ensembles.
    * - ``sampling/metadata-*.p``
-     - Per-sampling-task metadata, including uncertainty, temperature, density,
+     - Per-trajectory metadata, including uncertainty, temperature, density,
        and final structure information.
    * - ``orca_scratch/``
      - QM scratch directory containing per-molecule ORCA run directories.
@@ -323,15 +324,16 @@ Builder Configuration
    * - ``cell_range``
      - Minimum and maximum box lengths for each cell direction.
    * - ``Rrange``
-     - Density or packing range used by the condensed-phase builder.
+     - Range of target densities in g/cm³. Each structure draws one uniformly.
    * - ``min_dist``
-     - Minimum allowed distance between generated structures.
+     - Closest distance allowed between atoms of different molecules when placing them.
    * - ``max_patience``
      - Number of placement attempts before the builder gives up.
    * - ``center_first_molecule``
      - Whether to center the first molecule, useful for solute-centered systems.
    * - ``shake``
-     - Random coordinate perturbation applied to generated structures.
+     - Each atom of a placed molecule moves by a uniform random amount of up to this many Å
+       along each axis.
    * - ``periodic``
      - ``false``: each structure is a cluster, not a periodic box. ORCA and the HIPPYNN student
        (``cell_key: null``) treat it as a cluster anyway, and this makes a teacher do the same.
@@ -339,7 +341,7 @@ Builder Configuration
 Sampler Configuration
 ---------------------
 
-``mlmd_config.json`` controls uncertainty-driven MD sampling.
+``mlmd_config.json`` controls the ML-driven MD sampling.
 
 .. list-table::
    :header-rows: 1
@@ -432,24 +434,120 @@ described in :doc:`../user_guide/ml_interfaces`.
    * - ``remove_high_*``
      - Optional data filtering thresholds before training.
 
+Teacher Labels (Distillation)
+-----------------------------
+
+The example has a teacher configuration beside its ORCA one: ``master_config_teacher.json`` with
+``qm_config_teacher_mace.json``, and ``qm_config_teacher_uma.json`` for UMA.
+:doc:`../user_guide/teacher_student` describes the settings and how to download the checkpoints. Put
+MACE's small MP model at ``teachers/mace-mp-0-small.model`` and UMA's at
+``teachers/checkpoints/uma-s-1p2p1.pt``, where the configurations look for them. Run each step from
+this directory. The outputs shown came from running these steps on a CPU.
+
+Use ``qm_config_teacher_uma.json`` as ``QM_config_path`` in ``master_config_teacher.json`` to label
+with UMA. Its ``task`` is ``omol``, for molecules and clusters, and it reads each structure's
+``charge`` and ``mult`` metadata. ``omol`` would refuse the structures if they were periodic, but
+the example builds clusters. Keep a UMA run's shards apart from a MACE run's, since ALF refuses to mix labels
+from two teachers.
+
+Check The Teacher's Labels
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Build one structure and label it, without starting the loop:
+
+.. code-block:: bash
+
+   python -m alframework --master master_config_teacher.json --test_qm
+
+ALF prints the structure, the teacher's results, and the same values read back from ``qm_test.h5``.
+For a cluster of 12 water molecules, abridged:
+
+.. code-block:: text
+
+   QM labeling: native batches of up to 32 structures (timeout, 30 s)
+   Job Failed: 0
+   Atomic Numbers: [8 1 1 8 1 1 8 1 1 ...]
+   PBCs: [False False False]
+   energy: -146.4834530769415
+   ...
+   Data written to qm_test.h5:
+   Species: H H H H H H H H H H H H H H H H H H H H H H H H O O O O O O O O O O O O
+   energy:
+   [-146.4835]
+
+The stored species are sorted by atomic number, and the energy is in eV, unchanged by the factor of
+1.0 in ``properties_list``. The structure isn't periodic, because the example's builder sets
+``"periodic": false``: ORCA and the student both treat each structure as a cluster, so the teacher
+must too.
+
+See What Was Recorded
+~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: python
+
+   from alframework.tools.label_sources import read_label_sources
+   read_label_sources("qm_test.h5")
+
+.. code-block:: text
+
+   [{'adapter': 'TorchSimTeacher', 'teacher': 'mace-mp-0-small',
+     'checkpoint': '.../teachers/mace-mp-0-small.model',
+     'checkpoint_sha256': '2ddb079cee0e131eaaf6912ba581b394551ead283e95c99cfe78c605d10b5736',
+     'package': 'mace-torch', 'package_version': '0.3.17', 'dtype': 'float64', 'task': None,
+     'units': {'energy': 'eV', 'forces': 'eV/Å'}, ...}]
+
+Every shard of the run carries the same record.
+
+Run The Loop
+~~~~~~~~~~~~
+
+Set the machine settings in ``parsl_configs.py``. The teacher runs on ``alf_QM_executor``, so give
+that executor GPUs if you have them. Then start ALF:
+
+.. code-block:: bash
+
+   python -m alframework --master master_config_teacher.json
+
+The run writes to its own paths, so it can share the directory with the ORCA configuration:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Path
+     - Contents
+   * - ``h5store_teacher/data-*.h5``
+     - Teacher labels, each shard with its ``label_sources``.
+   * - ``h5store_teacher_held/``
+     - Labels waiting for the next store; see :ref:`configuration-restarts`.
+   * - ``models_teacher/model-*/``
+     - The student ensembles, each with ``label_sources.json``.
+   * - ``status_teacher.txt``
+     - Progress and restart state.
+
+Check The Student Against QM
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For QM-labeled test shards, run the ORCA configuration, ``master_config.json``, or the PySCF one,
+``master_config_pyscf.json``, which needs no separate QM program, briefly into their own directory.
+Both give eV and eV/Å. Then set ``h5_test_dir`` as :ref:`teacher-student-check-qm` describes.
+
 Adapting The Example
 --------------------
 
-For a new molecular system, start by replacing the fragment library and builder
-configuration. Then update the QM method and executable path. Once the builder
-and QM tests work, tune the sampler thresholds and ML architecture for the
-target chemistry. Finally, update the Parsl configuration so the QM, ML, and
-sampler tasks request resources that match the software and hardware used on
-your cluster.
+For a new system, follow :doc:`../getting_started/your_own_system`: replace
+the fragment library and builder configuration, then the QM method and
+command, the model's species and size, the sampler's conditions and cutoffs,
+and finally the Parsl resources, checking each stage before the next.
 
-ASE labeling configuration
+ASE Labeling Configuration
 --------------------------
 
 ``orca_config.json`` labels with ASE's ORCA calculator, ``ase.calculators.orca.ORCA``,
 through ``ase_calculator_task``, with the calculator's settings under ``input``. ASE gives
 eV and eV/Angstrom, so the energy and force multipliers are ``1.0``. It doesn't read
-Hirshfeld charges or quadrupoles, so the example doesn't request them. Start this example
-in new output directories: data from its legacy ORCA version is in other units.
+Hirshfeld charges or quadrupoles, so the example doesn't request them. Keep its labels
+apart from any made with the legacy ORCA task, which uses other units.
 The builder makes nonperiodic clusters, since ORCA labels molecules.
 
 ORCA runs on one core unless ``orcablocks`` sets ``%pal nprocs N end``; match it to the

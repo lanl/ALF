@@ -24,14 +24,17 @@ For a normal active-learning iteration:
 ``properties_list`` Format
 --------------------------
 
-A typical molecular example, labeled with ORCA, uses:
+A molecular example labeled through ASE, which reports eV and eV/Å, uses factors of ``1.0``:
 
 .. code-block:: json
 
    "properties_list": {
-     "energy": ["energy", "system", 27.211386024367243],
-     "forces": ["forces", "atomic", 51.422067090480645]
+     "energy": ["energy", "system", 1.0],
+     "forces": ["forces", "atomic", 1.0]
    }
+
+A task that reports Hartree and Hartree/Bohr, such as a legacy ORCA task, converts to eV and eV/Å
+with ``27.211386024367243`` and ``51.422067090480645`` instead.
 
 Each property entry maps a parsed result to an HDF5 dataset:
 
@@ -52,7 +55,7 @@ Each property entry maps a parsed result to an HDF5 dataset:
      - ``"system"``
      - Property scope; see below.
    * - Third list entry
-     - ``27.211386024367243``
+     - ``1.0``
      - Multiplicative conversion factor applied when writing the HDF5 dataset.
 
 The property key and HDF5 dataset name are often the same, as in
@@ -92,7 +95,7 @@ Units Each Part Of ALF Uses
    * - QM task
      - Energies and forces
      - Usual factors
-   * - Legacy ORCA tasks
+   * - Legacy ORCA and Q-Chem tasks
      - Hartree and Hartree/Bohr
      - ``27.211386024367243`` and ``51.422067090480645``, giving eV and eV/Å
    * - ASE calculators, including VASP, and ORCA and Q-Chem through ASE
@@ -100,6 +103,9 @@ Units Each Part Of ALF Uses
      - ``1.0``
    * - PySEQM
      - eV and eV/Å
+     - ``1.0``
+   * - PySCF and GPU4PySCF (``pyscf_task``)
+     - eV and eV/Å, and stress in eV/Å³
      - ``1.0``
    * - GPU4PySCF excited states
      - Converted to eV and eV/Å by the task. Dipoles stay in atomic units.

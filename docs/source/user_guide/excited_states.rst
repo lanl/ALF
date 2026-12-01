@@ -176,9 +176,10 @@ ground-state model or fine-tune on these labels, store them under the names thos
      - Optional implicit solvent; see :ref:`excited-states-solvent`.
 
 Large molecules need a lot of GPU memory, and native cuTENSOR to stay within it; see
-:doc:`../getting_started/installation`. As a guide, a CPP9 ring (90 atoms at
-CAM-B3LYP/6-31G with four states and couplings) reaches about 39 GiB on a 40 GB A100
-in the gas phase, which leaves no margin for larger or harder geometries.
+:doc:`../getting_started/installation`. Memory grows with the number of atoms, the basis,
+and the number of states, and couplings add more. Before a production run, label the
+largest geometry with ``--test_qm`` and watch its peak GPU memory;
+:doc:`../examples/cpp_excited_gpu4pyscf` shows how to size a run.
 
 .. _excited-states-solvent:
 
@@ -379,8 +380,7 @@ directory per member. Each member directory contains:
    * - ``training_summary.json``
      - The full record of the member: its seed, device, states, metrics, epochs, and split
        counts, and its data, including every training frame's file, group, frame number, and ID.
-       Because it lists every frame, it grows with the dataset, reaching about 200 MB at
-       1 million labels.
+       Because it lists every frame, it grows with the dataset.
    * - ``training_input_manifest.json``
      - What the member trained on: the HDF5 files and their hashes, every frame, the frames
        filtered out, and the train, validation, and test splits.
@@ -527,6 +527,21 @@ How it runs:
   ``gap_seeking_switched``, plus ``gap_seeking_pair`` and the trigger gap, step, and time
   once it has switched. Frames sampled after a switch carry the same fields.
 
+Uncertainty From One Model
+--------------------------
+
+An excited-state HIPPYNN member can report its own NTK uncertainty in the state-aware sampler. Use
+``"model_mode": "excited_state"`` and the same ``state_selection`` settings as for ensemble sampling.
+For the model loader, use ``"batched_calculator":
+"alframework.ml_interfaces.hippynn.ntk.load_hippynn_excited_state_ntk"`` with ``batched_calculator_options``
+giving ``properties_list`` and ``scores`` (see :doc:`uncertainty_sources`). Use named NTK acquisition terms,
+such as ``ntk_dE12``. ASE, TorchSim, and ALCHEMI evaluate these scores at acquisition checks. On its first
+load, ALF fits the posterior on the exact training split in the member's ``training_input_manifest.json``.
+It saves ``ntk_basis.npz`` in the member directory and reuses it when the model, training split, and fit
+settings match. An older cache without a recorded split is rebuilt from the manifest. If the training
+shards moved, pass their paths in manifest order as ``batched_calculator_options.shards``. ALF verifies
+the file checksums.
+
 Progress Plots
 --------------
 
@@ -541,18 +556,6 @@ Excited-State API Links
 * :doc:`GPU4PySCF interface module <../api_documentation/alframework.qm_interfaces.pyscf.gpu4pyscf>`
 * :doc:`PySEQM interface module <../api_documentation/alframework.qm_interfaces.pyseqm_interface>`
 * :doc:`HIPPYNN interface module <../api_documentation/alframework.ml_interfaces.hippynn.interface>`
-
-Uncertainty From One Model
---------------------------
-
-An excited-state HIPPYNN member can report its own NTK uncertainty in the state-aware sampler. Use
-``"model_mode": "excited_state"`` and the same ``state_selection`` settings as for ensemble sampling.
-For the model loader, use ``"batched_calculator":
-"alframework.ml_interfaces.hippynn.ntk.load_hippynn_excited_state_ntk"`` with ``batched_calculator_options``
-giving ``properties_list`` and ``scores`` (see :doc:`acquisition`). Use named NTK acquisition terms,
-such as ``ntk_dE12``. ASE, TorchSim, and ALCHEMI evaluate these scores at acquisition checks. On its first
-load, ALF fits the posterior on the exact training split in the member's ``training_input_manifest.json``.
-It saves ``ntk_basis.npz`` in the member directory and reuses it when the model, training split, and fit
-settings match. An older cache without a recorded split is rebuilt from the manifest. If the training
-shards moved, pass their paths in manifest order as ``batched_calculator_options.shards``. ALF verifies
-the file checksums.
+* :doc:`HIPPYNN NTK module <../api_documentation/alframework.ml_interfaces.hippynn.ntk>`
+* :doc:`Multi-trajectory MLMD module <../api_documentation/alframework.samplers.batched_mlmd>`
+* :doc:`Gap-seeking module <../api_documentation/alframework.tools.gap_seeking>`

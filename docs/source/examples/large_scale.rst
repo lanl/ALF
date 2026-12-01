@@ -1,8 +1,8 @@
 Running On Many Nodes
 =====================
 
-A template for an ALF run on many nodes, with every setting that :doc:`../user_guide/running_at_scale` measured to
-matter at that size. The chemistry is the water cluster of :doc:`simple_water`, labeled by a foundation-model
+A template for an ALF run on many nodes, with every setting that :doc:`../user_guide/running_at_scale` describes
+for runs of that size. The chemistry is the water cluster of :doc:`simple_water`, labeled by a foundation-model
 teacher, so the example is about the workflow; replace the builder, sampler, labeler and trainer with your own and
 the scaling settings carry over. The files are in ``examples/large_scale``.
 

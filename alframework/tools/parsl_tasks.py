@@ -39,7 +39,7 @@ class ParslTaskQueue:
 
     Tasks that support ``add_done_callback`` (Parsl's futures) report their final state once, when they finish,
     so a count costs the same whatever the number of tasks; the coordinator counts several times every poll.
-    Other tasks (test doubles) are checked one by one, as before. Results are harvested in the same order either way.
+    Other tasks (test doubles) are checked one by one. Results are harvested in the same order either way.
     """
 
     def __init__(self):

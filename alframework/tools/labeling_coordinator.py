@@ -2,7 +2,7 @@
 
 Labeling stays behind ALF's ``QM_task`` import string. Without a ``batching``
 block in the QM configuration, :class:`LabelingCoordinator` submits one
-ordinary ``QM_task`` per structure, exactly as before. With one, structures
+ordinary ``QM_task`` per structure. With one, structures
 are grouped by :class:`alframework.tools.batching.BatchBuffer` and submitted in
 one of two explicitly configured modes:
 

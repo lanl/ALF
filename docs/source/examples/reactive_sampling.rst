@@ -126,14 +126,14 @@ set of related reaction pathways rather than broad molecular dynamics sampling.
 For broader sampling around a stable phase, start with
 :doc:`simple_water` or :doc:`molten_salt` instead.
 
-ASE labeling configuration
+ASE Labeling Configuration
 --------------------------
 
 ``orca_config.json`` labels with ASE's ORCA calculator, ``ase.calculators.orca.ORCA``,
 through ``ase_calculator_task``, with the calculator's settings under ``input``. ASE gives
 eV and eV/Angstrom, so the energy and force multipliers are ``1.0``. It doesn't read
-Hirshfeld charges or quadrupoles, so the example doesn't request them. Start this example
-in new output directories: data from its legacy ORCA version is in other units.
+Hirshfeld charges or quadrupoles, so the example doesn't request them. Keep its labels
+apart from any made with the legacy ORCA task, which uses other units.
 
 ORCA runs on one core unless ``orcablocks`` sets ``%pal nprocs N end``; match it to the
 QM executor's CPUs. ``QM_run_command`` names the ORCA executable, or a wrapper script that

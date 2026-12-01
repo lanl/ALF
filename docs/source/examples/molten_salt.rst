@@ -126,6 +126,5 @@ Configuration Files
    * - ``parsl_configs.py``
      - Generic CPU/GPU Slurm template copied from the water example.
 
-Environment setup for this example now lives in the command strings and worker
-initialization hooks that users adapt in ``vasp_config.json`` and
-``parsl_configs.py``.
+Set up the environment through ``QM_run_command`` in ``vasp_config.json`` and the
+workers' ``worker_init`` in ``parsl_configs.py``.

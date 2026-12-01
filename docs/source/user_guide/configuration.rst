@@ -72,7 +72,12 @@ started with. To change sampling partway through a run on purpose, use
 Master Configuration
 --------------------
 
-The master config controls the workflow wiring. Common fields include:
+The master config controls the workflow wiring. Its fields, by purpose:
+
+Workflow Wiring
+~~~~~~~~~~~~~~~
+
+The tasks, files and outputs of the run.
 
 .. list-table::
    :header-rows: 1
@@ -107,6 +112,18 @@ The master config controls the workflow wiring. Common fields include:
      - Parsl resource configuration used for normal runs.
    * - ``parsl_debug_configuration``
      - Optional smaller Parsl configuration used by stage-test commands.
+
+Loop Control
+~~~~~~~~~~~~
+
+How much work the loop keeps in flight, when it retrains, and when it stops.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Field
+     - Meaning
    * - ``gpus_per_node``
      - Number of GPUs on each ML or sampler node. The two share this value, and a GPU
        mask on the worker takes precedence over it. See :doc:`parsl`.
@@ -122,19 +139,6 @@ The master config controls the workflow wiring. Common fields include:
      - Optional. ``true`` is for a builder reading a fixed list of seeds: the bootstrap
        labels seeds in order until ``bootstrap_set`` labels have converged. The default
        is ``false``, which keeps building until enough labeling tasks have finished.
-   * - ``poll_interval``
-     - Optional positive finite number of seconds between coordinator checks, default
-       ``60``. Set it to ``1`` for short workflow benchmarks to avoid minute-long waits
-       between completed tasks and the next stage. Partial-batch deadlines can shorten
-       this interval. ALF applies it to bootstrap and active learning, and reloads it
-       with the master configuration during active learning. It is independent of
-       the sampler's MD observation interval, ``Ncheck``.
-   * - ``parsl_data_serializer``
-     - Optional. How the coordinator serializes task data for Parsl: ``"dill"`` (default,
-       Parsl's own) or ``"pickle"``, which tries plain pickle first and falls back to dill for
-       anything pickle can't serialize or that refers to the coordinator's ``__main__``.
-       Workers need no setup. Read once at startup. See
-       :ref:`running-at-scale-coordinator-cpu`.
    * - ``bootstrap_spares``
      - Optional, with ``finite_bootstrap``. The number of extra seeds after the first
        ``bootstrap_set``, default ``0``. Each failed label, unconverged or lost with its
@@ -155,9 +159,6 @@ The master config controls the workflow wiring. Common fields include:
        labels converged while a training ran. ALF reads this once, at startup.
        The count is kept in ``status_path``. By default, a run continues until you
        stop it.
-   * - ``member_retries``
-     - Optional, for the multi-node training tasks. How many more times to run a failed
-       ensemble member. The default is ``1``. See :ref:`ml-multinode-training`.
    * - ``maximum_builder_structures``
      - Optional number of structures one builder task returns, for a builder that
        takes ``moleculeids``. Each of its tasks gets that many IDs. A builder that
@@ -169,6 +170,82 @@ The master config controls the workflow wiring. Common fields include:
        be stored, converged or not. Failed calculations don't count. ALF stops
        starting builders at this limit until results are stored. By default, there
        is no limit.
+   * - ``member_retries``
+     - Optional, for the multi-node training tasks. How many more times to run a failed
+       ensemble member. The default is ``1``. See :ref:`ml-multinode-training`.
+   * - ``poll_interval``
+     - Optional positive finite number of seconds between coordinator checks, default
+       ``60``. Set it to ``1`` for short workflow benchmarks to avoid minute-long waits
+       between completed tasks and the next stage. Partial-batch deadlines can shorten
+       this interval. ALF applies it to bootstrap and active learning, and reloads it
+       with the master configuration during active learning. It is independent of
+       the sampler's MD observation interval, ``Ncheck``.
+   * - ``sizing``
+     - Optional. Size the run by ``trajectories_per_sampler_task``, ``structures_per_qm_task``
+       and ``labels_per_round``, with optional ``sampler_tasks_at_once`` and
+       ``qm_tasks_at_once``; ALF derives the batch sizes, ``maximum_builder_structures``,
+       ``parallel_samplers``, ``target_queued_QM`` and ``retraining``. ``labels_per_member_gpu``,
+       with optional ``max_nodes_per_member``, sets the ML configuration's ``gpus_per_member`` and
+       ``member_nodes``. Read once, at startup. See :ref:`batching-sizing`.
+
+Records And Monitoring
+~~~~~~~~~~~~~~~~~~~~~~
+
+What the run writes about itself; see :doc:`monitoring`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Field
+     - Meaning
+   * - ``label_units``
+     - Optional. The units of the stored HDF5 datasets after conversion, keyed by
+       dataset name, for example ``{"energy": "eV", "forces": "eV/Å"}``. New shards
+       record them, and training refuses shards that declare different units for
+       the same target. It does not change any conversion. See :doc:`units`.
+   * - ``plotting_utility``, ``plot_dir``, ``update_plots_every``
+     - Optional progress plots. ``plotting_utility`` is an import string such as
+       ``alframework.tools.plotting.analysis_plot``, and ``plot_dir`` is where it
+       writes. ``update_plots_every`` is how many loop iterations separate plot
+       updates. Its default of ``1000`` can mean many hours, because each loop waits up
+       to ``poll_interval`` seconds. See :ref:`samplers-progress-plots`.
+   * - ``trajectory_summary_path``
+     - Optional file where ALF appends one row per trajectory, for progress plots.
+       See :ref:`samplers-progress-plots`.
+   * - ``coordinator_memory_sample``, ``coordinator_memory_path``
+     - Optional. Seconds between samples of the coordinator's memory and that of its child
+       processes, such as Parsl's interchanges; off when unset or ``0``. A separate process
+       appends one row per process per sample (time, PID, parent PID, command, RSS and PSS in
+       KiB) to ``coordinator_memory_path``, default ``coordinator_memory.csv``, and stops when
+       the coordinator exits. It reads ``/proc``, so it needs Linux. See :ref:`running-at-scale-coordinator-memory`.
+   * - ``coordinator_loop_path``
+     - Optional CSV file where the coordinator appends one row per pass of its loop: how long
+       each phase of the pass took, its sleep, and the work in flight. Off when unset. See
+       :ref:`monitoring-coordinator-loop`.
+   * - ``run_report``, ``run_report_dir``, ``task_timeline_dir``
+     - Optional. With ``run_report`` true, each progress-plot update also remakes the run report in
+       ``run_report_dir`` (default ``run_report``), in its own process. ``task_timeline_dir`` is where the
+       report reads the task timeline, if not ``ALF_TASK_TIMELINE_DIR`` or ``task_timeline``. See
+       :ref:`monitoring-run-report`.
+
+Large Runs
+~~~~~~~~~~
+
+Settings that change how a large run gets its work done, not what it computes; see :doc:`running_at_scale`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 66
+
+   * - Field
+     - Meaning
+   * - ``parsl_data_serializer``
+     - Optional. How the coordinator serializes task data for Parsl: ``"dill"`` (default,
+       Parsl's own) or ``"pickle"``, which tries plain pickle first and falls back to dill for
+       anything pickle can't serialize or that refers to the coordinator's ``__main__``.
+       Workers need no setup. Read once at startup. See
+       :ref:`running-at-scale-coordinator-cpu`.
    * - ``held_labels_dir``
      - Optional. Where finished labels wait until they're stored; see
        :ref:`configuration-restarts`. The default is ``h5_dir`` with ``_held``
@@ -187,17 +264,12 @@ The master config controls the workflow wiring. Common fields include:
        0 to 9), ``shuffle`` (HDF5's byte-shuffle filter) and ``frame_chunk`` (frames
        per chunk). For example ``{"compression": "lzf", "shuffle": true,
        "frame_chunk": 1024}``. Every choice is lossless: the shards stay HDF5 with the
-       same datasets, dtypes and values, and read as before. The default is gzip level 6
+       same datasets, dtypes and values, and trainers read them unchanged. The default is gzip level 6
        with h5py's chunks. ``group_by`` chooses the groups: ``"formula"`` (the default,
        one group per sorted species list) or ``"atom_count"`` (one group per atom count,
        with ``species`` stored for each frame), for data with many compositions. The
        NeuroChem interface reads only ``"formula"``. See
        :ref:`running-at-scale-storing-labels` and :ref:`running-at-scale-label-groups`.
-   * - ``label_units``
-     - Optional. The units of the stored HDF5 datasets after conversion, keyed by
-       dataset name, for example ``{"energy": "eV", "forces": "eV/Å"}``. New shards
-       record them, and training refuses shards that declare different units for
-       the same target. It does not change any conversion. See :doc:`units`.
    * - ``coordinator_trim_after_snapshot``
      - Optional boolean, default ``false``. After publishing a nonempty label snapshot,
        collect Python garbage and release free coordinator heap pages on Linux with glibc.
@@ -222,37 +294,6 @@ The master config controls the workflow wiring. Common fields include:
      - Optional. One place for the settings that change how ALF runs at scale, by their usual
        names, including the sampler's and ML configuration's: each is passed to the
        configuration that uses it. Read once, at startup. See :ref:`running-at-scale-settings`.
-   * - ``sizing``
-     - Optional. Size the run by ``trajectories_per_sampler_task``, ``structures_per_qm_task``
-       and ``labels_per_round``, with optional ``sampler_tasks_at_once`` and
-       ``qm_tasks_at_once``; ALF derives the batch sizes, ``maximum_builder_structures``,
-       ``parallel_samplers``, ``target_queued_QM`` and ``retraining``. ``labels_per_member_gpu``,
-       with optional ``max_nodes_per_member``, sets the ML configuration's ``gpus_per_member`` and
-       ``member_nodes``. Read once, at startup. See :ref:`batching-sizing`.
-   * - ``plotting_utility``, ``plot_dir``, ``update_plots_every``
-     - Optional progress plots. ``plotting_utility`` is an import string such as
-       ``alframework.tools.plotting.analysis_plot``, and ``plot_dir`` is where it
-       writes. ``update_plots_every`` is how many loop iterations separate plot
-       updates. Its default of ``1000`` can mean many hours, because a loop can take
-       up to a minute. See :ref:`samplers-progress-plots`.
-   * - ``trajectory_summary_path``
-     - Optional file where ALF appends one row per trajectory, for progress plots.
-       See :ref:`samplers-progress-plots`.
-   * - ``coordinator_memory_sample``, ``coordinator_memory_path``
-     - Optional. Seconds between samples of the coordinator's memory and that of its child
-       processes, such as Parsl's interchanges; off when unset or ``0``. A separate process
-       appends one row per process per sample (time, PID, parent PID, command, RSS and PSS in
-       KiB) to ``coordinator_memory_path``, default ``coordinator_memory.csv``, and stops when
-       the coordinator exits. It reads ``/proc``, so it needs Linux. See :ref:`running-at-scale-coordinator-memory`.
-   * - ``coordinator_loop_path``
-     - Optional CSV file where the coordinator appends one row per pass of its loop: how long
-       each phase of the pass took, its sleep, and the work in flight. Off when unset. See
-       :ref:`monitoring-coordinator-loop`.
-   * - ``run_report``, ``run_report_dir``, ``task_timeline_dir``
-     - Optional. With ``run_report`` true, each progress-plot update also remakes the run report in
-       ``run_report_dir`` (default ``run_report``), in its own process. ``task_timeline_dir`` is where the
-       report reads the task timeline, if not ``ALF_TASK_TIMELINE_DIR`` or ``task_timeline``. See
-       :ref:`monitoring-run-report`.
 
 .. _configuration-property-names:
 
@@ -442,7 +483,9 @@ Parsl resource config
    for normal runs and optionally ``parsl_debug_configuration`` for stage
    checks. See :doc:`parsl` for executor labels and cluster templates.
 
-Checking a Configuration
+.. _configuration-check:
+
+Checking A Configuration
 ------------------------
 
 ``python -m alframework --master master_config.json --check_config`` loads every

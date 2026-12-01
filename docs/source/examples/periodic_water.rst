@@ -19,7 +19,7 @@ How It Runs
        with ``min_dist: 1.6`` and ``shake: 0.02``, so the starting structures are realistic enough for
        periodic DFT to converge.
    * - Sampler
-     - ``simple_mlmd_sampling_task`` with the HIPPYNN ensemble, sampling densities of 0.9–1.1.
+     - ``simple_mlmd_sampling_task`` with the HIPPYNN ensemble, in each box's fixed cell.
    * - QM
      - ``pyscf_task``: PBE, GTH-DZVP with GTH pseudopotentials, at the Γ point.
    * - ML
@@ -49,8 +49,7 @@ From ``examples/periodic_water``, after setting the machine in ``parsl_configs.p
    python -m alframework --master master_config.json --test_qm
    python -m alframework --master master_config.json
 
-With ``qm_config_cpu.json``, ``--test_qm`` labeled a 15-water box of 7.7 Å in about a minute on a laptop,
-abridged:
+With ``qm_config_cpu.json``, ``--test_qm`` labels one box and prints, abridged:
 
 .. code-block:: text
 

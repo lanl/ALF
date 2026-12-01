@@ -36,7 +36,8 @@ Beyond the basic loop:
   ``--test_builder`` before a run; see :doc:`../user_guide/builders`.
 * **Choose what to label:** uncertainty thresholds, ranking, per-trajectory policies, and
   selection across groups of trajectories, from ensemble disagreement or from one model's NTK
-  or local-environment scores; see :doc:`../user_guide/acquisition`.
+  or local-environment scores; see :doc:`../user_guide/acquisition` and
+  :doc:`../user_guide/uncertainty_sources`.
 * **Steer sampling:** uncertainty-driven dynamics, confining potentials, gap-seeking for excited
   states, and sampling windows that switch methods as the dataset grows; see
   :doc:`../user_guide/samplers`.
@@ -60,7 +61,7 @@ Beyond the basic loop:
 
 
 
-Overview of the workflow
+Overview Of The Workflow
 ------------------------
 
 ALF uses a master process to orchestrate tasks and data flow between the core
@@ -89,7 +90,7 @@ ALF uses five JSON files. The examples name them like this:
 
 
 
-Execution model
+Execution Model
 ---------------
 
 ALF is integrated with Parsl for task execution, so jobs can be launched on
@@ -101,7 +102,7 @@ By default each task handles one structure. When a dynamics engine or QM code
 can process many structures together, :doc:`../user_guide/batching` groups them
 into wider tasks.
 
-Testing individual stages
+Testing Individual Stages
 -------------------------
 
 Before a run, validate the configuration, preview structures, and check a

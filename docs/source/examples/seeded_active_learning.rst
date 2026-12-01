@@ -124,21 +124,21 @@ During a seeded run, ALF writes the standard outputs:
      - Existing and newly labeled data batches.
    * - ``sampling/metadata-*.p``
      - MLMD sampling metadata and uncertainty diagnostics.
-   * - ``qm_scratch/``
+   * - ``orca_scratch/``
      - ORCA input, output, and scratch directories for selected structures.
 
 Use this example when you want ALF to start from your own structures or data.
 Use the fine-tuning example when you also want to initialize training from
 existing model weights.
 
-ASE labeling configuration
+ASE Labeling Configuration
 --------------------------
 
 ``orca_config.json`` labels with ASE's ORCA calculator, ``ase.calculators.orca.ORCA``,
 through ``ase_calculator_task``, with the calculator's settings under ``input``. ASE gives
 eV and eV/Angstrom, so the energy and force multipliers are ``1.0``. It doesn't read
-Hirshfeld charges or quadrupoles, so the example doesn't request them. Start this example
-in new output directories: data from its legacy ORCA version is in other units.
+Hirshfeld charges or quadrupoles, so the example doesn't request them. Keep its labels
+apart from any made with the legacy ORCA task, which uses other units.
 The builder makes nonperiodic clusters, since ORCA labels molecules.
 
 ORCA runs on one core unless ``orcablocks`` sets ``%pal nprocs N end``; match it to the

@@ -1,4 +1,4 @@
-# Surface builder example
+# Surface Builder
 
 This example places CO near lead sites on a pseudocubic MAPbI₃(100) slab built
 from the Materials Project cell `mp-977013`. The C–N, C–H, and N–H distance
@@ -6,6 +6,8 @@ cutoffs keep methylammonium ions intact during cleavage. The adslab has 96
 substrate atoms plus two CO atoms and 20 Å of vacuum. The substrate is
 10.52–12.82 Å thick, depending on the termination, and its in-plane vectors
 are approximately 12.88 × 12.98 Å.
+
+## Preview Structures
 
 To generate and inspect structures without running dynamics or a labeler, run
 this from the example directory with ALF installed:
@@ -29,6 +31,8 @@ write("bare.extxyz", build_surface("preview-bare", config).get_atoms())
 PY
 ```
 
+## Use In An ALF Run
+
 To generate candidates in an ALF run, use
 `alframework.builders.surface_builder.surface_builder_task` as `builder_task` and point
 `builder_config_path` at the supplied JSON. Put the input geometries under the
@@ -39,6 +43,8 @@ relaxation.
 
 See the [Cu(111) training example](../surface_training/README.md) to connect
 the surface builder to VASP labels, UMA fine-tuning, and HIPPYNN training.
+
+## Other Builder Configurations
 
 Use [`builder_mp_materials.json`](builder_mp_materials.json) to sample clean
 (100) slabs of all four Materials Project compounds under a 200-atom cap.
@@ -80,12 +86,10 @@ anchor is oxygen. ALF adds the hydrogens and counts them against the atom cap.
 ALF centers the slab or the entire adslab along `z`, leaving half of
 `vacuum_A` on either side.
 
-## Bulk structure sources
+## Bulk Structure Sources
 
-The saved Materials Project snapshots were exported from the output of
-`death_star/add_materials_to_mongodb/2_add_bulk_materials_to_mongodb/get_bulk_materials_from_mp.ipynb`
-in `high_throughput_DFT`. That notebook fetched conventional cells. These
-are the structures saved before the separate Death Star PBE bulk relaxation.
+The `mp-*.extxyz` files are the Materials Project's conventional cells,
+saved unchanged.
 
 | Bulk structure | Materials Project | Bulk atoms | Clean (100) slab atoms |
 | --- | --- | ---: | ---: |

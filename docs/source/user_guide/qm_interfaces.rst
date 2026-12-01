@@ -5,53 +5,6 @@ QM interfaces connect ALF to electronic structure engines. They receive
 candidate structures from the sampler, run or parse a quantum-mechanical
 calculation, and return labeled data for storage in ALF's HDF5 training sets.
 
-.. _qm-interfaces-layout:
-
-Where The Interfaces Live
--------------------------
-
-The paths below start with ``alframework.qm_interfaces``.
-
-``ase.generic``
-   ``ase_calculator_task``, which labels with any ASE calculator.
-``ase.orca``, ``ase.qchem``
-   The checks and settings ``ase_calculator_task`` adds for ASE's own ORCA and Q-Chem calculators. See
-   :ref:`qm-ase-orca-qchem`.
-``ase.workflow``
-   ``ase_workflow_task``, which runs several ASE calculations on one geometry. See :ref:`qm-ase-workflows`.
-``ase.vasp``
-   ``VASP_ase_calculator_task``.
-``legacy``
-   The older ORCA, Q-Chem and VASP interfaces, which write their programs' input and parse the output
-   themselves: ``legacy.orca5_interface``, ``legacy.qchem_DFT_interface`` and ``legacy.vaspase_interface``.
-``pyscf``, ``pyseqm_interface``, ``teacher_interface``
-   PySCF and GPU4PySCF, PySEQM, and foundation-model teachers.
-
-Moved modules
-   These modules moved into ``ase`` and ``legacy``. Their old paths still work, in configurations, imports
-   and pickled objects, with a ``FutureWarning`` naming the new path; update configurations to the new
-   paths. The tasks and classes keep their names.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 50 50
-
-      * - Old path
-        - New path
-      * - ``ase_calculator_interface.ase_calculator_task``, ``.fresh_scratch_directory``
-        - ``ase.generic``, with the same names
-      * - ``ase_calculator_interface.VASP_ase_calculator_task``
-        - ``ase.vasp.VASP_ase_calculator_task``
-      * - ``orca5_interface``
-        - ``legacy.orca5_interface``
-      * - ``qchem_DFT_interface``
-        - ``legacy.qchem_DFT_interface``
-      * - ``vaspase_interface``
-        - ``legacy.vaspase_interface``
-
-   A moved task does the same as before. Changing a legacy ORCA task to ``ase_calculator_task`` with ASE's
-   ORCA calculator is a different interface, with different units; see :ref:`qm-ase-orca-qchem`.
-
 Supported QM Packages
 ---------------------
 
@@ -71,7 +24,7 @@ Supported QM Packages
        it agrees, see :ref:`qm-ase-workflows`. The legacy tasks in ``legacy.orca5_interface`` remain for
        properties ASE doesn't read, such as quadrupoles.
    * - `VASP <https://vasp.at/>`__
-     - ``alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task``
+     - ``alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task``; see `VASP`_.
    * - `Q-Chem <https://www.q-chem.com/>`__
      - ``alframework.qm_interfaces.legacy.qchem_DFT_interface.qchem_dft_calculator_task``, or
        ``ase_calculator_task`` with ASE's Q-Chem calculator for energies and forces; see
@@ -79,7 +32,7 @@ Supported QM Packages
    * - `PySEQM <https://github.com/lanl/PYSEQM>`__
      - ``alframework.qm_interfaces.pyseqm_interface.pyseqm_task`` for ground states.
        For excited states, see :doc:`excited_states`.
-   * - `GPU4PySCF <https://pyscf.org/user/gpu.html>`__
+   * - `GPU4PySCF <https://pyscf.org/user/gpu.html>`__, excited states
      - ``alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task``
        for excited states, or for ground-state DFT with ``nroots: 0``. See :doc:`excited_states` and
        :ref:`configuration-property-names`.
@@ -93,45 +46,6 @@ When a QM engine already has a reliable ASE calculator, the generic ASE task is
 usually the easiest integration route. Write a small QM config that identifies
 the ASE calculator class, command, and calculator options, then let ASE handle
 input writing, execution, and result extraction.
-
-.. note::
-
-   New VASP configurations should use
-   ``alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task``.
-   The older ``alframework.qm_interfaces.legacy.vaspase_interface.VASPGenerator`` helper
-   is deprecated and kept only for backward compatibility. For custom VASP-style
-   workflows, prefer the generic ``ase_calculator_task`` whenever the engine can
-   be represented as an ASE calculator.
-
-Set the top-level VASP QM option ``kpoint_spacing_A_inv`` to the maximum
-reciprocal spacing in Å⁻¹. For each structure the task divides the
-reciprocal vector lengths (including 2π) by this spacing and rounds up.
-It writes a Γ-centered mesh. The cell must be periodic along all three axes.
-Structure metadata ``vacuum_axes`` can list any of ``"a"``, ``"b"``, and
-``"c"`` to use a single point along those cell directions. The surface builder
-sets ``vacuum_axes`` to ``["c"]``, so one run can label both bulk cells and slabs.
-The spacing is recorded in label provenance and the mesh is written to
-``KPOINTS`` in the calculation directory.
-
-Use either ``kpoint_spacing_A_inv``, a fixed ``input.kpts``, or VASP's
-``input.kspacing``. The ALF spacing option also requires you to omit
-per-structure ``kpoints``. The older ``slab_kspacing_A_inv`` option always
-uses one point along ``c`` and requires ``c`` to be perpendicular to the slab plane.
-
-Set the top-level VASP QM option ``slab_dipole_correction: true`` to apply
-the dipole correction to neutral structures from the surface builder.
-The task sets ``LDIPOL``, ``IDIPOL=3``, and ``DIPOL`` for each slab, using
-the mass-weighted fractional position along ``c`` after unwrapping the
-slab through its vacuum gap. The default is off. When enabling it, leave
-these three INCAR tags and ``NELECT`` unset and use neutral electron counts.
-The policy is recorded in label provenance.
-
-A structure whose metadata has its own ``charge``, such as a dot from the
-quantum dot builder, is labeled with that charge ahead of a configured
-``input.charge``, as in ALF's other labelers. Such a structure can't also
-set ``nelect`` or the deprecated ``net_charge``. A quantum dot also needs a
-Γ-only mesh: leave ``kpts`` at ``[1, 1, 1]`` or unset, and don't set
-``kspacing``, the slab spacing or the slab dipole options.
 
 .. _qm-interface-extension-points:
 
@@ -219,25 +133,6 @@ QM configuration
    input/rem blocks. The legacy ORCA generator uses a neutral singlet; the
    legacy Q-Chem task uses the molecule's ``charge`` and ``mult`` metadata,
    defaulting to 0 and 1, and so do ORCA and Q-Chem through ASE.
-   For VASP through the current ASE
-   interface, INCAR-style settings come from ``QM_config["input"]`` and ASE's
-   VASP calculator behavior. The deprecated legacy VASP helper is the exception
-   with ALF compatibility defaults documented further below.
-
-   With smearing, VASP's forces are derivatives of the free energy (``TOTEN``),
-   which ASE reports as ``free_energy``; ASE's ``energy`` is the σ→0
-   extrapolation, which the forces don't match. Train on the free energy: map
-   ``free_energy`` to the ``energy`` dataset and keep ASE's ``energy`` as
-   ``energyNonDiff`` for reference, as the UO2, molten-salt and staged VASP
-   examples do:
-
-   .. code-block:: json
-
-      {
-        "energy": ["energyNonDiff", "system", 1.0],
-        "free_energy": ["energy", "system", 1.0],
-        "forces": ["forces", "atomic", 1.0]
-      }
 
 For HPC runs, the QM command and Parsl resource configuration must agree. For
 example, an MPI VASP command such as ``srun -n 128 vasp_std`` should be paired
@@ -245,345 +140,81 @@ with an ``alf_QM_executor`` configuration that requests the matching nodes,
 tasks, walltime, modules, and launcher behavior. See :doc:`parsl` for
 practical resource examples.
 
-Legacy ORCA double calculations
-   ``orca_double_calculator_task`` runs the same ORCA calculation twice and stores
-   the mean. A structure counts as converged only if both runs converge and agree
-   within the ``Ediff`` and ``Fdiff`` values in the QM config. The workflow task's
-   ``mean_if_agree`` does the same through ASE; see :ref:`qm-ase-workflows`.
+.. _qm-ase-calculators:
 
-Legacy Q-Chem task
-   ``qchem_dft_calculator_task`` runs ``QM_run_command`` with the scratch directory as its
-   last argument, from ``<scratch>/<prefix>/`` beside ``<prefix>.in``; the command must
-   print Q-Chem's output. ``qchem_env_file``, if set, is sourced with Bash first. A command
-   or environment that fails, or output missing a requested property or holding a nonfinite
-   value, gives an unconverged label with the reason in ``error``. With ``store_path`` set,
-   the output and error streams are kept there.
+ASE Calculators
+---------------
 
-PySEQM ground states
-   ``pyseqm_task`` evaluates a batch of molecules in one call, and handles atom
-   sorting and padding internally. It has no single-structure form, so the QM config
-   must select ``"mode": "native"``:
+``ase_calculator_task`` labels with any ASE calculator. What follows applies to every
+label made through ASE, including ORCA, Q-Chem, and VASP.
 
-   .. code-block:: json
-
-      {
-        "method": "AM1",
-        "scf_eps": 1e-8,
-        "device": "cuda",
-        "batching": {"mode": "native", "batch_size": 64}
-      }
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``method``
-        - Semiempirical method. The default is ``AM1``.
-      * - ``scf_eps``, ``scf_converger``
-        - SCF settings. The defaults are ``1e-8`` and ``[2]``.
-      * - ``pyseqm_parameters``
-        - Optional extra PySEQM parameters, applied on top of these fields.
-      * - ``device``
-        - Torch device. The default is ``cpu``. For GPU labeling, place
-          ``alf_QM_executor`` on GPU nodes.
-
-   PySEQM reports energies in eV and forces in eV/Angstrom. It doesn't support
-   periodic systems, and a molecule's ``charge`` and ``mult`` come from its metadata.
-   A molecule whose SCF doesn't converge is marked unconverged, and the rest of the
-   batch is kept.
-
-Legacy VASP helper
-   ``alframework.qm_interfaces.legacy.vaspase_interface.VASPGenerator`` is deprecated
-   and kept only for older imports. Do not start new configuration files from
-   ``vaspase_interface.py``. This compatibility helper is not covered by the
-   current integration tests and is unsupported for new workflows. Existing
-   users should migrate to
-   ``alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task``
-   or the generic ``ase_calculator_task`` described above.
-
-   The legacy helper also applies ALF-specific VASP defaults before merging
-   user-provided ``vasp_options``:
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - VASP setting
-        - Legacy default
-      * - ``xc``
-        - ``"pbe"``
-      * - ``prec``
-        - ``"Accurate"``
-      * - ``ncore``
-        - ``1`` unless ``vasp_options["ncore"]`` is provided.
-      * - ``lreal``
-        - ``"Auto"``
-      * - ``nelm``
-        - ``120`` unless ``vasp_options["nelm"]`` is provided.
-      * - ``ivdw``
-        - ``0`` unless ``vasp_options["ivdw"]`` is provided.
-
-   These are compatibility defaults from the old helper, not universal
-   recommendations for VASP calculations. In particular, users should be aware
-   that the legacy path sets ``LREAL = Auto`` by default; review this setting
-   when reproducing old calculations, comparing force labels, or migrating to
-   the ASE calculator interface. The old helper also maps ``vasp_options["kpoints"]``
-   to ASE's ``kpts`` option and falls back to atomic-number magnetic moments
-   unless ``magmom`` is provided.
-
-.. _qm-interfaces-pyscf:
-
-PySCF And GPU4PySCF
--------------------
-
-``pyscf_task`` runs DFT with PySCF on the CPU or GPU4PySCF on a GPU, one structure per task. It labels
-molecules and periodic cells; ALF picks which from each structure's ``pbc``. The same calculation is
-available outside ALF as an ASE calculator; see `Outside ALF`_.
-
-Install PySCF with ALF's ``pyscf`` extra, ``pip install "alf[pyscf]"``; the ``full`` extra includes it too.
-For the GPU, install GPU4PySCF and a CuPy build matching the QM workers' CUDA, for example
-``pip install "alf[gpu4pyscf]"`` for CUDA 12, with a CUDA 12 toolkit's libraries on the workers'
-library path (see :ref:`the installation note <gpu4pyscf-cuda-libraries>`). Each GPU QM worker must see
-exactly one GPU; see :ref:`parsl-gpu4pyscf-workers`. GPU4PySCF runs on NVIDIA GPUs only: its kernels
-are written for CUDA, and AMD support is an open request upstream (`gpu4pyscf#215
-<https://github.com/pyscf/gpu4pyscf/issues/215>`__). On AMD GPUs, use PySCF on the CPU or another QM
-code.
-
-**Properties.** ``pyscf_task`` uses state names; see :ref:`configuration-property-names`:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 24 76
-
-   * - Key
-     - Meaning
-   * - ``E0``, ``F0``
-     - Ground-state energy (eV) and forces (eV/Å), for molecules and periodic cells. Store them as
-       ``energy`` and ``forces`` for ground-state training and fine-tuning.
-   * - ``E1``, ``F1``, ... and ``dE01``, ...
-     - TDA excited states and gaps, for singlet molecules, with ``nroots`` excited states. See
-       :doc:`excited_states`.
-   * - ``stress``
-     - Periodic stress in eV/Å³, in ASE's order and sign, ``(1/V) dE/dε``.
-
-For ground-state labels:
+Configure ``ase_calculator_task`` as the QM task and include an
+``ASE_calculator`` import string in the QM config:
 
 .. code-block:: json
 
-   "properties_list": {"E0": ["energy", "system", 1.0], "F0": ["forces", "atomic", 1.0]}
+   {
+     "QM_task": "alframework.qm_interfaces.ase.generic.ase_calculator_task",
+     "QM_config_path": "my_qm_config.json",
+     "QM_scratch_dir": "qm_scratch/"
+   }
 
-**Settings,** in the QM configuration:
+.. code-block:: json
 
-.. list-table::
-   :header-rows: 1
-   :widths: 26 20 54
+   {
+     "ASE_calculator": "ase.calculators.mycode.MyCode",
+     "QM_run_command": "mycode_executable",
+     "input": {
+       "xc": "PBE",
+       "basis": "def2-SVP"
+     }
+   }
 
-   * - Setting
-     - Default
-     - Meaning
-   * - ``backend``
-     - ``cpu``
-     - ``cpu`` for PySCF, ``gpu`` for GPU4PySCF.
-   * - ``xc``, ``basis``
-     - ``pbe``, ``def2-svp``
-     - Functional and, for molecules, basis set.
-   * - ``charge``, ``multiplicity``
-     - ``0``, ``1``
-     - Used when a structure's metadata has no ``charge`` or ``mult``. Open shells use UKS. Periodic cells
-       must be neutral.
-   * - ``density_fit``, ``auxbasis``
-     - ``true``, ``null``
-     - Density fitting for molecules.
-   * - ``nroots``
-     - ``0``
-     - Number of TDA excited states, for molecules. ``0`` labels the ground state only.
-   * - ``scf_conv_tol``, ``scf_max_cycle``
-     - ``1e-10``, ``100``
-     - SCF convergence. ``1e-8`` is usually enough for periodic cells.
-   * - ``num_threads``, ``max_memory_mb``, ``verbosity``
-     - ``1``, ``null``, ``0``
-     - CPU threads, memory, and PySCF's output level.
-   * - ``periodic``
-     - see below
-     - Settings for periodic cells.
+Put the calculator's options in ``input``. Older configurations that list them beside the ALF settings
+still work, but a configuration can't mix the two. ``ASE_calculator``, ``QM_run_command``, ``batching``,
+``initial_magnetic_moments`` and ``remove_scratch_on_success`` are ALF settings, never calculator options,
+and ALF sets ``atoms``, ``directory``, ``command`` and ``profile`` itself, so ``input`` can't contain them. ``label`` may be a file name, without a directory.
+Calculators that run in ALF's process, such as EMT, need no ``QM_run_command``.
 
-The ``periodic`` block:
+ALF checks the configuration when the coordinator starts. For each label it then creates a fresh
+calculator in a fresh scratch directory (moving one left by an earlier attempt to ``.previous-N``),
+calculates on a copy of the molecule's geometry, and keeps only results from that calculation. A label
+fails, and the molecule returns unconverged, when:
 
-.. list-table::
-   :header-rows: 1
-   :widths: 22 22 56
+* the calculator sets ``converged`` to anything but ``True``;
+* a requested property is missing, not numeric, the wrong shape, or not finite;
+* the calculator moved the geometry.
 
-   * - Setting
-     - Default
-     - Meaning
-   * - ``basis``, ``pseudo``
-     - ``gth-dzvp``, ``gth-pbe``
-     - Basis and pseudopotentials for periodic cells.
-   * - ``kpts``
-     - ``[1, 1, 1]``
-     - k-point mesh. ``[1, 1, 1]`` is the Γ point.
-   * - ``df``
-     - ``multigrid``
-     - How the Coulomb and exchange-correlation terms are computed: ``multigrid`` (Γ point only, fast,
-       no stress on the CPU), ``fftdf`` (k-points and stress), or ``gdf`` (GPU only).
-   * - ``ke_cutoff``
-     - ``null``
-     - Kinetic-energy cutoff in Hartree, for ``fftdf``; PySCF chooses one if unset.
-   * - ``smearing_eV``
-     - ``null``
-     - Fermi smearing width. The energy is then the free energy ``E - σS``, whose gradient the forces
-       are. Useful for metals, or when the SCF won't converge.
+A failed label records what went wrong in ``qm_error`` and ``qm_error_type``, and the step it happened
+at in ``qm_failed_stage``. In a sequential batch the other structures keep their labels.
 
-What each backend gives. The GPU column follows GPU4PySCF 1.9's release notes; ALF has so far checked
-the CPU column, against finite differences and PySCF itself:
+A good label records its ``label_source``: the task, the calculator, the ASE version, ``input`` and any
+``initial_magnetic_moments``, but not ``QM_run_command``, which names a machine's paths. Storage writes
+each distinct source onto the HDF5 shard, and training lists them in ``label_sources.json`` beside the
+ensemble, so a shard or a model says which method labeled it. ``VASP_ase_calculator_task`` records the
+same; see :doc:`teacher_student` for how a teacher uses these sources.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 40 30 30
+Scratch directories are kept by default. With ``"remove_scratch_on_success": true``, ALF deletes a
+molecule's scratch directory once its label has passed every check, with any earlier attempts at it that
+were moved aside (``<molecule>.previous-N``); a failed label's directory is always kept for inspection. Turn it on for production runs whose calculators leave large files, such as VASP's
+``CHGCAR`` and ``WAVECAR``.
 
-   * - Calculation
-     - CPU (PySCF)
-     - GPU (GPU4PySCF)
-   * - Molecule, ground state, forces
-     - Yes
-     - Yes
-   * - Molecule, excited states, forces
-     - Yes, with ``density_fit: false``
-     - Yes
-   * - Periodic, forces at Γ
-     - ``multigrid`` or ``fftdf``
-     - ``multigrid``, ``fftdf``, or ``gdf``
-   * - Periodic, forces with k-points
-     - ``fftdf``
-     - ``fftdf`` or ``gdf``
-   * - Periodic, stress
-     - ``fftdf``
-     - Yes
-   * - Periodic, excited states
-     - No
-     - No
+``initial_magnetic_moments`` gives a starting moment, in Bohr magnetons, for each element:
 
-For nonadiabatic couplings, optical properties, or implicit solvent, use ``gpu4pyscf_excited_state_task``;
-see :doc:`excited_states`.
+.. code-block:: json
 
-A structure whose SCF or gradient fails is marked unconverged, with ``qm_error`` and ``qm_failed_stage`` in
-its metadata, and isn't stored. Randomly packed structures can be hard for periodic DFT: a 5 Å box of five
-waters, built with ``min_dist: 1.25`` and ``shake: 0.05``, had a 0.2 eV gap and didn't converge, while
-boxes built with ``min_dist: 1.6`` and ``shake: 0.02`` converged at once. Prefer realistic builder
-settings to smearing.
+   {"initial_magnetic_moments": {"Fe": 2.2, "Co": 1.6}}
 
-On a laptop CPU: a nine-water cluster at ωB97X/def2-SVP took about 25 s, and a periodic box of 15 waters
-(7.7 Å) at PBE/GTH-DZVP with ``multigrid`` about a minute.
+ASE calculators take initial moments per atom, so a per-atom list such as VASP's ``magmom`` fits only one
+structure size, while ALF labels structures of many sizes. ALF sets each atom's moment from its element
+on the copy it calculates on, and elements left out start at zero. Calculators that read initial moments
+from the atoms, such as VASP, then use them. A configuration can't give both this and ``magmom`` in
+``input``, and ORCA and Q-Chem refuse it: they take the spin state from the multiplicity.
 
-Outside ALF
-~~~~~~~~~~~
-
-``alframework.qm_interfaces.pyscf.calculator.PySCFCalculator`` takes the same settings as keyword
-arguments, and works anywhere ASE does:
-
-.. code-block:: python
-
-   from ase import units
-   from ase.io import read
-   from ase.md.verlet import VelocityVerlet
-   from alframework.qm_interfaces.pyscf.calculator import PySCFCalculator
-
-   atoms = read("water_box.xyz")  # A periodic cell
-   atoms.calc = PySCFCalculator(backend="gpu", xc="pbe", periodic={"df": "fftdf"})
-   atoms.get_stress()
-   VelocityVerlet(atoms, timestep=0.5 * units.fs).run(10)
-
-Besides ``energy``, ``forces``, and ``stress``, it gives ``state_energies`` and ``state_forces`` for
-excited states, through ``calc.get_property``. ``calc.metadata`` records the method, timings, and
-versions. PySCF's own ASE calculator, ``pyscf.pbc.tools.pyscf_ase.PySCF``, needs a ready-made PySCF
-method instead, and scales stress by one factor of the Bohr radius where three are needed.
-
-Foundation-Model Teachers
--------------------------
-
-A foundation model such as MACE or UMA can label structures in place of QM, so that a smaller
-HIPPYNN student learns from it. Its settings, safeguards, and a walkthrough are in
-:doc:`teacher_student`.
-
-.. _qm-interface-new-engine-template:
-
-Adding New QM Engines
------------------------------------
-
-:doc:`extending` lists what a labeler is given and returns, and
-``alframework.testing.check_labeler_task`` checks one in your own tests.
-
-Preferred ASE route
-   Use this path when ASE already provides a calculator for the engine.
-   Configure ``ase_calculator_task`` as the QM task and include an
-   ``ASE_calculator`` import string in the QM config:
-
-   .. code-block:: json
-
-      {
-        "QM_task": "alframework.qm_interfaces.ase.generic.ase_calculator_task",
-        "QM_config_path": "my_qm_config.json",
-        "QM_scratch_dir": "qm_scratch/"
-      }
-
-   .. code-block:: json
-
-      {
-        "ASE_calculator": "ase.calculators.mycode.MyCode",
-        "QM_run_command": "mycode_executable",
-        "input": {
-          "xc": "PBE",
-          "basis": "def2-SVP"
-        }
-      }
-
-   Put the calculator's options in ``input``. Older configurations that list them beside the ALF settings
-   still work, but a configuration can't mix the two. ``ASE_calculator``, ``QM_run_command``, ``batching``,
-   ``initial_magnetic_moments`` and ``remove_scratch_on_success`` are ALF settings, never calculator options,
-   and ALF sets ``atoms``, ``directory``, ``command`` and ``profile`` itself, so ``input`` can't contain them. ``label`` may be a file name, without a directory.
-   Calculators that run in ALF's process, such as EMT, need no ``QM_run_command``.
-
-   ALF checks the configuration when the coordinator starts. For each label it then creates a fresh
-   calculator in a fresh scratch directory (moving one left by an earlier attempt to ``.previous-N``),
-   calculates on a copy of the molecule's geometry, and keeps only results from that calculation. A label
-   fails, and the molecule returns unconverged, when:
-
-   * the calculator sets ``converged`` to anything but ``True``;
-   * a requested property is missing, not numeric, the wrong shape, or not finite;
-   * the calculator moved the geometry.
-
-   A failed label records what went wrong in ``qm_error`` and ``qm_error_type``, and the step it happened
-   at in ``qm_failed_stage``. In a sequential batch the other structures keep their labels.
-
-   A good label records its ``label_source``: the task, the calculator, the ASE version, ``input`` and any
-   ``initial_magnetic_moments``, but not ``QM_run_command``, which names a machine's paths. Storage writes
-   each distinct source onto the HDF5 shard, and training lists them in ``label_sources.json`` beside the
-   ensemble, so a shard or a model says which method labeled it. ``VASP_ase_calculator_task`` records the
-   same; see :doc:`teacher_student` for how a teacher uses these sources.
-
-   Scratch directories are kept by default. With ``"remove_scratch_on_success": true``, ALF deletes a
-   molecule's scratch directory once its label has passed every check, with any earlier attempts at it that
-   were moved aside (``<molecule>.previous-N``); a failed label's directory is always kept for inspection. Turn it on for production runs whose calculators leave large files, such as VASP's
-   ``CHGCAR`` and ``WAVECAR``.
-
-   ``initial_magnetic_moments`` gives a starting moment, in Bohr magnetons, for each element:
-
-   .. code-block:: json
-
-      {"initial_magnetic_moments": {"Fe": 2.2, "Co": 1.6}}
-
-   ASE calculators take initial moments per atom, so a per-atom list such as VASP's ``magmom`` fits only one
-   structure size, while ALF labels structures of many sizes. ALF sets each atom's moment from its element
-   on the copy it calculates on, and elements left out start at zero. Calculators that read initial moments
-   from the atoms, such as VASP, then use them. A configuration can't give both this and ``magmom`` in
-   ``input``, and ORCA and Q-Chem refuse it: they take the spin state from the multiplicity.
-
-   Property names in ``properties_list`` must be the calculator's property names, such as ``energy`` and
-   ``forces``; the first entry of each property gives the HDF5 dataset to store it in. Calculators built on
-   ASE's profiles take their command from their own ASE configuration; ALF passes ``QM_run_command`` to them
-   only through settings written for that calculator, as it does for ORCA below.
+Property names in ``properties_list`` must be the calculator's property names, such as ``energy`` and
+``forces``; the first entry of each property gives the HDF5 dataset to store it in. Calculators built on
+ASE's profiles take their command from their own ASE configuration; ALF passes ``QM_run_command`` to them
+only through settings written for that calculator, as it does for ORCA below.
 
 .. _qm-ase-orca-qchem:
 
@@ -746,55 +377,395 @@ tolerances; it is the same for every label, so each shard stores it once. For ``
 ``qm_agreement_max_deviation`` gives the label's largest energy and force differences between repeats. Stage
 directories follow from the stage names, ``<scratch>/<molecule>/<stage name>``.
 
-Engines Without An ASE Calculator
----------------------------------
+VASP
+----
 
-Custom parser route
-   Use this path when ASE does not support the engine or when ALF needs
-   backend-specific parsing and convergence checks. Define a Parsl task with
-   the ALF QM task signature:
+.. note::
 
-   .. code-block:: python
+   New VASP configurations should use
+   ``alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task``.
+   The older ``alframework.qm_interfaces.legacy.vaspase_interface.VASPGenerator`` helper
+   is deprecated and kept only for backward compatibility. For custom VASP-style
+   workflows, prefer the generic ``ase_calculator_task`` whenever the engine can
+   be represented as an ASE calculator.
 
-      import os
-      from alframework.tools.tasks import alf_task
+Set the top-level VASP QM option ``kpoint_spacing_A_inv`` to the maximum
+reciprocal spacing in Å⁻¹. For each structure the task divides the
+reciprocal vector lengths (including 2π) by this spacing and rounds up.
+It writes a Γ-centered mesh. The cell must be periodic along all three axes.
+Structure metadata ``vacuum_axes`` can list any of ``"a"``, ``"b"``, and
+``"c"`` to use a single point along those cell directions. The surface builder
+sets ``vacuum_axes`` to ``["c"]``, so one run can label both bulk cells and slabs.
+The spacing is recorded in label provenance and the mesh is written to
+``KPOINTS`` in the calculation directory.
 
+Use either ``kpoint_spacing_A_inv``, a fixed ``input.kpts``, or VASP's
+``input.kspacing``. The ALF spacing option also requires you to omit
+per-structure ``kpoints``. The older ``slab_kspacing_A_inv`` option always
+uses one point along ``c`` and requires ``c`` to be perpendicular to the slab plane.
 
-      @alf_task("QM")
-      def my_qm_task(molecule_object, QM_config, QM_scratch_dir, properties_list):
-          molecule_id = molecule_object.get_moleculeid()
-          directory = os.path.join(QM_scratch_dir, molecule_id)
-          os.makedirs(directory, exist_ok=False)
+Set the top-level VASP QM option ``slab_dipole_correction: true`` to apply
+the dipole correction to neutral structures from the surface builder.
+The task sets ``LDIPOL``, ``IDIPOL=3``, and ``DIPOL`` for each slab, using
+the mass-weighted fractional position along ``c`` after unwrapping the
+slab through its vacuum gap. The default is off. When enabling it, leave
+these three INCAR tags and ``NELECT`` unset and use neutral electron counts.
+The policy is recorded in label provenance.
 
-          atoms = molecule_object.get_atoms()
-          requested_properties = list(properties_list.keys())
+A structure whose metadata has its own ``charge``, such as a dot from the
+quantum dot builder, is labeled with that charge ahead of a configured
+``input.charge``, as in ALF's other labelers. Such a structure can't also
+set ``nelect`` or the deprecated ``net_charge``. A quantum dot also needs a
+Γ-only mesh: leave ``kpts`` at ``[1, 1, 1]`` or unset, and don't set
+``kspacing``, the slab spacing or the slab dipole options.
 
-          write_mycode_input(atoms, QM_config, directory, requested_properties)
-          run_mycode(QM_config["QM_run_command"], directory)
+For VASP through the current ASE
+interface, INCAR-style settings come from ``QM_config["input"]`` and ASE's
+VASP calculator behavior. The deprecated legacy VASP helper is the exception
+with ALF compatibility defaults documented further below.
 
-          results = parse_mycode_output(directory, requested_properties)
-          converged = parse_mycode_convergence(directory)
+With smearing, VASP's forces are derivatives of the free energy (``TOTEN``),
+which ASE reports as ``free_energy``; ASE's ``energy`` is the σ→0
+extrapolation, which the forces don't match. Train on the free energy: map
+``free_energy`` to the ``energy`` dataset and keep ASE's ``energy`` as
+``energyNonDiff`` for reference, as the UO2, molten-salt and staged VASP
+examples do:
 
-          molecule_object.store_results(results)
-          molecule_object.set_converged_flag(converged)
-          return molecule_object
+.. code-block:: json
 
-   The ``results`` dictionary should use the same property names requested in
-   ``properties_list``. Custom tasks should document the units they place in
-   ``MoleculesObject.results`` so the master configuration can apply the
-   correct HDF5 conversion factor.
+   {
+     "energy": ["energyNonDiff", "system", 1.0],
+     "free_energy": ["energy", "system", 1.0],
+     "forces": ["forces", "atomic", 1.0]
+   }
 
-Implementation checklist
-   Before using a new QM backend in production, check that:
+Legacy Helper
+~~~~~~~~~~~~~
 
-   * The QM task runs on ``alf_QM_executor`` without requiring ML/GPU imports.
-   * The scratch directory is unique for each ``MoleculesObject`` id.
-   * Requested properties match the keys in ``properties_list``.
-   * Convergence is set explicitly with ``set_converged_flag``.
-   * Failed or incomplete calculations return a non-converged
-     ``MoleculesObject`` or raise an error that ALF can record.
-   * The launch command matches the Parsl resource allocation, especially for
-     MPI engines.
+``alframework.qm_interfaces.legacy.vaspase_interface.VASPGenerator`` is deprecated
+and kept only for older imports. Do not start new configuration files from
+``vaspase_interface.py``. It is unsupported for new workflows. Existing
+users should migrate to
+``alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task``
+or the generic ``ase_calculator_task`` described above.
+
+The legacy helper also applies ALF-specific VASP defaults before merging
+user-provided ``vasp_options``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - VASP setting
+     - Legacy default
+   * - ``xc``
+     - ``"pbe"``
+   * - ``prec``
+     - ``"Accurate"``
+   * - ``ncore``
+     - ``1`` unless ``vasp_options["ncore"]`` is provided.
+   * - ``lreal``
+     - ``"Auto"``
+   * - ``nelm``
+     - ``120`` unless ``vasp_options["nelm"]`` is provided.
+   * - ``ivdw``
+     - ``0`` unless ``vasp_options["ivdw"]`` is provided.
+
+These are compatibility defaults from the old helper, not universal
+recommendations for VASP calculations. In particular, users should be aware
+that the legacy path sets ``LREAL = Auto`` by default; review this setting
+when reproducing old calculations, comparing force labels, or migrating to
+the ASE calculator interface. The old helper also maps ``vasp_options["kpoints"]``
+to ASE's ``kpts`` option and falls back to atomic-number magnetic moments
+unless ``magmom`` is provided.
+
+.. _qm-interfaces-pyscf:
+
+PySCF And GPU4PySCF
+-------------------
+
+``pyscf_task`` runs DFT with PySCF on the CPU or GPU4PySCF on a GPU, one structure per task. It labels
+molecules and periodic cells; ALF picks which from each structure's ``pbc``. The same calculation is
+available outside ALF as an ASE calculator; see `Outside ALF`_.
+
+Install PySCF with ALF's ``pyscf`` extra, ``pip install "alf[pyscf]"``; the ``full`` extra includes it too.
+For the GPU, install GPU4PySCF and a CuPy build matching the QM workers' CUDA, for example
+``pip install "alf[gpu4pyscf]"`` for CUDA 12, with a CUDA 12 toolkit's libraries on the workers'
+library path (see :ref:`the installation note <gpu4pyscf-cuda-libraries>`). Each GPU QM worker must see
+exactly one GPU; see :ref:`parsl-gpu4pyscf-workers`. GPU4PySCF runs on NVIDIA GPUs only: its kernels
+are written for CUDA, and AMD support is an open request upstream (`gpu4pyscf#215
+<https://github.com/pyscf/gpu4pyscf/issues/215>`__). On AMD GPUs, use PySCF on the CPU or another QM
+code.
+
+**Properties.** ``pyscf_task`` uses state names; see :ref:`configuration-property-names`:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - Key
+     - Meaning
+   * - ``E0``, ``F0``
+     - Ground-state energy (eV) and forces (eV/Å), for molecules and periodic cells. Store them as
+       ``energy`` and ``forces`` for ground-state training and fine-tuning.
+   * - ``E1``, ``F1``, ... and ``dE01``, ...
+     - TDA excited states and gaps, for singlet molecules, with ``nroots`` excited states. See
+       :doc:`excited_states`.
+   * - ``stress``
+     - Periodic stress in eV/Å³, in ASE's order and sign, ``(1/V) dE/dε``.
+
+For ground-state labels:
+
+.. code-block:: json
+
+   "properties_list": {"E0": ["energy", "system", 1.0], "F0": ["forces", "atomic", 1.0]}
+
+**Settings,** in the QM configuration:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 20 54
+
+   * - Setting
+     - Default
+     - Meaning
+   * - ``backend``
+     - ``cpu``
+     - ``cpu`` for PySCF, ``gpu`` for GPU4PySCF.
+   * - ``xc``, ``basis``
+     - ``pbe``, ``def2-svp``
+     - Functional and, for molecules, basis set.
+   * - ``charge``, ``multiplicity``
+     - ``0``, ``1``
+     - Used when a structure's metadata has no ``charge`` or ``mult``. Open shells use UKS. Periodic cells
+       must be neutral.
+   * - ``density_fit``, ``auxbasis``
+     - ``true``, ``null``
+     - Density fitting for molecules.
+   * - ``nroots``
+     - ``0``
+     - Number of TDA excited states, for molecules. ``0`` labels the ground state only.
+   * - ``scf_conv_tol``, ``scf_max_cycle``
+     - ``1e-10``, ``100``
+     - SCF convergence. ``1e-8`` is usually enough for periodic cells.
+   * - ``num_threads``, ``max_memory_mb``, ``verbosity``
+     - ``1``, ``null``, ``0``
+     - CPU threads, memory, and PySCF's output level.
+   * - ``periodic``
+     - see below
+     - Settings for periodic cells.
+
+The ``periodic`` block:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 22 56
+
+   * - Setting
+     - Default
+     - Meaning
+   * - ``basis``, ``pseudo``
+     - ``gth-dzvp``, ``gth-pbe``
+     - Basis and pseudopotentials for periodic cells.
+   * - ``kpts``
+     - ``[1, 1, 1]``
+     - k-point mesh. ``[1, 1, 1]`` is the Γ point.
+   * - ``df``
+     - ``multigrid``
+     - How the Coulomb and exchange-correlation terms are computed: ``multigrid`` (Γ point only, fast,
+       no stress on the CPU), ``fftdf`` (k-points and stress), or ``gdf`` (GPU only).
+   * - ``ke_cutoff``
+     - ``null``
+     - Kinetic-energy cutoff in Hartree, for ``fftdf``; PySCF chooses one if unset.
+   * - ``smearing_eV``
+     - ``null``
+     - Fermi smearing width. The energy is then the free energy ``E - σS``, whose gradient the forces
+       are. Useful for metals, or when the SCF won't converge.
+
+What each backend gives. The GPU column follows GPU4PySCF 1.9's release notes:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - Calculation
+     - CPU (PySCF)
+     - GPU (GPU4PySCF)
+   * - Molecule, ground state, forces
+     - Yes
+     - Yes
+   * - Molecule, excited states, forces
+     - Yes, with ``density_fit: false``
+     - Yes
+   * - Periodic, forces at Γ
+     - ``multigrid`` or ``fftdf``
+     - ``multigrid``, ``fftdf``, or ``gdf``
+   * - Periodic, forces with k-points
+     - ``fftdf``
+     - ``fftdf`` or ``gdf``
+   * - Periodic, stress
+     - ``fftdf``
+     - Yes
+   * - Periodic, excited states
+     - No
+     - No
+
+For nonadiabatic couplings, optical properties, or implicit solvent, use ``gpu4pyscf_excited_state_task``;
+see :doc:`excited_states`.
+
+A structure whose SCF or gradient fails is marked unconverged, with ``qm_error`` and ``qm_failed_stage`` in
+its metadata, and isn't stored. Randomly packed structures with close contacts can have small gaps and fail
+to converge. Prefer builder settings that keep atoms apart, such as a larger ``min_dist`` and a smaller
+``shake``, to smearing.
+
+Outside ALF
+~~~~~~~~~~~
+
+``alframework.qm_interfaces.pyscf.calculator.PySCFCalculator`` takes the same settings as keyword
+arguments, and works anywhere ASE does:
+
+.. code-block:: python
+
+   from ase import units
+   from ase.io import read
+   from ase.md.verlet import VelocityVerlet
+   from alframework.qm_interfaces.pyscf.calculator import PySCFCalculator
+
+   atoms = read("water_box.xyz")  # A periodic cell
+   atoms.calc = PySCFCalculator(backend="gpu", xc="pbe", periodic={"df": "fftdf"})
+   atoms.get_stress()
+   VelocityVerlet(atoms, timestep=0.5 * units.fs).run(10)
+
+Besides ``energy``, ``forces``, and ``stress``, it gives ``state_energies`` and ``state_forces`` for
+excited states, through ``calc.get_property``. ``calc.metadata`` records the method, timings, and
+versions. PySCF's own ASE calculator, ``pyscf.pbc.tools.pyscf_ase.PySCF``, needs a ready-made PySCF
+method instead, and scales stress by one factor of the Bohr radius where three are needed.
+
+PySEQM
+------
+
+``pyseqm_task`` evaluates a batch of molecules in one call, and handles atom
+sorting and padding internally. It has no single-structure form, so the QM config
+must select ``"mode": "native"``:
+
+.. code-block:: json
+
+   {
+     "method": "AM1",
+     "scf_eps": 1e-8,
+     "device": "cuda",
+     "batching": {"mode": "native", "batch_size": 64}
+   }
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``method``
+     - Semiempirical method. The default is ``AM1``.
+   * - ``scf_eps``, ``scf_converger``
+     - SCF settings. The defaults are ``1e-8`` and ``[2]``.
+   * - ``pyseqm_parameters``
+     - Optional extra PySEQM parameters, applied on top of these fields.
+   * - ``device``
+     - Torch device. The default is ``cpu``. For GPU labeling, place
+       ``alf_QM_executor`` on GPU nodes.
+
+PySEQM reports energies in eV and forces in eV/Angstrom. It doesn't support
+periodic systems, and a molecule's ``charge`` and ``mult`` come from its metadata.
+A molecule whose SCF doesn't converge is marked unconverged, and the rest of the
+batch is kept.
+
+Foundation-Model Teachers
+-------------------------
+
+A foundation model such as MACE or UMA can label structures in place of QM, so that a smaller
+HIPPYNN student learns from it. Its settings, safeguards, and a walkthrough are in
+:doc:`teacher_student`.
+
+Legacy Interfaces
+-----------------
+
+These tasks write their programs' input and parse the output themselves. Prefer the ASE
+tasks above for new runs; use these for properties ASE doesn't read.
+
+ORCA Double Calculations
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+``orca_double_calculator_task`` runs the same ORCA calculation twice and stores
+the mean. A structure counts as converged only if both runs converge and agree
+within the ``Ediff`` and ``Fdiff`` values in the QM config. The workflow task's
+``mean_if_agree`` does the same through ASE; see :ref:`qm-ase-workflows`.
+
+Q-Chem Task
+~~~~~~~~~~~
+
+``qchem_dft_calculator_task`` runs ``QM_run_command`` with the scratch directory as its
+last argument, from ``<scratch>/<prefix>/`` beside ``<prefix>.in``; the command must
+print Q-Chem's output. ``qchem_env_file``, if set, is sourced with Bash first. A command
+or environment that fails, or output missing a requested property or holding a nonfinite
+value, gives an unconverged label with the reason in ``error``. With ``store_path`` set,
+the output and error streams are kept there.
+
+.. _qm-interfaces-layout:
+
+Module Paths
+------------
+
+The paths below start with ``alframework.qm_interfaces``.
+
+``ase.generic``
+   ``ase_calculator_task``, which labels with any ASE calculator.
+``ase.orca``, ``ase.qchem``
+   The checks and settings ``ase_calculator_task`` adds for ASE's own ORCA and Q-Chem calculators. See
+   :ref:`qm-ase-orca-qchem`.
+``ase.workflow``
+   ``ase_workflow_task``, which runs several ASE calculations on one geometry. See :ref:`qm-ase-workflows`.
+``ase.vasp``
+   ``VASP_ase_calculator_task``.
+``legacy``
+   The older ORCA, Q-Chem and VASP interfaces, which write their programs' input and parse the output
+   themselves: ``legacy.orca5_interface``, ``legacy.qchem_DFT_interface`` and ``legacy.vaspase_interface``.
+``pyscf``, ``pyseqm_interface``, ``teacher_interface``
+   PySCF and GPU4PySCF, PySEQM, and foundation-model teachers.
+
+Moved modules
+   These modules moved into ``ase`` and ``legacy``. Their old paths still work, in configurations, imports
+   and pickled objects, with a ``FutureWarning`` naming the new path; update configurations to the new
+   paths. The tasks and classes keep their names.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 50 50
+
+      * - Old path
+        - New path
+      * - ``ase_calculator_interface.ase_calculator_task``, ``.fresh_scratch_directory``
+        - ``ase.generic``, with the same names
+      * - ``ase_calculator_interface.VASP_ase_calculator_task``
+        - ``ase.vasp.VASP_ase_calculator_task``
+      * - ``orca5_interface``
+        - ``legacy.orca5_interface``
+      * - ``qchem_DFT_interface``
+        - ``legacy.qchem_DFT_interface``
+      * - ``vaspase_interface``
+        - ``legacy.vaspase_interface``
+
+   A moved task behaves exactly as it did at its old path. Changing a legacy ORCA task to ``ase_calculator_task`` with ASE's
+   ORCA calculator is a different interface, with different units; see :ref:`qm-ase-orca-qchem`.
+
+.. _qm-interface-new-engine-template:
+
+Adding New QM Engines
+-----------------------------------
+
+:doc:`extending` lists what a labeler is given and returns, and
+``alframework.testing.check_labeler_task`` checks one in your own tests.
+
+An engine that ASE supports needs no code of your own; see `ASE Calculators`_. For an
+engine without an ASE calculator, write a labeler task; see :ref:`extending-labelers`.
 
 QM Interface API Links
 ----------------------
@@ -819,7 +790,13 @@ You can link from this guide directly to API pages:
 Related Examples
 ----------------
 
-See :doc:`../examples/simple_water` and :doc:`../examples/reactive_sampling`
-for ORCA-backed workflows, and :doc:`../examples/molten_salt` for a
-VASP-backed workflow. :doc:`../examples/periodic_water` labels periodic boxes with ``pyscf_task``, and
-``simple_water`` has a PySCF configuration beside its ORCA one.
+- ORCA through ASE: :doc:`../examples/simple_water`, :doc:`../examples/reactive_sampling`,
+  :doc:`../examples/seeded_active_learning`, :doc:`../examples/fine_tuning`,
+  :doc:`../examples/mace_fine_tuning`, and :doc:`../examples/uma_fine_tuning`. :doc:`../examples/il`
+  repeats each ORCA calculation with ``ase_workflow_task``.
+- VASP: :doc:`../examples/molten_salt` and :doc:`../examples/surface_training` use
+  ``VASP_ase_calculator_task``, and :doc:`../examples/uo2` a VASP task of its own.
+- PySCF: :doc:`../examples/periodic_water`, and ``simple_water``'s PySCF configuration.
+- PySEQM: :doc:`../examples/acac_excited_pyseqm`.
+- GPU4PySCF: :doc:`../examples/cpp_excited_gpu4pyscf`.
+- A foundation-model teacher: :doc:`../examples/large_scale`.

@@ -52,8 +52,136 @@ Supported Sampler Tasks
      - Reaction-pathway active learning with reactant, transition-state, and
        product structures.
 
-Each task's settings come from the sampler configuration. The fields most of them use are listed in
-`Configuration Reference`_ at the end of this page.
+Choosing A Sampler
+------------------
+
+Use ``mlmd_trajectories_task`` for new MLMD workflows. It runs one trajectory per
+task or many in a batch, on the ASE, TorchSim or ALCHEMI engine, and it is the
+sampler with runtime screens, frame selection across trajectories
+(:doc:`acquisition`), sampling windows, and excited states.
+
+Use ``simple_mlmd_sampling_task`` for NeuroChem models, which need
+``use_potential_specific_code``, or to keep an existing configuration. It runs one
+trajectory per task with ASE. ``simple_udd_sampling_task`` is the same task with an
+uncertainty bias; see `Uncertainty-Driven Dynamics`_.
+
+Use ``reactive_sampling`` to search reaction paths with NEB or dimer methods,
+starting from reactant, transition-state, and product structures.
+
+How MLMD Sampling Works
+-----------------------
+
+Every MLMD sampler task runs each structure from the builder the same way:
+
+#. It draws the trajectory's temperature schedule, and optionally a density
+   schedule, from the configured ranges.
+#. It runs Langevin dynamics with the ensemble's mean forces. Every ``Ncheck``
+   steps it compares the ensemble's spread with the cutoffs. Before ``min_time``
+   no frame is selected.
+#. The trajectory ends at the first frame whose spread passes a cutoff, which
+   goes to QM; when two atoms come closer than ``distcut``; or at ``maxt``,
+   with nothing to label. With frame selection, trajectories can continue past
+   a trigger; see :doc:`acquisition`.
+
+The sampler config sets these fields:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``dt``
+     - MD timestep in femtoseconds.
+   * - ``maxt``
+     - Longest simulated time per trajectory, in picoseconds.
+   * - ``Ncheck``
+     - Number of MD steps between uncertainty checks.
+   * - ``min_time``
+     - Optional. Simulated time in picoseconds before a check can select a frame.
+       The default is ``0``.
+   * - ``distcut``
+     - Shortest allowed interatomic distance in Angstrom. A closer pair ends the
+       trajectory, and the frame isn't labeled.
+   * - ``Escut``
+     - Cutoff for ``Es``, the standard deviation of the members' total energies, in
+       eV. It is a total, not a per-atom value, so it grows with the size of the
+       structure.
+   * - ``Fscut``
+     - Cutoff for ``Fs``, the mean over atoms and components of the members' force
+       standard deviation, in eV/Angstrom. ``Fsmax``, the largest of these, is
+       compared with ``3 * Fscut``. :doc:`acquisition` describes the other signals,
+       such as scores over chosen atoms.
+
+Temperature Schedule
+~~~~~~~~~~~~~~~~~~~~
+
+The sampler randomly chooses temperature schedule parameters from configured
+ranges for each task.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``srt_temp``
+     - Range for the starting temperature.
+   * - ``end_temp``
+     - Range for the ending temperature.
+   * - ``amp_temp``
+     - Range for sinusoidal temperature fluctuation amplitude.
+   * - ``per_temp``
+     - Range for temperature fluctuation period.
+   * - ``velocity_initialization``
+     - Optional MLMD starting-momenta policy. Defaults to ``"preserve"``.
+       See :ref:`samplers-initial-velocities` for the thermal option and
+       supported tasks.
+   * - ``initial_velocity_temperature_K``
+     - Optional Kelvin target for the starting-momenta draw. Requires
+       ``"maxwell_boltzmann_if_missing"``. Defaults to the initial thermostat
+       target and leaves the thermostat schedule independent.
+
+Density Schedule
+~~~~~~~~~~~~~~~~
+
+Density changes are optional. Use ``null`` for ``end_dens``, ``amp_dens``,
+and ``per_dens`` to disable density changes.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``end_dens``
+     - Target final density range. ``null`` disables cell rescaling.
+   * - ``amp_dens``
+     - Range for density fluctuation amplitude.
+   * - ``per_dens``
+     - Range for density fluctuation period.
+
+ML Calculator
+~~~~~~~~~~~~~
+
+These fields control how sampler tasks load and wrap ML models.
+See :ref:`ml-interface-extension-points` and
+:ref:`ml-interface-new-architecture-template` for the corresponding ML
+interface requirements.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``ase_calculator``
+     - Import string for the ML calculator or model-loader function.
+   * - ``MLMD_calculator_options``
+     - Options passed to ``MLMD_calculator``, such as ``well_params``.
+   * - ``translate_to_center``
+     - Whether to translate the incoming structure so its center of mass is
+       near the origin before sampling.
 
 .. _samplers-multi-trajectory:
 
@@ -61,7 +189,7 @@ Multi-Trajectory Sampling
 -------------------------
 
 ``mlmd_trajectories_task`` uses the same MLMD settings as
-``simple_mlmd_sampling_task``, listed above, and takes several trajectories in one
+``simple_mlmd_sampling_task`` (see `How MLMD Sampling Works`_), and takes several trajectories in one
 task. Each trajectory stops on its own, and the task returns one result per input
 once its last trajectory finishes.
 
@@ -116,11 +244,12 @@ Select it in ``master_config.json``, then add its settings to the sampler config
    * - ``acquisition``
      - Optional. How frames are chosen for QM; see :doc:`acquisition`.
    * - ``MLMD_calculator_options``
-     - As above. Set ``udd_bias_weight`` here for uncertainty-driven dynamics.
+     - As in `ML Calculator`_. ``udd_bias_weight`` here turns on
+       `Uncertainty-Driven Dynamics`_.
    * - ``friction_per_fs``
      - Optional. Langevin friction per femtosecond, for all three engines. It must
        be zero or more. Without it, the engines use a friction of ``0.02`` in ASE
-       units.
+       units, about ``0.002`` per femtosecond.
    * - ``topology_check``, ``anomaly_check``, ``max_force_cutoff``, ``screen_audit_dir``
      - Optional. End trajectories that break or develop unphysical forces; see
        :ref:`samplers-runtime-screens`.
@@ -178,6 +307,30 @@ Other differences from ``simple_mlmd_sampling_task``:
   ``"driver": {"strategy": "single", "engine": "ase"}``.
 * For excited-state sampling, see :doc:`excited_states`.
 
+Uncertainty-Driven Dynamics
+---------------------------
+
+Uncertainty-driven dynamics (UDD) adds a bias that pushes trajectories toward
+structures where the members' energies disagree. The usual cutoffs still decide
+which frames go to QM, and acquisition scores use unbiased predictions.
+
+Either MLMD task applies the bias when ``MLMD_calculator_options`` sets
+``udd_bias_weight``, its strength. ``udd_bias_eps`` (default ``1e-12``) is the
+energy spread below which the bias force is zero.
+
+.. code-block:: json
+
+   {
+     "MLMD_calculator_options": {
+       "udd_bias_weight": 0.45,
+       "well_params": null
+     }
+   }
+
+``simple_udd_sampling_task`` requires ``udd_bias_weight`` and also accepts it at the
+top of the sampler config. To turn UDD on partway through a run, use
+`Sampling Windows`_. UDD can't be combined with gap-seeking.
+
 .. _samplers-initial-velocities:
 
 Initial Velocities And Temperature
@@ -185,8 +338,8 @@ Initial Velocities And Temperature
 
 ``velocity_initialization`` is a top-level sampler setting for
 ``simple_mlmd_sampling_task``, ``simple_udd_sampling_task``, and
-``mlmd_trajectories_task``. UDD uses the same scalar MLMD sampler. The batched
-sampler initializes velocities before creating its ASE, TorchSim or ALCHEMI
+``mlmd_trajectories_task``. ``simple_udd_sampling_task`` is the single-structure sampler with a bias. The
+multi-trajectory sampler initializes velocities before creating its ASE, TorchSim or ALCHEMI
 engine, subject to that engine's hardware and constraint requirements.
 Reactive NEB and dimer searches are geometry optimizations and ignore this
 setting. Custom sampler tasks need their own support for it.
@@ -196,12 +349,9 @@ structure starts at rest. The thermostat exchanges energy with the system
 during dynamics, so setting its temperature alone leaves the initial momenta
 unchanged.
 
-This is valid Langevin dynamics. Preserving input momenta is useful for
-continuations, directed motion within a system (motion of the whole system is
-removed, since its center of mass stays at rest), deliberately cold starts, gradual heating, and
-existing workflows whose warm-up is long enough. Starting from rest can also
-give gentle local perturbations of seed structures. An active-learning sample
-need not be an equilibrium sample.
+Preserving the input momenta suits continuations and deliberate cold starts, and
+starting from rest gives gentle perturbations of seed structures. An
+active-learning sample need not be an equilibrium sample.
 
 For a 600 K initial draw with a 400 K thermostat, use these sampler settings:
 
@@ -233,8 +383,8 @@ The sampler calls ``alframework.tools.velocities`` to initialize momenta before
 constructing an engine. The draw uses an independent molecule-ID random stream,
 so ``random_seed`` reproduces it without changing the temperature-schedule or
 Langevin noise streams. Without a seed, the generated seed is recorded as
-``initial_velocity_seed``. The scalar sampler still draws Langevin noise from
-the legacy global random stream.
+``initial_velocity_seed``. The single-structure sampler still draws Langevin noise from
+the global random stream.
 
 The draw removes its center-of-mass momentum, since every engine holds each
 structure's center of mass at rest: the momenta that remain follow the Maxwell
@@ -247,20 +397,10 @@ the packed engines' existing constraint restrictions still apply. For prescribed
 translation or rotation, supply the desired momenta instead. Thermal velocities
 alone do not equilibrate the starting positions.
 
-Short sampling runs can end well before a cold start heats to its target. For a
-free particle in a constant bath, the estimate is
-
-.. math::
-
-   \langle T_{\mathrm{kin}}(t)\rangle
-      = T_{\mathrm{bath}}\left(1-\exp(-2\gamma t)\right).
-
-At ``friction_per_fs=0.01``, a cold start in a 400 K bath reaches about 42 K
-after 5.5 fs by this estimate. Molecular forces also affect the transient.
-For degrees of freedom that the thermostat equilibrates, cold and thermal starts
-approach the same stationary distribution, but explore differently before then. Temperature
-cycling is useful only if trajectories last long enough for the intended
-heating and cooling to act.
+A cold start heats toward the thermostat temperature over a time of about
+:math:`1/(2\gamma)`, where :math:`\gamma` is the friction, so short trajectories
+can end colder than their target. Temperature cycling helps only when trajectories
+last long enough for it to act.
 
 Trajectory metadata and the coordinator's ``trajectory_summary_path`` record
 ``initial_kinetic_temperature_K``, ``kinetic_temperature_K`` (at the returned
@@ -349,7 +489,7 @@ The bond check has these requirements:
 * Sampler workers need the ``topology`` extra, because RDKit reads the reference; see
   :doc:`../getting_started/installation`.
 
-Surface anomaly check
+Surface Anomaly Check
 ~~~~~~~~~~~~~~~~~~~~~
 
 For adslabs and ligand-decorated quantum dots, enable ``anomaly_check`` in
@@ -452,8 +592,7 @@ Things to know:
 GPU Selection
 -------------
 
-Legacy MLMD, UDD, reactive sampling, and the multi-trajectory sampler select GPUs
-automatically within the worker's scheduler/Parsl allocation. ALF doesn't change the CUDA, HIP,
+Every sampler task selects its GPU automatically within the worker's scheduler/Parsl allocation. ALF doesn't change the CUDA, HIP,
 or ROCr visibility variables it finds.
 
 .. list-table::
@@ -479,7 +618,9 @@ or ROCr visibility variables it finds.
 Automatic assignment spreads workers over the visible devices by
 ``PARSL_WORKER_RANK``, so a worker restricted to one GPU uses that GPU. Without a
 visibility variable, ``gpus_per_node`` limits how many devices are used. A worker
-with no rank uses the first device.
+with no rank uses the first device. The chosen GPU becomes the worker's current CUDA
+device before models load, so a library call that names no device doesn't open a
+context on GPU 0.
 
 NeuroChem inference supports CUDA only, and its ``model_details['gpu']`` value is a
 local device number passed to its constructor. HIPPYNN training with
@@ -518,302 +659,76 @@ With the multi-trajectory sampler:
 * ``realtime_simulation`` is the time from the start of the task until that trajectory
   finished.
 
-.. _samplers-progress-plots:
-
-Progress Plots
---------------
-
-Progress plots show how sampling changes as the model improves, with one box per model.
-They work with all samplers, in batches, and with several electronic states. To turn them
-on, add this to the master config:
-
-.. code-block:: json
-
-   {
-     "plotting_utility": "alframework.tools.plotting.analysis_plot",
-     "plot_dir": "status_plots/",
-     "trajectory_summary_path": "status_plots/trajectories.jsonl",
-     "update_plots_every": 30
-   }
-
-With ``trajectory_summary_path``, the coordinator appends one small row per trajectory to
-that file, from metadata it already receives, and plots read only that file. Each row has the
-trajectory's outcome, state, times, and its last and peak ``Es``, ``Fs``, and ``Fsmax``, plus
-``gap_std`` and ``peak_gap_std`` when ``gap_uncertainty`` is set, and with adjacent pairs,
-``gap_lower_state`` for the pair whose spread was largest on the last frame. Those peaks are what to
-compare with the cutoffs when tuning them. Prefer this to
-``meta_dir``, particularly in large runs. ``meta_dir`` writes one file per trajectory into one
-directory per task by default (see ``metadata_files`` and ``meta_dir_layout``), and plots then
-reread all of them on each update. Without ``trajectory_summary_path``, plots read ``meta_dir`` if
-it's set.
-
-ALF writes these to ``plot_dir``, as ``analysis-plot-<name>.png``:
+These fields control sampler metadata and optional trajectory output.
 
 .. list-table::
    :header-rows: 1
-   :widths: 28 72
+   :widths: 30 70
 
-   * - Name
-     - Shows
-   * - ``outcomes``
-     - The share of each model's trajectories that were completed (ran to the end), eligible (gave QM
-       a candidate), rejected, or failed. It's only available from samplers that record an outcome,
-       which includes the multi-trajectory sampler. ``task_failed`` means a whole batched task failed.
-   * - ``simtime``, ``log_simtime``
-     - Simulated time per trajectory. This should grow as the model improves.
-   * - ``realtime``, ``log_realtime``
-     - Wall time per trajectory.
-   * - ``Es``, ``Fs``, ``Fsmax``
-     - Energy and force uncertainty, using each trajectory's peak when it's recorded. The title
-       says which. With the sampler's cutoffs, a line marks each trigger threshold (``Escut``,
-       ``Fscut``, and ``3 * Fscut`` for ``Fsmax``), and the title says what share of the latest
-       model's trajectories passed it.
-   * - ``gap_std``
-     - Excited states with ``gap_uncertainty``: the spread of the gap, with ``gap_std_cut``.
-   * - ``<name>-state<N>``
-     - The same box plots for each selected state, when a run has more than one, however many.
-   * - ``sampling-cost``
-     - Simulated time spent per QM candidate, and the share of simulated time in trajectories
-       that gave none. It shows what a cutoff costs in sampling, mostly with
-       ``"trajectory_policy": "stop"``.
-   * - ``rejections``
-     - Each model's rejected trajectories by the reason recorded for them.
-   * - ``cutoff-tuning``
-     - With the cutoffs: for the latest four models, the share of trajectories whose peak would pass
-       the thresholds if every cutoff were multiplied by a factor from 0.25 to 4, for the signals
-       that trigger QM together and one by one. Trajectories stopped at their first trigger have
-       peaks cut short, so above a factor of 1 the shares are lower bounds.
-   * - ``trigger-time``
-     - With the cutoffs: for the latest model, the simulated time when each trajectory stopped
-       against its peak uncertainty over the threshold. Early triggers mean the model fails fast.
+   * - Field
+     - Meaning
+   * - ``meta_dir``
+     - Directory for sampler metadata files. A ``meta_path`` key also works: ALF
+       turns any ``*_path`` key into a ``*_dir`` key that names the directory
+       holding that path.
+   * - ``metadata_files``
+     - Multi-trajectory sampler only. What a task writes to ``meta_dir``: ``"per_trajectory"``
+       (default) writes ``metadata-<moleculeid>.p`` per trajectory; ``"per_task"`` writes one
+       ``metadata-task-<first moleculeid>.p`` per task, a list of the same dicts, each with a
+       ``moleculeid`` key; ``"none"`` writes no metadata file. Either way the metadata returns with
+       each structure, and ``trajectory_summary_path`` still records it.
+   * - ``returned_metadata``
+     - Multi-trajectory sampler only. What metadata each returned structure carries: ``"full"``
+       (default) or ``"compact"``, which leaves out the per-trajectory arrays and lists the metadata
+       file keeps (``positions``, ``chemical_symbols``, ``temps``, ``denss``, ``system_comp``), about two
+       thirds of a trajectory's metadata in the coordinator's memory. Compact needs ``meta_dir`` and
+       ``metadata_files`` ``"per_trajectory"`` or ``"per_task"``; the coordinator refuses it otherwise,
+       and for other sampler tasks. See :ref:`running-at-scale-coordinator-memory`.
+   * - ``returned_momenta``
+     - Multi-trajectory sampler only. ``false`` returns each structure's final positions and cell without
+       its MD momenta, which labeling and storage don't read; the default ``true`` keeps them. They
+       are a sizable part of what each returned structure costs the coordinator and Parsl's
+       interchange. The coordinator refuses it for other sampler tasks.
+   * - ``meta_dir_layout``
+     - Multi-trajectory sampler only. Where per-trajectory files (metadata and trajectories) go:
+       ``"per_task"`` (default) gives each task its own subdirectory,
+       ``meta_dir/task-<first moleculeid>/``; ``"flat"`` writes them into ``meta_dir`` itself, for
+       readers that expect one directory. Progress plots read every layout. Subdirectories don't
+       reduce the number of files: at scale, write fewer of them with ``metadata_files``, as
+       described in :ref:`running-at-scale-small-files`.
+   * - ``trajectory_frequency``
+     - Probability of writing a trajectory for a sampling task.
+   * - ``trajectory_interval``
+     - MD-step interval for trajectory writes when trajectory output is
+       enabled.
 
-Plots are by ALF iteration (the model in use). Box plots show the middle half of each model's trajectories
-with the median, whiskers from the 5th to
-the 95th percentile, and a tick at the largest value, so a long tail doesn't hide the rest. The
-cutoffs, ``Escut``, ``Fscut`` and ``gap_std_cut``, are read from the sampler config. Which signals
-trigger QM follows the sampler's ``acquisition.eligibility``: energy and both force signals by default,
-and the gap only when ``"gap"`` is listed (see :doc:`acquisition`). With a cutoff of ``0`` or none,
-its line and the cutoff-tuning and trigger-time plots are left out.
+Progress plots of a run's sampling are described in :ref:`samplers-progress-plots`.
 
-A dashed line marks the first model in each sampling window. A plot with no data is skipped, and
-ALF prints which ones it skipped.
+Reactive Sampler
+----------------
 
-What ``simtime`` means depends on ``trajectory_policy``. With ``stop``, trajectories stop at the
-first frame that triggers, so it's the time until uncertainty got too high. With ``continue``, they
-keep going, so it's the time until a screen rejected them or ``maxt``, and it can't exceed ``maxt``.
+These fields are used by ``reactive_sampling``.
 
-At 1 million trajectories, the summary is about 350 MB, and one plot update takes several seconds
-and about 1.3 GB of memory on the coordinator's node. Each update rereads the whole file.
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
 
-Each update runs in a new Python process (``python -m alframework.tools.progress_plots``), not in a
-fork of the coordinator, so its memory doesn't grow with the labels the coordinator holds. That
-process imports ``plotting_utility`` by its dotted name, using the coordinator's import path, and
-receives the plot settings as JSON. A custom plotting utility must therefore be a function in an
-importable module, not one defined in the script that starts ALF. If the previous update is still
-running when the next one is due, ALF skips the new one and prints that it did.
-
-Configuration Reference
------------------------
-
-The fields that most sampler configurations set, by topic.
-
-MLMD dynamics fields
-   These fields control the length and cadence of MD sampling.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``dt``
-        - MD timestep in femtoseconds.
-      * - ``maxt``
-        - Maximum simulation time in picoseconds.
-      * - ``Ncheck``
-        - Number of MD steps between uncertainty checks.
-      * - ``min_time``
-        - Optional minimum simulation time before uncertainty checks can select
-          a structure.
-      * - ``distcut``
-        - Minimum allowed interatomic distance. Structures can be rejected if
-          atoms come too close.
-
-Uncertainty thresholds
-   These fields decide when a sampled configuration should be sent to QM.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``Escut``
-        - Energy standard-deviation threshold.
-      * - ``Fscut``
-        - Mean force standard-deviation threshold.
-      * - ``forces_stdev_max``
-        - The MLMD sampler also checks the maximum per-force uncertainty using
-          an internal threshold of ``3 * Fscut``.
-
-Temperature schedule fields
-   The sampler randomly chooses temperature schedule parameters from configured
-   ranges for each task.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``srt_temp``
-        - Range for the starting temperature.
-      * - ``end_temp``
-        - Range for the ending temperature.
-      * - ``amp_temp``
-        - Range for sinusoidal temperature fluctuation amplitude.
-      * - ``per_temp``
-        - Range for temperature fluctuation period.
-      * - ``velocity_initialization``
-        - Optional MLMD starting-momenta policy. Defaults to ``"preserve"``.
-          See :ref:`samplers-initial-velocities` for the thermal option and
-          supported tasks.
-      * - ``initial_velocity_temperature_K``
-        - Optional Kelvin target for the starting-momenta draw. Requires
-          ``"maxwell_boltzmann_if_missing"``. Defaults to the initial thermostat
-          target and leaves the thermostat schedule independent.
-
-Density schedule fields
-   Density changes are optional. Use ``null`` for ``end_dens``, ``amp_dens``,
-   and ``per_dens`` to disable density changes.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``end_dens``
-        - Target final density range. ``null`` disables cell rescaling.
-      * - ``amp_dens``
-        - Range for density fluctuation amplitude.
-      * - ``per_dens``
-        - Range for density fluctuation period.
-
-ML calculator fields
-   These fields control how sampler tasks load and wrap ML models.
-   See :ref:`ml-interface-extension-points` and
-   :ref:`ml-interface-new-architecture-template` for the corresponding ML
-   interface requirements.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``ase_calculator``
-        - Import string for the ML calculator or model-loader function.
-      * - ``MLMD_calculator_options``
-        - Options passed to ``MLMD_calculator``, such as ``well_params``.
-      * - ``translate_to_center``
-        - Whether to translate the incoming structure so its center of mass is
-          near the origin before sampling.
-
-Uncertainty-driven dynamics
-   Uncertainty-driven dynamics (UDD) is a biased MLMD sampler that steers
-   dynamics toward regions where the model committee has high ensemble energy
-   uncertainty. The usual ``Escut`` and ``Fscut`` threshold logic still decides
-   whether a sampled configuration is returned for QM labeling.
-
-   Select UDD in ``master_config.json`` with a separate sampler task:
-
-   .. code-block:: json
-
-      {
-        "sampler_task": "alframework.samplers.udd_sampling.simple_udd_sampling_task"
-      }
-
-   Set the bias strength in the sampler config:
-
-   .. code-block:: json
-
-      {
-        "udd_bias_weight": 0.45,
-        "MLMD_calculator_options": {
-          "well_params": null
-        }
-      }
-
-   ``udd_bias_weight`` controls the strength of the energy-uncertainty bias.
-   Use ``simple_mlmd_sampling_task`` instead when no UDD bias is desired.
-
-Output and trajectory fields
-   These fields control sampler metadata and optional trajectory output.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``meta_dir`` or ``meta_path``
-        - Directory for sampler metadata files. Examples use both names; the
-          task input builder maps compatible names to the sampler function.
-      * - ``metadata_files``
-        - Multi-trajectory sampler only. What a task writes to ``meta_dir``: ``"per_trajectory"``
-          (default) writes ``metadata-<moleculeid>.p`` per trajectory; ``"per_task"`` writes one
-          ``metadata-task-<first moleculeid>.p`` per task, a list of the same dicts, each with a
-          ``moleculeid`` key; ``"none"`` writes no metadata file. Either way the metadata returns with
-          each structure, and ``trajectory_summary_path`` still records it.
-      * - ``returned_metadata``
-        - Multi-trajectory sampler only. What metadata each returned structure carries: ``"full"``
-          (default) or ``"compact"``, which leaves out the per-trajectory arrays and lists the metadata
-          file keeps (``positions``, ``chemical_symbols``, ``temps``, ``denss``, ``system_comp``), about two
-          thirds of a trajectory's metadata in the coordinator's memory. Compact needs ``meta_dir`` and
-          ``metadata_files`` ``"per_trajectory"`` or ``"per_task"``; the coordinator refuses it otherwise,
-          and for other sampler tasks. See :ref:`running-at-scale-coordinator-memory`.
-      * - ``returned_momenta``
-        - Multi-trajectory sampler only. ``false`` returns each structure's final positions and cell without
-          its MD momenta, which labeling and storage don't read; the default ``true`` keeps them. For
-          201-atom structures they are about 40% of what each returned structure costs the coordinator and
-          Parsl's interchange. The coordinator refuses it for other sampler tasks.
-      * - ``meta_dir_layout``
-        - Multi-trajectory sampler only. Where per-trajectory files (metadata and trajectories) go:
-          ``"per_task"`` (default) gives each task its own subdirectory,
-          ``meta_dir/task-<first moleculeid>/``; ``"flat"`` writes them into ``meta_dir`` itself, for
-          readers that expect one directory. Progress plots read every layout. Subdirectories don't
-          reduce the number of files: at scale, write fewer of them with ``metadata_files``, as
-          described in :ref:`running-at-scale-small-files`.
-      * - ``trajectory_frequency``
-        - Probability of writing a trajectory for a sampling task.
-      * - ``trajectory_interval``
-        - MD-step interval for trajectory writes when trajectory output is
-          enabled.
-
-Reactive sampler fields
-   These fields are used by ``reactive_sampling``.
-
-   .. list-table::
-      :header-rows: 1
-      :widths: 30 70
-
-      * - Field
-        - Meaning
-      * - ``reactive_sampling_method``
-        - Reactive search mode. Values containing ``NEB`` run NEB; values
-          containing ``DIMER`` run dimer sampling.
-      * - ``N_neb``
-        - Number of intermediate NEB images.
-      * - ``max_iter``
-        - Maximum number of repeated reactive-sampling attempts.
-      * - ``neb_steps``
-        - Optimizer steps for each NEB or dimer call.
-      * - ``Escut``, ``Fscut``
-        - Energy and force uncertainty thresholds.
-      * - ``Fmmult``
-        - Multiplier applied to ``Fscut`` for maximum force uncertainty. The
-          default is ``3.0``.
+   * - Field
+     - Meaning
+   * - ``reactive_sampling_method``
+     - Reactive search mode. Values containing ``NEB`` run NEB; values
+       containing ``DIMER`` run dimer sampling.
+   * - ``N_neb``
+     - Number of intermediate NEB images.
+   * - ``max_iter``
+     - Maximum number of repeated reactive-sampling attempts.
+   * - ``neb_steps``
+     - Optimizer steps for each NEB or dimer call.
+   * - ``Escut``, ``Fscut``
+     - Energy and force uncertainty thresholds.
+   * - ``Fmmult``
+     - Multiplier applied to ``Fscut`` for maximum force uncertainty. The
+       default is ``3.0``.
 
 Related Examples
 ----------------
@@ -831,6 +746,19 @@ Related Examples
    * - ``examples/simple_water_multi_builder``
      - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
      - Up to five trajectories per task with TorchSim. See :ref:`water-batched-dynamics`.
+   * - ``examples/large_scale``
+     - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
+     - Batched TorchSim sampling for large runs.
+   * - ``examples/surface_training``
+     - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
+     - Fixed-cell slab dynamics with frozen atoms, the surface anomaly check, and
+       frame selection by force spread on chosen atoms.
+   * - ``examples/AcAc_excited_pyseqm`` and ``examples/CPP_excited_gpu4pyscf``
+     - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
+     - Excited-state sampling with ALCHEMI and the bond check.
+   * - ``examples/mace_fine_tuning`` and ``examples/uma_fine_tuning``
+     - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
+     - TorchSim sampling with fine-tuned foundation models.
    * - ``examples/molten_salt``
      - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
      - MLMD sampling for periodic ionic systems.
@@ -840,12 +768,12 @@ Related Examples
    * - ``examples/IL``
      - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
      - MLMD sampling for ionic-liquid style mixtures.
+   * - ``examples/periodic_water``, ``examples/seeded_active_learning``, and ``examples/fine_tuning``
+     - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
+     - One trajectory per task with HIPPYNN models.
    * - ``examples/reactive_sampling``
      - ``alframework.samplers.reactive_sampler.reactive_sampling``
      - NEB/dimer-style reaction-pathway sampling.
-   * - UDD workflows
-     - ``alframework.samplers.udd_sampling.simple_udd_sampling_task``
-     - Biased MLMD sampling toward high ensemble energy uncertainty.
 
 Sampler API Links
 -----------------
@@ -857,6 +785,9 @@ paths still import and emit a warning with the new path.
 * :doc:`Samplers package API <../api_documentation/alframework.samplers>`
 * :doc:`MLMD sampling module <../api_documentation/alframework.samplers.mlmd_sampling>`
 * :doc:`Multi-trajectory MLMD module <../api_documentation/alframework.samplers.batched_mlmd>`
+* :doc:`UDD sampling module <../api_documentation/alframework.samplers.udd_sampling>`
+* :doc:`Acquisition module <../api_documentation/alframework.samplers.acquisition>`
+* :doc:`Engine factory module <../api_documentation/alframework.samplers.engines.factory>`
 * :doc:`ASE engine module <../api_documentation/alframework.samplers.engines.ase>`
 * :doc:`TorchSim engine module <../api_documentation/alframework.samplers.engines.torchsim>`
 * :doc:`ALCHEMI engine module <../api_documentation/alframework.samplers.engines.alchemi>`

@@ -14,8 +14,8 @@
   trajectories then retrains once each is accounted for, however many of them yield a label, instead of waiting for
   more sampling to make up the ones that didn't.
 
-The older ``save_h5_threshold`` still works as before, as ``"counts": "labels"`` with ``after`` one more than it: it
-retrains once more than ``save_h5_threshold`` labels are held. A configuration gives one or the other.
+``save_h5_threshold`` is the same as ``"counts": "labels"`` with ``after`` one more than it: it retrains once
+more than ``save_h5_threshold`` labels are held. A configuration gives one or the other.
 
 The block is read where it's used, so an edit applies at the next reload; an edit that isn't valid is refused, and
 the run keeps its previous settings.

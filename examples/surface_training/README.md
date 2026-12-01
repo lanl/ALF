@@ -1,4 +1,4 @@
-# Train surface models on CO/Cu(111)
+# Train Surface Models On CO/Cu(111)
 
 The two masters use the same periodic VASP RPBE labeler and the same builder.
 The builder generates clean Cu(111) slabs and CO on atop, bridge, and hollow
@@ -57,7 +57,7 @@ label budget is meant to demonstrate the workflow. If the ensemble agrees on
 every trajectory, ALF may collect no further labels. Set acquisition thresholds
 from your validation errors for production work.
 
-## Prepare seeds and set constraints
+## Prepare Seeds And Set Constraints
 
 The example uses the supplied CO coordinates. For larger SMILES adsorbates,
 `relax_smiles: true` minimizes the embedded geometry with RDKit before
@@ -86,7 +86,7 @@ compare 0.15 Å⁻¹ with 0.12 Å⁻¹ (6 × 6 × 1 on the example cell) using f
 and relative site energies. Start fresh label sets when changing the reference
 settings.
 
-## Compare models on the same DFT data
+## Compare Models On The Same DFT Data
 
 Once one run has written finalized `data-*.h5` shards, copy those files to the
 other master's `h5/` directory in a **fresh** run. Copy the bootstrap shard
@@ -113,7 +113,7 @@ atop, bridge, and hollow energies at the same composition. For adsorption
 energies, use clean-slab and isolated-CO reference energies from a consistent
 DFT protocol.
 
-## Choose a starting model for another surface
+## Choose A Starting Model For Another Surface
 
 UMA's pretrained `oc20` task targets RPBE dry adsorption. Its off-the-shelf
 predictions do not use r²SCAN. You can initialize a model from UMA and fine-tune
@@ -129,7 +129,7 @@ For MAPbI₃, start from the [ordered bulk and bond-protection example](../surfa
 update the HIPPYNN species if training from scratch, and label that material
 with your chosen DFT setup before deciding which model transfers better.
 
-## Chalcogenide adsorption with UMA OC25
+## Chalcogenide Adsorption With UMA OC25
 
 [The master config](master_chalcogenide_uma.json) uses ALF's built-in
 `surface_builder_task` to cut stoichiometric zinc-blende (110) slabs from
@@ -204,11 +204,11 @@ to the parent of the `potpaw_PBE` directory, and set `VASP_PP_VERSION` for a
 versioned directory such as `potpaw_PBE.54`. ASE's default `minimal` setups
 use the plain element potentials (Hg, Cd, Se, Te, C, N, P, H), as OC25 does.
 Record their `TITEL` lines with the labels. Check reference convergence
-before generating the production labels. The labels omit spin–orbit coupling,
-which these energies and forces don't need.
+before generating the production labels. The labels omit spin–orbit coupling
+(`LSORBIT = .FALSE.`).
 
 All four UMA members start each fit from the original OC25 checkpoint and train
-on cumulative accepted labels with the existing 20:2 energy and force loss.
+on cumulative accepted labels with ALF's 20:2 UMA energy and force loss.
 The example retains the foundation elemental references. Check PAW and energy
 conventions before comparing absolute energies. The first fit uses bootstrap
 labels. Later generations drive fixed-cell batched TorchSim trajectories.

@@ -1,4 +1,4 @@
-# Staged QM labeling through ASE
+# Staged QM Labeling Through ASE
 
 Run two fixed-geometry calculations on one QM worker when the second needs a file produced by the
 first. The first stage requests energy and prepares an initial electronic state. The target stage
@@ -9,7 +9,7 @@ supplies the energy and forces stored by ALF.
 | ORCA orbital warm start | Small-basis orbitals in `orca.gbw` | `staged_master_config_fragment.json` and `staged_orca_qm_config.json` |
 | VASP spin-polarized label | Nonmagnetic charge density in `CHGCAR` | `staged_vasp_master_config_fragment.json` and `staged_vasp_qm_config.json` |
 
-## Run one structure
+## Run One Structure
 
 With ALF installed, run from the repository root in the environment that can launch your licensed QM
 program. ORCA uses H₂ for the smoke run. VASP uses a two-atom periodic bcc iron cell and needs the
@@ -24,7 +24,7 @@ Use `--command` to supply the same wrapper or launch command the QM worker uses.
 the stage directories and final energy and forces. Each backend has a separate default scratch
 directory. Use `--scratch-dir` to choose another location.
 
-## ORCA orbital warm start
+## ORCA Orbital Warm Start
 
 The `guess` stage converges a smaller-basis calculation. ALF moves its `orca.gbw` to `guess.gbw` in
 the `target` directory. The target reads the guess with `MORead` and `%moinp`, then computes the
@@ -36,7 +36,7 @@ choose the charge, multiplicity, methods, and basis sets for your chemistry. Com
 combined cost and the final state with a target-only calculation before adopting the warm start.
 [ORCA initial guess and restart guide](https://www.faccts.de/docs/orca/6.1/manual/contents/essentialelements/initialguess.html)
 
-## VASP spin-polarized label
+## VASP Spin-Polarized Label
 
 The `charge_density` stage runs with `ISPIN=1` and writes `CHGCAR`. The `magnetic` stage reads that
 charge density with `ICHARG=1` and initializes its wavefunctions with `ISTART=0`. Its
@@ -51,7 +51,7 @@ file. [VASP magnetic initialization](https://vasp.at/wiki/MAGMOM),
 The master fragment trains on VASP's free energy, which the forces are derivatives of: it stores ASE's
 `free_energy` as the `energy` dataset and the σ→0 `energy` as `energyNonDiff`.
 
-## Use in an ALF run
+## Use In An ALF Run
 
 Merge the selected master fragment into your run's master configuration and copy the QM
 configuration it names. Set `QM_run_command` for both stages and match resources to the QM executor.
@@ -63,9 +63,6 @@ Stage files stay in the QM scratch directory after a label. For production, add
 `"remove_scratch_on_success": true` beside `stages` to delete each molecule's directory once its
 label passes ALF's checks; a failed label's directory is kept for inspection.
 
-ALF's tests run both recipes through ASE's own input writers with stand-ins for the licensed
-programs: a stand-in ORCA executable, and a stand-in for the VASP run on iron cells of 2 and 16
-atoms. The commands above run the real programs for local qualification.
-
-For a single ORCA calculation, see `examples/simple_water`; the QM interface guide describes single
-ORCA and Q-Chem configurations.
+For a single ORCA calculation, see `examples/simple_water`. The
+[QM interfaces guide](https://lanl.github.io/ALF/dev/user_guide/qm_interfaces.html) describes single
+ORCA and Q-Chem configurations and [staged workflows](https://lanl.github.io/ALF/dev/user_guide/qm_interfaces.html#several-ase-calculations-on-one-geometry).

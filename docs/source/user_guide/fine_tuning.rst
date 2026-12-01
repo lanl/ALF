@@ -2,8 +2,9 @@ Fine-Tuning Existing Models With ALF
 ====================================
 
 ALF can fine-tune a model you already have on structures that ALF itself selects. The model being
-fine-tuned runs the MD that finds new structures. Structures where its copies disagree are labeled,
-and each round adapts the model to everything labeled so far.
+fine-tuned runs the MD that finds new structures. Structures where it is uncertain are labeled, where
+its copies disagree or, for a single copy, by its own NTK uncertainty, and each round adapts the model
+to everything labeled so far.
 
 One task handles every model family, through a small adapter per family:
 
@@ -66,7 +67,7 @@ and placing copies across nodes.
 
 .. _fine-tuning-recipes:
 
-Whose recipe ALF runs
+Whose Recipe ALF Runs
 ~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
@@ -143,7 +144,8 @@ Starting every round from the pretrained model keeps rounds independent. A poor 
 over into the next, errors don't build up from round to round, and each model depends only on the
 pretrained model and the labels. The cost of a round grows with the number of labels.
 
-The copies' disagreement is what selects new structures, so ``n_models`` must be at least 2.
+The copies' disagreement is what selects new structures, so ``n_models`` must be at least 2, unless
+the run selects by one copy's own NTK uncertainty; see each family's single-model NTK section.
 
 .. _fine-tuning-starting:
 
@@ -157,12 +159,10 @@ never disagree until they are fine-tuned apart.
 .. warning::
 
    Copies fine-tuned from one model differ only through their seeds, splits, and training order,
-   and they can stay very close. In a short CPU check with small HIPPYNN models, two copies
-   fine-tuned for 3 epochs from one model differed in energy by 0.014 eV but in forces by only
-   1e-6 eV/Å, far below any useful ``Fscut``. Copies started from the two members of a pretrained
-   ensemble differed by 0.04 eV and 3e-3 eV/Å. Copies of one MACE or UMA checkpoint disagreed more
-   in similar checks. Start from an ensemble when you can, and in early rounds compare the ``Es`` and
-   ``Fsmax`` that sampling records with your cutoffs.
+   and they can stay very close, especially small models fine-tuned briefly: their force spread can
+   be far below any useful ``Fscut``. Copies started from the members of a pretrained ensemble differ
+   more. Start from an ensemble when you can, and in early rounds compare the ``Es`` and ``Fsmax``
+   that sampling records with your cutoffs.
 
 **From a pretrained ensemble in model slot 0.** Put the ensemble's members in
 ``models/model-0000/model-00``, ``model-01``, and so on, and point ``foundation_model`` at
@@ -298,18 +298,4 @@ new model ID and starts again from the pretrained model. See :ref:`configuration
 Adding A Model Family
 ---------------------
 
-A model family plugs in with an adapter class, named in ``fine_tune.adapter``. ALF constructs it
-with the ``fine_tune`` settings, and it provides:
-
-* ``validate(master_config)``, called at startup;
-* ``prepare_data(shards, member_dir)``, which gives the family's training its input, from ALF's
-  HDF5 shards;
-* ``train_member(data, member_dir, member, seed, device, environment)``, which fine-tunes copy
-  ``member``. Run the training in a child process with ``environment``, which selects the copy's
-  GPU;
-* ``member_complete(member_dir)``, whether that copy finished;
-* ``identity()``, the package name and version, recorded in the lineage;
-* optionally ``fingerprint()``, each source file's SHA-256, when the source is more than one file.
-
-Sampling also needs a loader for the copies; see :doc:`ml_interfaces`. Follow the family's own
-fine-tuning advice for its defaults, and say where they come from.
+A model family plugs in with an adapter class; :ref:`fine-tuning-adapters` lists what it provides.

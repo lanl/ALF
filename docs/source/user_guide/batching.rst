@@ -16,7 +16,7 @@ To measure how many structures a GPU should take, run the benchmark in :doc:`gpu
 
 .. _batching-sizing:
 
-Sizing a Run
+Sizing A Run
 ------------
 
 A run's size is several settings that have to agree with each other and with the
@@ -114,12 +114,12 @@ must train each member across GPUs, as
 ``alframework.ml_interfaces.hippynn.interface.train_HIPPYNN_ensemble_multinode_task`` does;
 the coordinator refuses one that ignores the layout. The startup checks and the capacity report check
 the layout against the ML executor as they would one set by hand. The ML configuration's batch sizes
-are totals across a member's GPUs ("Several GPUs per member" in :doc:`ml_interfaces`), so
+are totals across a member's GPUs (:ref:`ml-multigpu-members`), so
 set them for the derived ``gpus_per_member``.
 
 .. _batching-retraining:
 
-When to Retrain
+When To Retrain
 ---------------
 
 The master configuration's ``retraining`` block says when a new ensemble is trained:
@@ -153,14 +153,14 @@ yields 1,980 labels, and waits for more sampling to make up the other 68.
 The units and edge cases:
 
 * Both count from the last time labels were stored, which happens when a retraining starts.
-* A cohort (:ref:`samplers-multi-trajectory`) counts each of its trajectories once: its unselected members
+* A cohort (:doc:`acquisition`) counts each of its trajectories once: its unselected members
   when the cohort finishes, and its selected frames as their labels finish.
 * The count of structures that ended without a label is kept in ``status_path``, so a restart in the middle
   of a round keeps it. Sampler and QM work lost in the restart isn't counted.
 * A rejected trajectory's ``reason`` in the trajectory summary (:doc:`monitoring`) says why it ended without
   a label.
 
-The older ``save_h5_threshold`` N still works as before: it is ``{"after": N + 1}`` with ``"labels"``,
+The older ``save_h5_threshold`` N still works: it is ``{"after": N + 1}`` with ``"labels"``,
 because it retrains once more than N labels are held. A configuration gives one or the other. The coordinator's
 startup capacity report states the rule, for example ``retraining: once 2,048 sampled structures are
 resolved``. The block is read with each reload of the configuration files, so an edit applies to the next

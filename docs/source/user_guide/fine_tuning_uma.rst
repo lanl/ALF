@@ -133,7 +133,7 @@ and spin 0, and refuse ``charge`` and ``spin`` settings.
 Keep ``training_split.json``, ``ntk_basis.npz``, and the LoRA artifact, when present, with the
 checkpoint. For offline replay call ``load_uma_ntk_estimator`` with the individual member directory.
 
-Reference energies
+Reference Energies
 ------------------
 
 UMA computes each energy as a per-element reference energy for each atom, plus what the network
@@ -148,20 +148,20 @@ learns on top.
   refit to separate the elements; with only water, for example, hydrogen and oxygen always appear
   together.
 
-Charge and spin
+Charge And Spin
 ---------------
 
 ``omol`` needs each structure's total charge and spin multiplicity. When a structure's metadata has
 ``charge`` or ``mult``, as the teacher and some builders set them, ALF stores them in the shard as
 ``total_charge`` and ``spin_multiplicity``, and fine-tuning reads them; structures without them are
-neutral singlets. ALF's batched samplers don't pass charge or spin per structure, so the sampler's
+neutral singlets. The multi-trajectory sampler doesn't pass charge or spin per structure, so the sampler's
 ``charge`` and ``spin`` apply to every structure sampled in a run. They default to 0 and 1.
 
 The other tasks were pretrained at charge 0 and spin 0, and ALF samples them that way. Fine-tuning
 uses the same values for them, whatever the shard records, because UMA's charge and spin embeddings
 feed every task.
 
-What a UMA round writes
+What A UMA Round Writes
 -----------------------
 
 Each ``models/model-NNNN/model-NN`` holds ``uma.pt``, the fine-tuned checkpoint, which sampling
@@ -175,42 +175,10 @@ LoRA rounds export a standard merged ``uma.pt`` for Fairchem and ``uma_lora.pt``
 EMA factors and their base matrices. If resume checkpoints are kept, their unmerged training
 configuration also needs ALF. ``ntk_fit.log`` records the device, timing, and basis identity.
 
-Walkthrough
------------
+Example
+-------
 
-``examples/uma_fine_tuning`` fine-tunes the ``omol`` task of ``uma-s-1p2p1`` on water labeled with
-ORCA.
-
-1. On a machine with network access, after accepting UMA's license:
-
-   .. code-block:: bash
-
-      hf auth login
-      hf download facebook/UMA checkpoints/uma-s-1p2p1.pt --local-dir foundation
-
-2. Set ``QM_run_command`` in ``orca_config.json``, and the machine settings in
-   ``parsl_configs.py``. The ML executor needs GPUs, and so does the sampler executor.
-3. Check the builder and the QM labels, then start the run:
-
-   .. code-block:: bash
-
-      python -m alframework --master master_config.json --test_builder
-      python -m alframework --master master_config.json --test_qm
-      python -m alframework --master master_config.json
-
-ORCA's level of theory isn't ``omol``'s, so the example refits the reference energies with
-``E0s: "average"``. Its builder makes clusters (``"periodic": false``), because ORCA labels each
-structure as a cluster and ``omol`` was trained only on non-periodic structures. A fine-tuned
-model trained on periodic copies of ORCA's cluster labels would learn interactions with images that
-ORCA never saw. The MACE example builds clusters for the same reason.
-
-The same loop was run end to end on a CPU through ALF's coordinator, with ``uma-s-1p2p1``, single
-water molecules, and EMT standing in for ORCA. Two copies fine-tuned for 4 steps on the bootstrap
-labels and were promoted. TorchSim MD on them selected new structures, and the second round
-fine-tuned from the original checkpoint on both shards and was promoted. Unlike small HIPPYNN
-copies, these UMA copies of one checkpoint disagreed clearly: by 0.24 eV in energy and 0.22 eV/Å in
-forces, in a separate two-copy round. Separate rounds also ran ``omol`` with ``foundation``
-references, and ``omat`` on periodic copper, and an ion and a radical reached training with their
-charge and spin.
+:doc:`../examples/uma_fine_tuning` fine-tunes the ``omol`` task of ``uma-s-1p2p1`` on ORCA labels, with
+``E0s: "average"`` and nonperiodic clusters; it explains both choices.
 
 See :doc:`fine_tuning` for what fine-tuning means in ALF, the common setup, and the lineage record.

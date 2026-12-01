@@ -27,9 +27,9 @@ Eligibility
 
 A frame is eligible when any of its eligibility terms exceeds that term's cutoff.
 The built-in terms are standard deviations across the ensemble, computed from
-unbiased predictions, so UDD and well-potential forces never affect them. Terms of
-your own can read uncertainty the model reports itself (see
-:ref:`acquisition-own-uncertainty`).
+unbiased predictions, so UDD and well-potential forces never affect them. Named
+terms can read other sources of uncertainty; see :ref:`acquisition-named-terms`
+and :doc:`uncertainty_sources`.
 
 .. list-table::
    :header-rows: 1
@@ -60,6 +60,9 @@ your own can read uncertainty the model reports itself (see
      - ``gap_std_cut``
      - No. See :doc:`excited_states`.
 
+``Escut`` is in eV and applies to the spread of the members' total energies, which
+grows with the size of the structure. ``Fscut`` is in eV/Å.
+
 To choose different terms, list them in ``eligibility``. Each listed term then
 needs a positive cutoff:
 
@@ -80,7 +83,48 @@ Two settings also apply, whichever terms you choose:
   ``mlmd_trajectories_task`` is ``1.2``. To label such frames instead, set
   ``acquisition.distcut_frames`` (see Selection below).
 
-Selecting Atoms for Force Uncertainty
+.. _acquisition-named-terms:
+
+Named Terms
+~~~~~~~~~~~
+
+Besides the ensemble spread, a run can label frames by other uncertainty values: a
+model's own reported uncertainty, local-environment novelty, or NTK scores. Each
+source and its setup is described in :doc:`uncertainty_sources`.
+
+``terms`` names each value, with the cutoff that normalizes it
+like the built-in terms, and ``eligibility`` and the ranking can then use it:
+
+.. code-block:: json
+
+   {
+     "acquisition": {
+       "terms": {"dropout": {"uncertainty": "dropout_std", "cutoff": 0.05}},
+       "eligibility": ["dropout"],
+       "strategy": "largest"
+     }
+   }
+
+The terms mix freely with the built-in ones, such as
+``"eligibility": ["energy", "force_mean", "dropout"]``. ``Escut`` and ``Fscut`` are
+needed only when a built-in term is used, as it is by default.
+
+**One model.** A run that uses only terms of its own doesn't need an ensemble:
+``n_models`` (or ``fine_tune.n_models``) can be ``1``. A single member's spread is 0,
+so a run whose eligibility or ranking reads the spread stops at startup with one
+member, and its sampler tasks refuse a one-member model as well.
+
+**Records.** Each trajectory records the largest value each of these reached during
+the trajectory, as ``max_uncertainty`` in its metadata and ``max_uncertainty_<name>``
+in the trajectory summary. The run report adds a panel for each beside the spread
+(see :doc:`monitoring`).
+
+Named terms work with the single-structure and multi-trajectory MLMD samplers, with
+every engine. UDD dynamics use the
+ensemble's spread as their bias and still need an ensemble. Gap-seeking moves on the
+mean state energies and forces, so one multi-state model can drive it.
+
+Selecting Atoms For Force Uncertainty
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use ``acquisition.force_atoms`` when a subset of atoms should drive force-based
@@ -118,7 +162,8 @@ tags in each structure's atom order. Every structure must have explicit tags
 and at least one matching atom. See :doc:`../examples/surface_training`.
 
 For NTK, use ``ntk_force_selected_max`` with the same selector and an exact atom
-score provider. The prepared HIPPYNN sampler has a mode that computes only
+score provider. The :ref:`prepared HIPPYNN sampler <prepared-ground-state-hippynn-force-ntk>`
+has a mode that computes only
 the selected atoms' sensitivity rows. Both methods evaluate the full structure
 for MD and QM labeling. The existing whole-frame force and energy terms retain
 their definitions. For selected frames, ``force_atom_indices`` lists the resolved
@@ -167,350 +212,6 @@ affects ranking but doesn't trigger labeling.
 Equal scores are ordered by trajectory ID and then step, so results don't depend
 on the order in which tasks finish.
 
-.. _acquisition-own-uncertainty:
-
-A Model's Own Uncertainty
--------------------------
-
-An ensemble's spread is one measure of uncertainty. A model can also report
-uncertainty of its own, as one number per structure: from MC dropout, an evidential
-or mean-variance head, last-layer, Laplace or Gaussian-process variance, a neural
-tangent kernel, a distance in its latent space to the training data, or a committee
-of different architectures.
-
-**What the model reports.** A batched evaluator (``batched_calculator``) adds
-``"uncertainty"`` to what ``predict`` returns: one dict of named numbers per structure.
-From ``evaluate``, which the packed engines call, it sets ``last_uncertainty`` to the
-same list. An ASE calculator (``ase_calculator``) puts the dict in
-``results["alf_uncertainty"]``; an ensemble of calculators averages what its members
-report. Each value is one number per structure, so reduce per-atom values first, for
-example to their maximum. See :mod:`alframework.ml_interfaces.ensemble_inference`.
-
-**Atom scores.** For diagnostics, the calculator can also report
-``results["alf_atomic_uncertainty"]``, a mapping from score name to a finite,
-nonnegative array with one value per atom in input order. A batched evaluator
-uses ``"atomic_uncertainty"`` from ``predict`` or ``last_atomic_uncertainty``
-after ``evaluate``, as a list of mappings in structure order. Supply arrays
-on the host and use an empty mapping for any structure with no atom scores.
-ASE ensembles average each named array over the members that report it.
-
-Packed providers with expensive scoring can instead define
-``observe_uncertainty(numbers, positions, cell, pbc)``. ALF calls it with the
-current device tensors of one structure at an acquisition check. Return a
-mapping with optional ``uncertainty`` and ``atomic_uncertainty`` mappings for
-that structure. Use distinct names for any scores also returned from
-``evaluate``.
-
-To score the active structures together, a packed evaluator can instead implement
-``observe_uncertainty_batch(numbers, positions, cells, pbc, counts, energies, forces)``.
-The inputs use the same packed geometry as ``evaluate``, with unbiased energies
-and forces on the engine device. Return one observation mapping per structure in
-the same order. This hook takes precedence if both observation hooks are present.
-
-A provider can expose multiple scores, for example:
-
-.. code-block:: python
-
-   self.results["alf_atomic_uncertainty"] = {
-       "force_spread": force_spread_by_atom,
-       "embedding_distance": embedding_distance_by_atom,
-   }
-   self.results["alf_uncertainty"] = {
-       "force_spread_max": float(max(force_spread_by_atom)),
-       "embedding_distance_max": float(max(embedding_distance_by_atom)),
-   }
-
-Configure each scalar reduction you want to use as an acquisition term.
-For ground-state MLMD, selected frames carry the score arrays under
-``atomic_uncertainty`` in their sampling metadata. With cohort selection, each
-retained candidate carries its own arrays and the selected frame inherits them.
-Enable the sampling metadata writer to keep these records on disk.
-
-Try the :download:`two-source CPU replay <../../../examples/atom_resolved_uncertainty/replay.py>`
-from the repository root. The two score sources trigger independently on
-synthetic structures.
-
-.. code-block:: sh
-
-   python -m pip install -e .
-   python examples/atom_resolved_uncertainty/replay.py
-
-**What the run reads.** ``terms`` names each one, with the cutoff that normalizes it
-like the built-in terms, and ``eligibility`` and the ranking can then use it:
-
-.. code-block:: json
-
-   {
-     "acquisition": {
-       "terms": {"dropout": {"uncertainty": "dropout_std", "cutoff": 0.05}},
-       "eligibility": ["dropout"],
-       "strategy": "largest"
-     }
-   }
-
-The terms mix freely with the built-in ones, such as
-``"eligibility": ["energy", "force_mean", "dropout"]``. ``Escut`` and ``Fscut`` are
-needed only when a built-in term is used, as it is by default.
-
-**One model.** A run that uses only terms of its own doesn't need an ensemble:
-``n_models`` (or ``fine_tune.n_models``) can be ``1``. A single member's spread is 0,
-so a run whose eligibility or ranking reads the spread stops at startup with one
-member, and its sampler tasks refuse a one-member model as well.
-
-**Records.** Each trajectory records the largest value each of these reached during
-the trajectory, as ``max_uncertainty`` in its metadata and ``max_uncertainty_<name>``
-in the trajectory summary. The run report adds a panel for each beside the spread
-(see :doc:`monitoring`).
-
-This covers both sampler families, with every engine. UDD dynamics use the
-ensemble's spread as their bias and still need an ensemble. Gap-seeking moves on the
-mean state energies and forces, so one multi-state model can drive it.
-
-Local environment novelty
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Local novelty compares each atom's element-resolved radial descriptor with
-reference environments of the same element. It reports the nearest distance
-as ``local_novelty`` for each atom and ``local_novelty_max`` for the frame.
-It needs geometry and an ASE-readable reference file containing structures from
-the potential's training data. Include every element the model will sample.
-The score is dimensionless and describes radial novelty. Choose a cutoff using
-held-out QM force errors for the potential in use.
-
-For TorchSim or ALCHEMI, wrap any single-member packed potential with the
-loader below. It uses TorchSim's device neighbor search and scores only at
-acquisition checks. The example uses a HIPPYNN loader for the underlying
-potential. Preserve any options for that loader under ``base_options``.
-
-.. code-block:: json
-
-   {
-     "batched_calculator": "alframework.samplers.local_novelty.load_local_novelty_batched",
-     "batched_calculator_options": {
-       "base_loader": "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble",
-       "reference_path": "/path/to/training-reference.xyz",
-       "cutoff": 5.0,
-       "radial_bins": 12
-     },
-     "acquisition": {
-       "terms": {"novel": {"uncertainty": "local_novelty_max", "cutoff": 0.2}},
-       "eligibility": ["novel"],
-       "strategy": "largest"
-     }
-   }
-
-``batched_calculator_options.cutoff`` is the descriptor radius in Å, and the
-acquisition cutoff of 0.2 is illustrative. Packed periodic cells must have three
-linearly independent cell vectors. Reference comparisons run in blocks to bound
-temporary GPU memory. Start with a representative reference subset, since scoring
-time and reference storage grow with the number of reference environments.
-
-For ASE, a custom ``ase_calculator`` loader can return a list with one
-``LocalNoveltyCalculator(base_calculator, novelty)``. Build ``novelty`` with
-``LocalEnvironmentNovelty(reference_structures, device=device)`` from
-``alframework.samplers.local_novelty``. The ASE wrapper uses the same radial
-descriptor and nearest-reference scoring with ASE's neighbor search.
-
-Energy, force, and Hessian NTK
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The optional ``alframework.ml_interfaces.ntk`` package estimates the uncertainty of one frozen
-potential. It linearizes the model in its weights and fits a posterior on the training geometries. The
-score of any quantity that is linear in the energies is its posterior standard deviation. Those
-quantities are energies, forces, Hessian-vector products, and energy gaps. Adapters connect models:
-
-- ``alframework.ml_interfaces.hippynn.ntk`` takes HIPPYNN graphs, molecular or periodic (with a
-  ``CellNode`` input), with one ``[batch, 1]`` energy output per state.
-- ``alframework.ml_interfaces.ntk.mace`` takes MACE models, molecular or periodic. It needs
-  ``mace-torch``.
-
-The posterior covers the model's trainable parameters. For a model fine-tuned with frozen layers or LoRA,
-the frozen parameters stay out, and the training geometries are the fine-tuning data. The MACE adapter
-also takes ``parameters="all"``, or a function of each parameter's name.
-
-In your ``ase_calculator`` loader, load the model and the geometries that supplied its training labels,
-fit one estimator, and return a list containing its calculator:
-
-.. code-block:: python
-
-   from alframework.ml_interfaces.hippynn.ntk import (
-       EnergyForceNTK, NTKASECalculator, NTKPackedEvaluator,
-   )
-
-   estimator = EnergyForceNTK(energy_graph, training_atoms,
-                              energy_scale=0.1, force_scale=1.0, seed=7,
-                              device=device)
-   calculators = [NTKASECalculator(estimator, hessian_probes=4)]
-
-For a MACE copy fine-tuned by ALF, ``fine_tune.ntk`` fits the basis for you; see
-:doc:`fine_tuning_mace`. For another MACE model, use
-``NTKEstimator(MACENTKAdapter.from_checkpoint(path, device=device), training_atoms, ...)``
-from ``alframework.ml_interfaces.ntk``. Each training geometry adds the rows its loss supervised, each
-divided by its scale. The scales are an energy scale in eV and an optional force scale in eV/Å. An
-optional ``hessian_scale`` in eV/Å² applies to geometries trained on Hessians:
-``atoms.info["hessian_probes"]`` (``[k, N, 3]``) holds the fixed probes of Projected Hessian Learning,
-and ``atoms.info["hessian"]`` marks a stored full Hessian. Use the model's validation RMSE of each
-quantity as its scale.
-
-Fit a new estimator after retraining the model. Pass the ``device`` argument supplied by ALF to the loader.
-The estimator defaults to float64 on CPU and float32 on GPU. Use ``dtype=torch.float64`` to request
-double precision on CUDA or ROCm; MPS uses float32. HIPPYNN scoring switches to plain-PyTorch
-message-passing kernels and then restores the active ones, so MD forces can keep using Triton.
-Recalibrate cutoffs for the deployed model and precision.
-
-For TorchSim or ALCHEMI, return ``NTKPackedEvaluator(estimator)`` from a ``batched_calculator``
-loader. It computes ordinary batched energies and forces at each step, and NTK scores only at
-acquisition checks. The graph and sketch use the estimator's precision; the engines keep their
-integration precision. Use TorchSim for ROCm, TorchSim or ALCHEMI for NVIDIA CUDA, and ASE for Apple MPS.
-
-The calculator and the packed evaluator take the scores to compute:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 25 45
-
-   * - Option
-     - Reports
-     - Meaning and cost
-   * - always
-     - ``ntk_energy``
-     - Energy standard deviation in eV. Periodic cells also report ``ntk_energy_per_atom``.
-   * - ``forces=True`` (default)
-     - ``ntk_force_max``, ``ntk_force_rms``, ``ntk_force`` (per atom)
-     - Exact scores from every force component's row: 3N rows.
-   * - ``force_probes=k``
-     - ``ntk_force_rms``
-     - The RMS force-component uncertainty from k random projections wᵀF, using E‖δF‖² = E[(wᵀδF)²]: k rows.
-   * - ``hessian_probes=k``
-     - ``ntk_hessian``
-     - The RMS Hessian-element uncertainty in eV/Å² from k projections uᵀHv with independent Gaussian u
-       and v, using E[(uᵀδHv)²] = ‖δH‖_F²: k rows. The full Hessian is never formed.
-   * - ``hvp_probes=k``
-     - ``ntk_hvp`` (per atom)
-     - The per-atom Hessian uncertainty from k Hessian-vector products: 3N rows per probe.
-
-A model with several states adds the state name to each score (``ntk_energy_E1``, ``ntk_hessian_E1``).
-It reports adjacent gaps by default. To score specific pairs, give ``gap_pairs`` to ``predict`` or in
-``batched_calculator_options.scores``. For example, ``{"gap_pairs": [[1, 2], [1, 3]], "forces": false}``
-reports ``ntk_dE12`` and ``ntk_dE13`` for a four-state model. The ``ntk_near_crossing_E1`` flag still uses
-adjacent gaps. It is 1.0 when a predicted gap
-next to that state is below ``crossing_gap_eV``, an option of the calculator and evaluator (default
-0.1 eV). Adiabatic energies are not smooth where states cross. Their Hessians and Hessian scores grow
-like 1/gap there, so don't use per-state Hessian scores inside that window. The gap scores stay
-meaningful through a crossing.
-
-``predict(atoms, **options)`` returns the same scores as tensors, and
-``predict_energy_forces(atoms)`` returns the force-component scores. For example, configure a force
-trigger with ``"terms": {"force_ntk": {"uncertainty": "ntk_force_max", "cutoff": 0.2}}``,
-``"eligibility": ["force_ntk"]`` and ``"strategy": "largest"`` inside ``acquisition``. The cutoff is
-illustrative. Choose thresholds using independent reference energies, forces, or Hessians, and check them
-on held-out structures.
-
-Rows come from forward-mode differentiation (``torch.func``), which costs about one evaluation per sketch
-dimension whatever the atom count, or from batched reverse mode, which costs about one backward pass per
-row. HIPPYNN uses forward mode when it has many rows to compute. MACE uses reverse mode, because MACE's
-forward pass can't run inside ``torch.func``.
-
-The :download:`NTK replay example <../../../examples/atom_resolved_uncertainty/ntk_replay.py>`
-generates an analytic bond dataset in memory, trains HIP-NN from scratch, and
-compares standalone scores with ALF replay on six held-out structures. It
-also runs two short trajectories and checks the saved atom scores at the
-selected geometries. Run these checks from the repository root after
-installing PyTorch and HIPPYNN.
-
-.. code-block:: sh
-
-   python examples/atom_resolved_uncertainty/ntk_replay.py
-   PYTORCH_ENABLE_MPS_FALLBACK=0 python examples/atom_resolved_uncertainty/ntk_replay.py --device mps
-
-For a native GPU run on Linux, use a PyTorch build for the target
-hardware and install ALF's ``torchsim`` extra, plus ``alchemi`` for NVIDIA
-ALCHEMI checks. PyTorch uses the device spelling ``cuda`` for both CUDA and
-ROCm. Run the first two commands on NVIDIA and AMD, and the third on NVIDIA.
-
-.. code-block:: sh
-
-   ALF_TEST_NTK_DEVICE=cuda:0 python -m pytest tests/test_ntk.py -k hippynn
-   python examples/atom_resolved_uncertainty/ntk_replay.py --device cuda:0 --engine torchsim
-   python examples/atom_resolved_uncertainty/ntk_replay.py --device cuda:0 --engine alchemi
-
-.. _prepared-ground-state-hippynn-force-ntk:
-
-Prepared ground-state HIPPYNN force NTK
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-For packed ground-state HIPPYNN, set ``record_ntk_training_split`` to ``true`` in
-the ML configuration before training. Each member records its training rows
-after filtering and splitting. Prepare the basis once after training, using
-energy and force scales in eV and eV/Å chosen from validation data. The numbers
-below are illustrative.
-
-.. code-block:: sh
-
-   python -m alframework.ml_interfaces.hippynn.ntk_basis prepare models/model-0000 \
-       --member 0 --device cuda:0 --energy-scale 0.05 --force-scale 0.10
-
-Preparation writes ``ntk_basis.npz`` beside that member's checkpoint and
-``ntk_training_split.json``. Keep both files with the checkpoint. The
-default device is CPU, sketch width is 64, and seed is 0. Use the target GPU when
-preparing a basis in GPU precision. If the training shards moved, specify their
-paths in manifest order with ``--shards`` and keep any backing parts alongside
-them in their original relative layout. Use ``--basis-file`` to prepare a separate
-artifact for different fit settings.
-
-Configure the sampler with an illustrative cutoff for the projected score.
-
-.. code-block:: json
-
-   {
-     "driver": {"strategy": "batched", "engine": "torchsim"},
-     "batching": {"batch_size": 8},
-     "batched_calculator": "alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk",
-     "batched_calculator_options": {"member": 0, "force_score": "projected", "force_probes": 8},
-     "acquisition": {
-       "terms": {"force_ntk": {"uncertainty": "ntk_force_rms", "cutoff": 0.05}},
-       "eligibility": ["force_ntk"],
-       "strategy": "largest"
-     }
-   }
-
-The same loader works with ALCHEMI. One chosen member evaluates the physical
-energies and forces during packed MD. At acquisition checks, ``projected`` uses
-eight force probes by default and reports only frame-level RMS uncertainty. For
-exact atom scores, set ``force_score`` to ``"exact"`` and use ``ntk_force_max``
-as the acquisition signal. Both modes use the same basis. Replay can load that
-basis directly with ``load_hippynn_ground_state_ntk_estimator`` from the same
-module. Loading verifies the checkpoint and split without reopening label shards
-or fitting in a worker. Prepare a basis for each new checkpoint before sampling.
-To compare derivative performance on the same basis, set ``ntk_engine`` in
-``batched_calculator_options`` to ``"reverse"`` or ``"forward"``. The default
-``"auto"`` chooses the differentiation backend from the number of requested rows.
-
-To combine exact selected-atom forces and total-energy uncertainty, use the
-same prepared basis and change the calculator options and acquisition block.
-
-.. code-block:: json
-
-   {
-     "batched_calculator_options": {"member": 0, "force_score": "selected", "energy_score": true},
-     "acquisition": {
-       "force_atoms": {"indices": [12, 47]},
-       "terms": {
-         "site_force": {"uncertainty": "ntk_force_selected_max", "cutoff": 0.20},
-         "total_energy": {"uncertainty": "ntk_energy", "cutoff": 0.10}
-       },
-       "eligibility": ["site_force", "total_energy"],
-       "strategy": "largest"
-     }
-   }
-
-At each check for this example, two selected atoms and the total energy need
-seven sensitivity rows. Either term can trigger labeling. The energy cutoff
-is in eV, and periodic frames also report ``ntk_energy_per_atom`` when energy
-scoring is enabled. Use ``energy_score`` with projected or exact force modes as
-well. It defaults to false. Projected Hessian scoring is available through the
-general NTK evaluator above.
-
 Selection
 ---------
 
@@ -526,9 +227,12 @@ Selection
    * - ``"cohort_top_k"``
      - Eligible frames from a group of trajectories, called a cohort, are pooled,
        and a selector chooses up to ``k`` frames to label.
+   * - ``"final_frame"``
+     - Each trajectory runs its full duration and its final frame is labeled, for
+       benchmarks and debugging; see below.
 
 Use ``acquisition.selection.mode: final_frame`` for fixed-duration benchmarks and
-debugging with the batched sampler. Each trajectory that finishes successfully
+debugging with the multi-trajectory sampler. Each trajectory that finishes successfully
 sends its final geometry to QM. The metadata records the first checked uncertainty
 or distance violation after ``min_time``, with its geometry under
 ``first_threshold_violation``. Enable sampler metadata files to retain this field
@@ -619,34 +323,37 @@ How cohorts run:
   trajectories were grouped into tasks. Sampler ``batch_size`` and ``cohort_size``
   are independent.
 
-Diverse selection
-   Top-K can spend all of a cohort's labels on near-identical frames from one
-   uncertain region. ``"selector": "fps"`` instead uses farthest-point sampling on
-   each frame's sorted pair distances, so it picks frames that differ from each
-   other. Every frame in the pool is already eligible, but among those, scores
-   don't affect the choice.
 
-   .. code-block:: json
+Diverse Selection
+~~~~~~~~~~~~~~~~~
 
-      {
-        "acquisition": {
-          "trajectory_policy": "continue",
-          "selection": {
-            "mode": "cohort_top_k",
-            "cohort_size": 50,
-            "k": 16,
-            "selector": "fps",
-            "max_candidates_per_trajectory": 8
-          }
-        }
-      }
+Top-K can spend all of a cohort's labels on near-identical frames from one
+uncertain region. ``"selector": "fps"`` instead uses farthest-point sampling on
+each frame's sorted pair distances, so it picks frames that differ from each
+other. Every frame in the pool is already eligible, but among those, scores
+don't affect the choice.
 
-   It requires ``max_candidates_per_trajectory``, which can be larger than ``k``.
-   Each trajectory keeps that many of its highest-scoring frames for the pool, so a
-   larger value gives the selector more to choose from and uses more memory. ALF
-   stops with an error if a cohort's frames mix compositions or are periodic.
+.. code-block:: json
 
-Adaptive energy NTK selection
+   {
+     "acquisition": {
+       "trajectory_policy": "continue",
+       "selection": {
+         "mode": "cohort_top_k",
+         "cohort_size": 50,
+         "k": 16,
+         "selector": "fps",
+         "max_candidates_per_trajectory": 8
+       }
+     }
+   }
+
+It requires ``max_candidates_per_trajectory``, which can be larger than ``k``.
+Each trajectory keeps that many of its highest-scoring frames for the pool, so a
+larger value gives the selector more to choose from and uses more memory. ALF
+stops with an error if a cohort's frames mix compositions or are periodic.
+
+Adaptive Energy NTK Selection
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The ``adaptive_ntk`` selector uses energy gradients with respect to model
@@ -675,7 +382,7 @@ Publish the checkpoint and its basis together to the ALF workers. In the
 The loader checks the model and sketch against the saved basis. A cohort uses
 one immutable basis. The basis stores the precision used for scoring, so fit
 in the precision you intend to deploy. The graph contract and precision
-defaults are the same as above. To retain per-atom force diagnostics, also
+defaults are those of the NTK estimator in :doc:`uncertainty_sources`. To retain per-atom force diagnostics, also
 pass an ``EnergyForceNTK`` for the same checkpoint, device, and dtype as
 ``force_diagnostics`` to the evaluator.
 

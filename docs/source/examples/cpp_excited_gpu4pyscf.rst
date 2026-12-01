@@ -3,7 +3,7 @@ Excited-State Cycloparaphenylene With GPU4PySCF
 
 This example runs active learning over the S0-S3 states of a cycloparaphenylene
 (CPP) ring with TDDFT labels, in the gas phase or in implicit dichloromethane (DCM).
-The defaults match the CPP9 DCM production recipe: 1,000 bootstrap labels plus
+The defaults are set for a full CPP9 run in DCM: 1,000 bootstrap labels plus
 50 spares, HIP-HOP64 with Triton, and a 50,000-label stopping threshold.
 It includes minimized references for CPP6 through CPP12 (60 to 120 atoms), and can
 prepare other para-linked ring sizes. For a smaller first run, see
@@ -48,14 +48,14 @@ Before You Run
 * Training uses HIPPYNN's Triton message-passing backend on a compatible NVIDIA GPU.
   Install Triton compatible with the worker's PyTorch/CUDA stack. The network, loss,
   and PyTorch optimizer are unchanged by the kernel selection; dense ``pytorch``
-  can need more memory for this HIP-HOP configuration. See `Size the run`_
+  can need more memory for this HIP-HOP configuration. See `Size The Run`_
   before changing the kernel or batch size.
 * **QM workers need native cuTENSOR.** Install a wheel matching your CUDA runtime, and
   put the wheel's ``cutensor/lib`` directory on ``LD_LIBRARY_PATH`` through
   ``ALF_QM_WORKER_INIT``. ``gpu4pyscf_label_task`` checks for cuTENSOR before
   calculating. It reduces the memory needed for GPU contractions.
 * Check how much GPU memory one label needs before launching a run. See
-  `Size the run`_.
+  `Size The Run`_.
 
 Prepare A Run
 -------------
@@ -284,8 +284,8 @@ Sampling Settings
 The cutoffs are starting values. Without cohorts, ALF rereads them while it runs, so
 you can tune them in ``sampler_config.json`` without a restart. The master config
 writes one row per trajectory to ``status_plots/trajectories.jsonl``, with the peak
-``Es``, ``Fs``, ``Fsmax``, and ``gap_std`` of each; see the progress plots in
-:doc:`../user_guide/samplers`. If almost every trajectory triggers at 0.005 ps,
+``Es``, ``Fs``, ``Fsmax``, and ``gap_std`` of each; see
+:ref:`samplers-progress-plots`. If almost every trajectory triggers at 0.005 ps,
 inspect the uncertainties and model errors before raising the cutoffs or minimum
 time. A weak bootstrap model may need these early labels to improve. If many run
 to 1 ps without triggering, lower the cutoffs, or the QM workers run short of work.
@@ -307,7 +307,7 @@ equilibrium linear-response PCM. The ``vertical_*`` properties come from a separ
 nonequilibrium solve and are meant for vertical spectra. Each DCM label takes longer
 than a gas-phase one, because of the solvent and the extra solve.
 
-Size the run
+Size The Run
 ------------
 
 Start with ``--test_qm`` on a representative geometry using the production

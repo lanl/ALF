@@ -1,12 +1,12 @@
 """Opt-in faster serialization of task data: plain pickle first, Parsl's dill as the fallback.
 
 Parsl serializes every task's arguments in the coordinator, and for data it uses dill, a pure-Python pickler.
-For ALF's structures that is the coordinator's main cost at scale: one QM task's 256 structures took about
-1.4 s with dill and 70 ms with pickle. With ``parsl_data_serializer: "pickle"`` in the master config, the
-coordinator tries pickle first; anything pickle can't serialize, or that refers to the coordinator's own
-``__main__`` (which a worker couldn't import), still goes through dill. Workers need no setup: Parsl loads a
+For ALF's structures that is the coordinator's main cost at scale, and pickle is many times faster. With
+``parsl_data_serializer: "pickle"`` in the master config, the coordinator tries pickle first; anything pickle
+can't serialize, or that refers to the coordinator's own ``__main__`` (which a worker couldn't import), still
+goes through dill. Workers need no setup: Parsl loads a
 deserializer it doesn't know from the payload's header, ``alframework.tools.serialization PickleSerializer``.
-Results from workers are serialized there, as before.
+Results from workers are serialized there.
 """
 import pickle
 

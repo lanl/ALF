@@ -62,8 +62,8 @@ class VASPGenerator:
 
     Parameters are intentionally site-neutral. Provide the VASP launch command,
     pseudopotential path, and any module/environment setup from the caller or
-    Parsl worker initialization. This class no longer constructs LANL-specific
-    commands or relies on MPI/GPU globals.
+    Parsl worker initialization. The class builds no site-specific commands and
+    relies on no MPI/GPU globals.
 
     The legacy helper applies ALF-specific defaults before merging user
     ``vasp_options``: ``xc='pbe'``, ``prec='Accurate'``, ``ncore=1``,

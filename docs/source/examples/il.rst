@@ -85,7 +85,7 @@ Configuration Files
        task, HIPPYNN training task, queue controls, outputs, and Parsl configs.
    * - ``builder_config.json``
      - Defines fragment-library choices, solvent probabilities, cell ranges,
-       radius scaling, minimum distance, maximum atom count, and coordinate
+       the density range, minimum distance, maximum atom count, and coordinate
        shaking.
    * - ``mlmd_config.json``
      - Defines MD time step, maximum time, uncertainty thresholds, temperature
@@ -108,14 +108,14 @@ See :doc:`../user_guide/builders` for condensed-phase builder settings,
 :doc:`../user_guide/samplers` for MLMD and density fluctuation controls, and
 :doc:`../user_guide/parsl` for adapting the copied Parsl template.
 
-ASE labeling configuration
+ASE Labeling Configuration
 --------------------------
 
 ``orca_config.json`` labels with ASE's ORCA calculator, ``ase.calculators.orca.ORCA``,
-through ``ase_calculator_task``, with the calculator's settings under ``input``. ASE gives
+through ``ase_workflow_task``, with the calculator's settings under ``input``. ASE gives
 eV and eV/Angstrom, so the energy and force multipliers are ``1.0``. It doesn't read
-Hirshfeld charges or quadrupoles, so the example doesn't request them. Start this example
-in new output directories: data from its legacy ORCA version is in other units.
+Hirshfeld charges or quadrupoles, so the example doesn't request them. Keep its labels
+apart from any made with the legacy ORCA task, which uses other units.
 The builder makes nonperiodic clusters, since ORCA labels molecules.
 
 Each calculation runs on 128 cores (``%pal nprocs 128 end`` in ``orcablocks``); match it

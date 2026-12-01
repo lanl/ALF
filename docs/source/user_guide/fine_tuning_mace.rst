@@ -70,8 +70,8 @@ The sampler loads the copies for batched MD, with ``mlmd_trajectories_task`` as 
        ``false`` turns a switch off. Settings ALF manages, such as ``lr`` or ``seed``, are refused here.
 
 MACE's guidance on E0s also notes that a high initial error, hundreds of meV per atom, usually
-means the reference energies don't match the labels. Models with several heads, such as MACE-MH,
-haven't been checked with ALF.
+means the reference energies don't match the labels. For a foundation model with several heads,
+such as MACE-MH, ALF passes no head choice to ``mace_run_train``, so MACE's own default applies.
 
 Each ``models/model-NNNN/model-NN`` holds ``mace.model``, which sampling loads; ``train.xyz``, the
 labels it trained on as extended XYZ; and MACE's own ``train.log``, ``logs/``, ``results/``, and
@@ -114,32 +114,9 @@ uncertainty, use ``force_score: "projected"`` and ``ntk_force_rms``. Keep ``trai
 ``ntk_train.xyz``, and ``ntk_basis.npz`` with ``mace.model``. For offline replay, call
 ``load_mace_ntk_estimator`` with the individual copy's directory.
 
-Walkthrough
------------
+Example
+-------
 
-``examples/mace_fine_tuning`` fine-tunes MACE-MP small on water labeled with ORCA.
-
-1. Copy your MACE checkpoint to ``foundation/mace-mp-0-small.model``, or point
-   ``foundation_model`` at it.
-2. Set ``QM_run_command`` in ``orca_config.json``, and the machine settings in
-   ``parsl_configs.py``. The ML executor needs GPUs, and so does the sampler executor for batched
-   MD.
-3. Check the builder and the QM labels, then start the run:
-
-   .. code-block:: bash
-
-      python -m alframework --master master_config.json --test_builder
-      python -m alframework --master master_config.json --test_qm
-      python -m alframework --master master_config.json
-
-After the bootstrap, ``models/model-0000`` holds the first fine-tuned copies, and sampling starts
-with them.
-
-The same loop was run end to end on a CPU, with EMT standing in for ORCA so that the labels differed
-from MACE's predictions. TorchSim MD on the first round's copies selected new water boxes, and the
-second round fine-tuned from the original checkpoint on both shards and was promoted. In a separate
-check with ALF's defaults, which follow MACE's recipe, two copies fine-tuned on 60 EMT-labeled water
-molecules cut the energy error on held-out water from 0.94 eV for the foundation model to 0.011 and
-0.022 eV, once each model's constant offset was removed.
+:doc:`../examples/mace_fine_tuning` fine-tunes MACE-MP small on ORCA labels, starting from a bootstrap.
 
 See :doc:`fine_tuning` for what fine-tuning means in ALF, the common setup, and the lineage record.

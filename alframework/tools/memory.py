@@ -48,9 +48,9 @@ def disable_transparent_huge_pages(reason=THP_VARIABLE):
     """Turn off transparent huge pages for this process and every process it starts. Returns whether it applied.
 
     Where the system setting is "always", first writes to large new arrays can stall in the kernel's huge-page
-    compaction: on one shared login node, copying into fresh arrays ran at about 60 MiB/s with huge pages and
-    1.6 GiB/s without. The setting is kept across exec and inherited by child processes (Linux prctl
-    PR_SET_THP_DISABLE), and needs no administrator rights. Elsewhere it does nothing.
+    compaction, and copying into fresh arrays can run many times slower than without huge pages. The setting is
+    kept across exec and inherited by child processes (Linux prctl PR_SET_THP_DISABLE), and needs no administrator
+    rights. Elsewhere it does nothing.
     """
     global _DISABLED_IN
     if _DISABLED_IN == os.getpid():

@@ -29,8 +29,6 @@ from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
 
-_CATIONS = {'Zn', 'Cd', 'Hg'}
-_ANIONS = {'O', 'S', 'Se', 'Te'}
 _RADIUS_TOLERANCE = 1e-8
 # Quantum dot ligands bind atop one exposed atom unless an entry asks for other sites.
 _LIGAND_DEFAULTS = {'mode': 'binding_sites', 'site_types': ['ontop']}
@@ -64,9 +62,8 @@ def _spherical_parent(source, radius, minimum, cutoff, min_coordination, atom_bu
     check_neutral(geometry.charges, {}, 'charge', source[0])
     bulk = geometry.atoms
     symbols = set(bulk.get_chemical_symbols())
-    if (len(symbols) != 2 or not symbols & _CATIONS or not symbols & _ANIONS
-            or not bulk.pbc.all() or not np.isfinite(bulk.cell.array).all() or bulk.cell.volume <= 0):
-        raise ValueError('bulk_file must describe an ordered periodic binary II–VI cell')
+    if (len(symbols) != 2 or not bulk.pbc.all() or not np.isfinite(bulk.cell.array).all() or bulk.cell.volume <= 0):
+        raise ValueError('bulk_file must describe an ordered periodic binary compound')
     cutoff = _neighbor_cutoff(bulk) if cutoff is None else cutoff
     first = bulk.numbers[0]
     first_count = int(np.count_nonzero(bulk.numbers == first))

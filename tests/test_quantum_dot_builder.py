@@ -396,9 +396,18 @@ def test_builder_refuses_invalid_settings(config, message):
         build_quantum_dot('invalid', config, BULKS)
 
 
-def test_builder_refuses_a_bulk_that_is_not_binary_ii_vi(copper_bulk):
-    with pytest.raises(ValueError, match='ordered periodic binary II–VI cell'):
+def test_quantum_dot_builder_refuses_a_bulk_that_is_not_binary(copper_bulk):
+    with pytest.raises(ValueError, match='ordered periodic binary compound'):
         build_quantum_dot('copper', dict(BASE, bulk_file='Cu.extxyz'), copper_bulk)
+
+
+@pytest.mark.parametrize(('formula', 'structure', 'lattice'), [('GaAs', 'zincblende', 5.65), ('PbS', 'rocksalt', 5.94)])
+def test_quantum_dot_builder_cuts_a_dot_from_any_binary_compound(tmp_path, formula, structure, lattice):
+    write(tmp_path / f'{formula}.extxyz', bulk(formula, structure, a=lattice, cubic=True))
+    dot = build_quantum_dot(formula, dict(BASE, bulk_file=f'{formula}.extxyz'), tmp_path)
+    atoms = dot.get_atoms()
+    assert len(set(Counter(atoms.numbers).values())) == 1 and len(set(atoms.numbers)) == 2
+    assert min(map(len, unlike_neighbors(atoms, report(dot)['neighbor_cutoff_A']))) >= 2
 
 
 def test_builder_refuses_an_impossible_atom_budget():

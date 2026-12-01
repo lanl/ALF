@@ -2,7 +2,7 @@ from ase import Atoms
 
 from alframework.tools.config import load_module_from_config
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
-from alframework.tools.gpu import sampling_device
+from alframework.tools.gpu import sampling_device, use_device
 from alframework.tools.tasks import alf_task
 from ase.mep import DimerControl, MinModeAtoms, MinModeTranslate
 
@@ -96,7 +96,8 @@ def reactive_sampling(molecule_object, sampler_config,model_path,current_model_i
 
 def _reactive_device(sampler_config, gpus_per_node):
     """Pick a GPU within the worker's visibility, as simple_mlmd_sampling_task does; CPU is opt-in."""
-    return sampling_device(dict(sampler_config, device=sampler_config.get('device') or 'cuda'), gpus_per_node)
+    device = sampling_device(dict(sampler_config, device=sampler_config.get('device') or 'cuda'), gpus_per_node)
+    return use_device(device)
 
 
 def neb_sampler(molecule_object, sampler_config, model_path, current_model_id, N_neb, neb_steps, gpus_per_node):

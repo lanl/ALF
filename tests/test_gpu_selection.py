@@ -12,7 +12,7 @@ import pytest
 from ase import Atoms
 
 from alframework.samplers import batched_mlmd
-from alframework.tools.gpu import VISIBILITY_VARIABLES, neurochem_device, sampling_device
+from alframework.tools.gpu import VISIBILITY_VARIABLES, neurochem_device, sampling_device, use_device
 from alframework.tools.molecules import MoleculesObject
 
 
@@ -23,14 +23,19 @@ def clean_worker(monkeypatch):
 
 
 def runtime(monkeypatch, count, hip=None):
+    """Fake torch with ``count`` visible GPUs; returns the devices made current with ``set_device``."""
+    current = []
     monkeypatch.setitem(
         sys.modules,
         "torch",
         SimpleNamespace(
-            cuda=SimpleNamespace(is_available=lambda: count > 0, device_count=lambda: count),
+            cuda=SimpleNamespace(is_available=lambda: count > 0, device_count=lambda: count,
+                                 set_device=current.append),
             version=SimpleNamespace(hip=hip),
+            device=str,
         ),
     )
+    return current
 
 
 @pytest.mark.parametrize(
@@ -210,7 +215,7 @@ def test_neurochem_honors_requested_device(monkeypatch):
 @pytest.mark.parametrize("neurochem", [False, True], ids=["ase", "neurochem"])
 def test_legacy_sampler_uses_the_selected_gpu(monkeypatch, neurochem):
     module = importlib.import_module("alframework.samplers.mlmd_sampling")
-    runtime(monkeypatch, 2)
+    current = runtime(monkeypatch, 2)
     monkeypatch.setenv("PARSL_WORKER_RANK", "5")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "2,5")
     captured = {}
@@ -245,10 +250,12 @@ def test_legacy_sampler_uses_the_selected_gpu(monkeypatch, neurochem):
     else:
         assert captured["kwargs"]["device"] == "cuda:1"
     assert {key: os.environ.get(key) for key in VISIBILITY_VARIABLES} == before
+    # The ASE path computes on cuda:1 and makes it current; NeuroChem selects by gpu index.
+    assert current == ([] if neurochem else ["cuda:1"])
 
 
 def test_batched_sampler_uses_the_selected_gpu(monkeypatch):
-    runtime(monkeypatch, 2)
+    current = runtime(monkeypatch, 2)
     monkeypatch.setenv("PARSL_WORKER_RANK", "5")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "2,5")
     captured = {}
@@ -268,6 +275,8 @@ def test_batched_sampler_uses_the_selected_gpu(monkeypatch):
         result.reraise()
     assert result == []
     assert captured == {"loader": "cuda:1", "engine": "cuda:1"}
+    # Device-less CUDA calls in the workers then land on cuda:1, not GPU 0.
+    assert current == ["cuda:1"]
 
 
 # Parsl's available_accelerators gives worker N both CUDA_VISIBLE_DEVICES=N and ROCR_VISIBLE_DEVICES=N.
@@ -336,3 +345,11 @@ def test_an_assigned_gpu_with_a_gpu_torch_explains_the_amd_masks(monkeypatch):
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "3")
     with pytest.raises(RuntimeError, match="repeats ROCR_VISIBLE_DEVICES"):
         sampling_device({}, 4)
+
+
+def test_use_device_makes_only_indexed_cuda_devices_current(monkeypatch):
+    current = runtime(monkeypatch, 4)
+    for device in ("cpu", "cuda", "mps"):
+        assert use_device(device) == device
+    assert current == []
+    assert use_device("cuda:3") == "cuda:3" and current == ["cuda:3"]

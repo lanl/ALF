@@ -83,6 +83,22 @@ def _cuda_device(requested, count, gpus_per_node, masked):
     return f'cuda:{index}'
 
 
+def use_device(device):
+    """Make a resolved ``cuda:N`` the process's current CUDA device, and return ``device``.
+
+    A worker that computes on ``cuda:N`` but leaves the current device at 0 still opens a CUDA context (about
+    200 MB) on GPU 0 whenever a library makes a CUDA call without naming a device, as HIPPYNN's checkpoint
+    loading does. With several sampler workers per node, each then holds memory on GPU 0. Other devices,
+    including CPU and an unindexed ``cuda``, are returned unchanged.
+    """
+    text = str(device)
+    if text.startswith('cuda:'):
+        import torch
+
+        torch.cuda.set_device(torch.device(text))
+    return device
+
+
 def sampling_device(sampler_config, gpus_per_node=None):
     """Resolve a local Torch device; default to automatic GPU/CPU selection.
 

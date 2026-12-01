@@ -57,7 +57,7 @@ from alframework.samplers.engines.factory import make_engine
 from alframework.tools.gap_seeking import adjacent_pairs, gap_seeking_settings, select_trigger
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.molecules import MoleculesObject
-from alframework.tools.gpu import sampling_device
+from alframework.tools.gpu import sampling_device, use_device
 from alframework.tools.sampler_coordinator import driver_settings, state_settings, resolve_selected_state
 from alframework.tools.annealing import annealing_schedule
 from alframework.tools.config import load_module_from_config
@@ -780,7 +780,7 @@ def mlmd_trajectories_task(molecule_objects, sampler_config, model_path, current
     if sampler_config.get('use_potential_specific_code') is not None:
         raise ValueError("mlmd_trajectories_task does not support use_potential_specific_code; "
                          "use simple_mlmd_sampling_task.")
-    device = sampling_device(sampler_config, gpus_per_node)
+    device = use_device(sampling_device(sampler_config, gpus_per_node))
     if state_settings(sampler_config) is not None:
         for molecule in molecule_objects:
             molecule.update_metadata(dict(sampling_task_width=len(molecule_objects),

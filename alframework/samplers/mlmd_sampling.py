@@ -14,7 +14,7 @@ from alframework.ml_interfaces.ensemble_inference import atomic_uncertainty_arra
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.config import build_input_dict
 from alframework.tools.molecules import MoleculesObject
-from alframework.tools.gpu import sampling_device, neurochem_device
+from alframework.tools.gpu import sampling_device, neurochem_device, use_device
 from alframework.tools.tasks import alf_task
 from alframework.tools.velocities import initialize_velocities, kinetic_temperature, velocity_initialization_settings
     
@@ -307,8 +307,8 @@ def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, curre
             
     else:
         # Preserve this task's GPU default; explicit CPU execution is opt-in.
-        device = sampling_device(dict(sampler_config, device=sampler_config.get('device') or 'cuda'),
-                                 gpus_per_node)
+        device = use_device(sampling_device(dict(sampler_config, device=sampler_config.get('device') or 'cuda'),
+                                            gpus_per_node))
         calculator_list = calc_class(model_path.format(current_model_id) + '/', device=device)
         from alframework.samplers.acquisition import require_members
         require_members(calculator_list, sampler_config)

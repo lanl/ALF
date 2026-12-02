@@ -108,6 +108,9 @@ class AlfLightningModule(HippynnLightningModule):
         state = serialization.create_state(self.model, self.controller, self.metric_tracker)
         # Lightning holds the optimizer and the per-device batch sizes; store the totals, as configured.
         state['controller']['optimizer'] = self.optimizer_list[0].state_dict()
+        # HIPPYNN hands the schedulers to Lightning and empties the controller's list, so take them from here; a
+        # restart then resumes the learning-rate and batch-size schedule as HIPPYNN's own checkpoint would.
+        state['controller']['scheduler'] = [scheduler.state_dict() for scheduler in self.scheduler_list]
         for key in ('batch_size', 'eval_batch_size'):
             state['controller'][key] *= self.n_devices
         torch.save(state, 'best_checkpoint.pt')
@@ -596,18 +599,22 @@ def _meet(rendezvous, token, rank, timeout=None):
     raise TimeoutError(f'node {rank} waited {timeout:.0f} s for node 0 to write {rendezvous}')
 
 
-def _run_ranks(local_devices, node=0, nodes=1, address='127.0.0.1', port=None):
-    """Start one process per device of this node and wait for all of them; if one fails, stop the rest."""
+def _run_ranks(local_devices, node=0, nodes=1, address='127.0.0.1', port=None, payload=None):
+    """Start one process per device of this node and wait for all of them; if one fails, stop the rest.
+
+    ``payload`` is the setup file's path; by default the member's own, in the working directory. A node a launcher
+    started elsewhere passes the absolute path it was given."""
     import multiprocessing
     context = multiprocessing.get_context('spawn')
     port = _free_port() if port is None else port
-    with _node_data(os.path.abspath(PAYLOAD)) as data:
-        _start_and_wait(context, local_devices, node, nodes, address, port, data)
+    payload = os.path.abspath(PAYLOAD if payload is None else payload)
+    with _node_data(payload) as data:
+        _start_and_wait(context, local_devices, node, nodes, address, port, data, payload)
 
 
-def _start_and_wait(context, local_devices, node, nodes, address, port, data):
+def _start_and_wait(context, local_devices, node, nodes, address, port, data, payload):
     ranks = [context.Process(target=_rank_main,
-                             args=(os.path.abspath(PAYLOAD), local, local_devices, node, nodes, address, port, data),
+                             args=(payload, local, local_devices, node, nodes, address, port, data),
                              name=f'alf-lightning-rank-{node * local_devices + local}')
              for local in range(local_devices)]
     for process in ranks:
@@ -743,7 +750,7 @@ def _node_main(argv=None):
         raise RuntimeError(f'node number {node} is outside 0..{args.nodes - 1}: the launcher must start exactly one '
                            'process per node.')
     address, port = _meet(args.rendezvous, args.token, node)
-    _run_ranks(args.local_devices, node, args.nodes, address, port)
+    _run_ranks(args.local_devices, node, args.nodes, address, port, payload=args.payload)
 
 
 if __name__ == '__main__':

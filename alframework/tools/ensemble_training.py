@@ -101,8 +101,15 @@ def wait_for_shards(paths, timeout=SHARD_WAIT_SECONDS, poll=SHARD_POLL_SECONDS):
     Another node's cached listing may not show a shard the coordinator has just written.
     """
     deadline = time.monotonic() + timeout
+
+    def listing(parent):
+        try:
+            return set(os.listdir(parent))
+        except FileNotFoundError:  # The directory itself may not be visible on this node yet.
+            return set()
+
     while True:
-        listings = {parent: set(os.listdir(parent)) for parent in {Path(path).parent for path in paths}}
+        listings = {parent: listing(parent) for parent in {Path(path).parent for path in paths}}
         missing = [path for path in paths if Path(path).name not in listings[Path(path).parent]]
         if not missing:
             return

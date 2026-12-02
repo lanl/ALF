@@ -151,6 +151,14 @@ def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
     assert summary["split_counts"] == {"train": 8, "valid": 4, "test": 4}
 
 
+def test_ground_state_training_reads_any_energy_key(tmp_path):
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    member = train_tiny_member(tmp_path, energy_key="total_energy", epochs=1)
+    assert "Training complete" in (member / "training_log.txt").read_text()
+
+
 def test_ground_state_training_refuses_an_unknown_hipnn_order(tmp_path):
     pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_tiny_member
@@ -434,6 +442,8 @@ def two_state_ensemble(request, tmp_path_factory):
         gap_targets={"enabled": True},
         torch_threads=1,
         fraction_train_eval=1.0,
+        exports={"pdf": True, "png": False, "csv": False},
+        plot_frequency=1,
         network_params=dict(
             possible_species=[0, 1, 8],
             n_features=4,
@@ -457,6 +467,14 @@ def two_state_ensemble(request, tmp_path_factory):
     return SimpleNamespace(
         directory=directory, data=data, member=directory / "model-00", coordinates=coordinates, config=config
     )
+
+
+def test_excited_state_plots_keep_their_epoch_and_split_directories(two_state_ensemble):
+    plots = two_state_ensemble.member / "plots"
+    written = sorted(path.relative_to(plots) for path in plots.rglob("E0.pdf"))
+    assert {"epochs/epoch0/train/E0.pdf", "epochs/epoch1/valid/E0.pdf", "FinalTraining/test/E0.pdf"} <= {
+        str(path) for path in written}, written
+    assert not (plots / "E0.pdf").exists(), "a plot written by absolute path would overwrite the others"
 
 
 def _reload_checkpoint(ensemble):
@@ -736,19 +754,27 @@ def _read_training_shards_in_member(params):
                 payload=dict(model_dir=params['model_dir'], model_id=params['model_id'], error='bad member'))
 
 
+def _fake_excited_member(params):
+    """Each member runs in a spawned child, which imports modules afresh, so the stand-in is the child function."""
+    if params['model_id'] == 2:
+        os._exit(9)  # A member that dies, as an out-of-memory kill would end it.
+    return ml._excited_state_member_complete(_read_training_shards_in_member(params))
+
+
 def test_isolated_members_can_read_shards_in_parallel_and_report_failures(tmp_path, monkeypatch):
-    monkeypatch.setattr(ml, '_excited_state_training_worker', _read_training_shards_in_member)
+    monkeypatch.setattr(ml, '_excited_state_member_child', _fake_excited_member)
     _write_group(tmp_path / 'seed.h5', 'HO')
     _write_group(tmp_path / 'seed.h5', 'OH')
     completed, identity = ml.train_excited_state_ensemble(
-        ML_config=_config(),
+        ML_config=dict(_config(), n_models=3),
         h5_dir=str(tmp_path),
         model_path=str(tmp_path / "ensemble-{:d}"),
         current_training_id=3,
         gpus_per_node=0,
         properties_list=_properties(),
     )
-    assert completed == [True, False] and identity == 3
+    # The member that died loses only itself.
+    assert completed == [True, False, False] and identity == 3
     assert (tmp_path / "ensemble-3/label_sources.json").is_file()
     assert json.loads((tmp_path / "ensemble-3/model-01/training_error.json").read_text())["error"] == "bad member"
 

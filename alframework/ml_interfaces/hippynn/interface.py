@@ -597,7 +597,9 @@ def train_HIPNN_model(model_dir,
                     quadrupole = physics.QuadrupoleNode("node_quadrapole", (hcharge, positions), db_name=quadrupole_key)
         
                 # Manually define indexers for Coulomb energy 
-                coulomb_r_max = torch.tensor(aca_params["r_coulomb_cut"], device=device_cuda) 
+                # On the CPU: HIPPYNN keeps it as a plain attribute that Lightning doesn't move to each rank's
+                # device, and a 0-dim CPU tensor mixes with tensors on any device.
+                coulomb_r_max = torch.tensor(aca_params["r_coulomb_cut"])
                 from hippynn.graphs.nodes import indexers, pairs
                 enc, padidxer = indexers.acquire_encoding_padding(
                     species, 
@@ -730,7 +732,7 @@ def train_HIPNN_model(model_dir,
                     loss_error = loss_error + loss_quadrapole
                     validation_losses.update({
                         "QuadrupoleRMSE": rmse_quadrupole,
-                        "QuadrupoleMAE": rmse_quadrupole,
+                        "QuadrupoleMAE": mae_quadrapole,
                     })
                     plots_to_make = plots_to_make + (plotting.Hist2D.compare(quadrupole, saved=True),)
                 
@@ -871,7 +873,7 @@ def train_HIPNN_model(model_dir,
                     self_energy = np.vectorize(SELF_ENERGY_APPROX.__getitem__)(database.splits[data_split][species_key])
                     self_energySum = self_energy.sum(axis=1)  # Add up over atoms in system.
                     database.splits[data_split][energy_key] = (database.splits[data_split][energy_key] - self_energySum).to(torch.float32)
-                    database.splits[data_split]["energyperatom"] = (database.splits[data_split]["energyperatom"] - self_energySum/torch.count_nonzero(database.splits[data_split][species_key], dim=1)).to(torch.float32)
+                    database.splits[data_split][energy_key + "peratom"] = (database.splits[data_split][energy_key + "peratom"] - self_energySum/torch.count_nonzero(database.splits[data_split][species_key], dim=1)).to(torch.float32)
                     #Ensure that float arrays are float32
                     database.splits[data_split][coordinates_key] = database.splits[data_split][coordinates_key].to(torch.float32)
                     if not(force_key is None):
@@ -882,7 +884,7 @@ def train_HIPNN_model(model_dir,
                 #Ensure that float arrays are float32
                 for data_split in ["train","valid","test"]:
                     database.splits[data_split][energy_key] = (database.splits[data_split][energy_key]).to(torch.float32)
-                    database.splits[data_split]["energyperatom"] = database.splits[data_split]["energyperatom"].to(torch.float32)
+                    database.splits[data_split][energy_key + "peratom"] = database.splits[data_split][energy_key + "peratom"].to(torch.float32)
                     database.splits[data_split][coordinates_key] = database.splits[data_split][coordinates_key].to(torch.float32)
                     if not(force_key is None):
                         database.splits[data_split][force_key] = database.splits[data_split][force_key].to(torch.float32)
@@ -2497,6 +2499,7 @@ def train_single_excited_state_model(
                 mixed_molecules=mixed_molecules,
             )
 
+            # HIPPYNN writes each plot under plot_dir/<epoch or stage>/<split>/; a bare file name keeps those levels.
             plot_dir = model_root / str(
                 exports.get("output_subdir", "plots")
             )
@@ -2507,9 +2510,7 @@ def train_single_excited_state_model(
                     plotters.append(
                         plotting.Hist2D.compare(
                             output,
-                            saved=str(
-                                plot_dir / f"{str(row['energy_key'])}.pdf"
-                            ),
+                            saved=f"{str(row['energy_key'])}.pdf",
                             shown=False,
                         )
                     )
@@ -2517,9 +2518,7 @@ def train_single_excited_state_model(
                     plotters.append(
                         plotting.Hist2D.compare(
                             output,
-                            saved=str(
-                                plot_dir / f"{str(row['energy_key'])}.png"
-                            ),
+                            saved=f"{str(row['energy_key'])}.png",
                             shown=False,
                         )
                     )
@@ -2528,9 +2527,7 @@ def train_single_excited_state_model(
                     plotters.append(
                         plotting.Hist2D.compare(
                             output,
-                            saved=str(
-                                plot_dir / f"{str(row['force_key'])}.pdf"
-                            ),
+                            saved=f"{str(row['force_key'])}.pdf",
                             shown=False,
                         )
                     )
@@ -2538,9 +2535,7 @@ def train_single_excited_state_model(
                     plotters.append(
                         plotting.Hist2D.compare(
                             output,
-                            saved=str(
-                                plot_dir / f"{str(row['force_key'])}.png"
-                            ),
+                            saved=f"{str(row['force_key'])}.png",
                             shown=False,
                         )
                     )
@@ -2548,6 +2543,7 @@ def train_single_excited_state_model(
                 plotting.PlotMaker(
                     *plotters,
                     plot_every=int(config.get("plot_frequency", 50)),
+                    save_dir=str(plot_dir),
                 )
                 if plotters
                 else None
@@ -2791,6 +2787,15 @@ def _excited_state_member_params(config, h5_dir, ensemble_dir, gpus_per_node, pr
     ]
 
 
+def _excited_state_member_child(params):
+    """Train one excited-state member on the device its slot gives it, and judge it."""
+    params = dict(params)
+    device = params.pop('device_string', None)
+    if device is not None:
+        params['ML_config'] = dict(params['ML_config'], device_string=device)
+    return _excited_state_member_complete(_excited_state_training_worker(params))
+
+
 def _excited_state_member_complete(result: dict[str, Any]) -> bool:
     """Judge one member from its worker's result, and write down why if it failed."""
     payload = result["payload"]
@@ -2823,19 +2828,6 @@ def _excited_state_member_complete(result: dict[str, Any]) -> bool:
     return False
 
 
-def _worker_count(ML_config, *, n_models, gpus_per_node):
-    if str(ML_config.get('device_string', 'from_multiprocessing')).lower() == 'cpu':
-        return 1
-    import torch
-    count = torch.cuda.device_count()
-    if count < 1:
-        raise RuntimeError('No GPU is available within the training worker visibility')
-    width = min(count, gpus_per_node) if gpus_per_node > 0 else count
-    if str(ML_config.get('device_string', '')).startswith('cuda:'):
-        return 1
-    return min(width, n_models)
-
-
 def train_excited_state_ensemble(
     *,
     ML_config: dict[str, Any],
@@ -2846,7 +2838,6 @@ def train_excited_state_ensemble(
     properties_list: dict[str, list[Any]],
 ) -> tuple[list[bool], int]:
     """Train all model members and preserve ALF's promotion contract."""
-    from concurrent.futures import ProcessPoolExecutor
 
     config = dict(ML_config or {})
     state_table = validate_excited_state_training_config(
@@ -2862,16 +2853,10 @@ def train_excited_state_ensemble(
     root = Path(ensemble_dir)
     if root.exists() and any(root.iterdir()):
         raise FileExistsError(f'Refusing to overwrite nonempty ensemble directory {root}')
-    context = multiprocessing.get_context('spawn')
-    # Consecutive member IDs map to consecutive visible ordinals, at most one per GPU.
-    # Executor children can themselves start parallel readers.
-    processes = _worker_count(config, n_models=n_models, gpus_per_node=int(gpus_per_node))
-    raw_results = []
-    with ProcessPoolExecutor(max_workers=processes, mp_context=context) as pool:
-        for start in range(0, n_models, processes):
-            raw_results.extend(pool.map(_excited_state_training_worker, params_list[start:start + processes]))
-
-    completed = [_excited_state_member_complete(result) for result in raw_results]
+    # Each member in a child of its own, one at a time per device, as ground-state members run: a member that
+    # dies (an out-of-memory kill, a CUDA abort) loses only itself.
+    devices = _single_node_training_devices(config, int(gpus_per_node))
+    completed = ensemble_training.run_members_in_slots(_excited_state_member_child, params_list, devices)
     from alframework.tools.label_sources import write_label_sources
     write_label_sources(ensemble_dir, shards=shards)
 

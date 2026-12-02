@@ -483,6 +483,24 @@ def test_wait_for_shards_waits_for_a_directory_listing_to_catch_up(tmp_path, mon
     assert len(listings) == 3
 
 
+def test_wait_for_shards_waits_for_its_directory_to_appear(tmp_path, monkeypatch):
+    shard = tmp_path / "h5" / "data-0001.h5"
+    real_listdir, listings = os.listdir, []
+
+    def appears_later(path):
+        listings.append(path)
+        if len(listings) == 3:
+            shard.parent.mkdir()
+            shard.touch()
+        return real_listdir(path)
+
+    monkeypatch.setattr(ensemble_training.os, "listdir", appears_later)
+    ensemble_training.wait_for_shards([str(shard)], timeout=30, poll=0.001)
+    assert len(listings) == 3
+    with pytest.raises(FileNotFoundError, match="1 of 1 HDF5 shards"):
+        ensemble_training.wait_for_shards([str(tmp_path / "missing" / "data-0000.h5")], timeout=0, poll=0.001)
+
+
 def test_wait_for_shards_raises_after_its_timeout(tmp_path):
     with pytest.raises(FileNotFoundError, match="1 of 1 HDF5 shards"):
         ensemble_training.wait_for_shards([str(tmp_path / "data-0001.h5")], timeout=0, poll=0.001)

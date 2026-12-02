@@ -36,6 +36,9 @@ def _check_member(member, devices=2, batch_size=4):
     bundle = load_checkpoint(str(member / "experiment_structure.pt"), str(member / "best_checkpoint.pt"),
                              map_location="cpu")
     assert bundle["controller"].batch_size == batch_size, "checkpoints store the configured total"
+    import torch
+    saved = torch.load(member / "best_checkpoint.pt", map_location="cpu", weights_only=False)
+    assert saved["controller"]["scheduler"], "a restart resumes the learning-rate and batch-size schedule"
 
 
 @pytest.mark.slow
@@ -459,3 +462,24 @@ def test_check_capacity_warns_when_member_node_groups_are_fewer_than_members(cap
 def test_member_nodes_must_share_gpus_per_member(member_nodes, gpus_per_member):
     with pytest.raises(ValueError, match="member_nodes"):
         ensemble_training.validated_member_nodes(member_nodes, gpus_per_member)
+
+
+def test_a_node_started_elsewhere_reads_the_payload_it_was_given(tmp_path, monkeypatch):
+    """A launcher may start a node's process in another directory; it must use the absolute --payload."""
+    from alframework.ml_interfaces.hippynn import lightning
+
+    seen = {}
+    monkeypatch.setattr(lightning, "node_rank", lambda: 0)
+    monkeypatch.setattr(lightning, "_meet", lambda rendezvous, token, node: ("127.0.0.1", 1234))
+    monkeypatch.setattr(lightning, "_run_ranks", lambda *args, payload=None: seen.update(payload=payload))
+    monkeypatch.setattr("alframework.tools.memory.disable_transparent_huge_pages_if_requested", lambda: None)
+    monkeypatch.chdir(tmp_path)
+    payload = "/somewhere/member/lightning_setup.pt"
+    import signal
+    handler = signal.getsignal(signal.SIGTERM)  # The node installs its own.
+    try:
+        lightning._node_main(["--payload", payload, "--nodes", "2", "--local-devices", "1", "--rendezvous", "r",
+                              "--token", "t"])
+    finally:
+        signal.signal(signal.SIGTERM, handler)
+    assert seen["payload"] == payload

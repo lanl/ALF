@@ -126,7 +126,18 @@ reactive sampler.
 
 Use ``rdkit_condensed_phase_builder_task`` only when RDKit is installed and
 SMILES strings are the desired source of molecular fragments. It is optional
-because RDKit is not part of the lightest ALF setup.
+because RDKit is not part of the lightest ALF setup. Its solutes and solvents are
+SMILES rather than fragment files. The same molecule ID and ``seed`` (an integer,
+default 0) always give the same box. Every box is neutral: solvents must carry no
+net formal charge, and each solute set must be neutral as a whole, so ions go in
+solute sets, for example ``["[Li+]", "F[P-](F)(F)(F)(F)F"]`` for a salt. A charged
+solvent or an unbalanced set fails the build. RDKit's embedding has no geometry for
+atoms with five or six neighbors, such as the central atom of an octahedral anion,
+so the builder sets their neighbors on an ideal trigonal bipyramid or octahedron. Each
+embedded molecule is then checked for a bond angle under 50° or atoms three or more
+bonds apart that clash; one that fails is embedded again with another seed, and
+after ten attempts the build fails with the reason. Give such a molecule as a
+geometry file with a file-based builder instead.
 
 Use ``external_geometry_builder_task`` when you already have the starting
 structures and want each one labeled again from scratch. It copies only the

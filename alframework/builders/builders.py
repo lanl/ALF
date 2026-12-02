@@ -79,7 +79,8 @@ def readMolFiles(molecule_sample_path):
 
 
 def condensed_phase_builder(start_system, molecule_library, solute_molecules=[], solvent_molecules=[], density=1.0,
-                            min_dist=1.2, max_patience=200, max_atoms=None, center_first_molecule=False, shake=0.05, early_stop_probability=0.0):
+                            min_dist=1.2, max_patience=200, max_atoms=None, center_first_molecule=False, shake=0.05, early_stop_probability=0.0,
+                            rng=None):
     """Builder for condensed phase systems.
 
         Args:
@@ -97,6 +98,9 @@ def condensed_phase_builder(start_system, molecule_library, solute_molecules=[],
             center_first_molecule (bool): If True the first molecules will be placed with no rotation nor translation.
             shake (float): Amount of random perturbation added to each molecule on the x-, y-, z-axes independently.
             early_stop_probability (float): After successfully adding a molecule, prabability of stopping. For generating more smaller systems.
+            rng (numpy.random.Generator): Draws every random choice when given, so the same generator state gives
+                                          the same system. Without one, the global ``random`` and ``numpy.random``
+                                          states are used.
 
         Returns:
             (MoleculesObject): An updated MoleculesObject representing the system.
@@ -127,6 +131,15 @@ def condensed_phase_builder(start_system, molecule_library, solute_molecules=[],
     else:
         solvent_list = solvent_molecules
 
+    if rng is None:
+        uniform, choose_solvent, draw = np.random.uniform, lambda: random.choices(solvent_list, weights=solvent_weights)[0], random.random
+        rotation = random_rotation_matrix
+    else:
+        uniform, draw = rng.uniform, rng.random
+        probabilities = solvent_weights / solvent_weights.sum() if len(solvent_list) else None
+        choose_solvent = lambda: solvent_list[int(rng.choice(len(solvent_list), p=probabilities))]
+        rotation = lambda: random_rotation_matrix(randnums=rng.uniform(size=3))
+
     actual_dens = 0.0
     attempts_total = 0
     attempts_lsucc = 0
@@ -138,7 +151,7 @@ def condensed_phase_builder(start_system, molecule_library, solute_molecules=[],
         else:
             if len(solvent_list) == 0:
                 break
-            new_mol_name = random.choices(solvent_list, weights=solvent_weights)[0]
+            new_mol_name = choose_solvent()
             new_mol_solute = False
         new_mol = molecule_library[new_mol_name].copy()
         if max_atoms is not None and len(curr_sys) + len(new_mol) > max_atoms:
@@ -150,14 +163,14 @@ def condensed_phase_builder(start_system, molecule_library, solute_molecules=[],
             center_first_molecule = False
             new_mol.set_positions(new_mol.get_positions() - new_mol.get_center_of_mass() +
                                   np.diag(complete_cell(curr_sys.get_cell()))[np.newaxis, :] / 2 +
-                                  np.random.uniform(-shake, shake, size=new_mol.get_positions().shape)
+                                  uniform(-shake, shake, size=new_mol.get_positions().shape)
                                   )
 
         else:
-            T = np.dot(complete_cell(curr_sys.get_cell()), np.random.uniform(0.0, 1.0, size=3))
-            M = random_rotation_matrix()
+            T = np.dot(complete_cell(curr_sys.get_cell()), uniform(0.0, 1.0, size=3))
+            M = rotation()
             new_mol.set_positions(new_mol.get_positions() - new_mol.get_center_of_mass())
-            xyz = new_mol.get_positions() + np.random.uniform(-shake, shake, size=new_mol.get_positions().shape)
+            xyz = new_mol.get_positions() + uniform(-shake, shake, size=new_mol.get_positions().shape)
             new_mol.set_positions(np.dot(xyz, M.T) + T)
 
         prop_sys = Atoms(np.concatenate([curr_sys.get_chemical_symbols(), new_mol.get_chemical_symbols()]),
@@ -190,7 +203,7 @@ def condensed_phase_builder(start_system, molecule_library, solute_molecules=[],
             attempts_lsucc = 0
             curr_sys = prop_sys.copy()
             actual_dens = 1.66054e-24 * np.sum(curr_sys.get_masses()) / (1.0e-24 * curr_sys.get_volume()) # [g/cm^3]
-            if not solute_molecules and early_stop_probability > random.random():
+            if not solute_molecules and early_stop_probability > draw():
                 break
         elif new_mol_solute:
             # If the new molecule failed, and we are attempting to add solute (definite molecules) re add to list to try again.

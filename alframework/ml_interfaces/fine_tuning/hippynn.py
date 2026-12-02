@@ -244,6 +244,38 @@ def clean_arrays(database, db_info, settings):
                                       std_factor=settings['remove_high_energy_std'])
 
 
+def refit_e0s(model, database, settings, device):
+    """Shift the model's atomic energies (E0s) by a least-squares fit of the labels' offset from its predictions.
+
+    Fitting the offset, rather than the labels' total energies, leaves the energy the interaction layers already
+    give in place: a total-energy fit would count again any part of it that is linear in composition. The E0s stay
+    fixed during training, as HIPPYNN keeps them. Returns the shift for each species."""
+    import torch
+    from hippynn.graphs import Predictor, find_unique_relative
+    from hippynn.graphs.nodes.tags import Encoder
+    from hippynn.graphs.nodes.targets import HEnergyNode
+    from hippynn.networks.hipnn import compute_hipnn_e0
+
+    henergy = find_unique_relative(model.nodes_to_compute, HEnergyNode, why_desc='Refitting E0s')
+    if henergy.torch_module.first_is_interacting:
+        raise ValueError("fine_tune.E0s 'average' refits the model's atomic energies, but this model has no E0 "
+                         "term (first_is_interacting); use E0s 'foundation'.")
+    encoder = find_unique_relative(henergy, Encoder, why_desc='Refitting E0s').torch_module
+    train = database.splits['train']
+    predictor = Predictor.from_graph(model, model_device=device, return_device=device)
+    batch_size = settings['controller_options'].get('eval_batch_size', 64)
+    predicted = predictor(node_values={node: train[node.db_name] for node in predictor.inputs},
+                          batch_size=batch_size)[henergy.main_output]
+    labels = torch.as_tensor(train[settings['energy_key']]).to(device)
+    species = torch.as_tensor(train[settings['species_key']]).to(device)
+    encoder.to(device)
+    shift = compute_hipnn_e0(encoder, species, labels - predicted.reshape(labels.shape).to(labels.dtype))
+    layer = henergy.torch_module.layers[0]
+    layer.weight.data += shift.reshape(1, -1).to(layer.weight)
+    layer.weight.requires_grad_(False)
+    return shift.detach().cpu().numpy()
+
+
 def fine_tune_hippynn_member(arguments):
     """Fine-tune one copy. ``arguments`` is what ``HippynnFineTuner.train_member`` writes."""
     import numpy as np
@@ -320,14 +352,8 @@ def fine_tune_hippynn_member(arguments):
                                                energy_key=settings['energy_key'], force_key=settings['force_key'])
 
             if settings['E0s'] == 'average':
-                from hippynn.pretraining import hierarchical_energy_initialization
-                henergy = find_unique_relative(training_modules.model.nodes_to_compute, HEnergyNode,
-                                               why_desc='Refitting E0s')
-                # decay_factor=1 keeps the pretrained readout: HIPPYNN's default shrinks the energy head's other
-                # layers, which suits a fresh model but would discard what this one learned.
-                hierarchical_energy_initialization(henergy, database, peratom=False, energy_name=settings['energy_key'],
-                                                   decay_factor=1.0)
-                print('Refit atomic energies (E0s) to the labels.')
+                shift = refit_e0s(training_modules.model, database, settings, device)
+                print(f'Shifted the atomic energies (E0s) to the labels by {shift}.')
 
             if settings['lora']:
                 from alframework.ml_interfaces.hippynn.lora import apply_lora, lora_parameter_count

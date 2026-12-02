@@ -446,8 +446,8 @@ slab through its vacuum gap. The default is off. When enabling it, leave
 these three INCAR tags and ``NELECT`` unset and use neutral electron counts.
 The policy is recorded in label provenance.
 
-Structures that are periodic in no direction, molecules in a box, are
-corrected for their periodic images by default. For each such structure the
+Structures that are periodic in no direction, molecules and quantum dots in a
+box, are corrected for their periodic images by default. For each such structure the
 task sets ``LDIPOL``, ``IDIPOL=4`` and ``DIPOL`` at the middle of the cell,
 and labels a copy with the structure's center of mass moved there; energies
 and forces don't depend on where the molecule sits, and the stored geometry
@@ -458,6 +458,13 @@ recorded in the provenance of the labels it applied to. Set
 ``molecule_dipole_correction: false`` to turn it off. An ``input`` that sets
 its own ``ldipol``, ``idipol`` or ``dipol`` turns it off too, and setting
 ``molecule_dipole_correction: true`` beside those tags is an error.
+
+Because the correction changes the labels, ALF records whether it was on in
+``alf_label_settings.json``, beside the label shards, and refuses to start a run
+whose setting differs from the record. Label shards from before the record, such
+as those from a run started with ALF main, which applied no correction, need the
+setting given explicitly: ``false`` keeps the new labels like the old ones, and
+``true`` corrects them from now on.
 
 Molecules usually label better and more cheaply with a local-basis code,
 such as ORCA, Q-Chem or PySCF. Label them with VASP when

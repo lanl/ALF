@@ -32,10 +32,28 @@ def _kpoint_spacing(config):
 
 
 def validate_vasp_config(QM_config, master_config=None):
-    """Check optional per-structure VASP settings at startup."""
+    """Check optional per-structure VASP settings at startup, and that the labels match those already stored."""
     _kpoint_spacing(QM_config)
     _slab_dipole_enabled(QM_config)
     _molecule_dipole_enabled(QM_config)
+    from alframework.tools import label_settings
+    try:
+        label_settings.check(master_config, *vasp_label_settings(QM_config))
+    except ValueError as error:
+        raise ValueError(f'{error} For VASP, set molecule_dipole_correction: false matches labels without the '
+                         'correction, such as those from ALF main, and true corrects molecules in a box '
+                         'from now on.') from None
+
+
+def vasp_label_settings(QM_config):
+    """The settings that change what a VASP label means: whether molecules in a box get IDIPOL=4.
+
+    It counts as set explicitly when ``molecule_dipole_correction`` is given, or when the input sets its own dipole
+    tags."""
+    explicit = (QM_config.get('molecule_dipole_correction') is not None
+                or any(QM_config['input'].get(key) is not None for key in _DIPOLE_TAGS))
+    settings = {'vasp_molecule_dipole_correction': _molecule_dipole_enabled(QM_config)}
+    return settings, set(settings) if explicit else set()
 
 
 _DIPOLE_TAGS = ('ldipol', 'idipol', 'dipol')
@@ -150,7 +168,7 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
     return inputs
 
 
-@alf_task('QM', validate_config=validate_vasp_config)
+@alf_task('QM', validate_config=validate_vasp_config, label_settings=vasp_label_settings)
 def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, properties_list):
     """ASE VASP calculator based on the parameters in qm_config.json.
 

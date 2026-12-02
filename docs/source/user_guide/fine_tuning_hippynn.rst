@@ -33,8 +33,10 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
      - Meaning
    * - ``E0s``
      - ``foundation`` keeps the energy head's atomic energies, for labels at the pretrained model's
-       level of theory. ``average`` refits them to the training split before fine-tuning, for labels at
-       another level of theory; the rest of the energy head keeps its pretrained weights. See
+       level of theory. ``average`` shifts them, before fine-tuning, by a least-squares fit of the
+       training labels' offset from the pretrained model's energies, for labels at another level of
+       theory; the rest of the energy head keeps its pretrained weights. A model without atomic energies
+       (``first_is_interacting``) takes ``foundation`` only. See
        `Another Level Of Theory`_.
    * - ``learning_rate``
      - Adam's learning rate. The default, 1e-4, is low, to adapt rather than retrain.
@@ -121,8 +123,8 @@ Another Level Of Theory
 
 To move a model trained on DFT to a higher level of theory, such as coupled cluster, fine-tune the DFT ensemble
 on labels at the new level only, kept in their own ``h5_path``, with ``"E0s": "average"``. Each level of
-theory has its own atomic energies, so they are refit to the new labels, while the network and the rest of its
-energy head start from what the DFT model learned. This is transfer learning as in ANI-1ccx (Smith et al.,
+theory has its own atomic energies, so they are shifted by the new labels' offset from the DFT model's energies,
+while the network and the rest of its energy head start from what the DFT model learned. This is transfer learning as in ANI-1ccx (Smith et al.,
 `Nat. Commun. 2019, 10, 2903 <https://doi.org/10.1038/s41467-019-10827-4>`__), which retrained each of
 eight DFT models on CCSD(T) data with half of their hidden layers fixed; ``freeze`` does the same here. Each
 round starts again from the DFT ensemble and trains on every new-level label so far, so the copies'

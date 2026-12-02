@@ -684,6 +684,56 @@ def test_hippynn_E0s_are_kept_or_refit(tmp_path, pretrained, E0s):
     assert readout and all(torch.equal(before[name], after[name]) for name in readout)
 
 
+def _pretrained_model(pretrained):
+    from alframework.ml_interfaces.hippynn.compat import checkpoints
+
+    return checkpoints().load_checkpoint(str(pretrained / "model-00" / "experiment_structure.pt"),
+                                         str(pretrained / "model-00" / "best_checkpoint.pt"), restart_db=False,
+                                         map_location="cpu")["training_modules"].model
+
+
+def test_hippynn_E0_refit_fits_only_the_labels_offset_from_the_model(pretrained):
+    """Labels that are the model's own energies plus a per-element shift are matched exactly after the refit; a
+    fit to their total energies would count the composition-linear part of the interaction energy twice."""
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from hippynn.graphs import Predictor
+    from alframework.ml_interfaces.fine_tuning.hippynn import refit_e0s
+
+    model = _pretrained_model(pretrained)
+    species = torch.tensor([[8, 1, 1], [1, 1, 0], [8, 8, 0], [8, 1, 0], [8, 1, 1]])
+    coordinates = torch.tensor(WATER.positions, dtype=torch.float32).repeat(5, 1, 1)
+    coordinates[1:4, 1, 0] += 0.3
+    coordinates[4, 2, 1] += 0.1
+    predictor = Predictor.from_graph(model)
+
+    def predict():
+        inputs = {node: {"species": species, "coordinates": coordinates}[node.db_name] for node in predictor.inputs}
+        return predictor(node_values=inputs)["energy"].reshape(-1)
+
+    shift = {1: -0.5, 8: -2.0}
+    labels = predict() + torch.tensor([sum(shift.get(int(z), 0.0) for z in row) for row in species])
+    database = SimpleNamespace(splits={"train": {"species": species, "coordinates": coordinates, "energy": labels}})
+    settings = {"energy_key": "energy", "species_key": "species", "controller_options": {}}
+    fitted = refit_e0s(model, database, settings, "cpu")
+    np.testing.assert_allclose(fitted, [-0.5, -2.0], atol=1e-3)
+    torch.testing.assert_close(predict(), labels, atol=1e-3, rtol=0)
+
+
+def test_hippynn_E0_refit_refuses_a_model_without_an_E0_term(pretrained):
+    from types import SimpleNamespace
+
+    from hippynn.graphs import find_unique_relative
+    from hippynn.graphs.nodes.targets import HEnergyNode
+    from alframework.ml_interfaces.fine_tuning.hippynn import refit_e0s
+
+    model = _pretrained_model(pretrained)
+    find_unique_relative(model.nodes_to_compute, HEnergyNode).torch_module.first_is_interacting = True
+    with pytest.raises(ValueError, match="has no E0 term"):
+        refit_e0s(model, SimpleNamespace(splits={}), {}, "cpu")
+
+
 def test_hippynn_fine_tunes_a_hiphop_model_on_another_level_of_theory(tmp_path):
     pytest.importorskip("hippynn")
     from alframework.ml_interfaces.hippynn.interface import HIPNN_ASE_calculator
@@ -694,7 +744,7 @@ def test_hippynn_fine_tunes_a_hiphop_model_on_another_level_of_theory(tmp_path):
     atoms = Atoms("OH2", positions=[[0.0, 0.0, 0.0], [0.96, 0.0, 0.0], [-0.24, 0.93, 0.0]])
     atoms.calc = HIPNN_ASE_calculator(str(member_dir), energy_key="energy", device="cpu")
     assert np.isfinite(atoms.get_potential_energy()) and np.isfinite(atoms.get_forces()).all()
-    assert "Refit atomic energies" in (member_dir / "training_log.txt").read_text()
+    assert "Shifted the atomic energies (E0s) to the labels" in (member_dir / "training_log.txt").read_text()
 
 
 def test_hippynn_uses_a_separate_test_set(tmp_path, pretrained, monkeypatch):

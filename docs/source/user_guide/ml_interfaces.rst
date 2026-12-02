@@ -217,7 +217,9 @@ Important HIPPYNN configuration fields include:
      - Relative weights for energy, force, regularization, and optional
        physics terms.
    * - ``valid_size``, ``test_size``
-     - Fractions of the data reserved for validation and test splits.
+     - Fractions of all the frames left after cleaning, held out for validation and testing;
+       training gets the rest, so ``0.1`` and ``0.1`` train on 80%. Each count is rounded to the
+       nearest frame, halves up, with at least one. With ``h5_test_dir``, ``test_size`` is unused.
    * - ``learning_rate``
      - Initial optimizer learning rate.
    * - ``scheduler_options``
@@ -225,7 +227,10 @@ Important HIPPYNN configuration fields include:
        and decay factor.
    * - ``controller_options``
      - Training loop settings such as batch size, evaluation batch size,
-       maximum epochs, and termination patience.
+       maximum epochs, and termination patience. ``fraction_train_eval``, by default
+       0.1, is the share of the training split scored each epoch. Training on one GPU
+       or the CPU stops with an error when that share is no frames, as it is for fewer
+       than 10 training frames at the default; label more frames, or raise it.
    * - ``device_string``
      - Where members train. ``from_multiprocessing``, as in the examples, spreads them
        over the visible GPUs. A comma-separated list of GPU numbers uses those GPUs,

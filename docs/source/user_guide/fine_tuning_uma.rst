@@ -74,8 +74,9 @@ copies' input and output tensor precision; selecting ``float64`` does not increa
        usually enough when memory is short.
    * - ``valid_fraction``
      - The fraction of labels each copy keeps aside for validation, split with its own seed, so
-       copies see different data. The default is 0.1; each copy keeps at least one structure aside, and
-       a round needs at least 2 labels.
+       copies see different data. The default is 0.1, rounded to the nearest structure, as in
+       :doc:`ml_interfaces`; each copy keeps at least one structure aside, and a round needs at least
+       2 labels.
    * - ``energy_dataset``, ``forces_dataset``
      - The HDF5 datasets read from each shard. Defaults: ``energy`` and ``forces``, which must match
        ``properties_list``.

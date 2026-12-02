@@ -105,13 +105,12 @@ def _label_targets(settings):
 
 
 def split_frames(frames, fraction, seed):
-    """Training and validation frames, split with a copy's seed. Each gets at least one."""
-    import numpy as np
+    """Training and validation frames, split with a copy's seed by :func:`alframework.tools.splits.random_split`."""
+    from alframework.tools.splits import random_split
     if len(frames) < 2:
         raise ValueError(f'Fine-tuning with a recorded split needs at least 2 labeled structures, not {len(frames)}.')
-    order = np.random.default_rng(seed).permutation(len(frames))
-    n_valid = min(len(frames) - 1, max(1, int(fraction * len(frames))))
-    return [frames[i] for i in order[n_valid:]], [frames[i] for i in order[:n_valid]]
+    train, valid, _ = random_split(len(frames), test_size=0, valid_size=fraction, seed=seed)
+    return [frames[i] for i in train], [frames[i] for i in valid]
 
 
 def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_workers=None, *,

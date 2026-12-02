@@ -56,9 +56,12 @@ class HippynnFineTuner:
         rate = settings['learning_rate']
         if isinstance(rate, bool) or not isinstance(rate, (int, float)) or rate <= 0:
             raise ValueError(f'fine_tune.learning_rate must be a positive number, not {rate!r}.')
-        for key in ('valid_size', 'test_size'):
-            if not 0 < settings[key] < 1:
-                raise ValueError(f'fine_tune.{key} must be between 0 and 1.')
+        from alframework.tools.splits import check_split_fractions
+        try:
+            check_split_fractions(settings['valid_size'],
+                                  0 if settings['h5_test_dir'] is not None else settings['test_size'])
+        except (TypeError, ValueError) as error:
+            raise ValueError(f'fine_tune: {error}') from None
         freeze = settings['freeze']
         if not isinstance(freeze, list) or not all(isinstance(entry, str) and entry for entry in freeze):
             raise ValueError('fine_tune.freeze must be a list of node names or parameter-name prefixes.')
@@ -241,11 +244,6 @@ def clean_arrays(database, db_info, settings):
                                       std_factor=settings['remove_high_energy_std'])
 
 
-def split_size(database, fraction):
-    """At least one structure, so a small early round still has validation and test splits."""
-    return max(1, int(fraction * len(database)))
-
-
 def fine_tune_hippynn_member(arguments):
     """Fine-tune one copy. ``arguments`` is what ``HippynnFineTuner.train_member`` writes."""
     import numpy as np
@@ -260,7 +258,8 @@ def fine_tune_hippynn_member(arguments):
     from hippynn.graphs.nodes.targets import HEnergyNode
     from alframework.tools.files import logged_output, working_directory
 
-    from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB, use_separate_test_set
+    from alframework.ml_interfaces.hippynn.interface import (ALFPyAniDirectoryDB, check_train_eval_fraction,
+                                                             make_held_out_splits, use_separate_test_set)
 
     settings, seed = arguments['settings'], int(arguments['seed'])
     record_split = settings.get('record_ntk_training_split', False)
@@ -298,16 +297,17 @@ def fine_tune_hippynn_member(arguments):
             clean_arrays(database, db_info, settings)
             print('Array Shapes After Cleaning')
             print_arrays(database.arr_dict)
-            needed = 2 if settings['h5_test_dir'] is not None else 3
+            separate_test = settings['h5_test_dir'] is not None
+            needed = 2 if separate_test else 3
             if len(database) < needed:
                 raise ValueError(f'Fine-tuning needs at least {needed} labeled structures for its training, validation, '
                                  f'and test splits, but the shards hold {len(database)} after filtering.')
-            database.make_random_split('valid', split_size(database, settings['valid_size']))
-            if settings['h5_test_dir'] is not None:
+            make_held_out_splits(database, valid_size=settings['valid_size'],
+                                 test_size=0 if separate_test else settings['test_size'], seed=seed)
+            if separate_test:
                 use_separate_test_set(database, settings['h5_test_dir'], db_info, schema, settings['species_key'],
                                       settings['energy_key'], settings['quadrupole_key'])
             else:
-                database.make_random_split('test', split_size(database, settings['test_size']))
                 database.split_the_rest('train')
 
             if record_split:
@@ -347,10 +347,8 @@ def fine_tune_hippynn_member(arguments):
             optimizer = torch.optim.Adam(trainable, lr=settings['learning_rate'])
             scheduler = RaiseBatchSizeOnPlateau(optimizer=optimizer, **settings['scheduler_options'])
             controller_options = dict(settings['controller_options'])
-            n_train = len(database.splits['train']['indices'])
-            if 'fraction_train_eval' not in controller_options and 0.1 * n_train < 1:
-                # HIPPYNN scores 10% of the training split each epoch, which is nothing in a small early round.
-                controller_options['fraction_train_eval'] = 1.0
+            check_train_eval_fraction(len(database.splits['train']['indices']),
+                                      controller_options.get('fraction_train_eval', 0.1))
             controller = PatienceController(optimizer=optimizer, scheduler=scheduler, stopping_key=stopping_key,
                                             **controller_options)
             setup_and_train(training_modules=training_modules, database=database,

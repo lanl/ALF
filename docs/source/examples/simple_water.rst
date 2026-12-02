@@ -421,7 +421,7 @@ described in :doc:`../user_guide/ml_interfaces`.
    * - ``*_loss_weight``
      - Relative weights for energy, force, and regularization losses.
    * - ``valid_size``, ``test_size``
-     - Fractions of data reserved for validation and test splits.
+     - Fractions of all the data reserved for validation and test splits; training gets the rest.
    * - ``learning_rate``
      - Initial optimizer learning rate.
    * - ``scheduler_options``

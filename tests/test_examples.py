@@ -273,6 +273,24 @@ def test_carbonate_electrolyte_builds_neutral_boxes_with_octahedral_anions(maste
         assert distances.min() > 2.0  # each PF6- is an octahedron, its fluorines about 2.3 A apart
 
 
+def test_every_example_holds_out_ten_percent_for_validation_and_testing():
+    """Every example trains on 80/10/10 (90/10 where a trainer has no test split), the trainers' default."""
+    def split_settings(node, path):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in ("valid_size", "test_size", "valid_fraction"):
+                    yield f"{path}:{key}", value
+                yield from split_settings(value, path)
+        elif isinstance(node, list):
+            for value in node:
+                yield from split_settings(value, path)
+
+    found = [item for config in sorted((ROOT / "examples").rglob("*.json"))
+             for item in split_settings(json.loads(config.read_text()), config.relative_to(ROOT))]
+    assert found, "the examples set split fractions"
+    assert {where: value for where, value in found if value != 0.1} == {}
+
+
 def test_carbonate_electrolyte_vasp_config_is_valid():
     from alframework.qm_interfaces.ase.vasp import validate_vasp_config
 

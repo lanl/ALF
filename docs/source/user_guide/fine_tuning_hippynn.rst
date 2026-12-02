@@ -43,7 +43,9 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
        ``factor`` 0.5.
    * - ``controller_options``
      - For HIPPYNN's ``PatienceController``. Defaults: ``batch_size`` 32, ``eval_batch_size`` 64,
-       ``max_epochs`` 200, ``termination_patience`` 51.
+       ``max_epochs`` 200, ``termination_patience`` 51. As in :doc:`ml_interfaces`, a round stops with
+       an error when ``fraction_train_eval`` (default 0.1) would score none of its training frames,
+       which is the case for fewer than 10 at the default. Set it to 1.0 to fine-tune on smaller rounds.
    * - ``stopping_key``
      - The validation loss that decides the best model. By default, the one the pretrained model was
        trained with.
@@ -57,9 +59,9 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
        ``alframework.ml_interfaces.hippynn.lora.merge_lora`` folds the update into plain weights, for use
        outside ALF.
    * - ``valid_size``, ``test_size``
-     - Fractions of the labels for validation and testing, 0.1 each. Each gets at least one structure,
-       so an early round with few labels still trains. A round needs at least 3 labels, or 2 with
-       ``h5_test_dir``.
+     - Fractions of all the labels for validation and testing, 0.1 each, as in
+       :doc:`ml_interfaces`, with at least one structure each. A round needs at least 3 labels, or 2
+       with ``h5_test_dir``.
    * - ``h5_test_dir``
      - Optional. A directory of shards to test on instead of a random test split, such as a fixed
        QM-labeled set.

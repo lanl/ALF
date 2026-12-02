@@ -356,7 +356,7 @@ differences:
 
 The trainer never deletes or overwrites model data, so it doesn't support
 ``remove_existing``. It also doesn't support ``h5_test_dir``; use ``valid_size`` and
-``test_size`` to hold out data.
+``test_size``, fractions of all the frames left after filtering, to hold out data.
 
 What Training Writes
 ^^^^^^^^^^^^^^^^^^^^

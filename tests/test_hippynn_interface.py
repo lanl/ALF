@@ -146,6 +146,9 @@ def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
     assert np.isfinite(atoms.get_potential_energy()) and np.isfinite(atoms.get_forces()).all()
     network = {"scalar": "Hipnn(", "vector": "HipnnVec(", "hiphop": "HipHopNNModule("}[hipnn_order]
     assert network in repr(calculator.module)
+    # valid_size and test_size 0.25 are fractions of all 16 frames.
+    summary = json.loads((member / "training_summary.json").read_text())
+    assert summary["split_counts"] == {"train": 8, "valid": 4, "test": 4}
 
 
 def test_ground_state_training_refuses_an_unknown_hipnn_order(tmp_path):
@@ -154,6 +157,19 @@ def test_ground_state_training_refuses_an_unknown_hipnn_order(tmp_path):
 
     with pytest.raises(RuntimeError, match="Unrecognized hipnn_order 'tensor'.*'hiphop'"):
         train_tiny_member(tmp_path, "tensor")
+
+
+def test_ground_state_training_refuses_a_train_eval_fraction_that_selects_no_frames(tmp_path):
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    # 16 frames at 0.25 and 0.25 hold out 4 and 4, leaving 8 to train on, and 10% of 8 is none.
+    with pytest.raises(ValueError, match="fraction_train_eval 0.1 selects none of the 8 training frames"):
+        train_tiny_member(tmp_path, fraction_train_eval=0.1)
+    for fraction in (0, 1.5):
+        with pytest.raises(ValueError, match="must be in"):
+            ml.check_train_eval_fraction(100, fraction)
+    ml.check_train_eval_fraction(10, 0.1)
 
 
 def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypatch):
@@ -930,7 +946,7 @@ def test_h5_loader_checks_configured_atoms(tmp_path):
 # ---- Validating training settings ----
 
 
-@pytest.mark.parametrize("count", [0, 2, 4])
+@pytest.mark.parametrize("count", [0, 2])
 def test_too_few_structures_after_filtering_is_rejected(count):
     with pytest.raises(ValueError, match="too few structures"):
         ml.validate_filtered_split_capacity(
@@ -938,6 +954,8 @@ def test_too_few_structures_after_filtering_is_rejected(count):
             test_size=0.2,
             valid_size=0.2,
         )
+    # Three structures give one frame to each split.
+    ml.validate_filtered_split_capacity(3, test_size=0.2, valid_size=0.2)
 
 
 @pytest.mark.parametrize(

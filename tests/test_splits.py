@@ -1,9 +1,43 @@
-"""Gap-stratified splits keep the near-degenerate share of every set equal."""
+"""Split sizes are fractions of the whole dataset, and gap-stratified splits keep the near-degenerate share of
+every set equal."""
 
 import numpy as np
 import pytest
 
-from alframework.tools.splits import frame_gaps, gap_stratified_split, split_settings
+from alframework.tools.splits import frame_gaps, gap_stratified_split, random_split, split_counts, split_settings
+
+
+@pytest.mark.parametrize("count, valid, test, sizes", [
+    (100, 0.1, 0.1, (80, 10, 10)),
+    (100, 0.2, 0.1, (70, 20, 10)),
+    (16, 0.25, 0.25, (8, 4, 4)),
+    (16, 0.2, 0.2, (10, 3, 3)),
+    (25, 0.1, 0.1, (19, 3, 3)),  # Halves round up: 2.5 frames hold out 3.
+    (15, 0.1, 0.1, (11, 2, 2)),
+    (3, 0.1, 0.1, (1, 1, 1)),
+    (10, 0.2, 0, (8, 2, 0)),
+    (2, 0.1, 0, (1, 1, 0)),
+])
+def test_split_sizes_are_fractions_of_every_frame(count, valid, test, sizes):
+    assert split_counts(count, test_size=test, valid_size=valid) == sizes
+
+
+@pytest.mark.parametrize("valid, test, count, match", [
+    (0.5, 0.5, 10, "sum"), (0, 0.1, 10, "positive"), (0.1, -0.1, 10, "fraction"), (float("nan"), 0.1, 10, "sum"),
+    (0.1, 0.1, 2, "three frames"), (0.1, 0, 1, "two frames"),
+])
+def test_split_sizes_refuse_bad_fractions_and_too_few_frames(valid, test, count, match):
+    with pytest.raises(ValueError, match=match):
+        split_counts(count, test_size=test, valid_size=valid)
+
+
+def test_random_split_is_reproducible_disjoint_and_complete():
+    train, valid, test = random_split(50, test_size=0.1, valid_size=0.2, seed=3)
+    assert (len(train), len(valid), len(test)) == (35, 10, 5)
+    np.testing.assert_array_equal(np.sort(np.concatenate([train, valid, test])), np.arange(50))
+    assert all(np.array_equal(a, b) for a, b in zip(random_split(50, test_size=0.1, valid_size=0.2, seed=3),
+                                                     (train, valid, test)))
+    assert not np.array_equal(random_split(50, test_size=0.1, valid_size=0.2, seed=4)[1], valid)
 
 
 def near_degenerate_fraction(gaps, positions, cutoff):

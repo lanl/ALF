@@ -20,6 +20,7 @@ MODEL_NAME = 'mace'
 # NTK basis covers exactly the frames the copy trained on.
 FRAMES_FILE = 'train_frames.json'
 NTK_TRAIN, NTK_VALID = 'ntk_train.xyz', 'ntk_valid.xyz'
+TRAIN_SPLIT, VALID_SPLIT = 'train_split.xyz', 'valid_split.xyz'
 SPLIT_FILE = 'training_split.json'
 BASIS_FILE = 'ntk_basis.npz'
 NTK_PARAMETERS = ('readouts', 'trainable')
@@ -175,11 +176,10 @@ class MaceFineTuner:
             write(str(temporary), frames, format='extxyz')
         return str(path)
 
-    def command(self, data, member_dir, seed, device, valid_file=None):
+    def command(self, data, member_dir, seed, device, valid_file):
         s = self.settings
-        validation = dict(valid_file=valid_file) if valid_file is not None else dict(valid_fraction=s['valid_fraction'])
         arguments = dict(name=MODEL_NAME, work_dir=member_dir, model_dir=member_dir, seed=seed,
-                         foundation_model=s['foundation_model'], train_file=data, **validation,
+                         foundation_model=s['foundation_model'], train_file=data, valid_file=valid_file,
                          E0s=s['E0s'], energy_key=ENERGY_KEY, forces_key=FORCES_KEY, lr=s['learning_rate'],
                          max_num_epochs=s['max_num_epochs'], batch_size=s['batch_size'],
                          valid_batch_size=s['batch_size'], device=device, default_dtype=s['dtype'],
@@ -223,11 +223,26 @@ class MaceFineTuner:
         write_json_atomic(member_dir / SPLIT_FILE, record)
         return str(member_dir / NTK_TRAIN), str(member_dir / NTK_VALID)
 
+    def split_data(self, data, member_dir, seed):
+        """Split ``data`` with this copy's seed into ``train_split.xyz`` and ``valid_split.xyz``.
+
+        ALF splits rather than MACE, so ``valid_fraction`` is sized as in every other trainer.
+        """
+        from ase.io import read, write
+
+        from alframework.ml_interfaces.fine_tuning import split_frames
+        member_dir = Path(member_dir)
+        train, valid = split_frames(read(data, index=':', format='extxyz'), self.settings['valid_fraction'], seed)
+        for file, subset in ((TRAIN_SPLIT, train), (VALID_SPLIT, valid)):
+            write(str(member_dir / file), subset, format='extxyz')
+        return str(member_dir / TRAIN_SPLIT), str(member_dir / VALID_SPLIT)
+
     def train_member(self, data, member_dir, member, seed, device, environment):
         member_dir = Path(member_dir)
-        valid = None
         if self.settings['ntk'] is not None:
             data, valid = self.record_split(data, member_dir, seed)
+        else:
+            data, valid = self.split_data(data, member_dir, seed)
         log = member_dir / 'train.log'
         with open(log, 'w') as handle:
             finished = subprocess.run(self.command(data, str(member_dir), seed, device, valid_file=valid),

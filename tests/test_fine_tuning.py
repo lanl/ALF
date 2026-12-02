@@ -251,7 +251,7 @@ def arguments(command):
 
 def test_mace_command_fine_tunes_from_the_foundation_model_without_replay(tmp_path):
     adapter = mace(tmp_path)
-    command = adapter.command("train.xyz", "member", 7, "cuda")
+    command = adapter.command("train.xyz", "member", 7, "cuda", "valid.xyz")
     assert command[1:3] == ["-m", "mace.cli.run_train"]
     args = arguments(command)
     assert args["foundation_model"] == str(tmp_path / "foundation.model")
@@ -264,15 +264,17 @@ def test_mace_command_fine_tunes_from_the_foundation_model_without_replay(tmp_pa
 
 def test_mace_defaults_follow_maces_own_fine_tuning_advice(tmp_path):
     """mace-docs' naive recipe, and its multihead replay recipe when a replay file is set."""
-    naive = arguments(mace(tmp_path).command("train.xyz", "member", 0, "cpu"))
+    naive = arguments(mace(tmp_path).command("train.xyz", "member", 0, "cpu", "valid.xyz"))
     assert (naive["lr"], naive["max_num_epochs"], naive["batch_size"]) == ("0.001", "6", "2")
     assert naive["ema"] is True and naive["amsgrad"] is True and naive["ema_decay"] == "0.999"
     assert (naive["clip_grad"], naive["weight_decay"]) == ("1.0", "0.0")
     assert (naive["energy_weight"], naive["forces_weight"], naive["scaling"]) == ("10.0", "10.0", "rms_forces_scaling")
-    replay = arguments(mace(tmp_path, replay_file="replay.xyz").command("train.xyz", "member", 0, "cpu"))
+    replay = arguments(mace(tmp_path, replay_file="replay.xyz").command("train.xyz", "member", 0, "cpu",
+                                                                        "valid.xyz"))
     assert (replay["lr"], replay["max_num_epochs"], replay["ema_decay"]) == ("0.0001", "20", "0.9999")
     chosen = arguments(mace(tmp_path, learning_rate=5e-4, max_num_epochs=3, batch_size=8,
-                            mace_options={"ema_decay": 0.99, "weight_decay": 1e-6}).command("t.xyz", "m", 0, "cpu"))
+                            mace_options={"ema_decay": 0.99, "weight_decay": 1e-6}).command("t.xyz", "m", 0, "cpu",
+                                                                                            "valid.xyz"))
     assert (chosen["lr"], chosen["max_num_epochs"], chosen["batch_size"]) == ("0.0005", "3", "8")
     assert (chosen["ema_decay"], chosen["weight_decay"]) == ("0.99", "1e-06"), "the user's choice wins"
 
@@ -288,15 +290,16 @@ def test_mace_command_turns_on_replay_freezing_and_extra_options(tmp_path):
     # JSON gives string keys and may give whole numbers; MACE needs integer atomic numbers.
     adapter = mace(tmp_path, replay_file="replay.xyz", freeze=3, E0s={"8": -2042, "1": -13.6},
                    mace_options={"swa": True, "ema": False, "patience": 5})
-    args = arguments(adapter.command("train.xyz", "member", 1, "cpu"))
+    args = arguments(adapter.command("train.xyz", "member", 1, "cpu", "valid.xyz"))
     assert args["multiheads_finetuning"] == "True" and args["pt_train_file"] == str(tmp_path / "replay.xyz")
     assert args["freeze"] == "3" and args["E0s"] == "{8: -2042.0, 1: -13.6}"
     assert args["swa"] is True and "ema" not in args and args["patience"] == "5"
 
 
 def test_mace_command_turns_on_lora(tmp_path):
-    assert "lora" not in arguments(mace(tmp_path).command("train.xyz", "member", 0, "cpu"))
-    args = arguments(mace(tmp_path, lora=True, lora_rank=8, lora_alpha=2.0).command("train.xyz", "member", 0, "cpu"))
+    assert "lora" not in arguments(mace(tmp_path).command("train.xyz", "member", 0, "cpu", "valid.xyz"))
+    args = arguments(mace(tmp_path, lora=True, lora_rank=8, lora_alpha=2.0).command("train.xyz", "member", 0, "cpu",
+                                                                                     "valid.xyz"))
     assert (args["lora"], args["lora_rank"], args["lora_alpha"]) == ("True", "8", "2.0")
 
 
@@ -408,9 +411,37 @@ def test_mace_failure_reports_the_end_of_its_log(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(command, 1)
 
     monkeypatch.setattr(subprocess, "run", fails)
+    from ase.io import write
+    write(str(tmp_path / "train.xyz"), [WATER.copy() for _ in range(3)], format="extxyz")
     with pytest.raises(RuntimeError, match="exited with 1: epoch 1 | RuntimeError: CUDA out of memory"):
-        mace(tmp_path).train_member("train.xyz", tmp_path, 0, 0, "cpu", dict(os.environ))
+        mace(tmp_path).train_member(str(tmp_path / "train.xyz"), tmp_path, 0, 0, "cpu", dict(os.environ))
     assert not mace(tmp_path).member_complete(tmp_path)
+
+
+def test_mace_copy_trains_on_a_split_alf_made(tmp_path, monkeypatch):
+    """Without NTK too, ALF splits the labels, so valid_fraction is sized as in every other trainer."""
+    import subprocess
+
+    from ase.io import read, write
+
+    from alframework.ml_interfaces.fine_tuning.mace import TRAIN_SPLIT, VALID_SPLIT
+    frames = [WATER.copy() for _ in range(15)]
+    for index, atoms in enumerate(frames):
+        atoms.positions[1, 0] += 0.01 * index
+    write(str(tmp_path / "train.xyz"), frames, format="extxyz")
+    commands = []
+
+    def runs(command, cwd, env, stdout, stderr):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", runs)
+    mace(tmp_path).train_member(str(tmp_path / "train.xyz"), tmp_path, 0, 3, "cpu", dict(os.environ))
+    args = arguments(commands[0])
+    assert (args["train_file"], args["valid_file"]) == (str(tmp_path / TRAIN_SPLIT), str(tmp_path / VALID_SPLIT))
+    assert "valid_fraction" not in args
+    # 10% of 15 labels is 1.5, which rounds up to 2.
+    assert [len(read(args[key], index=":")) for key in ("train_file", "valid_file")] == [13, 2]
 
 
 def test_mace_ntk_copy_trains_on_its_recorded_split_then_fits_the_basis(tmp_path, monkeypatch):
@@ -688,12 +719,13 @@ def test_hippynn_refuses_an_unknown_stopping_key(tmp_path, pretrained):
     (dict(E0s="estimated"), "E0s is required"),
     (dict(learning_rate=-1), "learning_rate"),
     (dict(valid_size=0), "valid_size"),
+    (dict(valid_size=0.5, test_size=0.5), "sum to less than 1"),
     (dict(freeze="hipnn"), "freeze must be a list"),
     (dict(lora="yes"), "lora must be"),
     (dict(lora=True, lora_rank=0), "lora_rank"),
     (dict(lora=True, lora_alpha=0), "lora_alpha"),
     (dict(lora=True, lora_targets="hipnn"), "lora_targets"),
-], ids=["no_E0s", "mace_E0s", "learning_rate", "valid_size", "freeze_string", "lora", "lora_rank", "lora_alpha",
+], ids=["no_E0s", "mace_E0s", "learning_rate", "valid_size", "split_sum", "freeze_string", "lora", "lora_rank", "lora_alpha",
         "lora_targets"])
 def test_hippynn_refuses_mistakes(tmp_path, settings, message):
     from alframework.ml_interfaces.fine_tuning.hippynn import HippynnFineTuner
@@ -803,8 +835,12 @@ def test_hippynn_example_configuration_is_valid(tmp_path):
 
 @pytest.mark.parametrize("count", [3, 5], ids=["three", "five"])
 def test_hippynn_fine_tunes_a_small_first_round(tmp_path, pretrained, count):
-    """A 10% split of a few labels is empty, and so is 10% of their training split; both get at least one."""
-    member_dir = fine_tune_in_process(tmp_path, hippynn_tuner(pretrained), count=count)
+    """A 10% split of a few labels still holds out one each. Scoring 10% of the training split each epoch would
+    score none, so that stops with a clear error unless fraction_train_eval asks for more."""
+    with pytest.raises(ValueError, match="fraction_train_eval 0.1 selects none"):
+        fine_tune_in_process(tmp_path / "default", hippynn_tuner(pretrained), count=count)
+    tuner = hippynn_tuner(pretrained, controller_options={**QUICK, "fraction_train_eval": 1.0})
+    member_dir = fine_tune_in_process(tmp_path / "all", tuner, count=count)
     log = (member_dir / "training_log.txt").read_text()
     assert "Training complete" in log
 
@@ -1271,14 +1307,15 @@ def test_hippynn_fine_tune_prepares_single_member_ntk(tmp_path, pretrained, devi
     member = root / "model-00"
     assert fine_tuning.fine_tune_member(tuner.settings, [str(labels)], member, 0, device)
     manifest = json.loads((member / MANIFEST_FILE).read_text())
-    assert manifest["training_structure_count"] == 13
+    # 15 labels survive the force cut; 10% of them, rounded, is 2 each for validation and testing.
+    assert manifest["training_structure_count"] == 11
     assert 0 not in manifest["files"][0]["groups"][0]["rows"]
     fit_device = "cpu" if device == "cpu" else "cuda:0"
     assert f'"device": "{fit_device}"' in (member / "ntk_fit.log").read_text()
     evaluator = load_hippynn_ground_state_ntk(root, device, force_score="selected", ntk_engine="reverse",
                                               hippynn_kernel=False)
     estimator = evaluator.estimator
-    assert estimator.engine == "reverse" and estimator.training_structure_count == 13
+    assert estimator.engine == "reverse" and estimator.training_structure_count == 11
     assert estimator.device == torch.device(device) and evaluator.n_models == 1
     assert any(name.endswith("_lora_B") for name in estimator.adapter.live_parameters())
     name = "ntk_force_selected_max"

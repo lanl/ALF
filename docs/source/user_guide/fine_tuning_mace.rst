@@ -42,8 +42,12 @@ The sampler loads the copies for batched MD, with ``mlmd_trajectories_task`` as 
    * - ``learning_rate``, ``max_num_epochs``
      - MACE's ``lr`` and ``max_num_epochs``. Defaults, from MACE's recipe: 1e-3 and 6 for plain
        fine-tuning; 1e-4 and 20 with a ``replay_file``.
-   * - ``batch_size``, ``valid_fraction``
-     - MACE's ``batch_size`` and ``valid_fraction``. Defaults: 2 and 0.1.
+   * - ``batch_size``
+     - MACE's ``batch_size``. The default is 2.
+   * - ``valid_fraction``
+     - The fraction of labels each copy keeps aside for validation, 0.1 by default. ALF splits the
+       labels with the copy's seed, rounding to the nearest structure with at least one, as in
+       :doc:`ml_interfaces`, and passes MACE a training and a validation file.
    * - ``dtype``
      - Training precision, ``float64`` (the default) or ``float32``.
    * - ``freeze``
@@ -74,16 +78,15 @@ means the reference energies don't match the labels. For a foundation model with
 such as MACE-MH, ALF passes no head choice to ``mace_run_train``, so MACE's own default applies.
 
 Each ``models/model-NNNN/model-NN`` holds ``mace.model``, which sampling loads; ``train.xyz``, the
-labels it trained on as extended XYZ; and MACE's own ``train.log``, ``logs/``, ``results/``, and
-``checkpoints/``.
+round's labels as extended XYZ; ``train_split.xyz`` and ``valid_split.xyz``, the split MACE trained and
+validated on; and MACE's own ``train.log``, ``logs/``, ``results/``, and ``checkpoints/``.
 
 Single-Model NTK Acquisition
 ----------------------------
 
-Set ``fine_tune.n_models`` to ``1`` and supply an ``ntk`` block. ALF then splits each copy's labels
-into training and validation frames itself, with the copy's seed, and passes both files to MACE. It
-records the split in ``training_split.json``, and fits ``ntk_basis.npz`` on the training frames once
-training ends. Choose the two observation scales from reference errors on validation data.
+Set ``fine_tune.n_models`` to ``1`` and supply an ``ntk`` block. ALF then writes the copy's split as
+``ntk_train.xyz`` and ``ntk_valid.xyz``, records which frames each holds in ``training_split.json``,
+and fits ``ntk_basis.npz`` on the training frames once training ends. Choose the two observation scales from reference errors on validation data.
 
 ``parameters`` sets what the posterior covers. ``"readouts"`` linearizes the model in its readout
 layers, which is cheap even for a foundation model. After ordinary fine-tuning, where every weight

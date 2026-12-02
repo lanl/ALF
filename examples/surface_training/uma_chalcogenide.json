@@ -9,6 +9,6 @@
     "E0s": "foundation",
     "epochs": 10,
     "batch_size": 1,
-    "valid_fraction": 0.2
+    "valid_fraction": 0.1
   }
 }

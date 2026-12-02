@@ -1,4 +1,8 @@
-"""Train/validation/test splits that keep rare near-degenerate frames evenly represented.
+"""Train/validation/test splits, by one rule for every trainer.
+
+``valid_size`` and ``test_size`` are fractions of the whole dataset, so 0.1 and 0.1 hold out 10% each and
+train on 80%. :func:`split_counts` rounds each to the nearest frame, halves up, and keeps at least one frame
+in every split; :func:`random_split` draws the frames with a seed.
 
 A random split can leave the validation or test set short of the few frames where two states nearly
 cross, which are the frames excited-state dynamics depends on most. A gap-stratified split ranks the frames
@@ -11,23 +15,61 @@ import numpy as np
 SPLIT_METHODS = ("random", "gap_stratified")
 
 
+def check_split_fractions(valid_size, test_size):
+    """Raise unless ``valid_size`` is a positive fraction, ``test_size`` a fraction or 0, and they sum below 1."""
+    test_size, valid_size = float(test_size), float(valid_size)
+    if not (np.isfinite(test_size) and np.isfinite(valid_size) and 0 <= test_size < 1 and 0 < valid_size < 1
+            and test_size + valid_size < 1):
+        raise ValueError("valid_size must be a positive fraction, test_size a fraction or 0, and they must sum to "
+                         f"less than 1; got valid_size {valid_size} and test_size {test_size}.")
+    return valid_size, test_size
+
+
+def _nearest(value):
+    # The small margin keeps a product such as 0.15 * 10 = 1.4999999999999998 on the half it means.
+    return int(np.floor(value + 0.5 + 1e-9))
+
+
+def split_counts(count, *, test_size, valid_size):
+    """Return ``(n_train, n_valid, n_test)`` for ``count`` frames.
+
+    Each held-out size is its fraction of all ``count`` frames, rounded to the nearest frame (halves up), with
+    at least one frame. A ``test_size`` of 0 makes no test split, for a test set read from elsewhere.
+    """
+    valid_size, test_size = check_split_fractions(valid_size, test_size)
+    count = int(count)
+    needed = 3 if test_size else 2
+    if count < needed:
+        raise ValueError(f"Splitting needs at least {('two', 'three')[needed - 2]} frames, one for each split; "
+                         f"got {count}.")
+    n_test = min(count - 2, max(1, _nearest(test_size * count))) if test_size else 0
+    n_valid = min(count - n_test - 1, max(1, _nearest(valid_size * count)))
+    return count - n_valid - n_test, n_valid, n_test
+
+
+def random_split(count, *, test_size, valid_size, seed):
+    """Return sorted position arrays ``(train, valid, test)``, sized by :func:`split_counts`, drawn with ``seed``."""
+    _, n_valid, n_test = split_counts(count, test_size=test_size, valid_size=valid_size)
+    order = np.random.default_rng(seed).permutation(int(count))
+    parts = order[:n_test], order[n_test:n_test + n_valid], order[n_test + n_valid:]
+    test, valid, train = (np.sort(part) for part in parts)
+    return train, valid, test
+
+
 def gap_stratified_split(gaps, *, test_size, valid_size, bins=20, seed=0):
     """Return position arrays ``(train, valid, test)`` balanced on ``|gaps|``.
 
-    Round the requested fractions on the full dataset and reserve at least one frame for each set.
-    Allocate test frames across the gap bins first, then allocate validation frames across the remaining
-    frames. Cumulative rounding keeps the totals exact even when a bin is too small to hold all three sets.
+    The set sizes come from :func:`split_counts`. Allocate test frames across the gap bins first, then
+    allocate validation frames across the remaining frames. Cumulative rounding keeps the totals exact even
+    when a bin is too small to hold all three sets.
     """
     gaps = np.abs(np.asarray(gaps, dtype=float)).reshape(-1)
     if not np.isfinite(gaps).all():
         raise ValueError("Gap-stratified splitting needs finite gaps.")
-    if not (0 < test_size < 1 and 0 < valid_size < 1 and test_size + valid_size < 1):
-        raise ValueError("test_size and valid_size must be positive fractions that sum to less than 1.")
+    if not 0 < float(test_size):
+        raise ValueError("A gap-stratified split needs a test_size above 0.")
     count = len(gaps)
-    if count < 3:
-        raise ValueError("Gap-stratified splitting needs at least three frames.")
-    n_test = min(count - 2, max(1, round(test_size * count)))
-    n_valid = min(count - n_test - 1, max(1, round(valid_size * count)))
+    _, n_valid, n_test = split_counts(count, test_size=test_size, valid_size=valid_size)
     rng = np.random.default_rng(seed)
     order = rng.permutation(count)
     order = order[np.argsort(gaps[order], kind="stable")]

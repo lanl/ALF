@@ -356,6 +356,24 @@ class _PreparationTimer:
 HIPNN_ORDERS = {'scalar': 'Hipnn', 'vector': 'HipnnVec', 'quadradic': 'HipnnQuad', 'hiphop': 'HipHopnn'}
 
 
+def check_train_eval_fraction(n_train, fraction):
+    """Raise if ``fraction_train_eval`` selects no training frames.
+
+    HIPPYNN evaluates ``int(n_train * fraction)`` training frames each epoch, and fails with a bare IndexError
+    when that is zero.
+
+    Args:
+        n_train (int): Frames in the training split.
+        fraction (float): ``fraction_train_eval`` of the controller options.
+    """
+    fraction = float(fraction)
+    if not 0 < fraction <= 1:
+        raise ValueError(f'fraction_train_eval must be in (0, 1], got {fraction}')
+    if int(n_train * fraction) < 1:
+        raise ValueError(f'fraction_train_eval {fraction} selects none of the {n_train} training frames; label more '
+                         f'frames before training, or raise fraction_train_eval')
+
+
 def _hipnn_network_class(networks, hipnn_order):
     name = HIPNN_ORDERS.get(str(hipnn_order).lower())
     if name is None:
@@ -459,8 +477,8 @@ def train_HIPNN_model(model_dir,
         rbar_loss_weight (float): Weight of rbar in the loss.
         l2_reg_loss_weight (float): Weight of L2 regularization in the loss. Typically 1e-6.
         pairwise_inference_parameters (dict): Not currently used.
-        valid_size (float): Fraction of the data reserved for validation.
-        test_size (float): Fraction of the data reserved for testing, when ``h5_test_dir`` is None.
+        valid_size (float): Fraction of all the cleaned frames reserved for validation.
+        test_size (float): Fraction of all the cleaned frames reserved for testing, when ``h5_test_dir`` is None.
         plot_every (int): Generate plots every this many epochs.
         h5_test_dir (str): Optional directory containing a separate test set.
         learning_rate (float): Initial optimizer learning rate.
@@ -746,7 +764,8 @@ def train_HIPNN_model(model_dir,
                                    atom_keys=(coordinates_key, force_key, charges_key), read_workers=h5_read_workers,
                                    max_inflight_bytes=h5_read_max_inflight_bytes)
             prepared = _PreparationTimer()
-            database = ALFPyAniDirectoryDB(directory=h5_train_dir,files=shards,allow_unfound=True,quiet=False,seed=np.random.randint(1e9),inputs=None,targets=None,
+            split_seed = int(np.random.randint(1e9))
+            database = ALFPyAniDirectoryDB(directory=h5_train_dir,files=shards,allow_unfound=True,quiet=False,seed=split_seed,inputs=None,targets=None,
                                            record_frame_groups=record_ntk_training_split, **database_schema)
             prepared('reading the HDF5 data')
             
@@ -808,14 +827,18 @@ def train_HIPNN_model(model_dir,
             print("Array Shapes After Cleaning")
             print_arrays(database.arr_dict)
                         
-            database.make_random_split("valid",valid_size)
+            make_held_out_splits(database, valid_size=valid_size,
+                                 test_size=0 if h5_test_dir is not None else test_size, seed=split_seed)
             if not(h5_test_dir == None):
                 use_separate_test_set(database, h5_test_dir, db_info, database_schema, species_key, energy_key,
                                       quadrupole_key if electrostatics_flag else None)
             else:
-                database.make_random_split("test",test_size)
                 database.split_the_rest("train")
-            
+            if ensemble_training.validated_gpus_per_member(gpus_per_member) == 1:
+                # HIPPYNN's own training loop scores a fraction of the training split each epoch.
+                check_train_eval_fraction(len(database.splits['train']['indices']),
+                                          controller_options.get('fraction_train_eval', 0.1))
+
             prepared('splitting')
             #Compute E0 values based on linear regression and remove from system energies
             if henergy.module_kwargs["first_is_interacting"]:
@@ -949,6 +972,21 @@ def _ensemble_member_device(device_string, n_gpus):
     return 'cuda:0'
 
 
+def make_held_out_splits(database, *, valid_size, test_size, seed):
+    """Split ``database``'s unsplit frames into ``valid`` and, unless ``test_size`` is 0, ``test`` splits.
+
+    Each size is a fraction of all those frames (:func:`alframework.tools.splits.split_counts`). The caller
+    puts the rest in ``train``, or uses :func:`use_separate_test_set`.
+    """
+    import torch
+    from alframework.tools.splits import random_split
+    indices = np.asarray(database.arr_dict['indices'])
+    _, valid, test = random_split(len(indices), test_size=test_size, valid_size=valid_size, seed=seed)
+    for name, positions in (('test', test), ('valid', valid)):
+        if len(positions):
+            database.make_explicit_split(name, torch.as_tensor(indices[positions]))
+
+
 def use_separate_test_set(database, h5_test_dir, db_info, database_schema, species_key, energy_key,
                           quadrupole_key=None):
     """Train on all of ``database`` after its validation split, and test on the shards in ``h5_test_dir``.
@@ -1038,7 +1076,15 @@ def _single_node_training_devices(ML_config, gpus_per_node):
     return devices
 
 
-@alf_task('ML', declares=('h5_read_workers', 'h5_read_max_inflight_bytes'))
+def validate_ground_state_training_config(ML_config, master_config=None):
+    """Check the split fractions when ALF starts, rather than in every member after the data is read."""
+    from alframework.tools.splits import check_split_fractions
+    test_size = 0 if ML_config.get('h5_test_dir') is not None else ML_config.get('test_size', .1)
+    check_split_fractions(ML_config.get('valid_size', .1), test_size)
+
+
+@alf_task('ML', declares=('h5_read_workers', 'h5_read_max_inflight_bytes'),
+          validate_config=validate_ground_state_training_config)
 def train_HIPPYNN_ensemble_task(ML_config,h5_dir,model_path,current_training_id,gpus_per_node,remove_existing=False,h5_test_dir=None,
                                 h5_path=None,current_h5_id=None):
     """Train a ground-state ensemble on one node, one member per GPU.
@@ -2008,18 +2054,15 @@ def validate_filtered_split_capacity(
 ) -> None:
     """Fail before HIPPYNN attempts to create an empty data split."""
 
+    from alframework.tools.splits import split_counts
+
     count = int(structure_count)
-    test_count = int(float(test_size) * count)
-    remaining = count - test_count
-    adjusted_valid = float(valid_size) / (1.0 - float(test_size))
-    valid_count = int(adjusted_valid * remaining)
-    train_count = remaining - valid_count
-    if min(test_count, valid_count, train_count) < 1:
+    if count < 3:
         raise ValueError(
             "Excited-state filtering left too few structures for nonempty "
-            f"train/valid/test splits: {count} survivors produce "
-            f"train={train_count}, valid={valid_count}, test={test_count}."
+            f"train/valid/test splits: {count} survivors, and the splits need 3."
         )
+    split_counts(count, test_size=test_size, valid_size=valid_size)
 
 
 def filter_mixed_excited_state_arrays(arrays, state_table, frames, *, species_key, **options):
@@ -2517,12 +2560,12 @@ def train_single_excited_state_model(
             )
             database.inputs, database.targets = db_info['inputs'], db_info['targets']
             database.arr_dict = {key: torch.as_tensor(value) for key, value in arrays.items()}
-            from alframework.tools.splits import frame_gaps, gap_stratified_split, split_settings
+            from alframework.tools.splits import frame_gaps, gap_stratified_split, random_split, split_settings
             split = split_settings(config.get('split'), len(state_table))
             test_size, valid_size = float(config.get('test_size', .1)), float(config.get('valid_size', .1))
             retained = arrays['indices'].tolist()
             database.restarter.args = (database.directory, database.inputs, database.targets)
-            database.restarter.kwargs.update(retained_indices=retained, test_size=test_size, valid_size=valid_size)
+            database.restarter.kwargs.update(retained_indices=retained)
             if split['method'] == 'gap_stratified':
                 energies = {int(row['state']): arrays[str(row['energy_db_name'])].reshape(-1) for row in state_table}
                 parts = gap_stratified_split(frame_gaps(energies, split['pairs']), test_size=test_size,
@@ -2530,16 +2573,18 @@ def train_single_excited_state_model(
                 if min(len(part) for part in parts) < 1:
                     raise ValueError('The gap-stratified split left an empty train, valid, or test set; use fewer bins '
                                      'or more data.')
-                _, valid_positions, test_positions = parts
-                database.apply_split_indices({'test': arrays['indices'][test_positions],
-                                              'valid': arrays['indices'][valid_positions]})
             else:
-                database.make_trainvalidtest_split(test_size=test_size, valid_size=valid_size)
+                parts = random_split(len(retained), test_size=test_size, valid_size=valid_size, seed=seed)
+            _, valid_positions, test_positions = parts
+            # Explicit indices, so a checkpoint restart replays this split exactly.
+            database.apply_split_indices({'test': arrays['indices'][test_positions],
+                                          'valid': arrays['indices'][valid_positions]})
             split_indices = {name: split_part['indices'].tolist() for name, split_part in database.splits.items()}
-            fraction = float((config.get('controller_options') or {}).get('fraction_train_eval',
-                                                                         config.get('fraction_train_eval', .1)))
-            if not 0 < fraction <= 1 or int(len(split_indices['train']) * fraction) < 1:
-                raise ValueError('fraction_train_eval selects no training frames; increase it for this small dataset')
+            if ensemble_training.validated_gpus_per_member(config.get('gpus_per_member', 1)) == 1:
+                # HIPPYNN's own training loop scores a fraction of the training split each epoch.
+                check_train_eval_fraction(len(split_indices['train']),
+                                          (config.get('controller_options') or {}).get(
+                                              'fraction_train_eval', config.get('fraction_train_eval', .1)))
             manifest = dict(files=data_summary['files'], frames=data_summary['frames'],
                             retained_indices=retained, splits=split_indices, split_method=split,
                             filtered_indices=sorted(set(range(data_summary['n_structures_before_filtering'])) - set(retained)))
@@ -2980,7 +3025,8 @@ def _member_layout(ML_config):
 
 
 @alf_join_task('ML', declares=('shared_training_data', 'stream_final_evaluation', 'h5_read_workers',
-                                 'h5_read_max_inflight_bytes'), member_layout=_member_layout)
+                                 'h5_read_max_inflight_bytes'), member_layout=_member_layout,
+               validate_config=validate_ground_state_training_config)
 def train_HIPPYNN_ensemble_multinode_task(ML_config, h5_dir, model_path, current_training_id, gpus_per_node,
                                           member_retries=1, h5_path=None, current_h5_id=None):
     """Train a ground-state ensemble with one app per member, so it can span any number of nodes.

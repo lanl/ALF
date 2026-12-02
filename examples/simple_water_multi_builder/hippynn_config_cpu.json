@@ -19,8 +19,8 @@
     "sensitivity_type": "inverse",
     "resnet": true
   },
-  "valid_size": 0.2,
-  "test_size": 0.2,
+  "valid_size": 0.1,
+  "test_size": 0.1,
   "learning_rate": 0.001,
   "controller_options": {
     "batch_size": 4,

@@ -525,6 +525,25 @@ METADATA_FILES = ('per_trajectory', 'per_task', 'none')
 META_DIR_LAYOUTS = ('per_task', 'flat')
 
 
+def _write_rejected_metadata(rejected, sampler_config, bundle_dir):
+    """Write the metadata files of trajectories a screen rejected before dynamics, as ``_record`` writes the others,
+    so trajectory summaries count them. ``"per_task"`` puts them in a bundle of their own."""
+    if not rejected:
+        return
+    files, _ = metadata_settings(sampler_config)
+    meta_dir = sampler_config.get('meta_dir')
+    if files == 'per_trajectory' and meta_dir is not None:
+        for molecule in rejected:
+            with open(meta_dir + "/metadata-" + molecule.get_moleculeid() + '.p', "wb") as handle:
+                pkl.dump(molecule.get_metadata(), handle)
+    bundle_dir = meta_dir if bundle_dir is None else bundle_dir
+    if files == 'per_task' and bundle_dir is not None:
+        name = 'metadata-task-' + rejected[0].get_moleculeid() + '.p'
+        with open(os.path.join(bundle_dir, name), 'wb') as handle:
+            pkl.dump([dict(molecule.get_metadata(), moleculeid=molecule.get_moleculeid()) for molecule in rejected],
+                     handle)
+
+
 def metadata_settings(sampler_config):
     """``(metadata_files, meta_dir_layout)``, checked: what a task writes to ``meta_dir``, and where.
 
@@ -617,6 +636,11 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
                                for hook in ('observe_uncertainty_batch', 'observe_uncertainty'))
         if not has_observations or states is not None or (driver['engine'] == 'ase' and engine_class is None):
             raise ValueError("Adaptive NTK needs a ground-state packed evaluator that reports energy_ntk rows.")
+        if not getattr(models, 'reports_energy_ntk', True):
+            raise ValueError("Adaptive NTK needs an energy-only basis, but this evaluator's basis is fitted on forces "
+                             "(such as load_mace_ntk, load_uma_ntk or load_hippynn_ground_state_ntk). Return "
+                             "NTKPackedEvaluator(EnergyNTK.from_basis(...)) from the batched_calculator loader; see "
+                             "Adaptive Energy NTK Selection in the acquisition guide.")
     require_members(models, sampler_config)
     from alframework.tools.molecular_topology import load_reference_topologies, validate_fixed_topology, topology_metadata
     from alframework.tools.molecules import MOLECULE_ID
@@ -675,6 +699,9 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         surface_checks = valid_surface_checks if any(check is not None for check in valid_surface_checks) else None
     for molecule in original_molecules:
         molecule.update_metadata(dict(sampling_initial_active_width=len(molecule_objects)))
+    _write_rejected_metadata([molecule for molecule in original_molecules
+                              if not any(molecule is kept for kept in molecule_objects)],
+                             sampler_config, bundle_dir)
     if not molecule_objects:
         if audit is not None:audit.write()
         for molecule in original_molecules:

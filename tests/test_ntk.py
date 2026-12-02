@@ -1281,3 +1281,17 @@ def test_uma_ntk_refuses_periodic_structures_for_omol(uma_models):
 
     with pytest.raises(ValueError, match='omol supports nonperiodic molecules'):
         load_uma_ntk(uma_models['omol'], device='cpu').evaluate(*uma_inputs(copper_slab()))
+
+
+@pytest.mark.parametrize("copy_of", ["with_ridge", "to"])
+def test_a_posterior_copy_has_its_own_information_matrix(copy_of):
+    import torch
+    from alframework.ml_interfaces.ntk.posterior import Posterior
+
+    original = Posterior(3)
+    original.add(torch.eye(3, dtype=torch.float64), 1.0, "energy")
+    original.finalize(ridge=1e-3)
+    before = original.information.clone()
+    other = original.with_ridge(1e-2) if copy_of == "with_ridge" else original.to()
+    other.add(torch.ones(1, 3, dtype=torch.float64), 1.0, "energy")
+    torch.testing.assert_close(original.information, before)

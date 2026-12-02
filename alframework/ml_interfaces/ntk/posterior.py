@@ -23,6 +23,7 @@ class Posterior:
         self.counts = Counter()
         self.ridge = None
         self._factor = None
+        self._shared = False
 
     @property
     def device(self):
@@ -39,6 +40,8 @@ class Posterior:
         flat = rows.reshape(-1, self.width) / scale
         if not torch.isfinite(flat).all():
             raise FloatingPointError(f"Nonfinite {kind} NTK rows.")
+        if getattr(self, '_shared', False):  # A with_ridge() or to() copy shares the matrix until one adds rows.
+            self.information, self._shared = self.information.clone(), False
         self.information.addmm_(flat.T, flat)
         self.counts[kind] += len(flat)
         self._factor = None
@@ -66,12 +69,15 @@ class Posterior:
         """The same information matrix with another ridge."""
         other = Posterior(self.width, device=self.device, dtype=self.dtype)
         other.information = self.information
+        other._shared = self._shared = True
         other.counts = Counter(self.counts)
         return other.finalize(ridge=ridge)
 
     def to(self, device=None, dtype=None):
         other = Posterior(self.width, device=device or self.device, dtype=dtype or self.dtype)
         other.information = self.information.to(device=other.device, dtype=other.dtype)
+        if other.information is self.information:
+            other._shared = self._shared = True
         other.counts = Counter(self.counts)
         return other.finalize(ridge=self.ridge)
 

@@ -184,6 +184,21 @@ def test_initial_rejection_happens_before_engine_construction(positions):
     assert metadata['acquisition_candidates'] == []
 
 
+@pytest.mark.parametrize('files', ['per_trajectory', 'per_task'])
+def test_an_initial_rejection_writes_its_metadata_file(tmp_path, files):
+    """Rejections before dynamics are counted in the trajectory files, as the others are."""
+    import pickle
+
+    molecule = slab('invalid')
+    split_first_ligand(molecule.get_atoms())
+    config = dict(SAMPLER, meta_dir=str(tmp_path), meta_dir_layout='flat', metadata_files=files)
+    sample_trajectories([molecule], zero_force_models(6), config, engine_class=lambda *a, **k: pytest.fail())
+    [written] = tmp_path.glob('metadata-*.p')
+    record = pickle.loads(written.read_bytes())
+    record = record[0] if files == 'per_task' else record
+    assert (record['trajectory_outcome'], record['screen_reject_reason']) == ('rejected', 'adsorbate_fragmentation')
+
+
 class StretchOneLigand(ASEEngine):
     """Splits trajectory 0's first ligand from step 3, and lifts trajectory 1's ligands at step 3."""
 

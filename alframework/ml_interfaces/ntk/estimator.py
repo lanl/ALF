@@ -432,6 +432,12 @@ class NTKPackedEvaluator:
                 raise ValueError("Force diagnostics require a force-fitted estimator on the same model, "
                                  "device, and dtype as an energy-only estimator.")
 
+    @property
+    def reports_energy_ntk(self):
+        """Whether :meth:`observe_uncertainty` reports the ``energy_ntk`` row adaptive selection needs: only an
+        energy-only (AdaptNTK) estimator of one state does."""
+        return self.estimator.energy_only and self.n_states == 1
+
     @torch.inference_mode(False)
     def evaluate(self, numbers, positions, cells, pbc, counts):
         """Return ``[1, systems]`` energies and ``[1, atoms, 3]`` forces of the selected state, unscored."""
@@ -461,7 +467,7 @@ class NTKPackedEvaluator:
         """Return scores, and any energy row or atom diagnostics, for one structure."""
         estimator = self.estimator
         periodic = bool(torch.as_tensor(pbc).any())
-        if estimator.energy_only and self.n_states == 1:
+        if self.reports_energy_ntk:
             payload = estimator.candidate_features(numbers, positions, pbc, cell if periodic else None,
                                                    state=self.selected_state)
             row = payload["row"].astype(np.float64, copy=False)
@@ -502,6 +508,9 @@ class NTKPackedEvaluator:
 
 class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
     """Ordinary one-member dynamics with NTK acquisition checks."""
+
+    # Its basis is fitted on forces, so its energy rows don't fit adaptive selection's energy-only information.
+    reports_energy_ntk = False
 
     def __init__(self, estimator, inference=None, *, force_score="projected", force_probes=8, energy_score=False):
         super().__init__(estimator)

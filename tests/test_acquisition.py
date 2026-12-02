@@ -522,3 +522,28 @@ def test_adaptive_ntk_cap_keeps_the_best_initial_scores():
     pool = [dict(ntk_candidate(i, [i]), ranking_score=3 - i) for i in range(3)]
     # The cap is independent of k and of a scalar used for eligibility.
     assert [item["step"] for item in _prune(pool, settings["selection"])] == [2, 1]
+
+
+def test_adaptive_ntk_refuses_an_evaluator_whose_basis_is_fitted_on_forces():
+    """The bundled ground-state NTK loaders fit on forces; adaptive selection needs energy-only rows."""
+    from alframework.samplers.batched_mlmd import sample_trajectories
+    from alframework.tools.molecules import MoleculesObject
+    from tests.helpers.molecules import WATER
+
+    class ForceFitted:
+        n_models = 1
+        reports_energy_ntk = False
+
+        def observe_uncertainty(self, *arguments):
+            raise AssertionError("refused before sampling")
+
+    config = {"driver": {"engine": "torchsim"}, "dt": 0.25, "maxt": 0.002, "Ncheck": 2,
+              "acquisition": {"terms": {"check": {"uncertainty": "ntk_energy", "cutoff": 0.2}},
+                              "eligibility": ["check"], "strategy": "largest",
+                              "trajectory_policy": "continue",
+                              "selection": dict(ADAPTIVE_COHORT, max_candidates_per_trajectory=2)}}
+    with pytest.raises(ValueError, match="needs an energy-only basis.*load_mace_ntk"):
+        sample_trajectories([MoleculesObject(WATER.copy(), "mol-0000-0000000000")], ForceFitted(), config,
+                            device="cpu")
+    from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator
+    assert GroundStateNTKPackedEvaluator.reports_energy_ntk is False

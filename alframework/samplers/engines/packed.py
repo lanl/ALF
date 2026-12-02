@@ -148,6 +148,8 @@ class PackedMLMDEngine:
         self._host = self._distances = None
         self._observed_scores = None
         self._force_atom_indices = None
+        # Systems whose cell was scaled since the last evaluation, and systems the last one found non-finite.
+        self._scaled, self._nonfinite = set(), set()
         self._evaluate()
 
     # -- packed layout ---------------------------------------------------------------------------
@@ -165,6 +167,8 @@ class PackedMLMDEngine:
         for index in indices:
             self._sync(index)
             self._atoms[index].set_constraint(self._constraints[index])
+            self._scaled.discard(index)
+            self._nonfinite.discard(index)
             if self._observed_scores is not None:
                 self._observed_scores.pop(index, None)
         keep = [row for row, index in enumerate(self._rows) if index not in set(indices)]
@@ -230,6 +234,7 @@ class PackedMLMDEngine:
             getattr(self.evaluator, 'last_atomic_uncertainty', None), self._counts)
         self._host = self._distances = None
         self._stale = False
+        self._scaled = set()
         energy, force = energies.mean(0), forces.mean(0)
         if self._gap_seeking:
             self._apply_gap_seeking(energy, force)
@@ -339,7 +344,15 @@ class PackedMLMDEngine:
         if not self._rows:
             return failures
         try:
-            if self._stale:
+            # Systems an observation found non-finite fail here, as they do in a step.
+            bad = [index for index in self._nonfinite if index in self._position]
+            self._nonfinite = set()
+            if bad:
+                failures.update({index: FloatingPointError("non-finite ensemble prediction") for index in bad})
+                self._drop(bad)
+            if not self._rows:
+                return failures
+            if self._stale or self._scaled:
                 bad = self._evaluate()
                 if bad:
                     failures.update({index: FloatingPointError("non-finite ensemble prediction") for index in bad})
@@ -406,8 +419,11 @@ class PackedMLMDEngine:
         return self._observed_scores[index]
 
     def _observe(self, index, *, score_uncertainty):
-        if self._stale:
-            self._evaluate()
+        # A scaled cell changes only its own system's prediction, so the others keep theirs until the next step.
+        if self._stale or index in self._scaled:
+            self._nonfinite.update(self._evaluate())
+        if index in self._nonfinite:
+            raise FloatingPointError("non-finite ensemble prediction")
         batched = score_uncertainty and callable(getattr(self.evaluator, 'observe_uncertainty_batch', None))
         observation = self._batched_scores(index) if batched else None
         host = self._host_arrays()
@@ -471,7 +487,7 @@ class PackedMLMDEngine:
         self._host = self._distances = None
         if self._observed_scores is not None:
             self._observed_scores.pop(index, None)
-        self._stale = True
+        self._scaled.add(index)
 
     def finish(self, index):
         if index in self._position:

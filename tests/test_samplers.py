@@ -445,3 +445,32 @@ def test_final_frame_selection_needs_the_batched_sampler():
     with pytest.raises(ValueError, match="requires the batched sampler"):
         mlmd_sampling(MoleculesObject(atoms, "frame"), MLMD_calculator(models, well_params=None), **config,
                       acquisition={"selection": {"mode": "final_frame"}})
+
+
+def test_mlmd_sampling_takes_its_settings_by_keyword():
+    """main took Escut and Fscut fifth and sixth; an old positional call now fails instead of binding wrong values."""
+    with pytest.raises(TypeError, match="positional"):
+        mlmd_sampling(None, None, 0.5, 1.0, 0.1, 0.2, 10, 0, 1, 300, 300, None, None, None)
+
+
+def test_a_task_that_skips_its_trajectory_file_leaves_the_shared_config_alone(monkeypatch):
+    """Tasks in one thread pool share sampler_config; one task's draw must not turn off files for the next."""
+    from alframework.samplers import mlmd_sampling as module
+
+    seen = []
+
+    def sampled(molecule_object, trajectory_interval=None):  # build_input_dict fills these by name.
+        seen.append(trajectory_interval)
+
+    monkeypatch.setattr(module, "load_module_from_config", lambda *args: lambda path, device: [])
+    monkeypatch.setattr(module, "MLMD_calculator", lambda calculators, **options: None)
+    monkeypatch.setattr(module, "mlmd_sampling", sampled)
+    monkeypatch.setattr(module, "use_device", lambda device: "cpu")
+    monkeypatch.setattr(module, "sampling_device", lambda config, gpus: "cpu")
+    config = {"amp_temp": [0, 0], "per_temp": [1, 1], "srt_temp": [300, 300], "end_temp": [300, 300],
+              "amp_dens": None, "per_dens": None, "end_dens": None, "ase_calculator": "unused",
+              "MLMD_calculator_options": {}, "trajectory_frequency": 0, "trajectory_interval": 5,
+              "dt": 0.5, "maxt": 1.0, "Ncheck": 10}
+    module.simple_mlmd_sampling_task.func(MoleculesObject(Atoms("H2", positions=[[0, 0, 0], [0.74, 0, 0]]), "m"),
+                                          config, "models/{}", 0, 0)
+    assert seen == [None] and config["trajectory_interval"] == 5

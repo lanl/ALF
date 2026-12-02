@@ -380,7 +380,10 @@ Publish the checkpoint and its basis together to the ALF workers. In the
 ``batched_calculator`` loader, load the same energy graph, then return
 ``NTKPackedEvaluator(EnergyNTK.from_basis(energy_graph, basis_path, device=device))``.
 The loader checks the model and sketch against the saved basis. A cohort uses
-one immutable basis. The basis stores the precision used for scoring, so fit
+one immutable basis. The selector needs this energy-only basis: the bundled
+ground-state loaders (``load_mace_ntk``, ``load_uma_ntk`` and
+``load_hippynn_ground_state_ntk``) fit theirs on forces, so ALF refuses them for
+``adaptive_ntk`` at startup. The basis stores the precision used for scoring, so fit
 in the precision you intend to deploy. The graph contract and precision
 defaults are those of the NTK estimator in :doc:`uncertainty_sources`. To retain per-atom force diagnostics, also
 pass an ``EnergyForceNTK`` for the same checkpoint, device, and dtype as

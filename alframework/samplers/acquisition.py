@@ -192,8 +192,9 @@ def selected_force_diagnostics(signals, sources, indices, *, member_forces=None,
 
 SINGLE_MEMBER = ("{what} has one member, so no spread, but this run's acquisition reads the ensemble's spread "
                  "(the default energy and force terms, Escut and Fscut, or another built-in term). Train two or more "
-                 "members, or choose frames by the model's own uncertainty: name it in acquisition.terms "
-                 "and use only those terms in acquisition.eligibility.")
+                 "members, or choose frames by the model's own uncertainty: name it in acquisition.terms, "
+                 "use only those terms in acquisition.eligibility, and set acquisition.strategy to "
+                 "\"largest\" (the default strategy, \"uncertainty\", reads the spread too).")
 
 
 def member_count(models):

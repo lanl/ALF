@@ -843,3 +843,49 @@ def test_a_missing_vesin_names_the_extra(monkeypatch):
     monkeypatch.setitem(sys.modules, "vesin", None)
     with pytest.raises(ValueError, match="vesin extra"):
         neighbor_search("vesin")
+
+
+class _NonFiniteWhenSwollen(Tether):
+    """A tether whose energy is non-finite once its cell is larger than 10.5 Å."""
+
+    def calculate(self, atoms=None, properties=("energy",), system_changes=all_changes):
+        super().calculate(atoms, properties, system_changes)
+        if atoms.cell.lengths()[0] > 10.5:
+            self.results = {"energy": float("nan"), "forces": np.full_like(self.results["forces"], np.nan)}
+
+
+def _boxed_waters(count):
+    waters = []
+    for _ in range(count):
+        water = Atoms("OH2", positions=[[5, 5, 5], [5.96, 5, 5], [4.76, 5.93, 5]], cell=[10, 10, 10], pbc=True)
+        waters.append(water)
+    return waters
+
+
+def test_scaling_one_cell_re_evaluates_only_when_that_system_is_observed(engine_name):
+    engine = engine_class(engine_name)(_boxed_waters(3), [Tether(1.)], .5, [300.] * 3,
+                                       [np.random.RandomState(i) for i in range(3)])
+    calls, evaluate = [], engine.evaluator.evaluate
+
+    def counting(*arguments):
+        calls.append(1)
+        return evaluate(*arguments)
+
+    engine.evaluator.evaluate = counting
+    for index in range(3):  # As the sampler does: observe each trajectory, then scale its cell.
+        engine.observe(index)
+        engine.scale_cell(index, 1.01)
+    assert len(calls) == 0, "the others keep their predictions; the next step refreshes the scaled ones"
+    engine.observe(2)
+    assert len(calls) == 1
+
+
+def test_a_scaled_system_that_turns_non_finite_fails_alone(engine_name):
+    engine = engine_class(engine_name)(_boxed_waters(2), [_NonFiniteWhenSwollen(1.)], .5, [300.] * 2,
+                                       [np.random.RandomState(i) for i in range(2)])
+    engine.scale_cell(0, 1.1)
+    with pytest.raises(FloatingPointError, match="non-finite"):
+        engine.observe(0)
+    engine.observe(1)
+    failures = engine.step([0, 1], 1)
+    assert set(failures) == {0} and isinstance(failures[0], FloatingPointError)

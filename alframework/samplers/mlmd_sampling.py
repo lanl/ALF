@@ -21,7 +21,9 @@ from alframework.tools.velocities import initialize_velocities, kinetic_temperat
 
 #For now I will take a dictionary with all sample parameters.
 #We may want to make this explicit. Ying Wai, what do you think? 
-def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, Ncheck, Tamp, Tper, Tsrt, Tend, Ramp, Rper,
+# Everything after maxt is keyword-only: main took Escut and Fscut fifth and sixth, so an old positional call
+# would otherwise bind its values to the wrong settings without an error.
+def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tper, Tsrt, Tend, Ramp, Rper,
                   Rend, meta_dir=None, use_potential_specific_code=None, trajectory_interval=None, distcut=1.2, min_time=0,
                   velocity_initialization='preserve', random_seed=None, initial_velocity_temperature_K=None,
                   Escut=None, Fscut=None, acquisition=None):
@@ -319,9 +321,9 @@ def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, curre
             raise ValueError('Sampling with FixAtoms requires translate_to_center=false.')
         molecule_object.atoms.set_positions(molecule_object.atoms.get_positions() - molecule_object.atoms.get_center_of_mass())
     
-    # build_input_dict will check for trajectory_frequency from feed_parameters first.
+    # build_input_dict reads feed_parameters first, so this task's draw stays out of the shared sampler_config.
     if np.random.rand() > sampler_config.get('trajectory_frequency', 0):
-        sampler_config['trajectory_interval'] = None  
+        feed_parameters['trajectory_interval'] = None
     
     feed_parameters['molecule_object'] = molecule_object
     feed_parameters['ase_calculator'] = ase_calculator

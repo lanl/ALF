@@ -63,7 +63,7 @@ def test_uses_spread_says_whether_a_run_needs_two_members(config, spread):
     assert uses_spread(config) is spread
     one = [PairSpringCalculator(3.5)]
     if spread:
-        with pytest.raises(ValueError, match="has one member, so no spread"):
+        with pytest.raises(ValueError, match=r"has one member, so no spread.*strategy to \"largest\""):
             require_members(one, config)
     else:
         require_members(one, config)

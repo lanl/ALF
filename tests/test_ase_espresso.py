@@ -96,3 +96,20 @@ def test_profile_and_k_point_settings_need_a_calculator_that_uses_them():
         interface.validate_ase_config(dict(EMT_CONFIG, profile={"pseudo_dir": "p"}))
     with pytest.raises(ValueError, match="give other calculators their k-points"):
         interface.validate_ase_config(dict(EMT_CONFIG, kpoint_spacing_A_inv=0.3))
+
+
+def test_a_workflow_stage_runs_quantum_espresso_with_its_profile_and_spacing(tmp_path):
+    from alframework.qm_interfaces.ase.workflow import label_workflow, validate_ase_workflow_config
+
+    stage = dict(config(tmp_path, kpoint_spacing_A_inv=0.5), name="scf")
+    workflow = {"stages": [stage]}
+    validate_ase_workflow_config(workflow, {"properties_list": PROPERTIES})
+    obj = label_workflow(fe2h(), workflow, str(tmp_path / "scratch"), PROPERTIES)
+    assert obj.check_convergence(), obj.metadata
+    assert "K_POINTS automatic\n5 5 5  0 0 0" in (tmp_path / "scratch" / "fe2h" / "scf" / "espresso.pwi").read_text()
+    assert obj.metadata["label_source"]["stages"][0]["kpoint_spacing_A_inv"] == 0.5
+    # Repeats must share their spacing to be averaged.
+    repeats = {"stages": [dict(stage, name="a"), dict(stage, name="b", kpoint_spacing_A_inv=0.3)],
+               "result_mode": "mean_if_agree", "agreement": {"energy": 1e-3, "forces": 1e-3}}
+    with pytest.raises(ValueError, match="identical"):
+        validate_ase_workflow_config(repeats, {"properties_list": PROPERTIES})

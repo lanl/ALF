@@ -47,6 +47,9 @@ def validate_pyscf_properties(properties_list, *, nroots):
     if STRESS_KEY in properties_list:
         if str(properties_list[STRESS_KEY][1]).lower() != "system":
             raise ValueError("properties_list['stress'] must be a system property.")
+        if nroots:
+            raise ValueError("Stress comes from periodic ground states, and excited states (nroots) are molecular; "
+                             "drop stress from properties_list or set nroots to 0.")
         known.add(STRESS_KEY)
     unknown = sorted(set(properties_list) - known)
     if unknown:
@@ -85,6 +88,8 @@ def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_co
     start = time.time()
     device = None
     calculator = None
+    from alframework.qm_interfaces.pyscf.calculator import backend_name
+    backend = backend_name(dict(QM_config or {}).get("backend", "cpu"))
     try:
         options = validate_pyscf_config(QM_config, {"properties_list": properties_list})
         states, gaps, want_stress = validate_pyscf_properties(properties_list, nroots=options["nroots"])
@@ -112,7 +117,7 @@ def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_co
     except Exception as exc:
         molecule_object.set_converged_flag(False)
         molecule_object.update_metadata({
-            "qm_backend": "pyscf", "qm_error": f"{type(exc).__name__}: {exc}", "qm_error_type": type(exc).__name__,
+            "qm_backend": backend, "qm_error": f"{type(exc).__name__}: {exc}", "qm_error_type": type(exc).__name__,
             "qm_failed_stage": str(getattr(exc, "stage", "configuration")),
             "qm_elapsed_seconds": time.time() - start,
             **({"qm_failed_states": list(exc.failed_states)} if getattr(exc, "failed_states", None) else {}),

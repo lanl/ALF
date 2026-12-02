@@ -342,7 +342,8 @@ Several ASE Calculations On One Geometry
 
 ``alframework.qm_interfaces.ase.workflow.ase_workflow_task`` takes the same arguments as
 ``ase_calculator_task`` and runs a list of stages, each an ASE configuration as above with a ``name``, in
-one QM worker:
+one QM worker. A Quantum ESPRESSO stage takes its ``profile`` and ``kpoint_spacing_A_inv`` as the single-step
+task does:
 
 .. code-block:: json
 
@@ -908,7 +909,10 @@ must select ``"mode": "native"``:
 
 PySEQM reports energies in eV and forces in eV/Angstrom. It doesn't support
 periodic systems, and a molecule's ``charge`` and ``mult`` come from its metadata.
-A molecule whose SCF doesn't converge is marked unconverged, and the rest of the
+A batch holding an open-shell molecule (``mult`` other than 1) runs unrestricted,
+with PySEQM's ``UHF``, unless ``pyseqm_parameters`` sets ``UHF`` itself; without it
+PySEQM ignores ``mult``. A molecule whose SCF doesn't converge, or that can't be
+labeled at all, such as a periodic one, is marked unconverged, and the rest of the
 batch is kept.
 
 Foundation-Model Teachers

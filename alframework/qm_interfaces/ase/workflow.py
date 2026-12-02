@@ -24,10 +24,13 @@ from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.tasks import alf_task
 from .generic import (ERROR_KEYS, _calculator_options, _configuration, _remove_scratch, fresh_scratch_directory,
                       label_one, molecule_directory, remove_scratch_directory)
+from .kpoints import CELL_SPACING
 
 WORKFLOW_FIELDS = {'stages', 'result_mode', 'agreement', 'batching', 'remove_scratch_on_success'}
 STAGE_CONTROLS = {'name', 'properties', 'inputs_from_stages'}
-STAGE_FIELDS = STAGE_CONTROLS | {'ASE_calculator', 'QM_run_command', 'input', 'initial_magnetic_moments'}
+# A stage takes the single-step task's calculator settings, including Quantum ESPRESSO's profile and k-point spacing.
+STAGE_FIELDS = STAGE_CONTROLS | {'ASE_calculator', 'QM_run_command', 'input', 'initial_magnetic_moments', 'profile',
+                                 CELL_SPACING}
 RESULT_MODES = ('last', 'mean_if_agree')
 # Stage names become directory names.
 STAGE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]*')
@@ -113,7 +116,9 @@ def _stage(stage, names, properties, mode, final):
     selected = _stage_properties(stage, properties, mode, final)
     inputs = _stage_inputs(stage, names, mode)
     settings = deepcopy({key: value for key, value in stage.items() if key not in STAGE_CONTROLS})
-    return _Stage(name, settings, selected, inputs), _configuration(settings, selected)
+    # Repeats must also share their k-point spacing and profile, which the calculator options leave out.
+    identity = (_configuration(settings, selected), settings.get(CELL_SPACING), deepcopy(settings.get('profile')))
+    return _Stage(name, settings, selected, inputs), identity
 
 
 def _check_repeats(stages, identities, properties, tolerances):
@@ -205,6 +210,8 @@ def _workflow_label_source(stages, mode, tolerances):
                   'input': deepcopy(_calculator_options(spec.settings))}
         if 'initial_magnetic_moments' in spec.settings:
             record['initial_magnetic_moments'] = deepcopy(spec.settings['initial_magnetic_moments'])
+        if spec.settings.get(CELL_SPACING) is not None:
+            record[CELL_SPACING] = spec.settings[CELL_SPACING]
         if spec.properties is not None:
             record['properties'] = list(spec.properties)
         if spec.inputs:

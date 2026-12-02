@@ -45,6 +45,8 @@ class ScriptedTeacher:
             raise RuntimeError("unsupported structure")
         energies = [self.options.get("energy", -1.0) * len(atoms) for atoms in atoms_list]
         forces = [np.full((len(atoms), 3), self.options.get("force", 0.1)) for atoms in atoms_list]
+        if self.options.get("drop_last") and len(atoms_list) > 1:
+            energies, forces = energies[:-1], forces[:-1]
         return energies, forces
 
 

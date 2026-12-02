@@ -57,6 +57,23 @@ DEFAULT_SETTINGS = {
 }
 
 
+def backend_name(backend):
+    """The ``qm_backend`` a label records for a ``backend`` setting."""
+    return "pyscf" if backend == "cpu" else "gpu4pyscf"
+
+
+def _is_hybrid(xc):
+    """Whether ``xc`` is a hybrid functional, or ``None`` where PySCF isn't installed (as on a coordinator)."""
+    try:
+        from pyscf.dft.libxc import is_hybrid_xc
+    except ImportError:
+        return None
+    try:
+        return bool(is_hybrid_xc(xc))
+    except Exception:  # A name libxc doesn't know fails at the calculation, with PySCF's own message.
+        return None
+
+
 def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
     """Return complete, checked settings for ``PySCFCalculator`` and ``pyscf_task``."""
     if settings is not None and not isinstance(settings, dict):
@@ -84,6 +101,11 @@ def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
     options["verbosity"] = _integer(options["verbosity"], name="verbosity", minimum=0)
     if options["max_memory_mb"] is not None:
         options["max_memory_mb"] = _positive_float(options["max_memory_mb"], name="max_memory_mb")
+    if options["auxbasis"] is not None and not options["density_fit"]:
+        raise ValueError("auxbasis requires density_fit=true.")
+    if options["nroots"] > 0 and options["multiplicity"] != 1:
+        raise ValueError("Excited states (nroots) are available for singlets only (RKS/TDA); set multiplicity "
+                         "to 1, or nroots to 0.")
     if options["backend"] == "cpu" and options["nroots"] > 0 and options["density_fit"]:
         raise ValueError("PySCF on the CPU has no excited-state forces with density fitting; "
                          "set density_fit to false, or use backend 'gpu'.")
@@ -106,6 +128,9 @@ def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
             periodic[key] = _positive_float(periodic[key], name=f"periodic.{key}")
     if periodic["df"] == "multigrid" and periodic["kpts"] != [1, 1, 1]:
         raise ValueError("periodic.df 'multigrid' gives forces at the Gamma point only; use 'fftdf' for k-points.")
+    if "periodic" in (settings or {}) and periodic["df"] == "multigrid" and _is_hybrid(options["xc"]):
+        raise ValueError(f"periodic.df 'multigrid' handles pure functionals only, not the hybrid {options['xc']!r}; "
+                         "use 'fftdf' or 'gdf' for periodic cells.")
     if periodic["df"] == "gdf" and options["backend"] == "cpu":
         raise ValueError("PySCF has no CPU forces with periodic.df 'gdf'; use 'multigrid' or 'fftdf', "
                          "or backend 'gpu'.")
@@ -281,7 +306,7 @@ class PySCFCalculator(Calculator):
                 raise GPU4PySCFGradientError(f"PySCF gradient failed: {type(exc).__name__}: {exc}",
                                              failed_states=(0,)) from exc
         self.metadata = {
-            "qm_backend": "pyscf" if self.options["backend"] == "cpu" else "gpu4pyscf",
+            "qm_backend": backend_name(self.options["backend"]),
             "qm_system": kind, "qm_method": type(mf).__name__, "charge": charge, "mult": mult,
             "qm_numint": f"{type(getattr(mf, '_numint', None)).__module__}.{type(getattr(mf, '_numint', None)).__name__}",
             "qm_scf_seconds": scf_seconds, "qm_gradient_seconds": time.time() - start,
@@ -304,7 +329,7 @@ class PySCFCalculator(Calculator):
             self.atoms, options, device_index=0, backend=self.options["backend"])
         self.results.update(energy=float(energies[0]), free_energy=float(energies[0]), forces=np.asarray(forces[0]),
                             state_energies=np.asarray(energies), state_forces=np.asarray(forces))
-        self.metadata = {"qm_backend": "pyscf" if self.options["backend"] == "cpu" else "gpu4pyscf",
+        self.metadata = {"qm_backend": backend_name(self.options["backend"]),
                          "qm_system": "molecule", "charge": charge, "mult": mult,
                          **{k: v for k, v in versions.items() if not k.startswith("_")}}
 

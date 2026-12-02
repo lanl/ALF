@@ -216,6 +216,9 @@ def validate_gpu4pyscf_config(QM_config: dict[str, Any] | None) -> dict[str, Any
 
     if QM_config is not None and not isinstance(QM_config, dict):
         raise TypeError("QM_config must be a dictionary.")
+    unknown = sorted(set(QM_config or {}) - set(DEFAULT_GPU4PYSCF_CONFIG) - {"batching"})
+    if unknown:
+        raise ValueError(f"Unknown GPU4PySCF settings: {unknown}. Known: {sorted(DEFAULT_GPU4PYSCF_CONFIG)}.")
     options = dict(DEFAULT_GPU4PYSCF_CONFIG)
     options.update(dict(QM_config or {}))
     options['solvent'] = _validate_solvent(options.get('solvent'))
@@ -1193,12 +1196,21 @@ def run_gpu4pyscf_states(
     )
 
 
-def _convergence_metadata_for_failure(stage: str) -> dict[str, bool]:
-    return {
+def _convergence_metadata_for_failure(stage: str, options: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Which steps converged before ``stage`` failed. A step the configuration doesn't run is ``None``, not True:
+    TDA without ``nroots``, NAC without ``compute_nacr``. The NAC step runs after the ground-state gradient."""
+    options = options or {}
+    tda = int(options.get("nroots", 1)) > 0
+    nac = bool(options.get("compute_nacr", False))
+    flags = {
         "qm_scf_converged": stage in {"tda", "optical", "nac", "gradient", "output", "vertical_tda", "vertical_optical"},
-        "qm_tda_converged": stage in {"optical", "nac", "gradient", "output", "vertical_tda", "vertical_optical"},
-        "qm_nac_converged": stage in {"gradient", "output", "vertical_tda", "vertical_optical"},
+        "qm_tda_converged": (stage in {"optical", "nac", "gradient", "output", "vertical_tda", "vertical_optical"}
+                             if tda else None),
+        "qm_nac_converged": stage in {"output", "vertical_tda", "vertical_optical"} if nac else None,
     }
+    if stage in {"vertical_tda", "vertical_optical"}:
+        flags["qm_vertical_tda_converged"] = stage == "vertical_optical"
+    return flags
 
 
 def label_gpu4pyscf_excited_state_molecule(
@@ -1330,7 +1342,7 @@ def label_gpu4pyscf_excited_state_molecule(
             "qm_error_type": type(exc).__name__,
             "qm_failed_stage": stage,
             "qm_elapsed_seconds": float(elapsed),
-            **_convergence_metadata_for_failure(stage),
+            **_convergence_metadata_for_failure(stage, options),
         }
         if failed_states:
             error_metadata["qm_failed_states"] = failed_states
@@ -1372,7 +1384,7 @@ def label_gpu4pyscf_excited_state_molecule(
     elapsed = time.time() - start_time
     nac_metadata: dict[str, Any] = {
         "compute_nacr": bool(options["compute_nacr"]),
-        "qm_nac_converged": True,
+        "qm_nac_converged": True if options["compute_nacr"] else None,
     }
     if options["compute_nacr"]:
         nac_metadata.update(
@@ -1429,7 +1441,16 @@ def label_gpu4pyscf_excited_state_molecule(
     return molecule_object
 
 
-@alf_task('QM')
+def validate_gpu4pyscf_task_config(QM_config, master_config=None):
+    """Check a ``gpu4pyscf_excited_state_task`` configuration when ALF starts, so a mistake doesn't fail every task."""
+    options = validate_gpu4pyscf_config(QM_config)
+    properties = (master_config or {}).get("properties_list")
+    if properties is not None:
+        validate_gpu4pyscf_properties(properties, nroots=options["nroots"], compute_nacr=options["compute_nacr"])
+    return options
+
+
+@alf_task('QM', validate_config=validate_gpu4pyscf_task_config)
 def gpu4pyscf_excited_state_task(
     molecule_object,
     QM_config,

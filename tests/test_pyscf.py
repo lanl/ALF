@@ -411,3 +411,28 @@ def test_pyscf_task_labels_through_the_real_coordinator(tmp_path, monkeypatch, b
         with h5py.File(shard) as handle:
             for group in handle.values():
                 assert {"energy", "forces"} <= set(group) and np.isfinite(group["energy"][()]).all()
+
+
+@pytest.mark.parametrize("settings,message", [
+    ({"auxbasis": "def2-universal-jkfit", "density_fit": False}, "auxbasis requires density_fit"),
+    ({"nroots": 1, "multiplicity": 3, "density_fit": False}, "singlets only"),
+    pytest.param(dict(PERIODIC, xc="b3lyp"), "pure functionals only", marks=needs_pyscf),
+], ids=["auxbasis", "triplet_excited", "hybrid_multigrid"])
+def test_settings_that_would_fail_every_task_are_refused_at_startup(settings, message):
+    with pytest.raises(ValueError, match=message):
+        validate_pyscf_settings(settings)
+
+
+def test_a_molecular_hybrid_is_not_refused_for_the_periodic_defaults():
+    assert validate_pyscf_settings({"xc": "b3lyp"})["xc"] == "b3lyp"
+
+
+def test_stress_with_excited_states_is_refused():
+    properties = {"E0": ["energy", "system", 1.0], "E1": ["E1", "system", 1.0], "stress": ["stress", "system", 1.0]}
+    with pytest.raises(ValueError, match="drop stress"):
+        pi.validate_pyscf_properties(properties, nroots=1)
+
+
+def test_a_failed_label_records_the_backend_it_ran_on():
+    failed = pi.label_pyscf_molecule(molecule(WATER), dict(MOLECULE, backend="gpu", nroots="many"), GROUND)
+    assert not failed.check_convergence() and failed.get_metadata()["qm_backend"] == "gpu4pyscf"

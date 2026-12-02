@@ -20,8 +20,10 @@ Example ``QM_config``::
 
 For GPU labeling, place ``alf_QM_executor`` on GPU nodes and set ``device``.
 
-Periodic systems and open-shell/charged states beyond ``charge``/``mult``
-metadata are not supported by this adapter.
+A molecule's ``charge`` and ``mult`` metadata set its state. A batch holding an
+open-shell molecule (``mult`` other than 1) runs unrestricted (PySEQM's ``UHF``),
+unless ``pyseqm_parameters`` sets ``UHF`` itself; PySEQM otherwise ignores ``mult``
+and labels a closed-shell singlet. Periodic systems are not supported.
 """
 
 import numpy as np
@@ -69,6 +71,17 @@ def pack_molecules(molecule_objects):
     return coordinates, species, orders
 
 
+def _flag(obj, name, width):
+    """A PySEQM per-molecule convergence flag, which must be present with one entry per molecule."""
+    value = getattr(obj, name, None)
+    if value is None:
+        raise RuntimeError(f'PySEQM omitted required convergence flag {name}')
+    flags = np.asarray(value.detach().cpu().numpy(), dtype=bool)
+    if flags.shape != (width,):
+        raise RuntimeError(f'Invalid PySEQM {name} shape {flags.shape}')
+    return flags
+
+
 def restore_atom_order(sorted_values, order):
     """Return per-atom values in the molecule's original order."""
     restored = np.empty((len(order),) + sorted_values.shape[1:], dtype=sorted_values.dtype)
@@ -96,11 +109,7 @@ def run_pyseqm(coordinates, species, parameters, device="cpu", charges=0, mult=1
                             mult=torch.as_tensor(mult, dtype=torch.float64, device=device)).to(device)
         driver = Electronic_Structure(parameters).to(device)
         driver(molecule)
-        notconverged = getattr(driver, "notconverged", None)
-        if notconverged is None:
-            converged = np.zeros(len(coordinates), dtype=bool)
-        else:
-            converged = ~np.asarray(notconverged.detach().cpu().numpy(), dtype=bool).reshape(len(coordinates))
+        converged = ~_flag(driver, "notconverged", len(coordinates))
         return (molecule.Etot.detach().cpu().numpy().reshape(len(coordinates)),
                 molecule.force.detach().cpu().numpy(), converged)
     finally:
@@ -112,11 +121,15 @@ def label_pyseqm_batch(molecule_objects, QM_config, runner=run_pyseqm):
     assert all(isinstance(molecule, MoleculesObject) for molecule in molecule_objects), \
         'molecule_objects must contain only MoleculesObject instances'
     molecule_objects = list(molecule_objects)
-    coordinates, species, orders = pack_molecules(molecule_objects)
-    charges = np.array([molecule.get_metadata().get("charge", 0) for molecule in molecule_objects], dtype=float)
-    mult = np.array([molecule.get_metadata().get("mult", 1) for molecule in molecule_objects], dtype=float)
     try:
-        energies, forces, converged = runner(coordinates, species, pyseqm_parameters(QM_config),
+        # Inside the try, so a molecule that can't be packed (a periodic one) fails alone below.
+        coordinates, species, orders = pack_molecules(molecule_objects)
+        charges = np.array([molecule.get_metadata().get("charge", 0) for molecule in molecule_objects], dtype=float)
+        mult = np.array([molecule.get_metadata().get("mult", 1) for molecule in molecule_objects], dtype=float)
+        parameters = pyseqm_parameters(QM_config)
+        if np.any(mult != 1):
+            parameters.setdefault("UHF", True)  # PySEQM ignores mult without it.
+        energies, forces, converged = runner(coordinates, species, parameters,
                                              device=QM_config.get("device", "cpu"), charges=charges, mult=mult)
     except Exception as exc:
         if len(molecule_objects) == 1:
@@ -185,16 +198,8 @@ def run_pyseqm_cis(coordinates, species, parameters, device):
         driver = Electronic_Structure(parameters).to(dev)
         driver(mol)
         width = len(coordinates)
-        def flag(obj, name):
-            value = getattr(obj, name, None)
-            if value is None:
-                raise RuntimeError(f'PySEQM omitted required convergence flag {name}')
-            arr = np.asarray(value.detach().cpu().numpy(), dtype=bool)
-            if arr.shape != (width,):
-                raise RuntimeError(f'Invalid PySEQM {name} shape {arr.shape}')
-            return arr
-        ok = ~flag(driver, 'notconverged') & flag(mol, 'cis_converged')
-        ok &= ~flag(mol, 'cis_unstable')
+        ok = ~_flag(driver, 'notconverged', width) & _flag(mol, 'cis_converged', width)
+        ok &= ~_flag(mol, 'cis_unstable', width)
         energies = torch.cat((mol.Etot[:, None], mol.Etot[:, None] + mol.cis_energies), dim=1)
         return (energies.detach().cpu().numpy(), mol.all_forces.detach().cpu().numpy(), ok)
     finally:

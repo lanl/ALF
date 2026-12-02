@@ -127,6 +127,13 @@ def test_teacher_isolates_a_structure_that_breaks_a_batch(checkpoint):
     assert "unsupported structure" in error and "batch error" in error
 
 
+def test_teacher_that_returns_too_few_labels_leaves_no_structure_unlabeled(checkpoint):
+    """Results paired with structures would leave the extra one with no label and no reason."""
+    molecules = label(structures(4), config(checkpoint, drop_last=True))
+    # The batch is split until each structure is labeled alone, which the stand-in answers in full.
+    assert all(m.check_convergence() for m in molecules)
+
+
 def test_teacher_marks_non_finite_labels_unconverged(checkpoint):
     molecules = label(structures(2), config(checkpoint, energy=float("nan")))
     assert not any(m.check_convergence() for m in molecules)

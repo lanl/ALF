@@ -796,11 +796,11 @@ def test_gpu4pyscf_invalid_vertical_output_is_unconverged(fake_backend, property
 
 
 @pytest.mark.parametrize(
-    "stage,nac_converged",
-    [("optical", False), ("vertical_tda", True), ("vertical_optical", True)],
+    "stage,vertical_converged",
+    [("optical", None), ("vertical_tda", False), ("vertical_optical", True)],
     ids=["optical", "vertical_tda", "vertical_optical"],
 )
-def test_gpu4pyscf_late_failure_keeps_earlier_stages_converged(fake_backend, stage, nac_converged):
+def test_gpu4pyscf_late_failure_keeps_earlier_stages_converged(fake_backend, stage, vertical_converged):
     fake_backend(_raises(GPU4PySCFOutputError("late failure", stage=stage)))
     failed = label_gpu4pyscf_excited_state_molecule(
         _molecule(), QM_config={"nroots": 1}, properties_list=_properties(1)
@@ -809,7 +809,18 @@ def test_gpu4pyscf_late_failure_keeps_earlier_stages_converged(fake_backend, sta
     assert metadata["qm_failed_stage"] == stage
     assert metadata["qm_scf_converged"] is True
     assert metadata["qm_tda_converged"] is True
-    assert metadata["qm_nac_converged"] is nac_converged
+    # NAC is off, so it neither converged nor failed; the vertical TDA's own result is recorded.
+    assert metadata["qm_nac_converged"] is None
+    assert metadata.get("qm_vertical_tda_converged") is vertical_converged
+
+
+@pytest.mark.parametrize("stage,nac_converged", [("gradient", False), ("nac", False), ("output", True)])
+def test_gpu4pyscf_failure_records_nac_only_when_it_ran(stage, nac_converged):
+    from alframework.qm_interfaces.pyscf.gpu4pyscf import _convergence_metadata_for_failure
+
+    flags = _convergence_metadata_for_failure(stage, {"nroots": 2, "compute_nacr": True})
+    assert flags["qm_nac_converged"] is nac_converged
+    assert _convergence_metadata_for_failure(stage, {"nroots": 0})["qm_tda_converged"] is None
 
 
 def test_gpu4pyscf_worker_seeing_several_gpus_returns_failed_label(monkeypatch):
@@ -1486,3 +1497,15 @@ def test_the_dipole_origin_is_the_nuclear_charge_center():
     mol = gto.M(atom="O 0 0 0.2; H 0 1.4 -1.0; H 0.2 -1.4 -0.9", basis="sto-3g", unit="Bohr")
     expected = (8 * np.array([0, 0, 0.2]) + np.array([0, 1.4, -1.0]) + np.array([0.2, -1.4, -0.9])) / 10
     np.testing.assert_allclose(nuclear_charge_center(mol), expected, rtol=0, atol=1e-12)
+
+
+def test_gpu4pyscf_refuses_unknown_settings_at_startup():
+    from alframework.qm_interfaces.pyscf.gpu4pyscf import gpu4pyscf_excited_state_task
+    from alframework.tools.capabilities import validate_task_config
+
+    with pytest.raises(ValueError, match=r"Unknown GPU4PySCF settings: \['n_roots'\]"):
+        validate_gpu4pyscf_config({"n_roots": 3})
+    assert validate_gpu4pyscf_config({"nroots": 1, "batching": {"mode": "sequential"}})["nroots"] == 1
+    with pytest.raises(ValueError, match="n_roots"):
+        validate_task_config(gpu4pyscf_excited_state_task, {"n_roots": 3}, {"properties_list": _properties(1)})
+    validate_task_config(gpu4pyscf_excited_state_task, {"nroots": 1}, {"properties_list": _properties(1)})

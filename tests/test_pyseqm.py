@@ -90,6 +90,40 @@ def test_failed_batch_retries_one_at_a_time():
     assert "batch error" in labeled[1].get_metadata()["labeling_error"]
 
 
+def test_an_open_shell_batch_runs_unrestricted():
+    """PySEQM ignores mult without UHF, so a triplet would come back as a converged singlet."""
+    seen = []
+    run, _ = fake_runner()
+
+    def recording(coordinates, species, parameters, device, charges, mult):
+        seen.append((parameters.get("UHF"), mult.tolist()))
+        return run(coordinates, species, parameters, device, charges, mult)
+
+    triplet, singlet = molecules(WATER, METHANOL)
+    triplet.update_metadata({"mult": 3})
+    pyseqm.label_pyseqm_batch([triplet, singlet], QM_CONFIG, runner=recording)
+    pyseqm.label_pyseqm_batch(molecules(WATER, METHANOL), QM_CONFIG, runner=recording)
+    pyseqm.label_pyseqm_batch([triplet], dict(QM_CONFIG, pyseqm_parameters={"UHF": False}), runner=recording)
+    assert seen == [(True, [3.0, 1.0]), (None, [1.0, 1.0]), (False, [3.0])]
+
+
+def test_a_periodic_molecule_keeps_its_ground_state_batch_mates():
+    run, _ = fake_runner()
+    periodic = WATER.copy()
+    periodic.set_cell(np.eye(3) * 8.0)
+    periodic.set_pbc(True)
+    labeled = pyseqm.label_pyseqm_batch(molecules(METHANOL, periodic), QM_CONFIG, runner=run)
+    assert [mol.check_convergence() for mol in labeled] == [True, False]
+    assert "periodic" in labeled[1].get_metadata()["labeling_error"]
+
+
+def test_a_missing_convergence_flag_is_an_error_not_non_convergence():
+    from types import SimpleNamespace
+
+    with pytest.raises(RuntimeError, match="omitted required convergence flag notconverged"):
+        pyseqm._flag(SimpleNamespace(), "notconverged", 2)
+
+
 @pytest.fixture(scope="module")
 def seqm():
     return pytest.importorskip("seqm.ElectronicStructure")

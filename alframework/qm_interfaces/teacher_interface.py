@@ -283,6 +283,10 @@ def _evaluate(teacher, molecules, batch_error=None):
     """Label molecules, splitting a failing batch in half until each failure is isolated."""
     try:
         energies, forces = teacher.evaluate([_atoms(molecule, teacher) for molecule in molecules])
+        if len(energies) != len(molecules) or len(forces) != len(molecules):
+            # Pairing them up would leave the extra structures without a label or a reason.
+            raise ValueError(f"Teacher returned {len(energies)} energies and {len(forces)} forces for "
+                             f"{len(molecules)} structures")
     except Exception as exc:
         _free_memory()
         if len(molecules) == 1:

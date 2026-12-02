@@ -105,6 +105,13 @@ def test_nanotube_builder_refuses_a_tube_too_narrow_for_its_sheet(tmp_path, n, m
         build_nanotube("tube-7", {"sheet_file": "sheet.extxyz", "chirality": [[n, n]]}, str(tmp_path))
 
 
+def test_nanotube_builder_checks_contacts_after_shaking():
+    config = dict(GRAPHENE, chirality=[[6, 6]], length_A=5.0, seed=0)
+    assert build_nanotube("tube-8", config)  # Unshaken, its 1.42 Å bonds clear the default min_dist_A.
+    with pytest.raises(ValueError, match="closer than min_dist_A.*or a smaller shake"):
+        build_nanotube("tube-8", dict(config, shake=0.5))
+
+
 def test_nanotube_builder_reads_a_sheet_file_from_the_run_directory(tmp_path):
     write(tmp_path / "sheet.extxyz", honeycomb_sheet(["B", "N"], 1.45))
     molecule = build_nanotube("tube-3", {"sheet_file": "sheet.extxyz", "chirality": [[4, 4]]}, str(tmp_path))

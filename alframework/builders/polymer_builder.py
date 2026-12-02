@@ -72,6 +72,26 @@ def _float_range(value, name):
     return float(pair[0]), float(pair[1])
 
 
+def _integer_value(value, name):
+    if isinstance(value, (list, tuple)):
+        raise ValueError(f'{name} takes one value, not a range.')
+    return _integer_range(value, name)[0]
+
+
+def _float_value(value, name):
+    if isinstance(value, (list, tuple)):
+        raise ValueError(f'{name} takes one value, not a range.')
+    return _float_range(value, name)[0]
+
+
+def _wrapped(positions, box):
+    """``positions`` wrapped into ``[0, box)``. ``np.mod`` of a tiny negative coordinate is ``box`` itself, which
+    ``cKDTree(boxsize=box)`` refuses."""
+    wrapped = np.mod(positions, box)
+    wrapped[wrapped >= box] = 0.0
+    return wrapped
+
+
 def _attachments(molecule, count, what):
     """The dummy atoms of ``molecule`` in SMILES order, each with its one neighbor and bond type."""
     dummies = [atom for atom in molecule.GetAtoms() if atom.GetAtomicNum() == 0]
@@ -211,7 +231,7 @@ def _clashes(chains, box, min_dist, periodic=True):
     positions = np.vstack([chain for chain in chains])
     owners = np.repeat(np.arange(len(chains)), [len(chain) for chain in chains])
     if periodic:
-        tree = cKDTree(np.mod(positions, box), boxsize=box)
+        tree = cKDTree(_wrapped(positions, box), boxsize=box)
     else:
         tree = cKDTree(positions)
     pairs = tree.query_pairs(min_dist, output_type='ndarray')
@@ -290,7 +310,7 @@ def pack(chains, density, min_dist, rng, sweeps=200, periodic=True, vacuum_A=10.
         cluster = Atoms(numbers=np.concatenate(numbers), positions=positions, pbc=False)
         cluster.center(vacuum=float(vacuum_A) / 2)
         return cluster
-    return Atoms(numbers=np.concatenate(numbers), positions=np.mod(positions, box), cell=[box] * 3, pbc=True)
+    return Atoms(numbers=np.concatenate(numbers), positions=_wrapped(positions, box), cell=[box] * 3, pbc=True)
 
 
 def cut_cluster(box, units, links, budget, rng, vacuum_A=10.0):
@@ -458,12 +478,12 @@ def build_polymer_box(moleculeid, builder_config):
     polymers = _polymers(builder_config.get('polymers'))
     low, high = _integer_range(builder_config.get('chains', 1), 'chains')
     density_low, density_high = _float_range(builder_config.get('density_g_cm3', 0.5), 'density_g_cm3')
-    min_dist = _float_range(builder_config.get('min_dist_A', 1.8), 'min_dist_A')[0]
+    min_dist = _float_value(builder_config.get('min_dist_A', 1.8), 'min_dist_A')
     relax = builder_config.get('relax', True)
     if not isinstance(relax, bool):
         raise ValueError('relax must be true or false.')
-    sweeps = _integer_range(builder_config.get('sweeps', 200), 'sweeps')[0]
-    conformers = _integer_range(builder_config.get('conformers', 8), 'conformers')[0]
+    sweeps = _integer_value(builder_config.get('sweeps', 200), 'sweeps')
+    conformers = _integer_value(builder_config.get('conformers', 8), 'conformers')
     periodic = builder_config.get('periodic', True)
     if not isinstance(periodic, bool):
         raise ValueError('periodic must be true or false.')

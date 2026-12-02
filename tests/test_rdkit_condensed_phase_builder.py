@@ -125,5 +125,23 @@ def test_rdkit_condensed_phase_builder_embeds_five_and_six_coordinate_centers(sm
 def test_rdkit_condensed_phase_builder_refuses_a_molecule_it_cannot_embed_soundly(monkeypatch):
     monkeypatch.setattr(rdkit_builder, 'embedding_problem',
                         lambda molecule, positions: 'a 10° bond angle at atom 0 (C)')
-    with pytest.raises(ValueError, match='could not embed CCO without a 10° bond angle'):
+    with pytest.raises(ValueError, match=r'could not embed CCO soundly in 10 attempts \(the last: a 10° bond angle'):
+        rdkit_builder.ASEfromSMILES('CCO', random_seed=0)
+
+
+def test_rdkit_condensed_phase_builder_retries_an_embedding_rdkit_could_not_find(monkeypatch):
+    pytest.importorskip("rdkit")
+    from rdkit.Chem import AllChem
+
+    embed, seeds = AllChem.EmbedMolecule, []
+
+    def first_fails(molecule, **options):
+        seeds.append(options['randomSeed'])
+        return -1 if len(seeds) == 1 else embed(molecule, **options)
+
+    monkeypatch.setattr(AllChem, 'EmbedMolecule', first_fails)
+    assert len(rdkit_builder.ASEfromSMILES('CCO', random_seed=0)) == 9
+    assert len(seeds) == 2 and seeds[0] != seeds[1]
+    monkeypatch.setattr(AllChem, 'EmbedMolecule', lambda molecule, **options: -1)
+    with pytest.raises(ValueError, match=r'\(the last: no embedding found\)'):
         rdkit_builder.ASEfromSMILES('CCO', random_seed=0)

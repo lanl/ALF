@@ -292,12 +292,13 @@ def build_nanotube(moleculeid, builder_config, master_directory=None):
     if maximum is not None and len(tube) > maximum:
         raise ValueError(f'The ({n}, {m}) tube has {len(tube)} atoms, more than max_atoms ({maximum}).')
     capped = [(rolled + k, atom) for k, (atom, _) in enumerate(cut)] if len(tube) > rolled else []
+    if shake:
+        tube.positions += rng.normal(scale=shake, size=tube.positions.shape)
+    # Checked after the shake, so the tube ALF labels is the one that keeps its atoms apart.
     closest = _closest_contact(tube, capped, min_dist)
     if closest is not None:
         raise ValueError(f'The ({n}, {m}) tube has atoms {closest:.2f} Å apart, closer than min_dist_A '
-                         f'({min_dist:.2f} Å); choose a larger chirality.')
-    if shake:
-        tube.positions += rng.normal(scale=shake, size=tube.positions.shape)
+                         f'({min_dist:.2f} Å); choose a larger chirality' + (', or a smaller shake.' if shake else '.'))
     molecule = MoleculesObject(tube, moleculeid)
     report = dict(chirality=[n, m], repeats=repeats, periodic=periodic, atoms=len(tube),
                   terminated_bonds=len(cut) if termination is not None else 0, **geometry)

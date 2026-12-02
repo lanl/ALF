@@ -113,6 +113,9 @@ def test_polymer_builder_says_how_far_it_packed():
     ({"polymers": [{"repeats": 3}]}, "needs repeat_unit"),
     ({"chains": 0}, "positive integer"),
     ({"density_g_cm3": [0.6, 0.4]}, "low, high"),
+    ({"min_dist_A": [1.6, 2.0]}, "min_dist_A takes one value"),
+    ({"sweeps": [100, 200]}, "sweeps takes one value"),
+    ({"conformers": [4, 8]}, "conformers takes one value"),
     ({"max_atoms": 10}, "more than max_atoms"),
     ({"periodic": "no"}, "periodic must be true or false"),
     ({"vacuum_A": 5.0}, "vacuum_A applies to finite clusters"),
@@ -127,6 +130,17 @@ def test_polymer_builder_says_how_far_it_packed():
 def test_polymer_builder_refuses_bad_settings(change, message):
     with pytest.raises(ValueError, match=message):
         build_polymer_box("bad", dict(CONFIG, **change))
+
+
+def test_polymer_builder_wraps_a_coordinate_just_below_zero_into_the_box():
+    from alframework.builders.polymer_builder import _clashes, _wrapped
+
+    box = 10.0
+    assert np.mod(-1e-17, box) == box, "the case np.mod alone gets wrong"
+    wrapped = _wrapped(np.array([[-1e-17, 5.0, 9.999]]), box)
+    assert (wrapped >= 0).all() and (wrapped < box).all()
+    chains = [np.array([[-1e-17, 1.0, 1.0]]), np.array([[5.0, 5.0, 5.0]])]
+    assert _clashes(chains, box, 1.8).tolist() == [0, 0]
 
 
 def copolymer(sequence, **extra):

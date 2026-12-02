@@ -1,0 +1,13 @@
+{
+  "solute_molecule_options": [
+    ["[Li+]", "F[P-](F)(F)(F)(F)F", "[Li+]", "F[P-](F)(F)(F)(F)F"],
+    ["[Li+]", "F[P-](F)(F)(F)(F)F", "[Li+]", "F[P-](F)(F)(F)(F)F", "[Li+]", "F[P-](F)(F)(F)(F)F"]
+  ],
+  "solvent_molecules": {"C1COC(=O)O1": 1.0, "COC(=O)OC": 1.0},
+  "cell_range": [[13.0, 14.0], [13.0, 14.0], [13.0, 14.0]],
+  "Rrange": [1.2, 1.3],
+  "min_dist": 1.6,
+  "max_patience": 500,
+  "shake": 0.02,
+  "seed": 0
+}

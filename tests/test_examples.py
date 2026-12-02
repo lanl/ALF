@@ -35,6 +35,7 @@ FAMILIES = (
     "surface_training",
     "periodic_water",
     "polymer_clusters",
+    "carbonate_electrolyte",
     "molten_salt",
     "reactive_sampling",
     "seeded_active_learning",
@@ -220,7 +221,8 @@ def test_cluster_examples_build_non_periodic_structures(master):
 
 @pytest.mark.parametrize("master", ["simple_water/master_config_cpu.json", "simple_water/master_config_pyscf.json",
                                     "simple_water_multi_builder/master_config_cpu.json",
-                                    "periodic_water/master_config.json", "polymer_clusters/master_config_cpu.json"])
+                                    "periodic_water/master_config.json", "polymer_clusters/master_config_cpu.json",
+                                    "carbonate_electrolyte/master_config_cpu.json"])
 def test_pyscf_example_configs_are_valid(master):
     from alframework.qm_interfaces.pyscf import validate_pyscf_config
 
@@ -247,6 +249,41 @@ def test_polymer_cluster_example_builds_clusters_its_well_holds():
         assert not atoms.pbc.any() and molecule.metadata["vacuum_axes"] == ["a", "b", "c"]
         assert len(atoms) <= record["budget"] <= max(builder["cluster"]["atoms"])
         assert np.linalg.norm(atoms.positions - atoms.get_center_of_mass(), axis=1).max() < radius
+
+
+@pytest.mark.parametrize("master", ["master_config.json", "master_config_cpu.json"])
+def test_carbonate_electrolyte_builds_neutral_boxes_with_octahedral_anions(master):
+    pytest.importorskip("rdkit")
+    import numpy as np
+
+    from alframework.builders.rdkit_condensed_phase_builder import rdkit_condensed_phase_builder_task
+
+    folder = ROOT / "examples" / "carbonate_electrolyte"
+    builder = read(folder / read(folder / master)["builder_config_path"])
+    for index in range(2):
+        result = rdkit_condensed_phase_builder_task.func(
+            f"mol-boot-{index:010d}", builder, builder["cell_range"], builder["Rrange"],
+            builder["solute_molecule_options"], builder["solvent_molecules"])
+        atoms = result.get_atoms()
+        symbols = atoms.get_chemical_symbols()
+        assert atoms.pbc.all() and symbols.count("Li") == symbols.count("P") >= 1
+        fluorines = [k for k, symbol in enumerate(symbols) if symbol == "F"]
+        distances = atoms.get_all_distances(mic=True)[np.ix_(fluorines, fluorines)]
+        np.fill_diagonal(distances, np.inf)
+        assert distances.min() > 2.0  # each PF6- is an octahedron, its fluorines about 2.3 A apart
+
+
+def test_carbonate_electrolyte_vasp_config_is_valid():
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    folder = ROOT / "examples" / "carbonate_electrolyte"
+    master = read(folder / "master_config.json")
+    qm = read(folder / master["QM_config_path"])
+    validate_vasp_config(qm, master)
+    # One Γ-only mesh for every box, including boxes the sampler compresses.
+    assert qm["input"]["kpts"] == [1, 1, 1] and qm["input"]["gamma"] is True
+    assert "kpoint_spacing_A_inv" not in qm
+    assert read(folder / master["ML_config_path"])["cell_key"] == "cell"
 
 
 def test_periodic_water_builds_periodic_boxes_for_a_periodic_student():

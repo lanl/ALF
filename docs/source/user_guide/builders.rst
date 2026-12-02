@@ -137,7 +137,8 @@ so the builder sets their neighbors on an ideal trigonal bipyramid or octahedron
 embedded molecule is then checked for a bond angle under 50° or atoms three or more
 bonds apart that clash; one that fails is embedded again with another seed, and
 after ten attempts the build fails with the reason. Give such a molecule as a
-geometry file with a file-based builder instead.
+geometry file with a file-based builder instead. :doc:`../examples/carbonate_electrolyte`
+builds salt-in-solvent boxes this way.
 
 Use ``external_geometry_builder_task`` when you already have the starting
 structures and want each one labeled again from scratch. It copies only the
@@ -1134,6 +1135,9 @@ Related Examples
    * - ``examples/large_scale``
      - ``alframework.builders.builders.simple_multi_condensed_phase_builder_task``
      - Several condensed-phase candidates per builder task at scale.
+   * - ``examples/carbonate_electrolyte``
+     - ``alframework.builders.rdkit_condensed_phase_builder.rdkit_condensed_phase_builder_task``
+     - Salt pairs and solvents from SMILES packed into periodic boxes, labeled with VASP or PySCF.
    * - ``examples/polymer_clusters``
      - ``alframework.builders.polymer_builder.polymer_builder_task``
      - Clusters of whole repeat units cut from packed polymer boxes, labeled with PySCF on one machine.

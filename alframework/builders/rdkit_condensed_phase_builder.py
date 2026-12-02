@@ -17,9 +17,15 @@ from alframework.builders.builders import condensed_phase_builder
 from alframework.tools.tasks import alf_task
 
 
-from rdkit import Chem
-from rdkit.Chem import AllChem
-from rdkit import Geometry
+def _rdkit():
+    """RDKit's ``Chem``, ``AllChem`` and ``Geometry``, imported when a box is built, so ALF imports without it."""
+    try:
+        from rdkit import Chem, Geometry
+        from rdkit.Chem import AllChem
+    except ImportError as error:
+        raise ImportError('The SMILES builder needs RDKit: install ALF with the topology extra.') from error
+    return Chem, AllChem, Geometry
+
 
 #def ASEfromSMILES(SMILES):
 #    ps = AllChem.ETKDGv2()
@@ -120,6 +126,7 @@ def embedding_problem(molecule, positions):
                 angle = np.degrees(np.arccos(np.clip(np.dot(a, b) / np.linalg.norm(a) / np.linalg.norm(b), -1, 1)))
                 if angle < _MIN_ANGLE_DEG:
                     return f'a {angle:.0f}° bond angle at atom {atom.GetIdx()} ({atom.GetSymbol()})'
+    Chem, _, _ = _rdkit()
     topological = Chem.GetDistanceMatrix(molecule)
     numbers = [atom.GetAtomicNum() for atom in molecule.GetAtoms()]
     for first in range(len(numbers)):
@@ -134,6 +141,7 @@ def embedding_problem(molecule, positions):
 def ASEfromSMILES(SMILES,elongate=False,maxD=300,dD=10,random_seed=-1):
     #elongate can either be False, True, or number indicies
     # random_seed seeds RDKit's embedding; -1 leaves it unseeded.
+    Chem, AllChem, Geometry = _rdkit()
     m = Chem.MolFromSmiles(SMILES)
     m = Chem.AddHs(m)
     mLen = len(m.GetAtoms())
@@ -165,6 +173,7 @@ def ASEfromSMILES(SMILES,elongate=False,maxD=300,dD=10,random_seed=-1):
 
 def formal_charge(smiles):
     """The net formal charge of a SMILES string."""
+    Chem, _, _ = _rdkit()
     molecule = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
     if molecule is None:
         raise ValueError(f'{smiles!r} is not valid SMILES.')

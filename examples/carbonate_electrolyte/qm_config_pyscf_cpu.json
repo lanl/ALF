@@ -1,0 +1,12 @@
+{
+  "backend": "cpu",
+  "xc": "pbe",
+  "num_threads": 4,
+  "periodic": {
+    "basis": "gth-dzvp",
+    "pseudo": "gth-pbe",
+    "kpts": [1, 1, 1],
+    "df": "multigrid"
+  },
+  "scf_conv_tol": 1e-08
+}

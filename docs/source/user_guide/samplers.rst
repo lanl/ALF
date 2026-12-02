@@ -155,7 +155,8 @@ and ``per_dens`` to disable density changes.
    * - Field
      - Meaning
    * - ``end_dens``
-     - Target final density range. ``null`` disables cell rescaling.
+     - Range of final densities, in g/cm³. Each trajectory draws one and scales the cell from the
+       structure's own density to it over the trajectory. ``null`` disables cell rescaling.
    * - ``amp_dens``
      - Range for density fluctuation amplitude.
    * - ``per_dens``

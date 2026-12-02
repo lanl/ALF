@@ -73,6 +73,7 @@ train, sample and retrain with a small water example. See
 
    examples/simple_water
    examples/periodic_water
+   examples/polymer_clusters
    examples/seeded_active_learning
    examples/molten_salt
    examples/il

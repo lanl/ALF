@@ -93,6 +93,10 @@ Supported Builder Tasks
    * - ``alframework.builders.nanotube_builder.nanotube_builder_task``
      - Rolls a 2D sheet into a tube of a chosen chirality, periodic along its axis or finite.
      - Nanotubes from any sheet, single-layer or several atoms thick; see `Nanotube Builder`_.
+   * - ``alframework.builders.polymer_builder.polymer_builder_task``
+     - Assembles capped oligomers from repeat-unit SMILES with RDKit and packs them into a periodic box
+       or a finite cluster, or cuts a cluster of whole repeat units out of a box.
+     - Amorphous polymers and polymer blends; see `Polymer Builder`_.
 
 Choosing A Builder
 ------------------
@@ -140,7 +144,8 @@ and :ref:`builders-rdkit-collection`.
 Use ``defect_cell_builder_task`` for crystals with random point defects that
 start from ``.cfg`` files, and ``quantum_dot_builder_task`` for isolated dots,
 with optional vacancies and ligands. Use ``nanotube_builder_task`` for tubes rolled
-from a 2D sheet.
+from a 2D sheet, and ``polymer_builder_task`` for amorphous boxes or finite clusters of oligomer
+chains, or for clusters of whole repeat units cut from a box.
 
 To combine a built-in builder with a small change of your own, wrap it in a task
 of your own. The surface training example's ``custom_modules.py`` calls
@@ -988,6 +993,108 @@ larger one.
 
 Samplers keep the cell of either kind fixed, so leave ``end_dens`` null.
 
+Polymer Builder
+---------------
+
+``polymer_builder_task`` builds periodic boxes or finite clusters of polymer chains. It needs RDKit (the
+``topology`` extra).
+
+.. code-block:: json
+
+   {
+     "polymers": [
+       {"repeat_unit": "[*]CC(C)[*]", "repeats": [5, 10]},
+       {"repeat_unit": "[*]OCC[*]", "repeats": 8, "caps": ["[*]C", null], "weight": 0.5},
+       {"units": ["[*]CC[*]", "[*]CC(C)[*]"], "sequence": "random", "fractions": [0.7, 0.3], "repeats": 12}
+     ],
+     "chains": [3, 6],
+     "density_g_cm3": [0.4, 0.5],
+     "min_dist_A": 1.8,
+     "seed": 0
+   }
+
+A repeat unit is SMILES with two attachment points, ``[*]``: the first is the head and the second the
+tail. A chain of N repeats joins each unit's tail atom to the next unit's head atom. ``caps`` gives the head
+and tail caps as SMILES with one ``[*]``; ``null``, the default, caps with hydrogen. ALF labels each box as
+neutral and closed-shell, so the builder refuses chains with a net formal charge or unpaired electrons;
+zwitterionic units are fine. Stereocenters that the
+SMILES leaves unspecified come out random, so chains are atactic unless the SMILES says otherwise.
+
+A copolymer lists its repeat units under ``units`` instead of ``repeat_unit``, and ``repeats`` counts all the
+units in a chain. ``sequence`` arranges them:
+
+* ``"random"`` (the default) draws each unit independently, by ``fractions``;
+* ``"alternating"`` uses the units in turn, in the listed order;
+* ``"block"`` makes one block of each unit, in the listed order, sized by ``fractions``.
+
+``fractions`` gives each unit's share, equal by default; alternating copolymers take none. Each chain's
+metadata lists its ``sequence``, as indices into ``units``. Graft and branched polymers, networks, and boxes
+at melt density need a dedicated polymer builder; load their structures with a file-based builder.
+
+Each structure draws a number of chains from ``chains``, and for each chain a polymer, by ``weight``, and a
+length from ``repeats``. RDKit embeds ``conformers`` (default 8) random conformations of each chain and
+relaxes them with MMFF, or UFF where MMFF lacks parameters (``"relax": false`` skips this). The chains are
+then packed into a cubic periodic box sized for a density drawn from ``density_g_cm3``:
+
+1. The chains start at random positions and orientations in a box eight times larger by volume.
+2. The box shrinks in steps of 5% in length. After each step, chains with atoms closer than ``min_dist_A``
+   to another chain, or to their own periodic image, are moved, rotated or swapped for another of their
+   conformations until none are, for up to ``sweeps`` (default 200) rounds.
+
+The chains keep their shapes while they are packed, so they can't interpenetrate as they do in a liquid,
+and packing works up to roughly half a typical polymer density. Build at such a density and compress the
+box during sampling with the sampler's density schedule (``end_dens``; see :doc:`samplers`). When a box
+can't reach its density, the error says how far it got. ``max_atoms`` refuses larger boxes. The same
+molecule ID and ``seed`` always give the same box.
+
+``periodic`` chooses between two kinds of structure:
+
+* **Periodic** (the default): the box described above.
+* **Finite**: the chains form one molecule in vacuum. They are packed the same way, but only contacts
+  between different chains count and nothing wraps across the box, so every chain stays whole; here
+  ``density_g_cm3`` sets how tightly the chains are drawn together. The cluster is centered in a cell with
+  ``vacuum_A`` (default 10 Å) between it and its periodic images, for labelers that need a cell, and
+  ``vacuum_axes`` is ``["a", "b", "c"]``. With ``"chains": 1`` the structure is a single chain. Samplers
+  keep the cell fixed, so leave ``end_dens`` null.
+
+Clusters Cut From A Box
+~~~~~~~~~~~~~~~~~~~~~~~
+
+``cluster`` cuts each structure out of a periodic box, as the OPoly26 dataset (Levine et al.,
+`arXiv:2512.23117 <https://arxiv.org/abs/2512.23117>`__) cuts its clusters from polymer cells. The builder
+packs the box as above, draws one repeat unit, and adds whole repeat units in order of their distance from
+it while the cluster stays within an atom budget. Each bond the cut breaks between two units gets a hydrogen
+on the kept side, along the old bond, at the two atoms' covalent bond length. The result is one finite
+structure of chain pieces, centered with ``vacuum_A`` (default 10 Å) of vacuum between it and its images,
+with ``vacuum_axes`` ``["a", "b", "c"]``:
+
+.. code-block:: json
+
+   {
+     "polymers": [{"repeat_unit": "[*]CC[*]", "repeats": [8, 12]}],
+     "chains": [16, 20],
+     "density_g_cm3": [0.45, 0.5],
+     "sweeps": 600,
+     "cluster": {"atoms": [150, 200, 300]}
+   }
+
+``cluster.atoms`` is the most atoms a cluster may have, caps included: one number, or a list from which each
+structure draws one (default ``[150, 200, 300]``). A cluster stops growing before a unit that would reach
+past half the box, where it would meet units it already holds at a nearer image, so a box too small for the
+budget gives smaller clusters. For clusters of the full budget, give the box enough chains and repeats that
+it is wider than the largest cluster across; more chains need more ``sweeps`` to pack.
+``examples/structure_builders/polymer_cluster_builder.json`` packs boxes wide enough for 300-atom clusters, and
+``examples/polymer_clusters`` boxes for 500-atom clusters. Units must join by single bonds, so that one
+hydrogen restores each cut atom's valence. The metadata records the cut under ``polymer_builder.cluster``: the
+drawn unit, the units and caps kept, the budget, the box it came from, and ``stopped_by``, which is ``budget``
+or ``box``.
+
+The clusters are cut from a box at the builder's density, not from a melt compressed in MD. Sample them as
+finite structures: a well potential (``well_params`` in ``MLMD_calculator_options``) keeps the pieces
+together, ``translate_to_center`` keeps the cluster in place, and ``end_dens`` stays null. A molecular
+labeler, or a teacher model for molecules, labels them; see :doc:`qm_interfaces`.
+:doc:`../examples/polymer_clusters` runs the whole loop on one machine with small clusters.
+
 Related Examples
 ----------------
 
@@ -1016,6 +1123,9 @@ Related Examples
    * - ``examples/large_scale``
      - ``alframework.builders.builders.simple_multi_condensed_phase_builder_task``
      - Several condensed-phase candidates per builder task at scale.
+   * - ``examples/polymer_clusters``
+     - ``alframework.builders.polymer_builder.polymer_builder_task``
+     - Clusters of whole repeat units cut from packed polymer boxes, labeled with PySCF on one machine.
    * - ``examples/reactive_sampling``
      - ``alframework.builders.reactive_builder.load_reactive_task``
      - Loads reactant, transition-state, and product structures.
@@ -1039,8 +1149,9 @@ Related Examples
      - Wraps ``surface_builder_task`` to rattle the atoms; a pool of slabs with
        ligands and frozen bottom layers.
    * - ``examples/structure_builders``
-     - ``nanotube_builder_task``
-     - Starting configurations for periodic and finite nanotubes, with a preview script.
+     - ``nanotube_builder_task`` and ``polymer_builder_task``
+     - Starting configurations for periodic and finite nanotubes, polymer boxes and clusters cut from them,
+       with a preview script.
 
 Builder API Links
 -----------------
@@ -1056,5 +1167,6 @@ You can link from this guide directly to API pages:
 * :doc:`Surface builder module <../api_documentation/alframework.builders.surface_builder>`
 * :doc:`Quantum dot builder module <../api_documentation/alframework.builders.quantum_dot_builder>`
 * :doc:`Nanotube builder module <../api_documentation/alframework.builders.nanotube_builder>`
+* :doc:`Polymer builder module <../api_documentation/alframework.builders.polymer_builder>`
 * :doc:`Adsorbate loading and placement module <../api_documentation/alframework.builders.ligand_placement>`
 * :doc:`RDKit condensed-phase module <../api_documentation/alframework.builders.rdkit_condensed_phase_builder>`

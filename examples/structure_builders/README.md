@@ -1,11 +1,13 @@
 # Structure Builders
 
-Starting configurations for the nanotube builder, to preview structures and to adapt for your own system:
+Starting configurations for two builders, to preview structures and to adapt for your own system:
 
 | File | Builder task | Builds |
 |---|---|---|
 | [`nanotube_builder.json`](nanotube_builder.json) | `alframework.builders.nanotube_builder.nanotube_builder_task` | Periodic carbon nanotubes of four chiralities, 8–15 Å repeats, 12 Å of vacuum around each |
 | [`nanotube_builder_finite.json`](nanotube_builder_finite.json) | `alframework.builders.nanotube_builder.nanotube_builder_task` | Finite boron nitride tubes, 8–12 Å long, with hydrogen on every bond the cut breaks |
+| [`polymer_builder.json`](polymer_builder.json) | `alframework.builders.polymer_builder.polymer_builder_task` | Periodic boxes of three or four chains at 0.4–0.5 g/cm³: polyethylene, methyl-capped poly(ethylene oxide), and a random ethylene–propylene copolymer |
+| [`polymer_cluster_builder.json`](polymer_cluster_builder.json) | `alframework.builders.polymer_builder.polymer_builder_task` | Finite clusters of 150, 200 or 300 atoms, whole repeat units capped with hydrogen, cut from boxes of the same three polymers |
 
 The [builders guide](../../docs/source/user_guide/builders.rst) explains every setting.
 
@@ -17,7 +19,8 @@ Run this from the example directory with ALF installed:
 python preview.py
 ```
 
-It builds three structures from each file and writes them to `.extxyz` files next to it for a viewer.
+It builds three structures from each file and writes them to `.extxyz` files next to it for a viewer. The
+polymer builder needs RDKit (the `topology` extra); without it, the script skips that file.
 
 ## Use In An ALF Run
 
@@ -29,6 +32,11 @@ choose a sampler and labeler for the structures:
 - **Finite nanotubes** are nonperiodic, in a box with vacuum. A local-basis labeler (ORCA, Q-Chem,
   PySCF) is the usual choice for them. A plane-wave labeler, for matching periodic data, needs a correction
   for the periodic images: VASP applies one by default, and Quantum ESPRESSO needs `assume_isolated`.
+- **Polymer boxes** are built at about half a typical polymer density, since rigid chains can't pack
+  closer. Compress them during sampling with the sampler's `end_dens`.
+- **Polymer clusters** are finite and nonperiodic, like finite nanotubes. Keep them together during
+  sampling with a well potential (`well_params`), and leave `end_dens` null. Each box takes several
+  seconds to pack before the cut.
 
 The finite tubes cap boron and nitrogen with one hydrogen bond length, 1.1 Å, between the usual B–H and
 N–H lengths. Sampling relaxes the caps.

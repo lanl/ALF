@@ -86,7 +86,8 @@ install the Python packages that ALF can pull in directly:
    * - ``topology``
      - ``rdkit``
      - The RDKit builders (``rdkit_condensed_phase_builder_task``,
-       ``rdkit_molecule_builder_task`` and ``rdkit_collection_builder_task``), SMILES
+       ``rdkit_molecule_builder_task``, ``rdkit_collection_builder_task`` and
+       ``polymer_builder_task``), SMILES
        collection preparation, SMILES adsorbates in the surface and quantum dot builders,
        and the sampler's ``topology_check``.
    * - ``torchsim``

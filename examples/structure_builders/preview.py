@@ -1,17 +1,20 @@
 """Build a few structures from each builder configuration here and write them for a viewer.
 
-Run from this directory with ALF installed: ``python preview.py``. A builder whose package is missing is
-skipped with a note.
+Run from this directory with ALF installed: ``python preview.py``. The polymer builder needs RDKit (the
+``topology`` extra); a builder whose package is missing is skipped with a note.
 """
 import json
 
 from ase.io import write
 
 from alframework.builders.nanotube_builder import build_nanotube
+from alframework.builders.polymer_builder import build_polymer_box
 
 BUILDERS = {
     "nanotube_builder.json": build_nanotube,
     "nanotube_builder_finite.json": build_nanotube,
+    "polymer_builder.json": build_polymer_box,
+    "polymer_cluster_builder.json": build_polymer_box,
 }
 
 for filename, build in BUILDERS.items():

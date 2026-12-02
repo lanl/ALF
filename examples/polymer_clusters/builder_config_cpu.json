@@ -1,0 +1,13 @@
+{
+  "polymers": [
+    {"name": "polyethylene", "repeat_unit": "[*]CC[*]", "repeats": [4, 5]},
+    {"name": "poly(ethylene oxide)", "repeat_unit": "[*]OCC[*]", "repeats": [3, 4], "caps": ["[*]C", "[*]C"]}
+  ],
+  "chains": 6,
+  "density_g_cm3": [0.45, 0.5],
+  "min_dist_A": 1.8,
+  "conformers": 2,
+  "cluster": {"atoms": [30, 40]},
+  "vacuum_A": 8.0,
+  "seed": 0
+}

@@ -34,6 +34,7 @@ FAMILIES = (
     "uma_fine_tuning",
     "surface_training",
     "periodic_water",
+    "polymer_clusters",
     "molten_salt",
     "reactive_sampling",
     "seeded_active_learning",
@@ -191,6 +192,23 @@ def test_teacher_water_configs_are_valid(name, tmp_path):
     labeling_batch_settings(qm_config)
 
 
+def test_polymer_cluster_teacher_config_is_valid(tmp_path):
+    from alframework.qm_interfaces.teacher_interface import validate_teacher_config
+
+    folder = ROOT / "examples" / "polymer_clusters"
+    master = read(folder / "master_config_teacher.json")
+    qm_config = read(folder / master["QM_config_path"])
+    checkpoint = tmp_path / qm_config["teacher"]["checkpoint"]
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"weights")
+    validate_teacher_config(qm_config, dict(master, master_directory=str(tmp_path)))
+    labeling_batch_settings(qm_config)
+    # UMA's molecular task labels nonperiodic structures only, and the well must clear the largest cluster.
+    assert qm_config["teacher"]["task"] == "omol" and "cluster" in read(folder / master["builder_config_path"])
+    sampler = read(folder / master["sampler_config_path"])
+    assert sampler["MLMD_calculator_options"]["well_params"]["r_start"] >= 20.0
+
+
 @pytest.mark.parametrize("master", ["simple_water/master_config.json", "simple_water/master_config_teacher.json",
                                     "mace_fine_tuning/master_config.json", "uma_fine_tuning/master_config.json"])
 def test_cluster_examples_build_non_periodic_structures(master):
@@ -202,7 +220,7 @@ def test_cluster_examples_build_non_periodic_structures(master):
 
 @pytest.mark.parametrize("master", ["simple_water/master_config_cpu.json", "simple_water/master_config_pyscf.json",
                                     "simple_water_multi_builder/master_config_cpu.json",
-                                    "periodic_water/master_config.json"])
+                                    "periodic_water/master_config.json", "polymer_clusters/master_config_cpu.json"])
 def test_pyscf_example_configs_are_valid(master):
     from alframework.qm_interfaces.pyscf import validate_pyscf_config
 
@@ -210,6 +228,25 @@ def test_pyscf_example_configs_are_valid(master):
     config = read(path)
     validate_pyscf_config(read(path.parent / config["QM_config_path"]), config)
     labeling_batch_settings(read(path.parent / config["QM_config_path"]))
+
+
+def test_polymer_cluster_example_builds_clusters_its_well_holds():
+    pytest.importorskip("rdkit")
+    import numpy as np
+
+    from alframework.builders.polymer_builder import build_polymer_box
+
+    folder = ROOT / "examples" / "polymer_clusters"
+    master = read(folder / "master_config_cpu.json")
+    builder, sampler = read(folder / master["builder_config_path"]), read(folder / master["sampler_config_path"])
+    radius = sampler["MLMD_calculator_options"]["well_params"]["r_start"]
+    assert sampler["translate_to_center"] is True and sampler["end_dens"] is None
+    for index in range(3):
+        molecule = build_polymer_box(f"mol-boot-{index:010d}", builder)
+        atoms, record = molecule.atoms, molecule.metadata["polymer_builder"]["cluster"]
+        assert not atoms.pbc.any() and molecule.metadata["vacuum_axes"] == ["a", "b", "c"]
+        assert len(atoms) <= record["budget"] <= max(builder["cluster"]["atoms"])
+        assert np.linalg.norm(atoms.positions - atoms.get_center_of_mass(), axis=1).max() < radius
 
 
 def test_periodic_water_builds_periodic_boxes_for_a_periodic_student():

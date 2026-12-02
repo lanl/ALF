@@ -1,0 +1,17 @@
+{
+  "polymers": [
+    {"name": "polyethylene", "repeat_unit": "[*]CC[*]", "repeats": [8, 12]},
+    {"name": "poly(ethylene oxide)", "repeat_unit": "[*]OCC[*]", "repeats": [6, 9], "caps": ["[*]C", "[*]C"]},
+    {"name": "poly(ethylene-co-propylene)", "units": ["[*]CC[*]", "[*]CC(C)[*]"], "sequence": "random",
+     "fractions": [0.7, 0.3], "repeats": [8, 12]}
+  ],
+  "chains": [28, 32],
+  "density_g_cm3": [0.42, 0.47],
+  "min_dist_A": 1.8,
+  "conformers": 4,
+  "sweeps": 600,
+  "max_atoms": 3000,
+  "cluster": {"atoms": [150, 300, 500]},
+  "vacuum_A": 10.0,
+  "seed": 0
+}

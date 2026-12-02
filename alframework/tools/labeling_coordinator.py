@@ -138,6 +138,9 @@ class LabelingCoordinator(BatchedSubmitter):
         # A labeler can check its own configuration, so that a mistake stops ALF at launch.
         validate_task_config(qm_task, QM_config, master_config)
         super().__init__(qm_task, settings)
+        if self.batched:
+            # A labeler returns every structure it was given, converged or not; one left out counts as failed.
+            self.queue.outputs_per_input = True
         if label_handoff:
             from alframework.tools.label_parts import LabelReceipt
             from alframework.tools.molecules import MoleculesObject

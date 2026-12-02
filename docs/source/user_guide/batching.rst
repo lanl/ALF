@@ -272,7 +272,9 @@ executor's walltime.
 
 If one member fails, ALF keeps the labels from the others. The failed member is
 marked unconverged and isn't stored. ALF doesn't retry it, except that the PySEQM
-tasks fall back to solving members alone when a whole batch solve fails.
+tasks fall back to solving members alone when a whole batch solve fails. A native
+task returns every member it was given, converged or not; ALF counts a member
+missing from its output as failed, as it counts a failed one.
 
 Sampler Batches
 ---------------

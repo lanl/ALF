@@ -174,3 +174,30 @@ def test_finite_bootstrap_ids_never_wrap():
     assert bootstrap_molecule_ids(8, 10, 4, True) == ["mol-boot-0000000008", "mol-boot-0000000009"]
     assert bootstrap_molecule_ids(10, 10, 4, True) == []
     assert len(bootstrap_molecule_ids(8, 10, 4, False)) == 4
+
+
+def test_an_ordinary_bootstrap_collects_builders_once_all_have_finished():
+    from alframework.tools.bootstrap import harvest_bootstrap_builders
+
+    class Queue:
+        def __init__(self, total, done, failed=0):
+            self.total, self.done, self.failed = total, done, failed
+
+        def get_number(self):
+            return self.total
+
+        def get_completed_number(self):
+            return self.done + self.failed
+
+        def get_exec_done_number(self):
+            return self.done
+
+        def get_failed_number(self):
+            return self.failed
+
+    # Four builders fill parallel_samplers 4 and finish, below minimum_QM 8: waiting for more would stall.
+    assert harvest_bootstrap_builders(Queue(4, 4), minimum_QM=8)
+    assert not harvest_bootstrap_builders(Queue(4, 3), minimum_QM=8)
+    assert harvest_bootstrap_builders(Queue(4, 1), minimum_QM=8, finite=True)
+    assert harvest_bootstrap_builders(Queue(4, 0, failed=1), minimum_QM=8)
+    assert not harvest_bootstrap_builders(Queue(0, 0), minimum_QM=8)

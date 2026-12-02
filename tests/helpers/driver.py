@@ -118,8 +118,8 @@ def run_alf_driver(
         h5_path=str(tmp_path / "h5/data-{:04d}.h5"),
         properties_list=PROPERTIES,
         minimum_QM=0,
-        **master_settings,
     )
+    master.update(master_settings)  # A test may move status_path or any other default.
     configs = {"master": master, "builder": builder_config or {}, "sampler": sampler_config or {},
                "qm": qm_config or {}, "ml": ml_config or {}}
     for name, values in configs.items():

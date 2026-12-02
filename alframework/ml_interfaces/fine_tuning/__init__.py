@@ -30,7 +30,7 @@ from importlib import import_module
 from pathlib import Path
 
 from alframework.tools import ensemble_training
-from alframework.tools.gpu import mask_entries
+from alframework.tools.gpu import HIDDEN_MASKS, mask_entries
 from alframework.tools.files import cached_sha256, write_json_atomic
 from alframework.tools.tasks import alf_task, alf_join_task, configured_executor
 
@@ -233,7 +233,10 @@ def _single_node_devices(settings, gpus_per_node):
     if settings['device'] == 'cpu':
         return ['cpu']  # Each copy uses every core, so they run one after another.
     mask = os.environ.get('CUDA_VISIBLE_DEVICES')
-    visible = len([entry for entry in mask.split(',') if entry.strip()]) if mask is not None else None
+    if mask is not None and mask.strip() in HIDDEN_MASKS:
+        raise RuntimeError(f"fine_tune.device is {settings['device']!r}, but CUDA_VISIBLE_DEVICES={mask!r} hides every "
+                           "GPU on this worker; set fine_tune.device to 'cpu' or expose GPUs.")
+    visible = len(mask_entries(mask)) if mask is not None else None
     count = min(filter(None, (gpus_per_node, visible)), default=1)
     return [f'cuda:{index}' for index in range(count)]
 

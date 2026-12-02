@@ -430,3 +430,26 @@ def test_a_reader_never_sees_a_snapshot_that_is_still_being_written(tmp_path, mo
     with pytest.raises(OSError, match='disk full'):
         held.commit(failing, PROPERTIES, {})
     assert not failing.exists() and not failing.with_name(failing.name + '.partial').exists()
+
+
+def test_a_labeler_task_that_leaves_structures_out_counts_them_as_failed():
+    class Task:
+        def task_status(self):
+            return 'exec_done'
+
+        def result(self):
+            return [labeled(f'mol-{index}') for index in range(7)]
+
+    inputs = [labeled(f'mol-{index}') for index in range(8)]
+    queue = BatchedTaskQueue()
+    queue.outputs_per_input = True
+    queue.add_task(Task(), width=8, inputs=inputs)
+    finished = []
+    labels, failures = queue.get_task_results(on_finished_inputs=lambda frames, ok: finished.append(
+        (sorted(frame.get_moleculeid() for frame in frames), ok)))
+    assert len(labels) == 7 and failures == 0 and queue.failed_structures == 1
+    assert finished == [([f'mol-{index}' for index in range(7)], True), (['mol-7'], False)]
+    # A builder or sampler queue returns any number of outputs, so the check is the labeler queue's alone.
+    other = BatchedTaskQueue()
+    other.add_task(Task(), width=8, inputs=inputs)
+    assert len(other.get_task_results()[0]) == 7 and other.failed_structures == 0

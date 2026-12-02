@@ -91,6 +91,23 @@ def test_config_paths_become_absolute(tmp_path):
     assert config["absolute_dir"] == "/already/absolute"
 
 
+def test_unset_directories_load_and_task_configs_share_the_masters_base(tmp_path, monkeypatch):
+    from alframework.tools.config import load_workflow_configs
+
+    (tmp_path / "master.json").write_text(json.dumps({"QM_config_path": "qm.json", "h5_dir": "data"}))
+    (tmp_path / "qm.json").write_text(json.dumps({"QM_scratch_dir": "scratch", "h5_test_dir": None}))
+    monkeypatch.chdir(tmp_path)
+    configs = load_workflow_configs("master.json", required=False)
+    assert configs.master["h5_dir"] == f"{tmp_path}/data"
+    assert configs.QM["QM_scratch_dir"] == f"{tmp_path}/scratch" and configs.QM["h5_test_dir"] is None
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "qm.json").write_text(json.dumps({"QM_scratch_dir": "scratch"}))
+    (run / "master.json").write_text(json.dumps({"QM_config_path": "qm.json"}))
+    assert load_workflow_configs(str(run / "master.json"), base=str(run), required=False).QM["QM_scratch_dir"] \
+        == f"{run}/scratch"
+
+
 def test_only_converged_frames_are_saved(tmp_path):
     atoms = Atoms(
         "OH2",

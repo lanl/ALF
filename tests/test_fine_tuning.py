@@ -1447,3 +1447,13 @@ def test_uma_lora_restores_exact_ema_factors(tmp_path):
     restore_ema_lora(ordinary.module, factors)
     for name, value in ema.module.state_dict().items():
         torch.testing.assert_close(ordinary.module.state_dict()[name], value)
+
+
+@pytest.mark.parametrize("mask", ["", "-1", "NoDevFiles"])
+def test_a_mask_that_hides_every_gpu_stops_fine_tuning_with_one_clear_error(monkeypatch, mask):
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", mask)
+    with pytest.raises(RuntimeError, match="hides every GPU on this worker"):
+        fine_tuning._single_node_devices({"device": "cuda"}, None)
+    assert fine_tuning._single_node_devices({"device": "cpu"}, None) == ["cpu"]
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,1")
+    assert fine_tuning._single_node_devices({"device": "cuda"}, None) == ["cuda:0", "cuda:1"]

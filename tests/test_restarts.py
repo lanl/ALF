@@ -816,3 +816,11 @@ def test_a_large_hold_is_written_as_bounded_pieces(tmp_path, monkeypatch):
     names = held.pieces()
     assert [r.get_moleculeid() for r in held.iter_results(names)] == [f"water-{i}" for i in range(6)]
     assert HeldLabels(tmp_path / "held").successful() == 6, "a restart counts the same"
+
+
+def test_a_fresh_run_makes_its_status_directory_before_taking_the_lock(tmp_path, monkeypatch):
+    from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver
+
+    run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, []), **LOOP, status_path="run/status.json",
+                   stop_when=lambda status: True)
+    assert (tmp_path / "run" / "status.json.lock").exists() and (tmp_path / "run" / "status.json").exists()

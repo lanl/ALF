@@ -34,6 +34,8 @@ def load_config_file(path, master_directory=None, *, working_directory=None):
     if isinstance(config, dict):
         dir_dict = {}
         for entry in config:
+            if not isinstance(config[entry], str) or not config[entry]:
+                continue  # Such as "h5_test_dir": null, an optional directory left unset.
             if (entry[-3:].lower() == 'dir') and config[entry][0] != '/':
                 config[entry] = master_directory + config[entry]
             elif entry[-4:].lower() == 'path':
@@ -118,8 +120,8 @@ def load_workflow_configs(master_path, base=None, *, required=True):
     with open(master_path) as handle:
         names_directory = 'master_directory' in json.load(handle)
     # Without master_directory, relative paths are read from base or the working directory, as open() reads them.
-    master = load_config_file(master_path, None if names_directory else str(base or os.getcwd()) + '/',
-                              working_directory=base)
+    base_directory = None if names_directory else str(base or os.getcwd()) + '/'
+    master = load_config_file(master_path, base_directory, working_directory=base)
     master.setdefault('master_directory', None)
     loaded = {}
     for name, key in WORKFLOW_CONFIG_PATHS:
@@ -131,7 +133,8 @@ def load_workflow_configs(master_path, base=None, *, required=True):
                 raise FileNotFoundError(f'The master configuration\'s {key} {master.get(key)!r} does not name a file.')
             loaded[name] = {}
             continue
-        loaded[name] = load_config_file(path, master['master_directory'])
+        # The task configurations' relative paths are read from the same directory as the master's.
+        loaded[name] = load_config_file(path, master['master_directory'] or base_directory)
     return WorkflowConfigs(master=master, **loaded)
 
 

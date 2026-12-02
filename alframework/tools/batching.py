@@ -250,6 +250,8 @@ class BatchedTaskQueue(ParslTaskQueue):
         self._inputs = {}
         # What a finished task may return; data_by_reference labels add label receipts.
         self.output_types = (MoleculesObject,)
+        # True for a labeler queue, whose tasks return one label (or receipt entry) for each structure they hold.
+        self.outputs_per_input = False
 
     def _weight(self, task):
         return self.widths.width(task)
@@ -297,8 +299,12 @@ class BatchedTaskQueue(ParslTaskQueue):
                     logger.error("Task marked as done but raised or returned invalid output", exc_info=True)
                 else:
                     results_list.extend(results)
+                    inputs = self._inputs.get(id(task), ())
+                    missing = self._missing_inputs(task, inputs, results) if self.outputs_per_input else []
                     if on_finished_inputs is not None:
-                        on_finished_inputs(self._inputs.get(id(task), ()), True)
+                        on_finished_inputs([frame for frame in inputs if not any(frame is m for m in missing)], True)
+                        if missing:
+                            on_finished_inputs(missing, False)
                     self._forget(task)
                     continue
             else:
@@ -317,6 +323,25 @@ class BatchedTaskQueue(ParslTaskQueue):
                 on_finished_inputs(inputs, False)
             self._forget(task)
         return results_list, failed_number
+
+    def _missing_inputs(self, task, inputs, results):
+        """Count the structures a successful labeler task left out of its output as failed.
+
+        Returns the inputs left out, matched by molecule ID; when an input has no ID to match, an empty list, and
+        only the count is kept."""
+        returned = sum(1 if isinstance(result, MoleculesObject) else len(result) for result in results)
+        shortfall = self.widths.width(task) - returned
+        if shortfall <= 0:
+            return []
+        logger.warning("A labeler task returned %d of its %d structures; counting %d as failed",
+                       returned, self.widths.width(task), shortfall)
+        self.failed_structures += shortfall
+        if not inputs or not all(hasattr(frame, 'get_moleculeid') for frame in inputs):
+            return []
+        ids = set()
+        for result in results:
+            ids.update([result.get_moleculeid()] if isinstance(result, MoleculesObject) else result.ids())
+        return [frame for frame in inputs if frame.get_moleculeid() not in ids]
 
     def _forget(self, task):
         """Drop a harvested task's width and inputs."""

@@ -466,7 +466,8 @@ class HDF5HeldLabels(HeldLabels):
             raise ValueError('Label properties and units must stay fixed while a generation is being written.')
         if self._ids is None:
             self._scan()
-        worker_parts = [record['path'] for record in self._receipts if record['path'] is not None]
+        # Every receipt of this generation, merged or not: a merge a crash interrupted may already hold some.
+        worker_parts = [record['path'] for record in self._manifest_records() if record['path'] is not None]
         self.merge()
         parts = [self.directory / name for name in self.pieces()]
         stored = publish_snapshot(Path(snapshot), parts, {**attributes, **self.schema_attributes},

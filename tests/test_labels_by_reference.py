@@ -392,3 +392,15 @@ def test_publishing_after_a_merge_reuses_the_merged_parts_layouts(tmp_path, monk
     assert held.commit(snapshot, PROPERTIES, {}) == 9
     # At scale, rescanning every merged part's groups took most of the publish time.
     assert not scanned, 'the snapshot was built from the layouts the merge recorded'
+
+
+def test_a_restart_after_merge_removes_every_worker_part_it_published(tmp_path):
+    """The coordinator stops after merging but before publishing; the restart publishes and cleans up all parts."""
+    snapshot = tmp_path / 'h5' / 'data-0000.h5'
+    held = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=2)
+    held.adopt([_write(chunk, snapshot) for chunk in (_labels(2), _labels(2, 'b'), _labels(2, 'c'))])
+    assert held.merge() > 0
+    assert len(list(incoming_directory(snapshot).glob('task-*.h5'))) == 3, 'merging keeps the worker parts'
+    restarted = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=2)
+    assert restarted.commit(snapshot, PROPERTIES, {}) == 6
+    assert not list(incoming_directory(snapshot).glob('task-*.h5'))

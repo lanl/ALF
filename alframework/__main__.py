@@ -22,7 +22,7 @@ from alframework.tools.memory import coordinator_huge_pages
 from alframework.tools.progress_plots import ProgressPlots
 from alframework.tools.h5_parallel import read_shard
 from alframework.tools.molecules import MoleculesObject
-from alframework.tools.bootstrap import next_bootstrap_ids
+from alframework.tools.bootstrap import harvest_bootstrap_builders, next_bootstrap_ids
 from alframework.tools.restarts import (
     STORED_AT_BUDGET_STOP, StatusFile, describe_shard, find_empty_directory, open_held_labels, reconcile_status,
     write_status,
@@ -76,6 +76,8 @@ if args.check_config:
 
 # These settings change the running workflow. Apply them only after successful preflight.
 coordinator_huge_pages(master_config)
+# The lock and the version record sit beside the status file, so its directory comes first.
+Path(master_config['status_path']).parent.mkdir(parents=True, exist_ok=True)
 hold_lock(master_config['status_path'] + '.lock')
 if not debug:  # A stage test isn't part of the run's history.
     provenance.record_start(master_config['status_path'], alf_source)
@@ -392,9 +394,8 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                     builder_task_queue.add_task(task)
 
         with loop_timer.phase('builder_harvest'):
-            if (builder_task_queue.get_exec_done_number() > master_config['minimum_QM']
-                    or builder_task_queue.get_failed_number() > 0
-                    or (master_config.get('finite_bootstrap', False) and builder_task_queue.get_completed_number() > 0)):
+            if harvest_bootstrap_builders(builder_task_queue, master_config['minimum_QM'],
+                                          master_config.get('finite_bootstrap', False)):
                 builder_results, failed = builder_task_queue.get_task_results()
                 status['lifetime_failed_builder_tasks'] = status['lifetime_failed_builder_tasks'] + failed
                 # A lost builder's seeds count as failed, so spares can replace them.

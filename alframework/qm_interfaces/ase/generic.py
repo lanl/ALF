@@ -3,6 +3,9 @@
 A QM configuration names the calculator class in ``ASE_calculator`` and gives its constructor options either in
 ``input`` or, as older configurations do, beside the ALF settings. ALF checks the configuration once at startup,
 then gives every label a fresh calculator, a fresh scratch directory and a copy of the molecule's geometry.
+
+Profile-based calculators (ASE's ``GenericFileIOCalculator`` subclasses, such as Quantum ESPRESSO, ABINIT and
+FHI-aims) get a profile built from ``QM_run_command`` and the options in ``profile``, such as ``pseudo_dir``.
 """
 from copy import deepcopy
 import glob
@@ -22,10 +25,11 @@ from alframework.tools.label_validation import validate_geometry, validate_label
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.config import load_module_from_config
 from alframework.tools.tasks import alf_task
+from .kpoints import CELL_SPACING, checked_spacing
 
 # QM_config keys that are ALF settings, never calculator options.
 ALF_SETTINGS = {'ASE_calculator', 'QM_run_command', 'batching', 'input', 'initial_magnetic_moments',
-                'remove_scratch_on_success'}
+                'remove_scratch_on_success', 'profile', 'kpoint_spacing_A_inv'}
 # Calculator options ALF sets itself for every label.
 RESERVED_OPTIONS = ALF_SETTINGS | {'atoms', 'directory', 'command', 'profile'}
 PROPERTY_SCOPES = ('system', 'atomic', 'pair_atomic')
@@ -51,6 +55,21 @@ def _state(atoms, charge, mult):
             _integer(atoms.info.get('mult', mult), 'mult', 1))
 
 
+def _check_state_reaches(calculator_class, backend, atoms):
+    """Refuse a charged or open-shell structure for one of ASE's own calculators, which ignore ``atoms.info``.
+
+    ALF's backends (ORCA, Q-Chem, Quantum ESPRESSO) apply the structure's state; other packages'
+    calculators get it in ``atoms.info`` and may read it there.
+    """
+    if backend is not None or not calculator_class.__module__.startswith('ase.calculators.'):
+        return
+    charge, mult = atoms.info.get('charge', 0), atoms.info.get('mult', 1)
+    if charge != 0 or mult != 1:
+        raise ValueError(f'The structure has charge {charge} and multiplicity {mult}, which ALF cannot pass to '
+                         f'{calculator_class.__name__}. Label it with ORCA, Q-Chem or Quantum ESPRESSO, with '
+                         'VASP through VASP_ase_calculator_task, or with a calculator that reads atoms.info.')
+
+
 def _backend(calculator_class):
     """ALF's settings module for ASE's own ORCA or Q-Chem class, or None.
 
@@ -66,7 +85,62 @@ def _backend(calculator_class):
         if calculator_class is QChem:
             from . import qchem
             return qchem
+    if calculator_class.__module__ == 'ase.calculators.espresso':
+        from ase.calculators.espresso import Espresso
+        if calculator_class is Espresso:
+            from . import espresso
+            return espresso
     return None
+
+
+def _is_profile_based(calculator_class):
+    try:
+        from ase.calculators.genericfileio import GenericFileIOCalculator
+    except ImportError:
+        return False
+    return issubclass(calculator_class, GenericFileIOCalculator)
+
+
+def _profile_class(calculator_class):
+    """The one ``BaseProfile`` subclass defined beside a profile-based calculator, such as ``EspressoProfile``."""
+    import sys
+    from ase.calculators.genericfileio import BaseProfile
+    module = sys.modules[calculator_class.__module__]
+    found = [value for value in vars(module).values()
+             if isinstance(value, type) and issubclass(value, BaseProfile) and value.__module__ == module.__name__]
+    if len(found) != 1:
+        raise ValueError(f'Found no single profile class for {calculator_class.__name__}; '
+                         'write a calculator that takes QM_run_command instead.')
+    return found[0]
+
+
+def _profile_options(config, calculator_class, command):
+    """``profile``: options for a profile-based calculator's profile, besides its command, such as ``pseudo_dir``."""
+    options = config.get('profile')
+    if not _is_profile_based(calculator_class):
+        if options is not None:
+            raise ValueError(f'profile applies only to profile-based calculators, not {calculator_class.__name__}.')
+        return None
+    options = {} if options is None else options
+    if not isinstance(options, dict) or any(not isinstance(key, str) for key in options):
+        raise ValueError('profile must map option names to values.')
+    if command is None:
+        raise ValueError(f'{calculator_class.__name__} needs QM_run_command naming the program or a wrapper.')
+    profile_class = _profile_class(calculator_class)
+    parameters = inspect.signature(profile_class).parameters
+    if 'command' in options:
+        raise ValueError('Give the command in QM_run_command, not in profile.')
+    takes_any = any(parameter.kind is parameter.VAR_KEYWORD for parameter in parameters.values())
+    unknown = set() if takes_any else set(options) - set(parameters)
+    if unknown:
+        raise ValueError(f'Unknown {profile_class.__name__} options: {sorted(unknown)}.')
+    required = {name for name, parameter in parameters.items()
+                if parameter.default is parameter.empty and name not in ('self', 'command')
+                and parameter.kind not in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD)}
+    missing = required - set(options)
+    if missing:
+        raise ValueError(f'{profile_class.__name__} needs profile options {sorted(missing)}.')
+    return options
 
 
 def _calculator_options(config):
@@ -163,11 +237,19 @@ def _configuration(QM_config, properties=None):
         _check_properties(properties, calculator_class)
     # ORCA and Q-Chem get ALF's checks; any other class may provide its own.
     backend = _backend(calculator_class)
-    if backend and moments is not None:
+    if getattr(backend, 'SPIN_FROM_MULTIPLICITY', False) and moments is not None:
         raise ValueError('ORCA and Q-Chem take the spin state from the multiplicity, not initial_magnetic_moments.')
     validate = backend.validate_config if backend else getattr(calculator_class, 'validate_alf_config', None)
     if validate is not None:
         validate(options, command, properties)
+    _profile_options(config, calculator_class, command)
+    if config.get(CELL_SPACING) is not None:
+        if not getattr(backend, 'KPOINT_SPACING', False):
+            raise ValueError(f'{CELL_SPACING} applies to Quantum ESPRESSO here, and to VASP through '
+                             'VASP_ase_calculator_task; give other calculators their k-points in input.')
+        checked_spacing(config[CELL_SPACING])
+        if any(options.get(key) is not None for key in ('kpts', 'kspacing')):
+            raise ValueError(f'{CELL_SPACING} cannot be combined with kpts or kspacing.')
     return calculator_class, options, command, moments
 
 
@@ -189,22 +271,19 @@ def validate_ase_config(QM_config, master_config=None):
     _configuration(QM_config, (master_config or {}).get('properties_list'))
 
 
-def _calculator(calculator_class, atoms, directory, options, command):
+def _calculator(calculator_class, atoms, directory, options, command, profile_options=None):
     """A fresh calculator writing into ``directory``."""
     backend = _backend(calculator_class)
-    if backend:
+    if hasattr(backend, 'create_calculator'):
         return backend.create_calculator(atoms, directory, options, command)
+    if _is_profile_based(calculator_class):
+        profile = _profile_class(calculator_class)(command=command, **(profile_options or {}))
+        return calculator_class(profile=profile, directory=directory, **options)
     kwargs = dict(options, directory=directory)
     # Newer profile-based calculators don't take atoms in their constructor.
     if 'atoms' in inspect.signature(calculator_class).parameters:
         kwargs['atoms'] = atoms
     if command is not None:
-        try:
-            from ase.calculators.genericfileio import GenericFileIOCalculator
-        except ImportError:
-            GenericFileIOCalculator = ()
-        if issubclass(calculator_class, GenericFileIOCalculator):
-            raise ValueError('This profile-based calculator needs an adapter for QM_run_command.')
         kwargs['command'] = command
     return calculator_class(**kwargs)
 
@@ -323,14 +402,20 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
         stage = 'input_files'
         _place_input_files(input_files, directory)
         stage = 'construction'
-        calc = _calculator(calc_class, atoms, directory, options, command)
+        backend = _backend(calc_class)
+        _check_state_reaches(calc_class, backend, atoms)
+        structure_options = options
+        if hasattr(backend, 'options_for_structure'):
+            structure_options = backend.options_for_structure(options, atoms, molecule_object.metadata, QM_config,
+                                                              properties_list)
+        calc = _calculator(calc_class, atoms, directory, structure_options, command,
+                           _profile_options(QM_config, calc_class, command))
         missing = set(properties_list) - set(calc.implemented_properties)
         if missing:
             raise ValueError(f'Calculator does not implement {sorted(missing)}.')
         stage = 'calculation'
         calc.calculate(atoms=atoms, properties=list(properties_list), system_changes=all_changes)
-        backend = _backend(calc_class)
-        if backend and hasattr(backend, 'check_completed'):
+        if hasattr(backend, 'check_completed'):
             backend.check_completed(calc)
         stage = 'validation'
         _check_converged(calc)
@@ -345,8 +430,11 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
     metadata = getattr(calc, 'metadata', None)
     if isinstance(metadata, dict):
         molecule_object.update_metadata(deepcopy(metadata))
-    molecule_object.update_metadata({LABEL_SOURCE: ase_label_source(
-        'ase_calculator_task', QM_config['ASE_calculator'], options, moments)})
+    # The configured settings, the same for every label; per-structure settings follow from them.
+    source = ase_label_source('ase_calculator_task', QM_config['ASE_calculator'], options, moments)
+    if QM_config.get(CELL_SPACING) is not None:
+        source[CELL_SPACING] = QM_config[CELL_SPACING]
+    molecule_object.update_metadata({LABEL_SOURCE: source})
     molecule_object.set_converged_flag(True)
     for key in ERROR_KEYS:
         molecule_object.metadata.pop(key, None)

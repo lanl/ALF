@@ -10,6 +10,8 @@ from ase.calculators.qchem import QChem
 from .generic import _integer, _state
 
 JOB_TYPES = ('SP', 'FORCE')
+# The multiplicity sets the spin state, so initial magnetic moments don't apply.
+SPIN_FROM_MULTIPLICITY = True
 
 
 def validate_config(options, command, properties=None):

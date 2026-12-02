@@ -25,6 +25,9 @@ Supported QM Packages
        properties ASE doesn't read, such as quadrupoles.
    * - `VASP <https://vasp.at/>`__
      - ``alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task``; see `VASP`_.
+   * - `Quantum ESPRESSO <https://www.quantum-espresso.org/>`__
+     - ``ase_calculator_task`` with ASE's ``ase.calculators.espresso.Espresso``; see
+       :ref:`qm-quantum-espresso`.
    * - `Q-Chem <https://www.q-chem.com/>`__
      - ``alframework.qm_interfaces.legacy.qchem_DFT_interface.qchem_dft_calculator_task``, or
        ``ase_calculator_task`` with ASE's Q-Chem calculator for energies and forces; see
@@ -170,10 +173,11 @@ Configure ``ase_calculator_task`` as the QM task and include an
      }
    }
 
-Put the calculator's options in ``input``. Older configurations that list them beside the ALF settings
-still work, but a configuration can't mix the two. ``ASE_calculator``, ``QM_run_command``, ``batching``,
-``initial_magnetic_moments`` and ``remove_scratch_on_success`` are ALF settings, never calculator options,
-and ALF sets ``atoms``, ``directory``, ``command`` and ``profile`` itself, so ``input`` can't contain them. ``label`` may be a file name, without a directory.
+Put the calculator's options in ``input``, or list them beside the ALF settings; a configuration can't
+mix the two. ``ASE_calculator``, ``QM_run_command``, ``batching``,
+``initial_magnetic_moments``, ``remove_scratch_on_success``, ``profile`` and ``kpoint_spacing_A_inv`` are
+ALF settings, never calculator options, and ALF sets ``atoms``, ``directory`` and ``command`` itself, so
+``input`` can't contain them. ``label`` may be a file name, without a directory.
 Calculators that run in ALF's process, such as EMT, need no ``QM_run_command``.
 
 ALF checks the configuration when the coordinator starts. For each label it then creates a fresh
@@ -212,9 +216,31 @@ from the atoms, such as VASP, then use them. A configuration can't give both thi
 ``input``, and ORCA and Q-Chem refuse it: they take the spin state from the multiplicity.
 
 Property names in ``properties_list`` must be the calculator's property names, such as ``energy`` and
-``forces``; the first entry of each property gives the HDF5 dataset to store it in. Calculators built on
-ASE's profiles take their command from their own ASE configuration; ALF passes ``QM_run_command`` to them
-only through settings written for that calculator, as it does for ORCA below.
+``forces``; the first entry of each property gives the HDF5 dataset to store it in.
+
+.. _qm-ase-profiles:
+
+Profile-Based Calculators
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Some ASE calculators, such as Quantum ESPRESSO, ABINIT, FHI-aims and Octopus, take a *profile*: the
+program's command and the paths it needs, such as a pseudopotential directory. ALF builds the profile
+for each label from ``QM_run_command`` and the options in ``profile``:
+
+.. code-block:: json
+
+   {
+     "ASE_calculator": "ase.calculators.abinit.Abinit",
+     "QM_run_command": "abinit",
+     "profile": {"pp_paths": ["/path/to/pseudopotentials"]},
+     "input": {"ecut": 400, "kpts": [2, 2, 2]}
+   }
+
+``profile`` takes the options of the calculator's profile class (``AbinitProfile`` here) other than the
+command. ALF checks them when the coordinator starts. Like ``QM_run_command``, they name a machine's
+paths, so the label source leaves them out. ORCA takes its profile through ALF's own ORCA settings
+instead (see :ref:`qm-ase-orca-qchem`), and Quantum ESPRESSO adds the settings in
+:ref:`qm-quantum-espresso`.
 
 .. _qm-ase-orca-qchem:
 
@@ -275,8 +301,12 @@ Charge, spin and units
    ALF copies the molecule's ``charge`` and ``mult`` metadata into the atoms given to the calculator; the
    configured ``charge`` and ``mult`` (``multiplicity`` for Q-Chem) apply when a molecule has none, and
    otherwise 0 and 1. Both must be integers, and the multiplicity positive. The label's metadata records
-   the charge and multiplicity used, so the shard stores the same state as the calculation. Other ASE
-   calculators read ``atoms.info`` themselves, if at all.
+   the charge and multiplicity used, so the shard stores the same state as the calculation.
+
+   Quantum ESPRESSO applies the charge and multiplicity too (see its section), and so does
+   ``VASP_ase_calculator_task``. ASE's other calculators ignore ``atoms.info``, so they refuse a structure
+   with a charge other than 0 or a multiplicity other than 1, rather than label it in the wrong state.
+   Calculators from other packages get both values in ``atoms.info`` and read them there, if at all.
 
    ASE gives energies in eV and forces in eV/Angstrom, so their multipliers in ``properties_list`` are
    ``1.0``:
@@ -412,10 +442,31 @@ slab through its vacuum gap. The default is off. When enabling it, leave
 these three INCAR tags and ``NELECT`` unset and use neutral electron counts.
 The policy is recorded in label provenance.
 
+Structures that are periodic in no direction, molecules in a box, are
+corrected for their periodic images by default. For each such structure the
+task sets ``LDIPOL``, ``IDIPOL=4`` and ``DIPOL`` at the middle of the cell,
+and labels a copy with the structure's center of mass moved there; energies
+and forces don't depend on where the molecule sits, and the stored geometry
+is unchanged. The molecule must fit inside its cell around the middle, with
+vacuum on every side, and charged molecules are allowed. Periodic cells and
+slabs are left alone, so one run can label both, and the correction is
+recorded in the provenance of the labels it applied to. Set
+``molecule_dipole_correction: false`` to turn it off. An ``input`` that sets
+its own ``ldipol``, ``idipol`` or ``dipol`` turns it off too, and setting
+``molecule_dipole_correction: true`` beside those tags is an error.
+
+Molecules usually label better and more cheaply with a local-basis code,
+such as ORCA, Q-Chem or PySCF. Label them with VASP when
+they must match periodic data at the same level of theory, such as
+gas-phase references beside slabs.
+
 A structure whose metadata has its own ``charge``, such as a dot from the
 quantum dot builder, is labeled with that charge ahead of a configured
 ``input.charge``, as in ALF's other labelers. Such a structure can't also
-set ``nelect`` or the deprecated ``net_charge``. A quantum dot also needs a
+set ``nelect`` or the deprecated ``net_charge``. A multiplicity other than
+1 in its metadata sets ``ISPIN=2`` and ``NUPDOWN`` to the number of
+unpaired electrons, and can't be combined with ``ispin: 1`` or another
+``nupdown``; a multiplicity of 1 leaves the configured spin settings alone. A quantum dot also needs a
 Γ-only mesh: leave ``kpts`` at ``[1, 1, 1]`` or unset, and don't set
 ``kspacing``, the slab spacing or the slab dipole options.
 
@@ -478,6 +529,64 @@ when reproducing old calculations, comparing force labels, or migrating to
 the ASE calculator interface. The old helper also maps ``vasp_options["kpoints"]``
 to ASE's ``kpts`` option and falls back to atomic-number magnetic moments
 unless ``magmom`` is provided.
+
+.. _qm-quantum-espresso:
+
+Quantum ESPRESSO
+----------------
+
+``ase_calculator_task`` labels with ``pw.x`` through ASE's ``Espresso`` calculator:
+
+.. code-block:: json
+
+   {
+     "ASE_calculator": "ase.calculators.espresso.Espresso",
+     "QM_run_command": "mpirun -np 16 pw.x",
+     "profile": {"pseudo_dir": "/path/to/pseudopotentials"},
+     "kpoint_spacing_A_inv": 0.25,
+     "input": {
+       "input_data": {
+         "system": {"ecutwfc": 60, "ecutrho": 480, "occupations": "smearing", "degauss": 0.01},
+         "electrons": {"conv_thr": 1e-8}
+       },
+       "pseudopotentials": {"X": "X.UPF", "Y": "Y.UPF"}
+     }
+   }
+
+``pw.x`` settings go in ``input_data``, by namelist section, and ``pseudopotentials`` names a file in
+``pseudo_dir`` for each element. ALF labels single points, so ``calculation`` must be ``scf`` or unset.
+For each structure, ALF adds:
+
+* ``tprnfor`` when ``properties_list`` asks for forces, and ``tstress`` when it asks for stress;
+* a Γ-centered mesh from ``kpoint_spacing_A_inv``, as for VASP: one point along each axis the builder
+  lists in ``vacuum_axes``, and enough along the others to meet the spacing;
+* the structure's own ``charge`` and multiplicity, when the builder gives them, as ``tot_charge``, and
+  ``nspin: 2`` with ``tot_magnetization``. ``input_data`` can't set these to other values.
+
+A structure that is periodic in no direction is a molecule in a box: ``pw.x`` is still periodic, so its
+cell must hold enough vacuum, and ALF uses the Γ point alone. Without ``kpoint_spacing_A_inv``, give
+``kpts`` in ``input``, or leave it out for the Γ point.
+
+``pw.x`` treats a charged molecule in a box as a periodic array of charges in a neutralizing background,
+and a polar one as interacting with its images. To label isolated molecules, set ``assume_isolated`` in
+``input_data``'s ``system`` section, for example ``"assume_isolated": "mt"`` (Martyna–Tuckerman), which
+needs a box at least twice the molecule's extent in every direction. ALF leaves this setting to you,
+since it applies to every structure the configuration labels.
+
+ASE reads the total energy ``pw.x`` prints, which with smearing is the free energy the forces are
+derivatives of, as both ``energy`` and ``free_energy``, in eV. Store it as ``energy``:
+
+.. code-block:: json
+
+   {
+     "properties_list": {
+       "energy": ["energy", "system", 1.0],
+       "forces": ["forces", "atomic", 1.0]
+     }
+   }
+
+``examples/periodic_water/master_config_espresso.json`` runs the periodic water example with
+``qm_config_espresso.json``; set the pseudopotential directory and files for your library.
 
 .. _qm-interfaces-pyscf:
 

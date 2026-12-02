@@ -15,6 +15,8 @@ OPTIONS = {'orcasimpleinput', 'orcablocks', 'charge', 'mult', 'label'}
 # Simple-input keywords that move atoms or scan geometries, which a single-point label can't use.
 GEOMETRY_KEYWORDS = re.compile(r'c?opt|optts|neb.*|md|scan|irc|freq|numfreq')
 COORDINATE_BLOCK = re.compile(r'\bcoords\b', re.IGNORECASE)
+# The multiplicity sets the spin state, so initial magnetic moments don't apply.
+SPIN_FROM_MULTIPLICITY = True
 
 
 def _orca_api():

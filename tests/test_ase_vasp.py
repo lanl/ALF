@@ -30,6 +30,8 @@ def test_vasp_labels_converge_only_on_one_ediff_message_and_use_the_molecule_s_k
             self.results = {"energy": -1.0, "forces": np.zeros((len(atoms), 3))}
 
     monkeypatch.setattr(ase.calculators.vasp, "Vasp", ControlledVasp)
+    h2_atoms.set_cell([6, 6, 6])
+    h2_atoms.pbc = True
     molecule = MoleculesObject(h2_atoms, "h2")
     molecule.update_metadata({"kpoints": [2, 2, 2]})
     config = {"QM_run_command": "controlled-vasp", "input": {"encut": 400, "kpts": [1, 1, 1]}}
@@ -133,3 +135,108 @@ def test_adaptive_spacing_rejects_invalid_structure_inputs(h2_atoms, tmp_path, c
     with pytest.raises(ValueError, match=match):
         result = VASP_ase_calculator_task.func(molecule, config, str(tmp_path), {})
         result.reraise()
+
+
+def _fake_vasp(monkeypatch, seen):
+    """A stand-in for ASE's Vasp that records its options and atoms, and converges."""
+    class FakeVasp:
+        def __init__(self, directory, command, **options):
+            self.directory = Path(directory)
+            seen['options'] = options
+
+        def calculate(self, atoms, properties):
+            seen['atoms'] = atoms.copy()
+            self.directory.mkdir(parents=True)
+            (self.directory / 'OUTCAR').write_text('aborting loop because EDIFF is reached\n')
+            self.results = {'energy': 0., 'forces': np.zeros((len(atoms), 3))}
+
+    monkeypatch.setattr('ase.calculators.vasp.Vasp', FakeVasp)
+
+
+def _label(tmp_path, atoms, metadata, **config):
+    from alframework.qm_interfaces.ase.vasp import VASP_ase_calculator_task
+
+    molecule = MoleculesObject(atoms, 'molecule')
+    molecule.update_metadata(metadata)
+    result = VASP_ase_calculator_task.func(molecule, dict({'QM_run_command': 'fake', 'input': {}}, **config),
+                                           str(tmp_path), {})
+    if hasattr(result, 'reraise'):
+        result.reraise()
+    return molecule
+
+
+def test_a_structure_s_multiplicity_sets_vasp_spin(h2_atoms, tmp_path, monkeypatch):
+    seen = {}
+    _fake_vasp(monkeypatch, seen)
+    h2_atoms.set_cell([8, 8, 8])
+    _label(tmp_path / 'triplet', h2_atoms.copy(), {'mult': 3})
+    assert seen['options']['ispin'] == 2 and seen['options']['nupdown'] == 2
+    _label(tmp_path / 'singlet', h2_atoms.copy(), {'mult': 1}, input={'ispin': 2})
+    assert seen['options']['ispin'] == 2 and 'nupdown' not in seen['options']  # Mult 1 leaves the spin alone.
+
+
+@pytest.mark.parametrize('options', [{'ispin': 1}, {'nupdown': 0}])
+def test_a_structure_s_multiplicity_refuses_conflicting_vasp_spin(h2_atoms, options):
+    from alframework.qm_interfaces.ase.vasp import vasp_input_for_structure
+
+    with pytest.raises(ValueError, match='multiplicity 3'):
+        vasp_input_for_structure(h2_atoms, {'input': options}, {'mult': 3})
+
+
+def test_molecule_dipole_correction_centers_a_molecule_in_its_box(h2_atoms, tmp_path, monkeypatch):
+    seen = {}
+    _fake_vasp(monkeypatch, seen)
+    h2_atoms.set_cell([10, 10, 10])
+    h2_atoms.positions += [1.0, 2.0, 3.0]
+    molecule = _label(tmp_path, h2_atoms.copy(), {'charge': 1, 'mult': 2})  # On by default.
+    assert molecule.check_convergence()
+    options = seen['options']
+    assert (options['ldipol'], options['idipol'], options['dipol']) == (True, 4, [0.5, 0.5, 0.5])
+    assert options['charge'] == 1 and options['nupdown'] == 1
+    np.testing.assert_allclose(seen['atoms'].get_center_of_mass(), [5, 5, 5])
+    np.testing.assert_array_equal(molecule.get_atoms().positions, h2_atoms.positions)  # The stored geometry stays.
+    assert molecule.get_metadata()['label_source']['molecule_dipole_correction'] is True
+
+
+def test_molecule_dipole_correction_leaves_periodic_cells_alone(h2_atoms, tmp_path, monkeypatch):
+    seen = {}
+    _fake_vasp(monkeypatch, seen)
+    h2_atoms.set_cell([4, 4, 4])
+    h2_atoms.pbc = True
+    _label(tmp_path, h2_atoms.copy(), {})
+    assert 'idipol' not in seen['options']
+    np.testing.assert_array_equal(seen['atoms'].positions, h2_atoms.positions)
+
+
+@pytest.mark.parametrize('config, match', [
+    ({'molecule_dipole_correction': 'yes', 'input': {}}, 'must be Boolean'),
+    ({'molecule_dipole_correction': True, 'input': {'idipol': 4}}, 'sets LDIPOL'),
+])
+def test_molecule_dipole_correction_rejects_conflicting_settings(config, match):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    with pytest.raises(ValueError, match=match):
+        validate_vasp_config(config)
+
+
+@pytest.mark.parametrize('config, applied', [
+    ({'molecule_dipole_correction': False}, False),
+    ({'input': {'idipol': 3, 'ldipol': True}}, False),  # The input's own dipole tags take precedence.
+    ({}, True),
+])
+def test_molecule_dipole_correction_is_on_unless_turned_off_or_overridden(h2_atoms, tmp_path, monkeypatch,
+                                                                          config, applied):
+    seen = {}
+    _fake_vasp(monkeypatch, seen)
+    h2_atoms.set_cell([10, 10, 10])
+    _label(tmp_path, h2_atoms.copy(), {}, **config)
+    assert (seen['options'].get('idipol') == 4) is applied
+
+
+def test_molecule_dipole_correction_needs_vacuum_around_the_molecule(tmp_path, monkeypatch):
+    from ase import Atoms
+
+    _fake_vasp(monkeypatch, {})
+    long_chain = Atoms('H6', positions=[[0, 0, 1.5 * k] for k in range(6)], cell=[6, 6, 6])
+    with pytest.raises(ValueError, match="doesn't fit"):
+        _label(tmp_path, long_chain, {})

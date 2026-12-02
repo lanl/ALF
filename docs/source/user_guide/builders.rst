@@ -781,13 +781,16 @@ optional, and the builder refuses a multiplicity that the dot's electron
 count can't have. Both go into the dot's metadata, and, as for any
 structure with its own ``charge`` and ``mult``, labelers use them ahead of
 their configured values. ORCA and Q-Chem take both. VASP takes the charge,
-makes a periodic copy and uses a Γ-only mesh. Since a dot needs only the Γ
+sets ``ISPIN`` and ``NUPDOWN`` from a multiplicity other than 1, applies
+its default dipole correction for molecules in a box, makes a periodic copy
+and uses a Γ-only mesh. Since a dot needs only the Γ
 point, run the Γ-only VASP build (for example
 ``"QM_run_command": "vasp_gam"``), which is cheaper than the standard
-build. Configure VASP spin in the QM settings, and don't set ``nelect`` or
-the deprecated ``net_charge``. GPU4PySCF excited-state labeling requires
-an even-electron singlet. Other ASE calculators get both values only
-through ``atoms.info``, and many ignore them. Use consistent electronic
+build. Without a ``mult``, configure VASP spin in the QM settings. Don't set
+``nelect`` or the deprecated ``net_charge``. GPU4PySCF excited-state labeling
+requires an even-electron singlet. ASE's other calculators refuse a charged
+or open-shell dot, since they would ignore its state; other packages'
+calculators get both values in ``atoms.info``. Use consistent electronic
 states across a training set or model the different charge states
 explicitly.
 

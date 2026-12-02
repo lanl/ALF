@@ -33,11 +33,16 @@ def test_vasp_labels_a_periodic_gamma_copy_with_the_dot_charge(tmp_path, monkeyp
     class FakeVasp:
         def __init__(self, directory, command, **options):
             self.directory = Path(directory)
-            assert options == {'ispin': 2, 'charge': charge, 'kpts': [1, 1, 1], 'gamma': True}
+            assert options == {'ispin': 2, 'charge': charge, 'kpts': [1, 1, 1], 'gamma': True,
+                               'ldipol': True, 'idipol': 4, 'dipol': [0.5, 0.5, 0.5]}
 
         def calculate(self, atoms, properties):
             assert atoms.pbc.all()
-            np.testing.assert_array_equal(atoms.positions, molecule.get_atoms().positions)
+            # The dipole correction labels a copy moved so its center of mass is at the middle of the cell.
+            original = molecule.get_atoms()
+            np.testing.assert_allclose(atoms.get_center_of_mass(), original.cell.array.sum(axis=0) / 2)
+            shift = atoms.positions - original.positions
+            np.testing.assert_allclose(shift, np.broadcast_to(shift[0], shift.shape))  # A rigid move.
             self.directory.mkdir()
             (self.directory / 'OUTCAR').write_text('aborting loop because EDIFF is reached\n')
             self.results = {'energy': 0., 'forces': np.zeros((len(atoms), 3))}

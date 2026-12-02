@@ -1,0 +1,98 @@
+"""Quantum ESPRESSO through ASE's profile-based calculator, with a stand-in pw.x printing ASE's sample output."""
+import numpy as np
+import pytest
+from ase import Atoms
+
+from alframework.qm_interfaces.ase import espresso
+from alframework.qm_interfaces.ase import generic as interface
+from alframework.tools.molecules import MoleculesObject
+from tests.helpers.ase_qm import EMT_CONFIG, executable, label_with_ase
+from tests.helpers.labels import PROPERTIES
+
+pytest.importorskip("ase.calculators.espresso")
+from ase.test.fio.test_espresso import pw_output_text  # noqa: E402  The output of a 3-atom Fe2H cell.
+
+
+def fe2h(name="fe2h"):
+    """The cell and atoms of ASE's sample pw.x output."""
+    atoms = Atoms("Fe2H", positions=[[0, 0, 0], [1.417, 1.47261955, 1.417], [1.417, 1.47261955, 0]],
+                  cell=[2.834, 2.94523911, 2.834], pbc=True)
+    return MoleculesObject(atoms, name)
+
+
+def config(tmp_path, **extra):
+    output = tmp_path / "pw.out"
+    output.write_text(pw_output_text)
+    command = executable(tmp_path, f"import sys\nassert sys.argv[1:3][0] == '-in'\n"
+                                   f"sys.stdout.write(open({str(output)!r}).read())\n")
+    return dict({"ASE_calculator": "ase.calculators.espresso.Espresso", "QM_run_command": command,
+                 "profile": {"pseudo_dir": str(tmp_path / "pseudo")},
+                 "input": {"input_data": {"system": {"ecutwfc": 30}},
+                           "pseudopotentials": {"Fe": "Fe.upf", "H": "H.upf"}}}, **extra)
+
+
+def test_a_profile_based_calculator_labels_through_its_profile(tmp_path):
+    settings = config(tmp_path, kpoint_spacing_A_inv=0.5)
+    obj = label_with_ase(fe2h(), settings, str(tmp_path / "scratch"), PROPERTIES)
+    assert obj.check_convergence(), obj.metadata
+    assert obj.get_results()["energy"] == pytest.approx(-6936.6995904437845)
+    assert np.shape(obj.get_results()["forces"]) == (3, 3)
+    written = (tmp_path / "scratch" / "fe2h" / "espresso.pwi").read_text()
+    assert "tprnfor" in written and str(tmp_path / "pseudo") in written
+    assert "K_POINTS automatic\n5 5 5  0 0 0" in written
+    assert "Fe.upf" in written and "H.upf" in written
+    # The label source records the method, not the machine's command or paths.
+    source = obj.metadata["label_source"]
+    assert source["input"] == settings["input"] and source["kpoint_spacing_A_inv"] == 0.5
+    assert str(tmp_path) not in str(source)
+
+
+def test_vacuum_axes_and_molecules_in_a_box_get_one_point(tmp_path):
+    settings = config(tmp_path, kpoint_spacing_A_inv=0.5)
+    options = settings["input"]
+    slab = fe2h().atoms
+    meta = {"vacuum_axes": ["c"]}
+    assert espresso.options_for_structure(options, slab, meta, settings, PROPERTIES)["kpts"] == [5, 5, 1]
+    molecule = Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[8] * 3, pbc=False)
+    assert espresso.options_for_structure(options, molecule, {}, settings, PROPERTIES).get("kpts") is None
+
+
+def test_a_structure_s_charge_and_multiplicity_set_the_electrons(tmp_path):
+    settings = config(tmp_path)
+    molecule = Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[8] * 3, info={"charge": 1, "mult": 2})
+    system = espresso.options_for_structure(settings["input"], molecule, {}, settings, PROPERTIES)["input_data"]["system"]
+    assert system == {"ecutwfc": 30, "tot_charge": 1, "nspin": 2, "tot_magnetization": 1}
+    clash = dict(settings, input={**settings["input"], "input_data": {"system": {"tot_charge": 0}}})
+    with pytest.raises(ValueError, match="can't also set"):
+        espresso.options_for_structure(clash["input"], molecule, {}, clash, PROPERTIES)
+
+
+def test_a_missing_pseudopotential_fails_that_label(tmp_path):
+    obj = MoleculesObject(Atoms("FeO", positions=[[0, 0, 0], [1.6, 0, 0]], cell=[4] * 3, pbc=True), "feo")
+    label_with_ase(obj, config(tmp_path), str(tmp_path / "scratch"), PROPERTIES)
+    assert not obj.check_convergence()
+    assert "no file for ['O']" in obj.metadata["qm_error"] and obj.metadata["qm_failed_stage"] == "construction"
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"QM_run_command": None}, "needs QM_run_command"),
+    ({"profile": {"pseudo_dir": "p", "command": "pw.x"}}, "not in profile"),
+    ({"profile": {}}, "needs profile options \\['pseudo_dir'\\]"),
+    ({"input": {"input_data": {"control": {"calculation": "relax"}}, "pseudopotentials": {"H": "H.upf"}}},
+     "single points"),
+    ({"input": {"pseudopotentials": {"Xx": "X.upf"}}}, "element symbols"),
+    ({"input": {"pseudopotentials": {"H": "H.upf"}, "ecutwfc": 30}}, "Put pw.x settings in input_data"),
+    ({"kpoint_spacing_A_inv": 0.0}, "finite positive"),
+    ({"kpoint_spacing_A_inv": 0.3, "input": {"pseudopotentials": {"H": "H.upf"}, "kpts": [2, 2, 2]}},
+     "cannot be combined"),
+])
+def test_bad_quantum_espresso_settings_stop_at_startup(tmp_path, change, message):
+    with pytest.raises(ValueError, match=message):
+        interface.validate_ase_config(dict(config(tmp_path), **change), {"properties_list": PROPERTIES})
+
+
+def test_profile_and_k_point_settings_need_a_calculator_that_uses_them():
+    with pytest.raises(ValueError, match="only to profile-based calculators"):
+        interface.validate_ase_config(dict(EMT_CONFIG, profile={"pseudo_dir": "p"}))
+    with pytest.raises(ValueError, match="give other calculators their k-points"):
+        interface.validate_ase_config(dict(EMT_CONFIG, kpoint_spacing_A_inv=0.3))

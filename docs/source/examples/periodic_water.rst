@@ -35,7 +35,11 @@ Two QM configurations are provided:
    ``QM_config_path`` in ``master_config.json``.
 
 Both store the ground state as ``energy`` and ``forces``, which the trainer reads, and the shards record
-each box's ``cell``. To also store the stress, add ``"stress": ["stress", "system", 1.0]`` to
+each box's ``cell``.
+
+To label with Quantum ESPRESSO instead, run with ``master_config_espresso.json``, which uses
+``qm_config_espresso.json`` and keeps its own output directories, so the two labelers' data never mix. Set
+``pseudo_dir`` and the pseudopotential files for your library; see :ref:`qm-quantum-espresso`. To also store the stress, add ``"stress": ["stress", "system", 1.0]`` to
 ``properties_list``; on the CPU, that needs ``"df": "fftdf"``.
 
 Running

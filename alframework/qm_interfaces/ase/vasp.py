@@ -7,12 +7,11 @@ from alframework.tools.geometry import periodic_gaps
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
-from .generic import ase_label_source
+from .generic import _integer, ase_label_source
+from .kpoints import CELL_SPACING as _CELL_SPACING, checked_spacing, spacing_kpoints
 
 
-_CELL_SPACING = 'kpoint_spacing_A_inv'
 _SLAB_SPACING = 'slab_kspacing_A_inv'
-_CELL_AXES = ('a', 'b', 'c')
 
 
 def _kpoint_spacing(config):
@@ -23,9 +22,7 @@ def _kpoint_spacing(config):
     if not chosen:
         return None, None
     setting, = chosen
-    spacing = config[setting]
-    if isinstance(spacing, bool) or not isinstance(spacing, (int, float)) or not np.isfinite(spacing) or spacing <= 0:
-        raise ValueError(f'{setting} must be a finite positive number.')
+    spacing = checked_spacing(config[setting], setting)
     options = config['input']
     if any(options.get(key) is not None for key in ('kpts', 'kspacing')):
         raise ValueError(f'{setting} cannot be combined with input.kpts or input.kspacing.')
@@ -38,6 +35,38 @@ def validate_vasp_config(QM_config, master_config=None):
     """Check optional per-structure VASP settings at startup."""
     _kpoint_spacing(QM_config)
     _slab_dipole_enabled(QM_config)
+    _molecule_dipole_enabled(QM_config)
+
+
+_DIPOLE_TAGS = ('ldipol', 'idipol', 'dipol')
+
+
+def _molecule_dipole_enabled(config):
+    """Whether molecules in a box get IDIPOL=4: on by default, unless the input sets its own dipole tags."""
+    own_tags = any(config['input'].get(key) is not None for key in _DIPOLE_TAGS)
+    enabled = config.get('molecule_dipole_correction')
+    if enabled is None:
+        return not own_tags
+    if type(enabled) is not bool:
+        raise ValueError('molecule_dipole_correction must be Boolean.')
+    if enabled and own_tags:
+        raise ValueError('molecule_dipole_correction sets LDIPOL, IDIPOL and DIPOL automatically.')
+    return enabled
+
+
+def _centered_in_box(atoms):
+    """A copy of a nonperiodic structure with its center of mass at the middle of its cell, where IDIPOL=4
+    centers the correction. The labels don't change: energies and forces don't depend on where the molecule is."""
+    cell = atoms.cell
+    if cell.rank != 3:
+        raise ValueError('molecule_dipole_correction needs a full cell around each nonperiodic structure.')
+    centered = atoms.copy()
+    centered.positions += cell.array.sum(axis=0) / 2 - atoms.get_center_of_mass()
+    scaled = centered.get_scaled_positions(wrap=False)
+    if (scaled <= 0).any() or (scaled >= 1).any():
+        raise ValueError("The structure doesn't fit inside its cell around the middle; molecule_dipole_correction "
+                         'needs vacuum around the whole molecule.')
+    return centered
 
 
 def _slab_dipole_enabled(config):
@@ -46,7 +75,7 @@ def _slab_dipole_enabled(config):
         raise ValueError('slab_dipole_correction must be Boolean.')
     if enabled:
         options = config['input']
-        if any(options.get(key) is not None for key in ('ldipol', 'idipol', 'dipol')):
+        if any(options.get(key) is not None for key in _DIPOLE_TAGS):
             raise ValueError('slab_dipole_correction sets LDIPOL, IDIPOL and DIPOL automatically.')
         if options.get('nelect') is not None or any(
                 options.get(key) not in (None, 0) for key in ('charge', 'net_charge')):
@@ -69,29 +98,28 @@ def _slab_dipole_center(atoms, metadata):
     return [0.5, 0.5, float(center % 1)]
 
 
-def _check_vacuum_axes(vacuum_axes):
-    if (not isinstance(vacuum_axes, (list, tuple))
-            or any(not isinstance(axis, str) or axis not in _CELL_AXES for axis in vacuum_axes)
-            or len(set(vacuum_axes)) != len(vacuum_axes)):
-        raise ValueError("vacuum_axes must be a list of distinct lattice axes chosen from 'a', 'b', and 'c'.")
-
-
 def _spacing_kpoints(atoms, setting, spacing, vacuum_axes):
-    cell = atoms.cell
-    if not atoms.pbc.all() or not np.isfinite(cell.array).all() or cell.volume == 0:
-        raise ValueError(f'{setting} requires a full periodic cell.')
-    if setting == _SLAB_SPACING and not np.allclose(cell.angles()[:2], 90, rtol=0, atol=1e-5):
-        raise ValueError(f'{setting} requires c to be perpendicular to a and b.')
-    _check_vacuum_axes(vacuum_axes)
-    reciprocal_lengths = 2 * np.pi * np.linalg.norm(cell.reciprocal(), axis=1)
-    return [1 if axis in vacuum_axes else max(1, int(np.ceil(length / spacing)))
-            for axis, length in zip(_CELL_AXES, reciprocal_lengths)]
+    return spacing_kpoints(atoms, setting, spacing, vacuum_axes, perpendicular_c=setting == _SLAB_SPACING)
+
+
+def _molecule_dipole_applies(atoms, qm_config):
+    return _molecule_dipole_enabled(qm_config) and not atoms.pbc.any()
 
 
 def vasp_input_for_structure(atoms, qm_config, metadata):
-    """Apply the labeler's per-structure reciprocal mesh and slab dipole settings."""
+    """Apply the labeler's per-structure spin, reciprocal mesh and dipole settings."""
     inputs = qm_config['input'].copy()
     setting, spacing = _kpoint_spacing(qm_config)
+    if _molecule_dipole_applies(atoms, qm_config):
+        inputs.update(ldipol=True, idipol=4, dipol=[0.5, 0.5, 0.5])
+    mult = _integer(metadata.get('mult', 1), 'mult', 1)
+    if mult != 1:
+        # A structure's own multiplicity fixes its spin, as in ALF's other labelers.
+        if inputs.get('ispin') == 1:
+            raise ValueError(f"A structure with multiplicity {mult} can't use VASP ispin 1")
+        if inputs.get('nupdown') is not None and inputs['nupdown'] != mult - 1:
+            raise ValueError(f"A structure with multiplicity {mult} can't also set VASP nupdown to another value")
+        inputs.update(ispin=2, nupdown=mult - 1)
     if 'charge' in metadata:
         # A structure's own charge takes precedence over the configured one, as in ALF's other labelers.
         if inputs.get('nelect') is not None:
@@ -129,7 +157,8 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     Args:
         molecule_object (MoleculesObject): An object from the class MoleculesObject.
         QM_config (dict): The QM configuration: ``QM_run_command``, the VASP calculator's ``input`` settings,
-                          and optional ``kpoint_spacing_A_inv`` and ``slab_dipole_correction``.
+                          and optional ``kpoint_spacing_A_inv``, ``slab_dipole_correction`` and
+                          ``molecule_dipole_correction``.
         QM_scratch_dir (str): Directory under which each molecule gets its own calculation directory.
         properties_list (dict): Dict whose keys are the properties that we would like ASE to extract from the OUTCAR
                                 file and that will be stored in the database.
@@ -149,6 +178,9 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
 
     metadata = molecule_object.get_metadata()
     calc_input = vasp_input_for_structure(atoms, QM_config, metadata)
+    molecule_dipole = _molecule_dipole_applies(atoms, QM_config)
+    if molecule_dipole:
+        atoms = _centered_in_box(atoms)
     if 'quantum_dot_builder' in metadata:
         atoms = atoms.copy()
         atoms.pbc = True
@@ -172,6 +204,8 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
             source[setting] = spacing
         if _slab_dipole_enabled(QM_config):
             source['slab_dipole_correction'] = True
+        if molecule_dipole:  # Recorded where it applied, so periodic labels keep their source.
+            source['molecule_dipole_correction'] = True
         molecule_object.update_metadata({LABEL_SOURCE: source})
         molecule_object.set_converged_flag(True)
     else:

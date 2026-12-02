@@ -1,0 +1,25 @@
+{
+  "ASE_calculator": "ase.calculators.espresso.Espresso",
+  "QM_run_command": "pw.x",
+  "profile": {
+    "pseudo_dir": "/path/to/pseudopotentials"
+  },
+  "input": {
+    "input_data": {
+      "control": {
+        "disk_io": "none"
+      },
+      "system": {
+        "ecutwfc": 60,
+        "ecutrho": 480
+      },
+      "electrons": {
+        "conv_thr": 1e-08
+      }
+    },
+    "pseudopotentials": {
+      "H": "H.pbe.UPF",
+      "O": "O.pbe.UPF"
+    }
+  }
+}

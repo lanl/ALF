@@ -301,6 +301,32 @@ def test_moments_per_element_and_per_atom_cannot_be_combined():
         interface.validate_ase_config(config)
 
 
+@pytest.mark.parametrize('state,good', [({}, True), ({'charge': 0, 'mult': 1}, True),
+                                        ({'charge': 1, 'mult': 2}, False), ({'mult': 3}, False)])
+def test_ase_s_own_calculators_refuse_a_structure_state_they_would_ignore(tmp_path, state, good):
+    molecule = water()
+    molecule.update_metadata(state)
+    label_with_ase(molecule, EMT_CONFIG, str(tmp_path), PROPERTIES)
+    assert molecule.check_convergence() == good, molecule.metadata
+    if not good:
+        assert 'cannot pass to EMT' in molecule.metadata['qm_error']
+
+
+def test_other_calculators_get_a_structure_s_state_in_atoms_info(tmp_path, monkeypatch):
+    seen = []
+
+    class InfoRecorder(EMT):
+        def calculate(self, atoms=None, properties=('energy',), system_changes=all_changes):
+            seen.append(dict(atoms.info))
+            super().calculate(atoms, properties, system_changes)
+
+    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: InfoRecorder)
+    molecule = water()
+    molecule.update_metadata({'charge': 1, 'mult': 2})
+    assert label_with_ase(molecule, EMT_CONFIG, str(tmp_path), PROPERTIES).check_convergence(), molecule.metadata
+    assert seen[0]['charge'] == 1 and seen[0]['mult'] == 2
+
+
 def test_orca_and_qchem_refuse_initial_magnetic_moments():
     for calculator, options in (('ase.calculators.orca.ORCA', {'orcasimpleinput': 'HF STO-3G'}),
                                 ('ase.calculators.qchem.QChem', {})):

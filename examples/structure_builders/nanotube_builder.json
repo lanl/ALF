@@ -1,0 +1,9 @@
+{
+  "honeycomb": {"elements": ["C", "C"], "bond_A": 1.42},
+  "chirality": [[8, 0], [10, 0], [6, 6], [8, 4]],
+  "length_A": [8.0, 15.0],
+  "periodic": true,
+  "vacuum_A": 12.0,
+  "max_atoms": 300,
+  "seed": 0
+}

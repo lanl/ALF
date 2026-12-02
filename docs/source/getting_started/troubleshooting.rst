@@ -126,7 +126,7 @@ Many trajectories are rejected
 ``Molecule contains elements absent from training``
    A starting structure has an element the model wasn't trained on. Add it to the bootstrap.
 
-``Sampling slabs, quantum dots or structures with FixAtoms requires a fixed cell.``
+``Sampling slabs, nanotubes, quantum dots or structures with FixAtoms requires a fixed cell.``
    Set ``end_dens`` to ``null`` in the sampler configuration, so the cell isn't rescaled.
 
 Restarts

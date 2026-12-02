@@ -90,6 +90,9 @@ Supported Builder Tasks
    * - ``alframework.builders.quantum_dot_builder.quantum_dot_builder_task``
      - Cuts a stoichiometric spherical dot or loads a prepared dot, then optionally adds vacancies and ligands.
      - Isolated quantum dots and ligand-decorated dots.
+   * - ``alframework.builders.nanotube_builder.nanotube_builder_task``
+     - Rolls a 2D sheet into a tube of a chosen chirality, periodic along its axis or finite.
+     - Nanotubes from any sheet, single-layer or several atoms thick; see `Nanotube Builder`_.
 
 Choosing A Builder
 ------------------
@@ -136,7 +139,8 @@ and :ref:`builders-rdkit-collection`.
 
 Use ``defect_cell_builder_task`` for crystals with random point defects that
 start from ``.cfg`` files, and ``quantum_dot_builder_task`` for isolated dots,
-with optional vacancies and ligands.
+with optional vacancies and ligands. Use ``nanotube_builder_task`` for tubes rolled
+from a 2D sheet.
 
 To combine a built-in builder with a small change of your own, wrap it in a task
 of your own. The surface training example's ``custom_modules.py`` calls
@@ -936,6 +940,54 @@ The remaining seeds serve as spares for failed labels and can also be picked
 for later dynamics. Validation and holdout seeds are available for separate
 evaluation.
 
+Nanotube Builder
+----------------
+
+``nanotube_builder_task`` rolls a 2D sheet into a tube. For chiral indices (n, m), the sheet vector
+C = n·a + m·b becomes the circumference, and the shortest sheet vector T perpendicular to C becomes the
+tube's repeat along its axis. Each atom keeps its height above the sheet's middle as a distance from the
+tube's middle radius, so a sheet several atoms thick keeps its layers.
+
+.. code-block:: json
+
+   {
+     "sheet_file": "sheet.extxyz",
+     "chirality": [[8, 0], [6, 6], [8, 4]],
+     "length_A": [10.0, 20.0],
+     "periodic": true,
+     "vacuum_A": 12.0,
+     "seed": 0
+   }
+
+The sheet is either ``sheet_file``, an ASE-readable structure whose cell vectors a and b lie in the sheet,
+or a two-atom honeycomb given as ``"honeycomb": {"elements": ["X", "Y"], "bond_A": 1.4}``. Use the same
+element twice for a single-element sheet. Relative paths are read from ``master_directory``. A sheet file
+needs vacuum along c; a layer that the file wraps across the c boundary is joined back together first.
+
+Each structure draws one chirality from ``chirality`` and a length from ``length_A``, a number or a
+``[low, high]`` range, and repeats T until the tube is at least that long. The same molecule ID and
+``seed`` always give the same tube. ``max_atoms`` refuses tubes larger than that, and ``shake`` (Å)
+displaces every atom by a Gaussian of that width.
+
+Rolling squeezes a sheet's inner layers, so a tube can be too narrow for its sheet. The builder refuses a
+tube whose inner layer would reach the axis, and one with atoms closer than ``min_dist_A``, by default
+three quarters of the sheet's own closest distance between atoms. The error names the chirality; give a
+larger one.
+
+``periodic`` chooses between two kinds of tube:
+
+* **Periodic** (the default): the tube repeats along the cell's c axis, with ``vacuum_A`` around it along
+  a and b. ``vacuum_axes`` is ``["a", "b"]``, so a labeler's k-point spacing gives one point across the
+  tube; see :ref:`qm-quantum-espresso`.
+* **Finite**: a tube of that length in vacuum in every direction, like a molecule. Edge atoms that the cut
+  leaves with less than half their bonds are dropped, as they would dangle from the end; the tube's
+  metadata gives the count as ``dropped_atoms``. ``termination`` caps the open ends:
+  ``{"element": "H", "bond_A": 1.09}`` puts one atom along every bond the cut broke, at that distance from
+  the atom that kept it. Without ``termination``, the ends stay open. Bonds are found with ASE's covalent
+  radii times ``bond_scale`` (default 1.2).
+
+Samplers keep the cell of either kind fixed, so leave ``end_dens`` null.
+
 Related Examples
 ----------------
 
@@ -986,6 +1038,9 @@ Related Examples
      - ``custom_modules.surface_training_builder_task``
      - Wraps ``surface_builder_task`` to rattle the atoms; a pool of slabs with
        ligands and frozen bottom layers.
+   * - ``examples/structure_builders``
+     - ``nanotube_builder_task``
+     - Starting configurations for periodic and finite nanotubes, with a preview script.
 
 Builder API Links
 -----------------
@@ -1000,5 +1055,6 @@ You can link from this guide directly to API pages:
 * :doc:`Defect crystal module <../api_documentation/alframework.builders.defect_crystal_builder>`
 * :doc:`Surface builder module <../api_documentation/alframework.builders.surface_builder>`
 * :doc:`Quantum dot builder module <../api_documentation/alframework.builders.quantum_dot_builder>`
+* :doc:`Nanotube builder module <../api_documentation/alframework.builders.nanotube_builder>`
 * :doc:`Adsorbate loading and placement module <../api_documentation/alframework.builders.ligand_placement>`
 * :doc:`RDKit condensed-phase module <../api_documentation/alframework.builders.rdkit_condensed_phase_builder>`

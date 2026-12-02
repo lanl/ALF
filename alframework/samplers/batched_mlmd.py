@@ -710,9 +710,10 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         fixed = has_fixed_atoms(atoms)
         metadata = molecule.get_metadata()
         if sampler_config.get('end_dens') is not None and (
-                'surface_builder' in metadata or 'quantum_dot_builder' in metadata or fixed):
-            raise ValueError('Sampling slabs, quantum dots or structures with FixAtoms requires a fixed cell. '
-                             'Set end_dens to null.')
+                'surface_builder' in metadata or 'quantum_dot_builder' in metadata or metadata.get('vacuum_axes')
+                or fixed):
+            raise ValueError('Sampling slabs, nanotubes, quantum dots or structures with FixAtoms requires a fixed '
+                             'cell. Set end_dens to null.')
         if fixed and sampler_config.get('translate_to_center', False):
             raise ValueError('Sampling with FixAtoms requires translate_to_center=false.')
         seed = trajectory_seed(molecule.get_moleculeid(), sampler_config.get('random_seed'))

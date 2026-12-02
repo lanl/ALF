@@ -644,9 +644,26 @@ def test_hippynn_E0s_are_kept_or_refit(tmp_path, pretrained, E0s):
                             str(pretrained / "model-00" / "best_checkpoint.pt"), restart_db=False,
                             map_location="cpu")["training_modules"].model
     henergy = find_unique_relative(model.nodes_to_compute, HEnergyNode)
-    e0 = f"moddict.{model.names_dict[henergy]}.layers.0.weight"  # The per-element energies.
+    head = f"moddict.{model.names_dict[henergy]}."
+    e0 = f"{head}layers.0.weight"  # The per-element energies.
     before, after = model.state_dict(), state(member_dir / "best_model.pt")
     assert torch.equal(before[e0], after[e0]) == (E0s == "foundation")
+    # A refit changes only the atomic energies: the rest of the frozen head keeps its pretrained weights.
+    readout = [name for name in before if name.startswith(head) and name != e0 and before[name].is_floating_point()]
+    assert readout and all(torch.equal(before[name], after[name]) for name in readout)
+
+
+def test_hippynn_fine_tunes_a_hiphop_model_on_another_level_of_theory(tmp_path):
+    pytest.importorskip("hippynn")
+    from alframework.ml_interfaces.hippynn.interface import HIPNN_ASE_calculator
+    from tests.helpers.hippynn import train_tiny_member
+
+    source = train_tiny_member(tmp_path / "dft", "hiphop")
+    member_dir = fine_tune_in_process(tmp_path, hippynn_tuner(source, E0s="average"))
+    atoms = Atoms("OH2", positions=[[0.0, 0.0, 0.0], [0.96, 0.0, 0.0], [-0.24, 0.93, 0.0]])
+    atoms.calc = HIPNN_ASE_calculator(str(member_dir), energy_key="energy", device="cpu")
+    assert np.isfinite(atoms.get_potential_energy()) and np.isfinite(atoms.get_forces()).all()
+    assert "Refit atomic energies" in (member_dir / "training_log.txt").read_text()
 
 
 def test_hippynn_uses_a_separate_test_set(tmp_path, pretrained, monkeypatch):

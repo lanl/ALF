@@ -1,0 +1,19 @@
+{
+  "fine_tune": {
+    "adapter": "alframework.ml_interfaces.fine_tuning.hippynn.HippynnFineTuner",
+    "foundation_model": "dft_ensemble",
+    "n_models": 4,
+    "seed": 0,
+    "device": "cuda",
+    "E0s": "average",
+    "learning_rate": 1e-4,
+    "scheduler_options": {"max_batch_size": 64, "patience": 20, "factor": 0.5},
+    "controller_options": {"batch_size": 32, "eval_batch_size": 64, "max_epochs": 200, "termination_patience": 51},
+    "stopping_key": null,
+    "valid_size": 0.1,
+    "test_size": 0.1,
+    "freeze": [],
+    "remove_high_forces_cut": 1000,
+    "remove_high_forces_std": 10
+  }
+}

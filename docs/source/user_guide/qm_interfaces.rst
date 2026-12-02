@@ -18,6 +18,10 @@ Supported QM Packages
      - ``alframework.qm_interfaces.pyscf.pyscf_task``, on CPU or GPU, for molecules and periodic
        cells. The default for new examples, since both are free and pip-installable. See
        :ref:`qm-interfaces-pyscf`.
+   * - PySCF, coupled cluster
+     - ``ase_calculator_task`` with ``alframework.qm_interfaces.pyscf.coupled_cluster.CoupledClusterCalculator``,
+       for MP2, CCSD and CCSD(T) energies and forces of molecules, with basis-set corrections; see
+       :ref:`qm-coupled-cluster`.
    * - `ORCA <https://www.faccts.de/orca/>`__
      - ``alframework.qm_interfaces.ase.generic.ase_calculator_task`` with ASE's
        ``ase.calculators.orca.ORCA``; see :ref:`qm-ase-orca-qchem`. To repeat a calculation and check that
@@ -750,6 +754,119 @@ excited states, through ``calc.get_property``. ``calc.metadata`` records the met
 versions. PySCF's own ASE calculator, ``pyscf.pbc.tools.pyscf_ase.PySCF``, needs a ready-made PySCF
 method instead, and scales stress by one factor of the Bohr radius where three are needed.
 
+.. _qm-coupled-cluster:
+
+Coupled Cluster With PySCF
+--------------------------
+
+``ase_calculator_task`` labels molecules with coupled cluster energies and analytic forces through
+``alframework.qm_interfaces.pyscf.coupled_cluster.CoupledClusterCalculator``. Each label is a composite: a base
+term, such as CCSD(T) in a double-zeta basis, plus basis-set corrections. A correction is a cheaper method's
+energy in a larger basis set minus its energy in a smaller one, and the forces combine the same way.
+``examples/reactive_sampling/qm_config_uccsdt.json`` gives the UCCSD(T)/QZ\* composite of Allen et al.,
+`J. Chem. Theory Comput. 2026, 22, 7286 <https://doi.org/10.1021/acs.jctc.6c00247>`__:
+
+.. code-block:: json
+
+   {
+     "ASE_calculator": "alframework.qm_interfaces.pyscf.coupled_cluster.CoupledClusterCalculator",
+     "input": {
+       "method": "ccsd(t)",
+       "basis": "cc-pvdz",
+       "corrections": [
+         {"method": "ccsd", "basis": "cc-pvtz", "from_basis": "cc-pvdz", "max_force_eV_A": 5.0},
+         {"method": "mp2", "basis": "cc-pvqz", "from_basis": "cc-pvtz", "max_force_eV_A": 1.0}
+       ],
+       "num_threads": 32,
+       "max_memory_mb": 200000
+     }
+   }
+
+That is, E = E(CCSD(T)/DZ) + [E(CCSD/TZ) − E(CCSD/DZ)] + [E(MP2/QZ) − E(MP2/TZ)], and likewise for the forces.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Setting
+     - Meaning
+   * - ``method``, ``basis``
+     - The base term: ``"mp2"``, ``"ccsd"`` or ``"ccsd(t)"`` (default), and a PySCF basis set name
+       (default ``"cc-pvdz"``).
+   * - ``corrections``
+     - A list of ``{"method", "basis", "from_basis"}``, each adding the method's energy and forces in
+       ``basis`` minus those in ``from_basis``. ``max_force_eV_A`` refuses a structure whose correction has a
+       larger force component.
+   * - ``reference``
+     - ``"unrestricted"`` (default), for any multiplicity, or ``"restricted"``, for singlets only.
+   * - ``frozen_core``
+     - Freeze the core orbitals in every correlated term (default ``true``).
+   * - ``stability_max_follow``
+     - How many times to follow a Hartree–Fock instability before giving up (default 10).
+   * - ``max_spin_contamination_difference``
+     - The largest difference in ⟨S²⟩ allowed between the basis sets (default 0.1); ``null`` turns the
+       check off.
+   * - ``restricted_check``
+     - ``enabled`` (default ``true``), ``energy_window_eV`` (0.1) and ``max_force_difference_eV_A`` (1.0); see
+       below.
+   * - ``charge``, ``multiplicity``
+     - Used when a structure's metadata has no ``charge`` or ``mult`` (defaults 0 and 1).
+   * - ``scf_conv_tol``, ``scf_max_cycle``, ``cc_conv_tol``, ``cc_conv_tol_normt``, ``cc_max_cycle``,
+       ``lambda_conv_tol``
+     - Convergence settings for the Hartree–Fock, amplitude and lambda equations.
+   * - ``num_threads``, ``max_memory_mb``, ``verbosity``
+     - PySCF's threads and memory, and its log level.
+
+**Reference.** Bond breaking and radicals need an unrestricted Hartree–Fock reference that breaks spin symmetry
+where one exists. The labeler finds it by stability analysis and following:
+
+* A singlet starts from restricted Hartree–Fock and moves to an unrestricted solution along any instability
+  toward one.
+* Internal instabilities of the unrestricted solution are then followed until it is stable.
+* In each larger basis set, the labeler also starts from the base basis set's solution and keeps the lower of
+  the stable solutions, so the basis sets describe the same state.
+
+Each basis set's ⟨S²⟩ goes into the label's metadata.
+
+**Filters.** Near a Coulson–Fischer point, where the unrestricted solution appears, the energy is continuous
+but its derivative isn't, so forces there are unreliable, and the point can fall at slightly different
+geometries in different basis sets. A structure is refused, and left unconverged with the reason in
+``qm_error``, when:
+
+* its ⟨S²⟩ differs between basis sets by more than ``max_spin_contamination_difference``;
+* a correction's force has a component larger than its ``max_force_eV_A``;
+* it is a singlet whose unrestricted reference broke spin symmetry, the restricted composite is lower or within
+  ``energy_window_eV`` of it, and the two composites' forces differ by more than
+  ``max_force_difference_eV_A``. Without forces, every such structure is refused.
+
+The restricted check reruns the whole composite on restricted references, so it doubles the cost of
+broken-symmetry singlets only.
+
+**Cost.** Each method and basis set pair runs once, and CCSD and CCSD(T) in the same basis set share their
+amplitudes. The gradients are PySCF's analytic MP2, CCSD and CCSD(T) gradients, which check their lambda
+equations' convergence. They run on the CPU: GPU4PySCF has MP2 and CCSD energies but no coupled cluster or MP2
+gradients. Correlated gradients in large basis sets need much memory, and PySCF writes its larger
+intermediates to the molecule's scratch directory. Give each label a whole node, and set ``num_threads`` and
+``max_memory_mb`` to match. PySCF's threads come from OpenMP, so check that the workers' PySCF build has it.
+
+**Results.** ``energy`` and ``forces`` are in eV and eV/Å:
+
+.. code-block:: json
+
+   {
+     "properties_list": {
+       "energy": ["energy", "system", 1.0],
+       "forces": ["forces", "atomic", 1.0]
+     }
+   }
+
+The label's metadata lists each term's energy as ``cc_terms``, and each basis set's ⟨S²⟩, followed
+instabilities and frozen orbitals as ``cc_references``. It also records the restricted check's result as
+``cc_restricted_check``.
+
+Coupled cluster labels are usually made for a selected subset of structures, to fine-tune a model trained on DFT;
+see the coupled cluster section of :doc:`../examples/reactive_sampling`.
+
 PySEQM
 ------
 
@@ -838,7 +955,8 @@ The paths below start with ``alframework.qm_interfaces``.
    The older ORCA, Q-Chem and VASP interfaces, which write their programs' input and parse the output
    themselves: ``legacy.orca5_interface``, ``legacy.qchem_DFT_interface`` and ``legacy.vaspase_interface``.
 ``pyscf``, ``pyseqm_interface``, ``teacher_interface``
-   PySCF and GPU4PySCF, PySEQM, and foundation-model teachers.
+   PySCF and GPU4PySCF, PySEQM, and foundation-model teachers. ``pyscf.coupled_cluster`` holds the coupled
+   cluster calculator; see :ref:`qm-coupled-cluster`.
 
 Moved modules
    These modules moved into ``ase`` and ``legacy``. Their old paths still work, in configurations, imports

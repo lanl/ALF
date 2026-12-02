@@ -33,7 +33,9 @@ class HippynnFineTuner:
     """Fine-tune a pretrained HIPPYNN model or ensemble. Settings come from ``fine_tune``.
 
     ``E0s`` has no default: ``"foundation"`` keeps the model's atomic energies, for labels at its
-    level of theory, and ``"average"`` refits them to the labels, as ALF's trainer fits them.
+    level of theory, and ``"average"`` refits them to the labels, for labels at another level of theory,
+    such as coupled cluster after DFT. A refit changes only the atomic energies; the rest of the energy head
+    keeps its pretrained weights.
     ``freeze`` lists graph node names, such as ``"hipnn"``, or parameter-name prefixes, whose
     weights stay fixed.
 
@@ -321,7 +323,10 @@ def fine_tune_hippynn_member(arguments):
                 from hippynn.pretraining import hierarchical_energy_initialization
                 henergy = find_unique_relative(training_modules.model.nodes_to_compute, HEnergyNode,
                                                why_desc='Refitting E0s')
-                hierarchical_energy_initialization(henergy, database, peratom=False, energy_name=settings['energy_key'], decay_factor=1e-2)
+                # decay_factor=1 keeps the pretrained readout: HIPPYNN's default shrinks the energy head's other
+                # layers, which suits a fresh model but would discard what this one learned.
+                hierarchical_energy_initialization(henergy, database, peratom=False, energy_name=settings['energy_key'],
+                                                   decay_factor=1.0)
                 print('Refit atomic energies (E0s) to the labels.')
 
             if settings['lora']:

@@ -106,7 +106,8 @@ install the Python packages that ALF can pull in directly:
        :ref:`ml-multigpu-members`.
    * - ``pyscf``
      - ``pyscf``
-     - DFT labels on the CPU with ``pyscf_task``, for molecules and periodic cells. ``full`` includes it.
+     - DFT labels on the CPU with ``pyscf_task``, for molecules and periodic cells, and coupled cluster labels
+       for molecules with ``CoupledClusterCalculator``. ``full`` includes it.
    * - ``gpu4pyscf``
      - ``pyscf``, ``gpu4pyscf-cuda12x``, and ``cupy-cuda12x``
      - DFT labels on a GPU with ``pyscf_task`` and ``gpu4pyscf_excited_state_task``. These builds are for

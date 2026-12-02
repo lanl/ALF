@@ -118,6 +118,14 @@ Configuration Files
      - Defines the ORCA command and input blocks.
    * - ``hippynn_config.json``
      - Defines HIPPYNN ensemble and training settings.
+   * - ``master_config_uccsdt.json``
+     - The coupled cluster stage: the same builder and sampler, coupled cluster labels, and fine-tuning from
+       the DFT ensemble. See `Coupled Cluster Labels`_.
+   * - ``qm_config_uccsdt.json``
+     - The UCCSD(T)/QZ\* composite and its filters.
+   * - ``hippynn_finetune_config.json``
+     - Fine-tunes the DFT ensemble in ``dft_ensemble`` on the coupled cluster labels, refitting the atomic
+       energies for the new level of theory.
    * - ``parsl_configs.py``
      - Generic CPU/GPU Slurm template copied from the water example.
 
@@ -138,3 +146,84 @@ apart from any made with the legacy ORCA task, which uses other units.
 ORCA runs on one core unless ``orcablocks`` sets ``%pal nprocs N end``; match it to the
 QM executor's CPUs. ``QM_run_command`` names the ORCA executable, or a wrapper script that
 loads its environment. See :ref:`qm-ase-orca-qchem`.
+
+Coupled Cluster Labels
+----------------------
+
+This example's sampler built the DFT data of Allen et al.,
+`J. Chem. Theory Comput. 2026, 22, 7286 <https://doi.org/10.1021/acs.jctc.6c00247>`__. That work then labeled a
+few thousand selected structures with unrestricted CCSD(T) energies and forces, and fine-tuned the DFT model on
+them. The example runs that second stage too:
+
+1. Run the DFT campaign with ``master_config.json`` until its ensemble is good enough to sample with. The paper
+   labeled its DFT data with ωB97X/6-31G(d); set ``orcasimpleinput`` to match.
+2. Copy or link the DFT ensemble you want to start from, such as the last ``models/model-*`` directory, to
+   ``dft_ensemble``, or point ``foundation_model`` in ``hippynn_finetune_config.json`` at it.
+3. Set ``num_threads`` and ``max_memory_mb`` in ``qm_config_uccsdt.json`` for the QM nodes, and give each
+   label a whole node in ``parsl_configs.py``. The QM workers need PySCF (the ``pyscf`` extra).
+4. Check one label, then run the stage:
+
+   .. code-block:: bash
+
+      python -m alframework --master master_config_uccsdt.json --test_qm
+      python -m alframework --master master_config_uccsdt.json
+
+The stage writes ``h5store-uccsdt/``, ``models-uccsdt/`` and ``uccsdt-scratch/``, so the DFT stage's files stay
+as they were. Its labels hold ``energy`` and ``forces`` only.
+
+``qm_config_uccsdt.json`` applies the paper's filters, which refuse structures near the Coulson–Fischer point;
+see :ref:`qm-coupled-cluster`. The paper applies the 5 eV/Å limit on the CCSD correction only to structures from
+the dimer, NEB and growing-string searches, while this configuration applies it everywhere. The paper doesn't
+say whether core orbitals were frozen, or which triple- and quadruple-zeta basis sets were used. The
+configuration freezes core orbitals and uses cc-pVTZ and cc-pVQZ.
+
+The Paper's Training In ALF
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The paper trained by transfer learning: fit to DFT, then fine-tune on the coupled cluster data. Each step
+maps onto ALF settings:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Paper
+     - ALF
+   * - Exploratory DFT ensemble: four HIP-NN-TS models
+     - Stage 1 with ``hippynn_config.json``: ``"hipnn_order": "vector"`` and ``"n_models": 4``.
+   * - Exploratory coupled cluster ensemble, retrained on the coupled cluster data as it grows
+     - Stage 2: ``fine_tune_ensemble_task`` with ``HippynnFineTuner``. Each round, copy *i* starts again from
+       DFT member *i* and trains on every coupled cluster label so far, with ``"E0s": "average"`` refitting the
+       atomic energies; the copies' disagreement guides the sampler. See
+       :doc:`../user_guide/fine_tuning_hippynn`.
+   * - Final model: eight HIP-HOP-NN models, fit to DFT, then fine-tuned on the 3,119 coupled cluster
+       structures
+     - ``"hipnn_order": "hiphop"`` and ``"n_models": 8`` in stage 1, and ``"n_models": 8`` in stage 2. Layers
+       to keep fixed during fine-tuning go in ``freeze``; the paper doesn't say whether it fixed any.
+   * - MACE-MP (medium) fine-tuned on the coupled cluster data
+     - ``MaceFineTuner`` on the finished coupled cluster shards, trained once with ``--test_ml``; see below.
+
+For the MACE comparison, point a master configuration's ``ML_task`` at
+``alframework.ml_interfaces.fine_tuning.fine_tune_ensemble_task`` and its ``h5_path`` at the coupled cluster
+shards, and use the paper's settings:
+
+.. code-block:: json
+
+   {
+     "fine_tune": {
+       "adapter": "alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner",
+       "foundation_model": "mace-mp-medium.model",
+       "n_models": 1,
+       "E0s": "estimated",
+       "learning_rate": 1e-3,
+       "batch_size": 10,
+       "max_num_epochs": 150,
+       "dtype": "float64",
+       "mace_options": {"energy_weight": 10, "forces_weight": 1000, "loss": "weighted",
+                        "swa": true, "start_swa": 100, "swa_lr": 1e-6}
+     }
+   }
+
+The paper doesn't give its MACE atomic energies; ``estimated`` fits them to the labels, as MACE recommends for
+a new level of theory. ALF adds MACE's fine-tuning guidance defaults, such as ``ema``, under these; set them in
+``mace_options`` to change them. See :doc:`../user_guide/fine_tuning_mace`.

@@ -33,8 +33,9 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
      - Meaning
    * - ``E0s``
      - ``foundation`` keeps the energy head's atomic energies, for labels at the pretrained model's
-       level of theory. ``average`` refits them to the training split before fine-tuning, as ALF's
-       HIPPYNN trainer fits them, for labels at another level of theory.
+       level of theory. ``average`` refits them to the training split before fine-tuning, for labels at
+       another level of theory; the rest of the energy head keeps its pretrained weights. See
+       `Another Level Of Theory`_.
    * - ``learning_rate``
      - Adam's learning rate. The default, 1e-4, is low, to adapt rather than retrain.
    * - ``scheduler_options``
@@ -107,6 +108,24 @@ parameters:
 For a typical model this prints names such as ``hipnn`` and ``henergy``. ``"freeze": ["hipnn"]``
 then fine-tunes only the energy head. A name that matches nothing stops the round with a list of
 the names that would. ``training_log.txt`` reports how many parameters were frozen.
+
+To freeze part of the interaction network, give a parameter-name prefix. HIP-NN's interaction blocks are
+``moddict.<key>.blocks.0``, ``moddict.<key>.blocks.1``, and so on, where ``<key>`` is the network's key in
+``model.names_dict``, such as ``node16``; ``names`` above lists them. ``"freeze": ["moddict.node16.blocks.0"]``
+keeps the first interaction block fixed and trains the rest.
+
+Another Level Of Theory
+-----------------------
+
+To move a model trained on DFT to a higher level of theory, such as coupled cluster, fine-tune the DFT ensemble
+on labels at the new level only, kept in their own ``h5_path``, with ``"E0s": "average"``. Each level of
+theory has its own atomic energies, so they are refit to the new labels, while the network and the rest of its
+energy head start from what the DFT model learned. This is transfer learning as in ANI-1ccx (Smith et al.,
+`Nat. Commun. 2019, 10, 2903 <https://doi.org/10.1038/s41467-019-10827-4>`__), which retrained each of
+eight DFT models on CCSD(T) data with half of their hidden layers fixed; ``freeze`` does the same here. Each
+round starts again from the DFT ensemble and trains on every new-level label so far, so the copies'
+disagreement guides which structures get the expensive labels next.
+:doc:`../examples/reactive_sampling` runs this from DFT to UCCSD(T).
 
 What A HIPPYNN Round Writes
 ---------------------------

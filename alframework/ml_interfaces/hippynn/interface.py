@@ -352,6 +352,17 @@ class _PreparationTimer:
         self.last = now
 
 
+# hipnn_order names the network: HIP-NN, HIP-NN-TS (l=1 or 2), or HIP-HOP-NN.
+HIPNN_ORDERS = {'scalar': 'Hipnn', 'vector': 'HipnnVec', 'quadradic': 'HipnnQuad', 'hiphop': 'HipHopnn'}
+
+
+def _hipnn_network_class(networks, hipnn_order):
+    name = HIPNN_ORDERS.get(str(hipnn_order).lower())
+    if name is None:
+        raise RuntimeError(f'Unrecognized hipnn_order {hipnn_order!r}; use one of {sorted(HIPNN_ORDERS)}.')
+    return getattr(networks, name)
+
+
 def train_HIPNN_model(model_dir,
                       h5_train_dir,
                       energy_key,
@@ -427,7 +438,8 @@ def train_HIPNN_model(model_dir,
         cell_key (str): Cell key inside the HDF5 dataset. Leave as None if the data is not periodic.
         force_key (str): Force key inside the HDF5 dataset. Leave as None to remove force training.
         record_ntk_training_split (bool): Save the exact training rows for explicit NTK basis preparation.
-        hipnn_order (str): ``'scalar'``, ``'vector'``, or ``'quadradic'``.
+        hipnn_order (str): ``'scalar'`` (HIP-NN), ``'vector'`` or ``'quadradic'`` (HIP-NN-TS), or ``'hiphop'``
+            (HIP-HOP-NN, which also reads ``l_max``, ``n_max`` and ``group_norm`` from ``network_params``).
         first_is_interacting (bool): Passed to HIPPYNN's energy target node.
         energy_mae_loss_weight (float): MAE per-atom energy loss weight.
         energy_rmse_loss_weight (float): RMSE per-atom energy loss weight.
@@ -516,25 +528,12 @@ def train_HIPNN_model(model_dir,
             species = inputs.SpeciesNode(db_name=species_key)
             positions = inputs.PositionsNode(db_name=coordinates_key)
             
+            network_class = _hipnn_network_class(networks, hipnn_order)
             if not(cell_key is None):
                 cell = inputs.CellNode(db_name=cell_key)
-                if hipnn_order.lower() == 'scalar':
-                    network = networks.Hipnn("HIPNN", (species, positions, cell), module_kwargs=network_params, periodic=True)
-                elif hipnn_order.lower() == 'vector':
-                    network = networks.HipnnVec("HIPNN", (species, positions, cell), module_kwargs=network_params, periodic=True)
-                elif hipnn_order.lower() == 'quadradic':
-                    network = networks.HipnnQuad("HIPNN", (species, positions, cell), module_kwargs=network_params, periodic=True)
-                else:
-                    raise RuntimeError('Unrecognized hipnn_order parameter')
+                network = network_class("HIPNN", (species, positions, cell), module_kwargs=network_params, periodic=True)
             else:
-                if hipnn_order.lower() == 'scalar':
-                    network = networks.Hipnn("HIPNN", (species, positions), module_kwargs=network_params, periodic=False)
-                elif hipnn_order.lower() == 'vector':
-                    network = networks.HipnnVec("HIPNN", (species, positions), module_kwargs=network_params, periodic=False)
-                elif hipnn_order.lower() == 'quadradic':
-                    network = networks.HipnnQuad("HIPNN", (species, positions), module_kwargs=network_params, periodic=False)
-                else:
-                    raise RuntimeError('Unrecognized hipnn_order parameter')
+                network = network_class("HIPNN", (species, positions), module_kwargs=network_params, periodic=False)
             print(electrostatics_flag)
             if not(electrostatics_flag): # Just the energy Nodes, i.e. standard HIPNN. 
                 henergy = targets.HEnergyNode("node_HEnergy",network,first_is_interacting)
@@ -617,25 +616,8 @@ def train_HIPNN_model(model_dir,
                 )
                 
                 # Energy network. 
-                if not(cell_key is None):
-                    cell = inputs.CellNode(db_name=cell_key)
-                    if hipnn_order.lower() == 'scalar':
-                        network_energy = networks.Hipnn("HIPNN", network.parents, module_kwargs=network_params, periodic=True)
-                    elif hipnn_order.lower() == 'vector':
-                        network_energy = networks.HipnnVec("HIPNN", network.parents, module_kwargs=network_params, periodic=True)
-                    elif hipnn_order.lower() == 'quadradic':
-                        network_energy = networks.HipnnQuad("HIPNN", network.parents, module_kwargs=network_params, periodic=True)
-                    else:
-                        raise RuntimeError('Unrecognized hipnn_order parameter')
-                else:
-                    if hipnn_order.lower() == 'scalar':
-                        network_energy = networks.Hipnn("HIPNN", network.parents, module_kwargs=network_params, periodic=False)
-                    elif hipnn_order.lower() == 'vector':
-                        network_energy = networks.HipnnVec("HIPNN", network.parents, module_kwargs=network_params, periodic=False)
-                    elif hipnn_order.lower() == 'quadradic':
-                        network_energy = networks.HipnnQuad("HIPNN", network.parents, module_kwargs=network_params, periodic=False)
-                    else:
-                        raise RuntimeError('Unrecognized hipnn_order parameter')
+                network_energy = network_class("HIPNN", network.parents, module_kwargs=network_params,
+                                               periodic=cell_key is not None)
             
                 
                 henergy = targets.HEnergyNode("node_HEnergy", network_energy,first_is_interacting)

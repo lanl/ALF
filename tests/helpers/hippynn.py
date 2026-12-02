@@ -113,3 +113,22 @@ def write_water_shard(directory, frames=16, excited=False):
         else:
             group["energy"] = energies
             group["forces"] = -2 * coordinates
+
+
+def train_tiny_member(directory, hipnn_order="scalar", epochs=3):
+    """Train one tiny water member through ALF's ground-state trainer, on CPU, and return its directory."""
+    from alframework.ml_interfaces.hippynn import interface as ml
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    write_water_shard(directory / "data")
+    member = directory / "model-00"
+    member.mkdir(parents=True)
+    ml.train_HIPNN_model(str(member), str(directory / "data"), energy_key="energy", coordinates_key="coordinates",
+                         species_key="species", force_key="forces", network_params=dict(TINY_NETWORK),
+                         hipnn_order=hipnn_order, valid_size=0.25, test_size=0.25, plot_every=1000,
+                         # HIPPYNN scores 10% of the training split each epoch, which is nothing at this size.
+                         controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=epochs,
+                                                 termination_patience=10, fraction_train_eval=1.0),
+                         scheduler_options=dict(max_batch_size=8, patience=5, factor=0.5), device_string="cpu")
+    return member

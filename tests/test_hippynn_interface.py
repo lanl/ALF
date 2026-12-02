@@ -134,6 +134,28 @@ def test_trained_hippynn_checkpoints_reload_through_alf(tmp_path):
         assert np.isfinite(atoms.get_forces()).all()
 
 
+@pytest.mark.parametrize("hipnn_order", ["scalar", "vector", "hiphop"])
+def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    member = train_tiny_member(tmp_path, hipnn_order)
+    calculator = HIPNN_ASE_calculator(str(member), energy_key="energy", device="cpu")
+    atoms = WATER.copy()
+    atoms.calc = calculator
+    assert np.isfinite(atoms.get_potential_energy()) and np.isfinite(atoms.get_forces()).all()
+    network = {"scalar": "Hipnn(", "vector": "HipnnVec(", "hiphop": "HipHopNNModule("}[hipnn_order]
+    assert network in repr(calculator.module)
+
+
+def test_ground_state_training_refuses_an_unknown_hipnn_order(tmp_path):
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    with pytest.raises(RuntimeError, match="Unrecognized hipnn_order 'tensor'.*'hiphop'"):
+        train_tiny_member(tmp_path, "tensor")
+
+
 def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypatch):
     barrier = threading.Barrier(2)
     directory = Path.cwd()

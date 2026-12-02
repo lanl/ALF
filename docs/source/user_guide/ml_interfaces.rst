@@ -202,8 +202,9 @@ Important HIPPYNN configuration fields include:
    * - ``n_models``
      - Number of HIPPYNN models in the ensemble.
    * - ``hipnn_order``
-     - The network: ``"scalar"`` (HIP-NN, the default), ``"vector"`` (HIP-NN-TS), or
-       ``"quadradic"``.
+     - The network: ``"scalar"`` (HIP-NN, the default), ``"vector"`` (HIP-NN-TS), ``"quadradic"``
+       (HIP-NN-TS with second-order tensors), or ``"hiphop"`` (HIP-HOP-NN, which also takes ``l_max``,
+       ``n_max`` and ``group_norm`` in ``network_params``; HIPPYNN marks it beta).
    * - ``energy_key``, ``force_key``, ``coordinates_key``, ``species_key``
      - HDF5 dataset names used for training.
    * - ``network_params``

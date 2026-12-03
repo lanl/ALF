@@ -1,4 +1,5 @@
 """Validate builder output and QM labels before accepting structures."""
+import math
 import re
 
 import numpy as np
@@ -6,10 +7,43 @@ from ase import Atoms
 
 from alframework.tools.molecules import MoleculesObject
 
-# Energies are scalars and forces (atoms, 3), including the per-state names of excited-state labeling.
-ENERGY_NAME = re.compile(r'(?:energy|free_energy|E\d+|dE\d+)')
+# Energies are scalars and forces (atoms, 3), including the per-state names of excited-state labeling and the
+# gaps between states (dE01, or dE0_10 once a state is above 9).
+ENERGY_NAME = re.compile(r'(?:energy|free_energy|E\d+|dE\d+|dE\d+_\d+)')
 FORCE_NAME = re.compile(r'(?:forces|F\d+)')
 SCOPES = ('system', 'atomic', 'pair_atomic')
+
+
+def _property_scope(key, schema):
+    """The scope of one ``properties_list`` entry, after checking the entry; raises ``ValueError``."""
+    if not isinstance(schema, (list, tuple)) or len(schema) < 3:
+        raise ValueError(f'properties_list[{key!r}] must be [dataset name, scope, multiplier]; received {schema!r}.')
+    name, scope, multiplier = schema[:3]
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f'properties_list[{key!r}] needs a nonempty dataset name.')
+    if not isinstance(scope, str) or scope.lower() not in SCOPES:
+        raise ValueError(f'properties_list[{key!r}] has scope {scope!r}; it must be one of {SCOPES}.')
+    if isinstance(multiplier, bool) or not isinstance(multiplier, (int, float)) or not math.isfinite(multiplier):
+        raise ValueError(f'properties_list[{key!r}] needs a finite number as its multiplier; received {multiplier!r}.')
+    scope = scope.lower()
+    if ENERGY_NAME.fullmatch(key) and scope != 'system':
+        raise ValueError(f'properties_list[{key!r}] is an energy, so its scope is system, not {scope}.')
+    if FORCE_NAME.fullmatch(key) and scope != 'atomic':
+        raise ValueError(f'properties_list[{key!r}] holds forces, so its scope is atomic, not {scope}: shards sort '
+                         'atoms by atomic number, and only atomic properties are sorted with them.')
+    return scope
+
+
+def check_properties_list(properties):
+    """Raise ``ValueError`` unless ``properties_list`` can be stored: each entry ``[dataset name, scope,
+    multiplier]``, energies and gaps of scope system, forces atomic, and gaps spelled as ALF computes them. Checked
+    when ALF starts, so a typo stops the run rather than rejecting every label."""
+    from alframework.tools.excited_state_schema import parse_gap_key
+    if not isinstance(properties, dict) or not properties:
+        raise ValueError('properties_list must be a nonempty dictionary.')
+    for key, schema in properties.items():
+        _property_scope(key, schema)
+        parse_gap_key(key)
 
 
 def validate_geometry(atoms):
@@ -39,18 +73,16 @@ def validate_label(molecule, properties):
     validate_geometry(atoms)
     if atoms.pbc.any() and not atoms.pbc.all():
         raise ValueError('Partly periodic labels cannot be stored: a shard holds fully periodic or nonperiodic frames.')
-    validate_values(results)
-    for key, (_, scope, multiplier, *_) in properties.items():
-        scope = scope.lower()
-        if scope not in SCOPES:
-            raise ValueError(f'Unknown label property scope {scope!r}.')
+    # Only the requested properties: a NaN in a result nobody stores doesn't make the label unusable.
+    for key, schema in properties.items():
+        scope, multiplier = _property_scope(key, schema), schema[2]
         if key not in results:
             raise ValueError(f'Missing required label property {key!r}.')
         array = np.asarray(results[key])
         if array.dtype.kind not in 'biufc':
             raise ValueError(f'Label property {key!r} must be numeric.')
-        if ENERGY_NAME.fullmatch(key) and array.size != 1:
-            raise ValueError(f'Energy property {key!r} must be scalar.')
+        if ENERGY_NAME.fullmatch(key) and array.ndim != 0:
+            raise ValueError(f'Energy property {key!r} must be a scalar; received shape {array.shape}.')
         if FORCE_NAME.fullmatch(key) and array.shape != (len(atoms), 3):
             raise ValueError(f'Force property {key!r} must have shape (atoms, 3).')
         if scope == 'atomic' and (array.ndim < 1 or array.shape[0] != len(atoms)):

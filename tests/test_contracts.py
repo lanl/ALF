@@ -136,3 +136,16 @@ def test_an_engine_missing_methods_is_named():
             check_engine(Incomplete, [SPRING_WATER], spring_ensemble())
     finally:
         del sys.modules[__name__].Incomplete
+
+
+def test_a_label_that_fails_validation_with_a_type_error_is_named():
+    @python_app(executors=['alf_QM_executor'])
+    def no_results(molecule_objects, QM_config, properties_list):
+        for molecule in molecule_objects:
+            molecule.qm_results = None
+            molecule.set_converged_flag(True)
+        return molecule_objects
+
+    with pytest.raises(ContractError, match="converged label ALF can't store"):
+        check_labeler_task(no_results, [MoleculesObject(WATER.copy(), 'mol-0000-0000000000')], QM_config={},
+                           properties_list=PROPERTIES)

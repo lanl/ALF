@@ -1,6 +1,7 @@
 """Property names for excited states, shared by the samplers, QM interfaces and training.
 
-State energies are ``E<n>`` and forces ``F<n>``, and gaps between two states ``dE<i><j>`` (or ``dE<i>_<j>``).
+State energies are ``E<n>`` and forces ``F<n>``, and gaps between two states ``dE<i><j>``, or ``dE<i>_<j>`` once a
+state is above 9: one spelling for each gap, the one :func:`gap_key_for_pair` gives.
 These functions check a ``properties_list`` against those names and describe each state and gap it holds.
 """
 
@@ -91,7 +92,11 @@ def gap_key_for_pair(lower_state: int, upper_state: int) -> str:
 
 
 def parse_gap_key(property_key: str) -> tuple[int, int] | None:
-    """Parse ``dE01`` or the unambiguous multi-digit form ``dE0_10``."""
+    """Parse ``dE01`` or the unambiguous multi-digit form ``dE0_10``; ``None`` for a key that isn't a gap.
+
+    A gap spelled other than as :func:`gap_key_for_pair` spells it, such as ``dE1_2``, raises ``ValueError``: nothing
+    computes it, so every label would lack it.
+    """
 
     match = _GAP_KEY.fullmatch(str(property_key))
     if match is None:
@@ -103,6 +108,11 @@ def parse_gap_key(property_key: str) -> tuple[int, int] | None:
     if lower == upper:
         raise ValueError(
             f"Gap property {property_key!r} cannot reference one state twice."
+        )
+    if str(property_key) != gap_key_for_pair(lower, upper):
+        raise ValueError(
+            f"Gap property {property_key!r}: write {gap_key_for_pair(lower, upper)!r}; the underscore form is for "
+            "states above 9."
         )
     return lower, upper
 

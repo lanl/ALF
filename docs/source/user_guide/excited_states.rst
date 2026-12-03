@@ -71,7 +71,8 @@ Property Names
    * - ``dE01``, ``dE12``, ...
      - ``system``
      - Optional energy gap from the lower state to the upper state. Use the form
-       ``dE0_10`` when a state number has two digits. Gaps must use the same
+       ``dE0_10`` only when a state number has two digits; ``dE1_2`` is refused at
+       startup, since ALF computes it as ``dE12``. Gaps must use the same
        conversion factor as the state energies.
    * - ``nacr``
      - ``pair_atomic``

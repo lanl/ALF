@@ -121,3 +121,64 @@ def test_a_finite_bootstrap_replaces_an_invalid_label_and_trains_only_on_valid_d
                    target_queued_QM=2, save_h5_threshold=0, maximum_stored_labels=2, poll_interval=0.01)
     status = json.loads((tmp_path / "status.json").read_text())
     assert status["lifetime_stored_labels"] == 2 and trained == [0]
+
+
+@pytest.mark.parametrize("properties, message", [
+    (dict(PROPERTIES, forces=["forces", "system", 1.0]), "holds forces, so its scope is atomic"),
+    (dict(PROPERTIES, energy=["energy", "atom", 1.0]), "has scope 'atom'"),
+    (dict(PROPERTIES, energy=["energy", "system"]), r"must be \[dataset name, scope, multiplier\]"),
+    (dict(PROPERTIES, energy=["energy", "system", True]), "finite number as its multiplier"),
+    (dict(PROPERTIES, energy=["energy", "system", float("nan")]), "finite number as its multiplier"),
+    (dict(PROPERTIES, energy=["", "system", 1.0]), "nonempty dataset name"),
+    (dict(PROPERTIES, dE01=["dE01", "atomic", 1.0]), "is an energy, so its scope is system"),
+    (dict(PROPERTIES, dE1_2=["dE1_2", "system", 1.0]), "write 'dE12'"),
+    ({}, "nonempty dictionary"),
+])
+def test_a_properties_list_that_cant_be_stored_stops_alf_at_startup(properties, message):
+    from alframework.tools.label_validation import check_properties_list
+    with pytest.raises(ValueError, match=message):
+        check_properties_list(properties)
+
+
+def test_the_startup_checks_include_the_properties_list(tmp_path):
+    from alframework.tools.preflight import check_workflow
+    master = {"properties_list": dict(PROPERTIES, forces=["forces", "system", 1.0]), "h5_dir": str(tmp_path / "h5"),
+              "h5_path": str(tmp_path / "h5" / "data-{:04d}.h5")}
+    with pytest.raises(ValueError, match="holds forces, so its scope is atomic"):
+        check_workflow(master, {}, {}, {}, {})
+
+
+def test_the_properties_lists_alf_documents_pass_the_startup_check():
+    from alframework.tools.label_validation import check_properties_list
+    from tests.test_label_group_by import EXCITED
+    check_properties_list(PROPERTIES)
+    check_properties_list(dict(EXCITED, dE01=["dE01", "system", 1.0], dE0_10=["dE0_10", "system", 1.0],
+                               E10=["E10", "system", 1.0], dipole=["dipole", "system", 1.0]))
+
+
+@pytest.mark.parametrize("key, value", [("energy", np.array([-1.0])), ("energy", np.array([[-1.0]])),
+                                        ("dE0_10", np.zeros(2))])
+def test_an_energy_or_gap_must_be_a_scalar(key, value):
+    molecule = labeled_h2("shaped")
+    molecule.qm_results[key] = value
+    screen_labels([molecule], dict(PROPERTIES, **{key: [key, "system", 1.0]}))
+    assert not molecule.check_convergence() and "must be a scalar" in molecule.metadata["labeling_error"]
+
+
+def test_a_nonfinite_result_nobody_stores_keeps_the_label(tmp_path):
+    molecule = labeled_h2("good")
+    molecule.qm_results["magmoms"] = np.full(2, np.nan)
+    screen_labels([molecule], PROPERTIES)
+    assert molecule.check_convergence()
+    assert store_current_data(str(tmp_path / "data.h5"), [molecule], PROPERTIES) == 1
+
+
+@pytest.mark.parametrize("multiplier", [2, 2.0])
+def test_a_system_property_returned_as_a_list_stores_like_an_array(tmp_path, multiplier):
+    molecule = labeled_h2("dipole")
+    molecule.qm_results["dipole"] = [1.0, 2.0, 3.0]
+    properties = dict(PROPERTIES, dipole=["dipole", "system", multiplier])
+    screen_labels([molecule], properties)
+    store_current_data(str(tmp_path / "data.h5"), [molecule], properties)
+    with h5py.File(tmp_path / "data.h5") as handle:
+        np.testing.assert_allclose(handle["H02"]["dipole"][()], [[2.0, 4.0, 6.0]])

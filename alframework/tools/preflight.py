@@ -15,6 +15,7 @@ from alframework.tools.capacity import capacity_report, check_member_gpus, task_
 from alframework.tools.ensemble_training import validated_member_nodes
 from alframework.tools.h5_parallel import read_budget_setting, read_workers_setting
 from alframework.tools.label_hdf5 import label_units_setting
+from alframework.tools.label_validation import check_properties_list
 from alframework.tools.label_parts import incoming_directory
 from alframework.tools.labeling_coordinator import LabelingCoordinator
 from alframework.tools.loop_timing import coordinator_loop_timer
@@ -143,6 +144,7 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
     loop_timer = coordinator_loop_timer(master)
     label_storage_batch_size(master)
     held_labels_directory(master)
+    check_properties_list(master['properties_list'])
     label_units = label_units_setting(master['properties_list'], master.get('label_units'))
     h5_options = label_h5_options(master)
     check_label_grouping_for_ml(h5_options, master.get('ML_task'))

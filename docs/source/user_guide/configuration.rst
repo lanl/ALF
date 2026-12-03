@@ -302,7 +302,11 @@ Property Names
 
 Each ``properties_list`` entry is ``"key": [dataset, scope, factor]``. The key is what the
 labeler computes, and ``dataset`` is the name it gets in the HDF5 shards, which trainers and
-fine-tuning read.
+fine-tuning read. The scope is ``system``, ``atomic`` or ``pair_atomic``, and the factor is a
+finite number. ALF checks the list when it starts: energies and gaps (``energy``, ``E0``,
+``dE01``) are ``system`` scalars, and forces (``forces``, ``F0``) are ``atomic``, since shards
+sort a frame's atoms and only atomic properties are sorted with them. Only the listed
+properties are checked in each label; other results a labeler returns are left alone.
 
 * **Ground-state labelers,** such as ORCA, Q-Chem, VASP through ASE, the teacher, and
   ``pyseqm_task``, use ``energy`` and ``forces``, and ground-state trainers and fine-tuning read

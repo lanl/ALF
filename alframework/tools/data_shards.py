@@ -251,7 +251,7 @@ def store_current_data(h5path, system_data, properties, attributes=None, *, h5_o
                     data_dict[molkey]["cell"].append(complete_cell(cur_atoms.get_cell()))
                 for prop in properties:
                     if properties[prop][1].lower() == "system":
-                        data_dict[molkey][properties[prop][0]].append(cur_properties[prop] * properties[prop][2])
+                        data_dict[molkey][properties[prop][0]].append(np.asarray(cur_properties[prop]) * properties[prop][2])
                     elif properties[prop][1].lower() == "atomic":
                         data_dict[molkey][properties[prop][0]].append(np.array(cur_properties[prop])[atom_index] * properties[prop][2])
                     elif properties[prop][1].lower() == "pair_atomic":
@@ -278,7 +278,7 @@ def store_current_data(h5path, system_data, properties, attributes=None, *, h5_o
                     data_dict[molkey]["cell"] = [complete_cell(cur_atoms.get_cell())]
                 for prop in properties.keys():
                     if properties[prop][1].lower() == "system":
-                        data_dict[molkey][properties[prop][0]] = [cur_properties[prop] * properties[prop][2]]
+                        data_dict[molkey][properties[prop][0]] = [np.asarray(cur_properties[prop]) * properties[prop][2]]
                     elif properties[prop][1].lower() == "atomic":
                         data_dict[molkey][properties[prop][0]] = [np.array(cur_properties[prop])[atom_index] * properties[prop][2]]
                     elif properties[prop][1].lower() == "pair_atomic":

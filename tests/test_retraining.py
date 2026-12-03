@@ -90,8 +90,19 @@ def test_a_finished_cohort_counts_its_members_that_were_not_selected():
     frames, pool = replay(results, cohort_size=12, k=3, width=4, order='in_order')
     assert 0 < len(frames) <= 3
     # With its selected frames' labels, the cohort accounts for all twelve trajectories.
-    assert pool.take_unselected() + len(frames) == 12
+    chosen = {frame.get_metadata()['trajectory_id'] for frame in frames}
+    assert pool.take_unselected() + len(chosen) == 12
     assert pool.take_unselected() == 0
+
+
+def test_a_trajectory_that_gives_several_frames_is_counted_once():
+    from tests.test_cohorts import cohort_config, replay, sampled
+
+    results = sampled(4, cohort_config(4, 12, "continue"))
+    frames, pool = replay(results, cohort_size=4, k=12, width=4, order='in_order')
+    chosen = {frame.get_metadata()['trajectory_id'] for frame in frames}
+    assert len(frames) > len(chosen), 'some trajectory gave several frames'
+    assert pool.take_unselected() == 4 - len(chosen)
 
 
 def test_the_summary_names_distcut_as_a_rejection_reason():

@@ -37,6 +37,7 @@ import pandas as pd
 
 from alframework.tools.plot_style import GRID, MUTED, NOTE, RC, SHADE as QUEUE_SHADE, TEXT, series_colors, title_case
 from alframework.tools.plot_style import figure as _figure, key, label_end as _label_end, panel as _panel
+from alframework.tools.files import write_bytes_atomic
 from alframework.tools.plot_style import save
 from alframework.tools.run_records import load_master_config, run_records
 from alframework.tools.trajectory_summary import OWN_UNCERTAINTY_PREFIX
@@ -417,14 +418,25 @@ def plot_labels(records, out_dir, written):
     rounds = labels["round"].to_numpy()
     color = STAGE_COLOR["QM"]
     figure, axes = _figure(2, "Labels per ALF iteration", "Counted from each iteration's HDF5 shard.", height=1.5)
+    # The shard stored when a label budget stopped the run holds labels no round trained on: hatched, and not
+    # counted as an iteration.
+    at_stop = labels.get("stored_at_budget_stop", pd.Series(False, index=labels.index)).fillna(False).astype(bool)
     bars = axes[0].bar(rounds, labels["labels"], color=color, width=0.6, alpha=0.85)
+    for bar, stopped in zip(bars, at_stop):
+        if stopped:
+            bar.set_hatch("//")
+            bar.set_alpha(0.45)
     if len(rounds) <= 16:
         axes[0].bar_label(bars, labels=[f"{value:,.0f}" for value in labels["labels"]], fontsize=NOTE, color=MUTED,
                           padding=2)
-    _panel(axes[0], "Added", f"median {labels['labels'].median():,.0f} per round", "Labels")
+    _panel(axes[0], "Added", f"median {labels['labels'][~at_stop].median():,.0f} per round", "Labels")
     axes[1].plot(rounds, labels["cumulative_labels"], color=color, lw=1.6, marker="o", ms=4)
     _label_end(axes[1], rounds, labels["cumulative_labels"], f"{labels['cumulative_labels'].iloc[-1]:,.0f}", color)
-    _panel(axes[1], "In total", f"{len(rounds)} iteration{'s' * (len(rounds) != 1)}", "Labels", "ALF iteration")
+    iterations = int((~at_stop).sum())
+    note = f"{iterations} iteration{'s' * (iterations != 1)}"
+    if at_stop.any():
+        note += ", and labels stored at the budget stop"
+    _panel(axes[1], "In total", note, "Labels", "ALF iteration")
     for axis in axes:
         axis.set_xticks(rounds, [str(number) for number in rounds])
         axis.set_xlim(rounds.min() - 0.6, rounds.max() + 0.6 + 0.12 * max(1, np.ptp(rounds)))
@@ -727,8 +739,8 @@ def write_report(run_dir, out_dir=None, master_config_path=None, timeline_dir=No
                 plt.close("all")
     report = summary(records)
     report["figures"], report["skipped"] = written, missing
-    with open(os.path.join(out_dir, "run_report.json"), "w") as handle:
-        json.dump(report, handle, indent=1, allow_nan=False)
+    # All at once: the live report rewrites this file while readers may have it open.
+    write_bytes_atomic(os.path.join(out_dir, "run_report.json"), json.dumps(report, indent=1, allow_nan=False).encode())
     written.append("run_report.json")
     if missing:
         print("Run report skipped: " + "; ".join(missing), flush=True)

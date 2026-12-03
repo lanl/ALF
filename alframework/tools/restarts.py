@@ -277,6 +277,13 @@ def shard_held_pieces(h5path):
     return json.loads(value.decode() if isinstance(value, bytes) else value)
 
 
+def shard_stored_at_budget_stop(h5path):
+    """Whether the shard was stored when a label budget stopped the run, so no model trained on it."""
+    with h5py.File(h5path, 'r') as handle:
+        value = handle.attrs.get(STORED_AT_BUDGET_STOP)
+    return (value.decode() if isinstance(value, bytes) else value) == 'true'
+
+
 def in_bootstrap(status):
     return status['current_h5_id'] == 0 and status['current_model_id'] < 0
 

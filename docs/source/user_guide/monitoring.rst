@@ -242,7 +242,8 @@ A *cycle* below is the model the run had when a task started, the same number as
        of trajectories that gave QM a candidate, and the sampling GPU time per candidate, from the cycle's
        sampler tasks in the task timeline. All should fall as the models improve.
    * - ``run-report-labels.png``
-     - Labels stored for each training round, and in total.
+     - Labels stored for each training round, and in total. The shard stored when a label budget stops the
+       run is hatched and isn't counted as a round, since no model trained on it.
    * - ``run-report-training.png``
      - The last epoch's time and the final test errors per training round, one point per member, or for
        excited states, each state's energy and force errors as one line per state.

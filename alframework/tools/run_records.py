@@ -121,16 +121,19 @@ def numbered_paths(pattern):
 
 
 def labels_per_round(h5_pattern):
-    """Labels stored for each training round: one row per existing ``h5_path.format(round)`` shard."""
-    from alframework.tools.restarts import shard_frames
+    """Labels stored for each training round: one row per existing ``h5_path.format(round)`` shard.
+
+    ``stored_at_budget_stop`` marks the shard stored when a label budget stopped the run: no round trained on it.
+    """
+    from alframework.tools.restarts import shard_frames, shard_stored_at_budget_stop
     rows = []
     for index, path in numbered_paths(h5_pattern):
         try:
-            frames = shard_frames(path)
+            frames, at_stop = shard_frames(path), shard_stored_at_budget_stop(path)
         except (OSError, ValueError, KeyError):
-            frames = np.nan  # Still being written, or not a label shard.
-        rows.append(dict(round=index, labels=frames, stored=os.path.getmtime(path)))
-    table = pd.DataFrame(rows, columns=['round', 'labels', 'stored'])
+            frames, at_stop = np.nan, False  # Still being written, or not a label shard.
+        rows.append(dict(round=index, labels=frames, stored=os.path.getmtime(path), stored_at_budget_stop=at_stop))
+    table = pd.DataFrame(rows, columns=['round', 'labels', 'stored', 'stored_at_budget_stop'])
     table['cumulative_labels'] = table['labels'].cumsum()
     return table
 

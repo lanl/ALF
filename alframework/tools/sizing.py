@@ -128,7 +128,9 @@ def _member_layout(block, labels, gpus_per_node, n_models, member_layout):
     if capped:
         nodes = cap
     gpus = min(wanted, gpus_per_node) if nodes == 1 else nodes * gpus_per_node
-    return {'gpus_per_member': gpus, 'member_nodes': nodes, 'ml_nodes': -(-n_models * gpus // gpus_per_node),
+    # A member on one node must fit on it, so a node holds as many whole members as fit.
+    ml_nodes = n_models * nodes if nodes > 1 else -(-n_models // (gpus_per_node // gpus))
+    return {'gpus_per_member': gpus, 'member_nodes': nodes, 'ml_nodes': ml_nodes,
             'labels_per_gpu': -(-labels // gpus), 'capped': capped}
 
 

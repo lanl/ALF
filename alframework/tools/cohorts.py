@@ -137,7 +137,8 @@ class CohortPool:
                 "selected": [candidate["frame_id"] for candidate in chosen]})
             self._finished_total += 1
             self._selected_total += len(chosen)
-            self._unselected += len(cohort.members) - len(chosen)
+            # A trajectory can give several frames, so count the members none were chosen from.
+            self._unselected += len(cohort.members) - len({candidate['trajectory_id'] for candidate in chosen})
             for trajectory_id in cohort.members:
                 del self._membership[trajectory_id]
             del self._cohorts[cohort_id]
@@ -146,8 +147,8 @@ class CohortPool:
         return selected
 
     def take_unselected(self):
-        """Members of cohorts finished since the last call, less the frames those cohorts selected: with their
-        selected frames' labels, each finished cohort accounts for all of its trajectories once."""
+        """Members of cohorts finished since the last call that no selected frame came from: with their selected
+        frames' labels, each finished cohort accounts for every one of its trajectories."""
         count, self._unselected = self._unselected, 0
         return count
 

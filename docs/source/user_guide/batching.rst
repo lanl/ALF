@@ -99,7 +99,8 @@ The round's labels come from ``labels_per_round``, or from a ``retraining`` bloc
 counts labels; a round counted in sampled structures has no label count to size by. Each
 member gets ⌈labels ÷ ``labels_per_member_gpu``⌉ GPUs, as whole nodes of the master
 configuration's ``gpus_per_node`` once it needs more than one node: here 128 GPUs, on 16
-nodes. ALF sets ``gpus_per_member`` and ``member_nodes`` in the ML configuration and prints
+nodes. A member on one node must fit on it, so each node holds as many whole members as fit:
+on nodes of 4 GPUs, four 3-GPU members need four nodes. ALF sets ``gpus_per_member`` and ``member_nodes`` in the ML configuration and prints
 how many nodes the ML executor needs for ``n_models`` such members, so the ML allocation can be
 sized to match:
 

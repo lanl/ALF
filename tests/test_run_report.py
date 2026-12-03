@@ -194,6 +194,24 @@ def test_the_report_writes_every_figure_and_a_summary(tmp_path):
         assert (out / name).stat().st_size > 0
 
 
+def test_the_shard_stored_at_a_budget_stop_is_marked_and_not_counted_as_an_iteration(tmp_path, monkeypatch):
+    from alframework.tools.restarts import STORED_AT_BUDGET_STOP
+
+    run = make_run(tmp_path / "run")
+    with h5py.File(run / "h5store" / "data-0003.h5", "w") as handle:
+        handle.create_group("water")["_id"] = np.arange(50)
+        handle.attrs[STORED_AT_BUDGET_STOP] = "true"
+    notes = []
+    panel = run_report._panel
+    monkeypatch.setattr(run_report, "_panel", lambda axis, *text: notes.append(text) or panel(axis, *text))
+    out = tmp_path / "report"
+    run_report.write_report(run, out)
+    rows = json.loads((out / "run_report.json").read_text())["labels_per_round"]
+    assert [row["stored_at_budget_stop"] for row in rows] == [False, False, False, True]
+    assert ("In total", "3 iterations, and labels stored at the budget stop", "Labels", "ALF iteration") in notes
+    assert not list(out.glob("*.partial")), "the summary is written all at once"
+
+
 def test_the_summary_names_slow_hosts():
     import pandas as pd
     tasks = pd.DataFrame([dict(stage="QM", host="slow" if i < 3 else f"fast-{i % 4}", seconds=300 if i < 3 else 100)

@@ -59,6 +59,45 @@ def group_key(atoms, group_by='formula'):
     return name
 
 
+def _has_pair_atomic(properties):
+    return any(str(schema[1]).lower() == "pair_atomic" for schema in (properties or {}).values() if len(schema) >= 2)
+
+
+def group_layout(molecule, properties=None):
+    """What every frame of one shard group must share, as :func:`store_current_data` requires: periodicity, whether
+    topology atom IDs are stored, and, with a ``pair_atomic`` property, the ``nac_pairs`` ordering."""
+    atoms = molecule.get_atoms()
+    pairs = molecule.get_metadata().get(PAIR_INDEX_METADATA_KEY) if _has_pair_atomic(properties) else None
+    return {'periodic': bool(atoms.pbc.all()), 'tagged': TOPOLOGY_ATOM_IDS in atoms.arrays,
+            'nac_pairs': None if pairs is None else np.asarray(pairs).tolist()}
+
+
+def stored_group_layout(group):
+    """:func:`group_layout` of a group already stored in a shard or part."""
+    return {'periodic': 'cell' in group, 'tagged': TOPOLOGY_ATOM_IDS in group,
+            'nac_pairs': group[PAIR_INDEX_DATASET][()].tolist() if PAIR_INDEX_DATASET in group else None}
+
+
+def layout_conflict(held, layout, group):
+    """Why a frame of ``layout`` can't join shard group ``group``, whose frames have ``held``; ``None`` if it can.
+
+    Only the fields both record are compared: older receipts record periodicity alone.
+    """
+    def present(key):
+        return key in held and key in layout and held[key] != layout[key]
+
+    if present('periodic'):
+        return (f'the next shard already holds {"periodic" if held["periodic"] else "nonperiodic"} {group} frames, '
+                'and a shard group cannot mix periodic and nonperiodic frames.')
+    if present('tagged'):
+        return (f'the next shard already holds {group} frames {"with" if held["tagged"] else "without"} topology '
+                'atom IDs, and a shard group cannot mix frames with and without them.')
+    if present('nac_pairs'):
+        return (f'the next shard already holds {group} frames with nac_pairs {held["nac_pairs"]}, and a shard group '
+                'cannot mix pair orderings.')
+    return None
+
+
 def pair_atomic_property(values, atom_index, property_key):
     """Reorder one ``[pairs, atoms, 3]`` property into shard atom order.
 
@@ -84,11 +123,7 @@ def store_pair_index(group, system, properties):
     own pair ordering and analysis code never has to recompute it.
     """
 
-    if not any(
-        str(schema[1]).lower() == "pair_atomic"
-        for schema in properties.values()
-        if len(schema) >= 2
-    ):
+    if not _has_pair_atomic(properties):
         return
     pairs = system.get_metadata().get(PAIR_INDEX_METADATA_KEY)
     if pairs is None:
@@ -293,7 +328,8 @@ def store_current_data(h5path, system_data, properties, attributes=None, *, h5_o
 #                        data_dict[isokey][propkey] = np.array(data_dict[isokey][propkey])
 #                    print('propkey:', propkey,data_dict[isokey][propkey].shape)
 #
-    with replaced_atomically(h5path, suffix=PARTIAL_SUFFIX) as partial:
+    # The directory is synced after the rename: callers delete what the shard holds once it's stored.
+    with replaced_atomically(h5path, suffix=PARTIAL_SUFFIX, sync_directory=True) as partial:
         # Mode 'w' overwrites a .partial left by a crash.
         dpack = LabelH5Writer(str(partial), mode='w', **writer_options)
         try:

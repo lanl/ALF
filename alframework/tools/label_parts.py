@@ -14,7 +14,8 @@ from alframework.tools.label_hdf5 import (
     many_groups_warning, split_group_by, validate_label_parts,
 )
 from alframework.tools.restarts import HeldLabels, shard_frames
-from alframework.tools.data_shards import PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS, store_current_data
+from alframework.tools.data_shards import (PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS, layout_conflict,
+                                          store_current_data, stored_group_layout)
 from alframework.tools.label_sources import LEGACY_LABEL_PROVENANCE, SHARD_LABEL_SOURCES, write_shard_label_sources
 
 
@@ -43,8 +44,6 @@ MANIFEST = 'parts.jsonl'
 MERGED_FROM = 'alf_merged_from'
 # Processes that merge worker parts into parts of label_storage_batch_size before a snapshot is published.
 MERGE_WORKERS = 16
-PERIODICITY_CONFLICT = ('the next shard already holds {kind} {formula} frames, and a formula group cannot mix '
-                        'periodic and nonperiodic frames.')
 
 
 def incoming_directory(snapshot):
@@ -56,7 +55,7 @@ class LabelReceipt:
     """What a QM worker returns for the labels it wrote as one part, instead of the labeled structures.
 
     ``path`` is the part (``None`` when no label converged), ``formulas`` maps each formula group to its IDs and
-    periodicity, and ``rejected`` maps each unconverged or invalid label's ID to the reason.
+    layout (``periodic``, ``tagged``, ``nac_pairs``: :func:`~alframework.tools.data_shards.group_layout`), and ``rejected`` maps each unconverged or invalid label's ID to the reason.
     """
 
     def __init__(self, path, formulas, rejected):
@@ -81,6 +80,11 @@ class LabelReceipt:
         return (LabelReceipt, (self.path, self.formulas, self.rejected))
 
 
+def _receipt_layout(group):
+    """A receipt's formula group layout, without its IDs; older receipts record ``periodic`` alone."""
+    return {key: value for key, value in group.items() if key != 'ids'}
+
+
 def _failure_reason(molecule):
     metadata = molecule.get_metadata() or {}
     return str(metadata.get('labeling_error') or metadata.get('qm_error') or 'the label did not converge')
@@ -91,11 +95,11 @@ def write_label_part(results, directory, properties, schema, h5_options=None, la
     ``directory``, and return a :class:`LabelReceipt`.
 
     Labels that can't be stored are marked unconverged first (``screen_labels``), and a formula group keeps one
-    periodicity within the part, as ``HDF5HeldLabels`` does across parts.
+    layout within the part, as ``HDF5HeldLabels`` does across parts.
     """
     import uuid
     from alframework.tools.batching import flatten_molecule_output
-    from alframework.tools.data_shards import group_key
+    from alframework.tools.data_shards import group_key, group_layout, layout_conflict
     from alframework.tools.label_validation import reject_label, screen_labels
 
     group_by = split_group_by(h5_options)[0]
@@ -104,13 +108,12 @@ def write_label_part(results, directory, properties, schema, h5_options=None, la
     formulas, rejected, accepted = {}, {}, []
     for result in results:
         if result.check_convergence():
-            atoms = result.get_atoms()
-            formula = group_key(atoms, group_by)
-            periodic = bool(atoms.pbc.all())
-            group = formulas.setdefault(formula, {'ids': [], 'periodic': periodic})
-            if group['periodic'] != periodic:
-                reject_label(result, PERIODICITY_CONFLICT.format(
-                    kind='periodic' if group['periodic'] else 'nonperiodic', formula=formula))
+            formula = group_key(result.get_atoms(), group_by)
+            layout = group_layout(result, properties)
+            group = formulas.setdefault(formula, {'ids': [], **layout})
+            reason = layout_conflict(group, layout, formula)
+            if reason:
+                reject_label(result, reason)
             else:
                 group['ids'].append(result.get_moleculeid())
                 accepted.append(result)
@@ -126,7 +129,6 @@ def write_label_part(results, directory, properties, schema, h5_options=None, la
         store_current_data(path, accepted, properties, label_units=label_units,
                            attributes={REJECTED_IDS: json.dumps(sorted(rejected))},
                            h5_options={'libver': 'latest', 'track_order': True, **(h5_options or {})})
-        fsync_file(directory)
     return LabelReceipt(path, formulas, rejected)
 
 
@@ -267,7 +269,7 @@ class HDF5HeldLabels(HeldLabels):
     def select_snapshot(self, snapshot):
         self.directory = part_directory(snapshot)
         self.failed_since_store = 0
-        self._successful = self._converged = self._ids = self._periodic = None
+        self._successful = self._converged = self._ids = self._group_layouts = None
         self._receipts = None
         self._next_piece = 0
         self._layouts = {}  # merged part path -> part_layout(), for this generation's snapshot
@@ -279,7 +281,7 @@ class HDF5HeldLabels(HeldLabels):
         return self.directory / MANIFEST
 
     def _scan(self):
-        converged, rejected, ids, periodicity, merged = 0, 0, set(), {}, set()
+        converged, rejected, ids, layouts, merged = 0, 0, set(), {}, set()
         pieces = self.pieces()
         for name in pieces:
             with h5py.File(self.directory / name, 'r') as handle:
@@ -292,9 +294,9 @@ class HDF5HeldLabels(HeldLabels):
                     stored_ids = group['_id'].asstr()[:]
                     converged += len(stored_ids)
                     ids.update(stored_ids)
-                    periodicity[formula] = 'cell' in group
+                    layouts[formula] = stored_group_layout(group)
         self._successful = converged + rejected
-        self._converged, self._ids, self._periodic = converged, ids, periodicity
+        self._converged, self._ids, self._group_layouts = converged, ids, layouts
         self._next_piece = int(Path(pieces[-1]).stem.split('-')[-1]) + 1 if pieces else 0
         # Adopted receipts not yet merged; a merged part already counts the ones it holds.
         self._receipts = []
@@ -323,7 +325,7 @@ class HDF5HeldLabels(HeldLabels):
         excluded = record.get('excluded', {})
         for formula, group in record['formulas'].items():
             if formula not in excluded:
-                self._periodic.setdefault(formula, group['periodic'])
+                self._group_layouts.setdefault(formula, _receipt_layout(group))
                 self._converged += len(group['ids'])
         self._successful += sum(len(group['ids']) for group in record['formulas'].values()) + len(record['rejected'])
         self._ids.update(i for group in record['formulas'].values() for i in group['ids'])
@@ -341,8 +343,9 @@ class HDF5HeldLabels(HeldLabels):
     def adopt(self, receipts, failed=0):
         """Record QM workers' parts by their receipts, with one sync of the manifest for the call.
 
-        A formula group whose periodicity conflicts with what this generation already holds is left out of the
-        part when it is merged, and its labels count as rejected, as :meth:`hold` would hold them.
+        A formula group whose layout (periodicity, topology-ID columns, ``nac_pairs`` ordering) conflicts with what
+        this generation already holds is left out of the part when it is merged, and its labels count as rejected,
+        as :meth:`hold` would hold them.
         """
         if self._ids is None:
             self._scan()
@@ -351,15 +354,15 @@ class HDF5HeldLabels(HeldLabels):
             return
         self._ensure_directory()
         records = []
-        periodicity = self._periodic.copy()
+        layouts = dict(self._group_layouts)
         for receipt in receipts:
             record = receipt.as_record()
             excluded = {}
             for formula, group in record['formulas'].items():
-                held = periodicity.setdefault(formula, group['periodic'])
-                if held != group['periodic']:
-                    excluded[formula] = PERIODICITY_CONFLICT.format(kind='periodic' if held else 'nonperiodic',
-                                                                    formula=formula)
+                layout = _receipt_layout(group)
+                reason = layout_conflict(layouts.setdefault(formula, layout), layout, formula)
+                if reason:
+                    excluded[formula] = reason
             if excluded:
                 record['excluded'] = excluded
             records.append(record)
@@ -389,7 +392,7 @@ class HDF5HeldLabels(HeldLabels):
         self._ensure_directory()
         accepted, rejected = [], []
         for result in results:
-            self._keep_one_periodicity(result)
+            self._keep_one_layout(result, self._group_layouts)
             if result.check_convergence():
                 accepted.append(result)
             else:
@@ -399,7 +402,6 @@ class HDF5HeldLabels(HeldLabels):
             stored = store_current_data(str(path), accepted, self.properties,
                                         attributes={REJECTED_IDS: json.dumps(rejected)}, label_units=self.label_units,
                                         h5_options={'libver': 'latest', 'track_order': True, **self.h5_options})
-            fsync_file(self.directory)
         except BaseException:
             self._ids = None  # Scan durable pieces and reconstruct the cursor if the caller retries.
             raise

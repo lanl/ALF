@@ -91,7 +91,7 @@ def open_held_labels(master_config, current_h5_id):
         if any(part_directory(snapshot).glob('part-*.h5')):
             raise ValueError('An unfinished HDF5 generation exists. Resume with label_storage_batch_size set.')
         return HeldLabels(legacy, h5_options=label_h5_options(master_config),
-                          label_units=master_config.get('label_units'))
+                          label_units=master_config.get('label_units'), properties=master_config['properties_list'])
     if any(legacy.glob('held-*.pkl')):
         raise ValueError('Held pickle files exist. Resume with the original storage mode to commit them first.')
     from alframework.tools.sampled_frames import data_by_reference_settings
@@ -113,16 +113,17 @@ class HeldLabels:
 
     PIECE_SIZE = 1000
 
-    def __init__(self, directory, h5_options=None, *, label_units=None):
+    def __init__(self, directory, h5_options=None, *, label_units=None, properties=None):
         self.directory = Path(directory)
         self.h5_options = dict(h5_options or {})
         self.label_units = label_units
+        self.properties = properties
         self.directory.mkdir(parents=True, exist_ok=True)
         self.failed_since_store = 0
         self._successful = None
         self._converged = None
         self._ids = None
-        self._periodic = None
+        self._group_layouts = None
 
     def pieces(self):
         return sorted(path.name for path in self.directory.glob('held-*.pkl'))
@@ -135,46 +136,53 @@ class HeldLabels:
         return piece
 
     def _scan(self):
-        self._successful, self._converged, self._ids, self._periodic = 0, 0, set(), {}
+        self._successful, self._converged, self._ids, self._group_layouts = 0, 0, set(), {}
         for name in self.pieces():
             piece = self._read(name)
             self._successful += piece['successful']
+            # Checked before counting, as commit() checks them while storing: a grouping changed since they were
+            # held can make labels conflict that didn't then.
+            for result in piece['results']:
+                self._keep_one_layout(result, self._group_layouts)
             self._converged += sum(1 for result in piece['results'] if result.check_convergence())
             self._ids.update(result.get_moleculeid() for result in piece['results'])
-            for result in piece['results']:
-                self._keep_one_periodicity(result)
 
-    def _keep_one_periodicity(self, result):
-        """A shard's formula group holds only periodic or only nonperiodic frames, so a converged label that
-        would mix them in the next shard is held unconverged instead: storing it would fail on every restart.
-        (An atom-count group is periodic or not by its name, so its labels never conflict.)"""
+    def _keep_one_layout(self, result, layouts):
+        """Every frame of a shard group shares its periodicity, topology-ID columns and ``nac_pairs`` ordering
+        (:func:`~alframework.tools.data_shards.group_layout`), so a converged label that would break that in the
+        next shard is held unconverged instead: storing it would fail on every restart. ``layouts`` maps each group
+        to the layout held so far."""
         if not result.check_convergence():
             return
-        from alframework.tools.data_shards import group_key
-        atoms = result.get_atoms()
-        formula = group_key(atoms, split_group_by(getattr(self, 'h5_options', None))[0])
-        periodic = bool(atoms.pbc.all())
-        held = self._periodic.setdefault(formula, periodic)
-        if held != periodic:
-            kind = 'periodic' if held else 'nonperiodic'
-            reject_label(result, f'the next shard already holds {kind} {formula} frames, and a formula group '
-                                 'cannot mix periodic and nonperiodic frames.')
+        from alframework.tools.data_shards import group_key, group_layout, layout_conflict
+        group = group_key(result.get_atoms(), split_group_by(getattr(self, 'h5_options', None))[0])
+        layout = group_layout(result, getattr(self, 'properties', None))
+        reason = layout_conflict(layouts.setdefault(group, layout), layout, group)
+        if reason:
+            reject_label(result, reason)
+
+    def _checked(self, results):
+        """``results`` with :meth:`_keep_one_layout` applied, as :meth:`_scan` applied it when counting."""
+        layouts = {}
+        for result in results:
+            self._keep_one_layout(result, layouts)
+            yield result
 
     def hold(self, results, failed=0):
         """Write ``results`` as new pieces of at most ``PIECE_SIZE`` each, and track failures until the next store.
 
         Bounded pieces keep a store's memory bounded too: it reads one piece at a time, and when most QM tasks
         finish together a single piece would otherwise hold nearly every label of the cycle. A converged label
-        whose periodicity conflicts with held labels of its formula is held unconverged.
+        whose layout conflicts with held labels of its shard group is held unconverged.
         """
         self.failed_since_store += failed
         if not results:
             return
         results = list(results)
-        if self._periodic is None:
+        if self._group_layouts is None:
             self._scan()
         for result in results:
-            self._keep_one_periodicity(result)
+            self._keep_one_layout(result, self._group_layouts)
         existing = self.pieces()
         number = int(existing[-1][len('held-'):-len('.pkl')]) + 1 if existing else 0
         for start in range(0, len(results), self.PIECE_SIZE):
@@ -223,13 +231,13 @@ class HeldLabels:
             if path.exists():
                 path.unlink()
         self.failed_since_store = 0
-        self._successful = self._converged = self._ids = self._periodic = None
+        self._successful = self._converged = self._ids = self._group_layouts = None
 
     def commit(self, snapshot, properties, attributes):
         from alframework.tools.data_shards import store_current_data
 
         pieces = self.pieces()
-        stored = store_current_data(snapshot, self.iter_results(pieces), properties,
+        stored = store_current_data(snapshot, self._checked(self.iter_results(pieces)), properties,
                                     attributes={HELD_PIECES: json.dumps(pieces), **attributes},
                                     h5_options=getattr(self, 'h5_options', None), label_units=self.label_units)
         self.discard(pieces)

@@ -391,12 +391,15 @@ A converged label is checked before it's held: finite positions and cell, every
 requested property present, numeric and finite after its multiplier, scalar energies
 and ``(atoms, 3)`` forces. A label that fails is held unconverged, with the reason in
 ``labeling_error``, so it never counts toward a label threshold and its batch keeps the
-rest. A shard stores fully periodic or nonperiodic frames, and one formula group in it
-can't mix the two: a partly periodic label, or one whose periodicity differs from the
-held labels of its formula, is held unconverged the same way. After a store, the next
-shard can take the other periodicity. Grouped by atom count, periodic and nonperiodic
-frames go to groups of their own, so they never conflict. Storing a label that bypassed these checks fails
-and writes nothing.
+rest. A shard stores fully periodic or nonperiodic frames, and the frames of one group in
+it share a layout: all periodic or all nonperiodic, all with topology atom IDs or all
+without, and one ``nac_pairs`` ordering for ``pair_atomic`` properties. A partly periodic
+label, or one whose layout differs from the held labels of its group, is held unconverged
+the same way. After a store, the next shard can take the other layout. Grouped by atom
+count, periodic and nonperiodic frames, and frames with and without topology atom IDs,
+go to groups of their own, so they never conflict. A restart applies the same check to
+the labels it finds held, under the grouping it now uses. Storing a label that bypassed
+these checks fails and writes nothing.
 
 .. _configuration-restarts:
 

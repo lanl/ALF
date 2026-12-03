@@ -63,10 +63,15 @@ def test_recover_unacknowledged_part(tmp_path, monkeypatch, published):
     rejected.set_converged_flag(False)
     second = [labeled('second'), rejected]
     if published:
-        def fail_after_rename(path):
-            raise OSError('interrupted')
+        from alframework.tools import files
+        sync = files.fsync_file
 
-        monkeypatch.setattr(label_parts, 'fsync_file', fail_after_rename)
+        def fail_after_rename(path):
+            if Path(path).is_dir():  # The directory is synced after the part is renamed into place.
+                raise OSError('interrupted')
+            sync(path)
+
+        monkeypatch.setattr(files, 'fsync_file', fail_after_rename)
     else:
         def fail_before_rename(*args, **kwargs):
             raise OSError('interrupted')

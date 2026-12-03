@@ -52,7 +52,8 @@ def test_a_worker_part_screens_labels_and_records_why_each_was_rejected(tmp_path
     periodic.get_atoms().set_cell([10, 10, 10])
     periodic.get_atoms().set_pbc(True)
     receipt = _write(good + [unconverged, invalid, periodic], snapshot)
-    assert receipt.formulas == {'H02_O01': {'ids': ['mol-0000', 'mol-0001'], 'periodic': False}}
+    assert receipt.formulas == {'H02_O01': {'ids': ['mol-0000', 'mol-0001'], 'periodic': False, 'tagged': False,
+                                                    'nac_pairs': None}}
     assert receipt.rejected['mol-unconverged'] == 'SCF did not converge'
     assert 'forces' in receipt.rejected['mol-invalid']
     assert 'cannot mix periodic and nonperiodic' in receipt.rejected['mol-periodic']
@@ -404,3 +405,43 @@ def test_a_restart_after_merge_removes_every_worker_part_it_published(tmp_path):
     restarted = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=2)
     assert restarted.commit(snapshot, PROPERTIES, {}) == 6
     assert not list(incoming_directory(snapshot).glob('task-*.h5'))
+
+
+def _tagged(name):
+    molecule = labeled(name)
+    molecule.get_atoms().set_array('topology_atom_ids', np.arange(len(molecule.get_atoms())))
+    return molecule
+
+
+def test_a_worker_part_keeps_one_topology_layout_per_group(tmp_path):
+    receipt = _write([labeled('mol-plain'), _tagged('mol-tagged')], tmp_path / 'h5' / 'data-0000.h5')
+    assert receipt.formulas['H02_O01']['ids'] == ['mol-plain']
+    assert 'with and without them' in receipt.rejected['mol-tagged']
+
+
+def test_a_receipt_whose_topology_layout_conflicts_is_left_out_and_counted_as_rejected(tmp_path):
+    snapshot = tmp_path / 'h5' / 'data-0000.h5'
+    held = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=4)
+    held.adopt([_write([labeled('mol-plain')], snapshot), _write([_tagged('mol-tagged')], snapshot)])
+    assert held.successful() == 2 and held.converged() == 1
+    assert held.commit(snapshot, PROPERTIES, {}) == 1
+
+
+def test_coordinator_parts_keep_one_topology_layout_per_group(tmp_path):
+    snapshot = tmp_path / 'h5' / 'data-0000.h5'
+    held = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=1)
+    tagged = _tagged('mol-tagged')
+    held.hold([labeled('mol-plain'), tagged])
+    assert not tagged.check_convergence()
+    assert HDF5HeldLabels(snapshot, PROPERTIES, batch_size=1).converged() == 1
+    assert held.commit(snapshot, PROPERTIES, {}) == 1
+
+
+def test_a_receipt_from_before_layouts_were_recorded_is_still_adopted(tmp_path):
+    snapshot = tmp_path / 'h5' / 'data-0000.h5'
+    held = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=4)
+    older = _write(_labels(2), snapshot)
+    older.formulas = {formula: {'ids': group['ids'], 'periodic': group['periodic']}
+                      for formula, group in older.formulas.items()}
+    held.adopt([older, _write(_labels(1, prefix='new'), snapshot)])
+    assert held.commit(snapshot, PROPERTIES, {}) == 3

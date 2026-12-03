@@ -121,7 +121,8 @@ def test_salt_builder_returns_periodic_neutral_atoms():
     assert sum(atom_charges[symbol] for symbol in atoms.get_chemical_symbols()) == 0
 
 
-def test_condensed_phase_builders_return_periodic_systems():
+def test_condensed_phase_builders_keep_main_s_periodicity():
+    """The single-structure task builds periodic boxes, and the multi-structure task clusters, as on ALF main."""
 
     library = (
         str(Path(__file__).resolve().parents[1] / "examples" / "simple_water_multi_builder" / "fragment_library") + "/"
@@ -142,7 +143,45 @@ def test_condensed_phase_builders_return_periodic_systems():
     assert single.get_atoms().pbc.all()
     assert [system.get_moleculeid() for system in multi] == ["multi-0", "multi-1"]
     for system in multi:
-        assert system.get_atoms().pbc.all()
+        assert not system.get_atoms().pbc.any()
+    periodic = simple_multi_condensed_phase_builder_task.func(["multi-0"], builder_config, periodic=True, **settings)
+    assert periodic[0].get_atoms().pbc.all()
+
+
+def _water_library_settings():
+    library = (
+        str(Path(__file__).resolve().parents[1] / "examples" / "simple_water_multi_builder" / "fragment_library") + "/"
+    )
+    return {"molecule_library_dir": library, "cell_range": [[6.0, 7.0]] * 3,
+            "solute_molecule_options": [["water.xyz"]], "Rrange": [0.4, 0.6]}
+
+
+def _positions(build):
+    atoms = build.get_atoms() if hasattr(build, "get_atoms") else build[0].get_atoms()
+    return np.concatenate([atoms.cell.array.ravel(), atoms.positions.ravel()])
+
+
+@pytest.mark.parametrize("builder", ["simple", "multi", "atomic", "TiAl"])
+def test_older_builders_give_the_same_structure_for_the_same_id_and_seed(builder):
+    from alframework.builders.builders import TiAl_builder_task, atomic_system_task
+
+    config = {"solvent_molecules": {"water.xyz": 1.0}, "min_dist": 1.25, "max_patience": 50, "seed": 4}
+    build = {
+        "simple": lambda i, c: simple_condensed_phase_builder_task.func(i, c, **_water_library_settings()),
+        "multi": lambda i, c: simple_multi_condensed_phase_builder_task.func([i], c, **_water_library_settings()),
+        "atomic": lambda i, c: atomic_system_task.func(i, {"Na": 1, "Cl": -1}, 8, 1.5, [8.0, 9.0], builder_config=c),
+        "TiAl": lambda i, c: TiAl_builder_task.func(i, 8, 1.5, [8.0, 9.0], builder_config=c),
+    }[builder]
+    random.seed(0)
+    np.random.seed(0)
+    first = _positions(build("mol-0000-0000000001", config))
+    random.seed(1)  # The global generators no longer matter.
+    np.random.seed(1)
+    np.testing.assert_array_equal(_positions(build("mol-0000-0000000001", config)), first)
+    other = _positions(build("mol-0000-0000000002", config))
+    assert other.shape != first.shape or not np.array_equal(other, first)
+    reseeded = _positions(build("mol-0000-0000000001", dict(config, seed=5)))
+    assert reseeded.shape != first.shape or not np.array_equal(reseeded, first)
 
 
 def test_condensed_phase_builders_can_build_clusters(tmp_path):
@@ -610,7 +649,9 @@ def test_rdkit_seed_is_a_stratified_sample_of_the_pool(prepared_seed):
         assert species.ndim == 1
         assert np.all(np.diff([atomic_numbers[value] for value in species]) >= 0)
         np.testing.assert_array_equal(np.bincount(selected["strata"][()][:, 0]), [2] * 6)
-        np.testing.assert_array_equal(selected["fps_rank"][()], [0, 1] * 6)
+        # Rank-major: the first six rows, which a bootstrap of six reads, cover all six distortion levels.
+        np.testing.assert_array_equal(selected["fps_rank"][()], [0] * 6 + [1] * 6)
+        np.testing.assert_array_equal(selected["strata"][()][:6, 0], range(6))
         np.testing.assert_array_equal(selected["coordinates"][()], pool["coordinates"][()][indices])
         np.testing.assert_array_equal(selected["strata"][()], pool["strata"][()][indices])
         np.testing.assert_array_equal(selected["fps_rank"][()], pool["fps_rank"][()][indices])
@@ -628,7 +669,7 @@ def test_rdkit_builder_replays_prepared_geometries(prepared_seed):
         assert molecule.get_results() == {}
         order = np.argsort(molecule.atoms.arrays["topology_atom_ids"])
         np.testing.assert_array_equal(molecule.atoms.positions[order], canonical[index])
-        assert molecule.get_metadata()["rdkit_fps_rank"] == index % 2
+        assert molecule.get_metadata()["rdkit_fps_rank"] == index // 6  # Rank-major across the six levels.
     with pytest.raises(IndexError, match="exhausted"):
         seed.build_rdkit_molecules(["mol-boot-0000000012"], builder)
 
@@ -749,6 +790,17 @@ def test_cfg_loader_keeps_the_file_s_periodicity_unless_told_otherwise(tmp_path,
         result.reraise()
     assert result.atoms.pbc.tolist() == [True if periodic is None else periodic] * 3
     np.testing.assert_allclose(result.atoms.positions, [[0, 0, 0], [0, 0, 0.74]])
+
+
+def test_cfg_loader_shakes_each_structure_by_its_own_id(tmp_path):
+    from alframework.builders.builders import simple_cfg_loader_task
+
+    write(tmp_path / "seed.cfg", Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[5, 5, 5], pbc=True))
+    config = {"molecule_library_dir": str(tmp_path)}
+    first, again, other = (simple_cfg_loader_task.func(i, config, shake=0.05).atoms.positions
+                           for i in ("mol-1", "mol-1", "mol-2"))
+    np.testing.assert_array_equal(first, again)
+    assert not np.allclose(first, other), "ASE's default rattle seed gave every structure the same shake"
 
 
 def test_cfg_loader_refuses_a_periodic_setting_that_is_not_a_boolean():

@@ -11,6 +11,7 @@ from ase.geometry.cell import complete_cell
 from ase.io import cfg
 from ase.io import read
 
+from alframework.builders.rng import builder_rng
 from alframework.tools.geometry import random_rotation_matrix
 from alframework.tools.config import build_input_dict
 from alframework.tools.molecules import MoleculesObject
@@ -39,12 +40,14 @@ def simple_cfg_loader_task(moleculeid, builder_config, shake=0.05):
     periodic = builder_config.get('periodic')
     if periodic is not None and not isinstance(periodic, (bool, np.bool_)):
         raise ValueError('periodic must be a boolean when specified.')
-    cfg_list = glob.glob(builder_config['molecule_library_dir'] + '/*.cfg')
-    cfg_choice = random.choice(cfg_list)
+    # The file and its shake are drawn per molecule ID, so the same ID and seed give the same structure.
+    rng = builder_rng(builder_config, moleculeid)
+    cfg_list = sorted(glob.glob(builder_config['molecule_library_dir'] + '/*.cfg'))
+    cfg_choice = cfg_list[int(rng.integers(len(cfg_list)))]
     ase_atoms = cfg.read_cfg(cfg_choice)
     if periodic is not None:
         ase_atoms.set_pbc(periodic)
-    ase_atoms.rattle(shake)
+    ase_atoms.rattle(shake, rng=rng)
 
     molecule_object = MoleculesObject(ase_atoms, moleculeid)
     molecule_object.update_metadata({'molecule_library_file': cfg_choice})
@@ -187,6 +190,11 @@ def condensed_phase_builder(start_system, molecule_library, solute_molecules=[],
         # The goal of this code is to determine close contacts, but only between the new frament and existing atoms
         for i in range(len(curr_sys), len(prop_sys)):
             indices, offsets = nl.get_neighbors(i)
+            # The new molecule's own atoms count when they meet its periodic images, as a chain longer than the
+            # cell would.
+            if np.any((indices >= len(curr_sys)) & np.any(offsets != 0, axis=1)):
+                failed = True
+                break
             for j in indices[indices < len(curr_sys)]:
                 # This is a clumsy way of fixing pbcs and basically auto-wraps
                 dij = prop_sys.get_distance(i, j, mic=True)
@@ -253,18 +261,21 @@ def simple_condensed_phase_builder_task(moleculeid, builder_config, molecule_lib
     #    import random
     #    from copy import deepcopy
 
-    cell_shape = [np.random.uniform(dim[0], dim[1]) for dim in cell_range]
+    # Every draw comes from this ID's generator, so the same ID and seed give the same box.
+    rng = builder_rng(builder_config, moleculeid)
+    cell_shape = [rng.uniform(dim[0], dim[1]) for dim in cell_range]
 
     empty_system = MoleculesObject(Atoms(cell=cell_shape, pbc=bool(periodic)), moleculeid)
 
     molecule_library, mols = readMolFiles(molecule_library_dir)
 
-    solute_molecules = random.choice(solute_molecule_options)
+    solute_molecules = list(solute_molecule_options[int(rng.integers(len(solute_molecule_options)))])
 
-    feed_parameters = {'solute_molecules': solute_molecules, 'density': np.random.uniform(Rrange[0], Rrange[1])}
+    feed_parameters = {'solute_molecules': solute_molecules, 'density': rng.uniform(Rrange[0], Rrange[1])}
 
     input_parameters = build_input_dict(condensed_phase_builder,
-                                        [{"start_system": empty_system, "molecule_library": molecule_library},
+                                        [{"start_system": empty_system, "molecule_library": molecule_library,
+                                          "rng": rng},
                                          feed_parameters,
                                          builder_config]
                                         )
@@ -277,7 +288,7 @@ def simple_condensed_phase_builder_task(moleculeid, builder_config, molecule_lib
 
 @alf_task('builder')
 def simple_multi_condensed_phase_builder_task(moleculeids, builder_config, molecule_library_dir, cell_range,
-                                              solute_molecule_options, Rrange, periodic=True):
+                                              solute_molecule_options, Rrange, periodic=False):
     """Multi condensed phase builder task that will be fed to the sampler.
 
     Args:
@@ -287,8 +298,8 @@ def simple_multi_condensed_phase_builder_task(moleculeids, builder_config, molec
         cell_range (list): A (3,2) list with the x, y, and z ranges for the cell size [min, max].
         solute_molecule_options (list): List of lists detailing sets of solutes.
         Rrange (list): Density range [density_min, density_max].
-        periodic (bool): If False, the molecules form a cluster inside the cell instead of a periodic box, for QM
-            codes, teachers, and models that treat structures as non-periodic.
+        periodic (bool): If True, each structure is a periodic box. The default, False, as on ALF main, packs the
+            molecules as a cluster inside the cell.
 
     Returns:
         (list): A list of objects from MoleculesObject.
@@ -313,15 +324,18 @@ def simple_multi_condensed_phase_builder_task(moleculeids, builder_config, molec
     system_list = []
 
     for moleculeid in moleculeids:
-        cell_shape = [np.random.uniform(dim[0], dim[1]) for dim in cell_range]
+        rng = builder_rng(builder_config, moleculeid)
+        cell_shape = [rng.uniform(dim[0], dim[1]) for dim in cell_range]
 
         empty_system = MoleculesObject(Atoms(cell=cell_shape, pbc=bool(periodic)), moleculeid)
 
-        feed_parameters = {'solute_molecules': random.choice(solute_molecule_options),
-                           'density': np.random.uniform(Rrange[0], Rrange[1])}
+        feed_parameters = {'solute_molecules': list(solute_molecule_options[
+                               int(rng.integers(len(solute_molecule_options)))]),
+                           'density': rng.uniform(Rrange[0], Rrange[1])}
 
         input_parameters = build_input_dict(condensed_phase_builder,
-                                            [{"start_system": empty_system, "molecule_library": molecule_library},
+                                            [{"start_system": empty_system, "molecule_library": molecule_library,
+                                              "rng": rng},
                                              feed_parameters, builder_config])
 
         system = condensed_phase_builder(**input_parameters)
@@ -334,7 +348,7 @@ def simple_multi_condensed_phase_builder_task(moleculeids, builder_config, molec
 from ase.data import atomic_masses, atomic_numbers
 from itertools import product
 
-def create_atomic_system(atom_charges, target_num_atoms):
+def create_atomic_system(atom_charges, target_num_atoms, rng=None):
     """Create a neutral atomic system.
 
     Sometimes it will be impossible to have the exact number 'taget_num_atoms' in the system due to the random
@@ -344,12 +358,14 @@ def create_atomic_system(atom_charges, target_num_atoms):
     Args:
       atom_charges (dict): Contains the atom type as key and its valence as values.
       target_num_atoms (int): Targeted number of atoms to have in the system.
+      rng (numpy.random.Generator): Draws every choice when given; otherwise Python's global generator.
 
     Returns:
       (dict): A dictionary where the keys are the atom types in the system and the corresponding values the number of
               each atom type in the system.
 
     """
+    choose = random.choice if rng is None else (lambda options: options[int(rng.integers(len(options)))])
     total_charge = 0
     atom_types = set(atom_charges.keys())
     atomic_system = {el: 0 for el in atom_types}
@@ -364,9 +380,9 @@ def create_atomic_system(atom_charges, target_num_atoms):
     while True:
         # Picking a random atom
         if total_charge == 0:
-            atom = random.choice(atom_types)
+            atom = choose(atom_types)
         else:
-            atom = random.choice(anions) if total_charge > 0 else random.choice(cations)
+            atom = choose(anions) if total_charge > 0 else choose(cations)
         atomic_system[atom] += 1
         total_charge += atom_charges[atom]
 
@@ -375,13 +391,13 @@ def create_atomic_system(atom_charges, target_num_atoms):
         # targeted number of atoms, we can always fix the total charge without having to put a lot of atoms.
         if total_charge > 0 and total_charge > abs(max_anion_charge):
             while total_charge > abs(max_anion_charge):
-                balance_atom = random.choice(anions)
+                balance_atom = choose(anions)
                 atomic_system[balance_atom] += 1
                 total_charge += atom_charges[balance_atom]
 
         elif total_charge < 0 and abs(total_charge) > max_cation_charge:
             while abs(total_charge) > max_cation_charge:
-                balance_atom = random.choice(cations)
+                balance_atom = choose(cations)
                 atomic_system[balance_atom] += 1
                 total_charge += atom_charges[balance_atom]
 
@@ -393,7 +409,7 @@ def create_atomic_system(atom_charges, target_num_atoms):
                 # If the anion/cation charges spectrum us "gapped" e.g. {-1,-3} then there is a chance that the total
                 # charge will be, for instance, +2 and no single atom will neutralize it, so candidates will be empty.
                 if candidates:
-                    balance_atom = random.choice(candidates)
+                    balance_atom = choose(candidates)
                     atomic_system[balance_atom] += 1
                     total_charge += atom_charges[balance_atom]
 
@@ -421,7 +437,7 @@ def to_mic(r_ij, box_length):
 
 
 def construct_simulation_box(atomic_system, min_distance, box_length=None, density=None, scale_coords=True,
-                             max_iter=30, max_tries=25):
+                             max_iter=30, max_tries=25, rng=None):
     """Constructs a initial configuration for the given atomic system respecting the imposed constraints.
 
     Given a dictionary containing the atomic species and their charges, a random configuration of the system is
@@ -438,10 +454,12 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
         max_iter (int): Maximum number of tries to place an atom in a specific grid.
         max_tries (int): Maximum number of tries to rerun the algorithm and try to fit the atoms that are missing to
                          reach the desired number of atoms.
+        rng (numpy.random.Generator): Draws every placement when given, so the same generator gives the same box.
 
     Returns:
         (ndarray): A (N,3) array where 'N' is the total number of atoms in the system.
     """
+    rng = np.random.default_rng() if rng is None else rng
     # The box volume is defined by the number of atoms, their type, and the desired density.
     if box_length is None and density is None:
         raise Exception('Please specify either the box length or the density')
@@ -470,7 +488,7 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
     occupied_mesh_grid = np.zeros_like(mesh_grid) # Will store the absolute position of each atom in the grid
 
     all_indices = np.indices((N,N,N)).T.reshape(-1,3)
-    np.random.shuffle(all_indices)
+    rng.shuffle(all_indices)
     available_indices = list(map(tuple, all_indices))
     occupied_indices = []
 
@@ -478,7 +496,6 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
     del aux_neighbors_idx[0] # Removing (0,0,0) since it is useless
     aux_neighbors_idx = np.array(aux_neighbors_idx)
 
-    rng = np.random.default_rng()
     total_tries = 0
 
     while len(occupied_indices) < n_atoms:
@@ -516,7 +533,7 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
 
     occupied_mesh_grid = occupied_mesh_grid.reshape(-1,3)
     coords = occupied_mesh_grid[np.any(occupied_mesh_grid, axis=1)]
-    np.random.shuffle(coords)
+    rng.shuffle(coords)
 
     if scale_coords:
         coords /= box_length
@@ -524,7 +541,8 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
     return coords
 
 
-def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length, max_tries=25, scale_coords=False):
+def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length, max_tries=25, scale_coords=False,
+                          rng=None):
     """Builds the atomic system
 
     Args:
@@ -540,8 +558,9 @@ def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_leng
         (ase.Atoms): ASE atoms object representing a random configuration of the atomic system.
 
     """
-    atomic_system = create_atomic_system(atom_charges, target_num_atoms)
-    coords = construct_simulation_box(atomic_system, min_distance, box_length, max_tries=max_tries, scale_coords=scale_coords)
+    atomic_system = create_atomic_system(atom_charges, target_num_atoms, rng=rng)
+    coords = construct_simulation_box(atomic_system, min_distance, box_length, max_tries=max_tries,
+                                      scale_coords=scale_coords, rng=rng)
 
     atoms_type_list = []
     for k, v in atomic_system.items():
@@ -551,7 +570,8 @@ def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_leng
 
 
 @alf_task('builder')
-def atomic_system_task(moleculeid, atom_charges, target_num_atoms, min_distance, box_length_range):
+def atomic_system_task(moleculeid, atom_charges, target_num_atoms, min_distance, box_length_range,
+                       builder_config=None):
     """Atomic system task that will be fed to the sampler.
 
     Args:
@@ -561,21 +581,22 @@ def atomic_system_task(moleculeid, atom_charges, target_num_atoms, min_distance,
         target_num_atoms (int): Targeted total number of atoms in the system.
         min_distance (float): Minimum absolute distance between any two atoms [Angstroms].
         box_length_range (list): A list containing the minimum and maximum simulation box length [Angstroms].
+        builder_config (dict): Optional builder settings; its ``seed`` (default 0) and the ID seed every draw.
 
     Returns:
         (MoleculesObject): A MoleculesObject representing the system.
 
     """
-    rng = np.random.default_rng()
+    rng = builder_rng(builder_config, moleculeid)  # Its seed and the ID give the same system every time.
     box_length = rng.uniform(min(box_length_range), max(box_length_range))
 
-    ase_atoms = atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length)
+    ase_atoms = atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length, rng=rng)
 
     return MoleculesObject(ase_atoms, moleculeid)
 
 
 @alf_task('builder')
-def TiAl_builder_task(moleculeid, target_num_atoms, min_distance, box_length_range):
+def TiAl_builder_task(moleculeid, target_num_atoms, min_distance, box_length_range, builder_config=None):
     """Atomic system task that will be fed to the sampler.
 
     Args:
@@ -583,16 +604,19 @@ def TiAl_builder_task(moleculeid, target_num_atoms, min_distance, box_length_ran
         target_num_atoms (int): Targeted total number of atoms in the system.
         min_distance (float): Minimum absolute distance between any two atoms [Angstroms].
         box_length_range (list): A list containing the minimum and maximum simulation box length [Angstroms].
+        builder_config (dict): Optional builder settings; its ``seed`` (default 0) and the ID seed every draw.
 
     Returns:
         (MoleculesObject): A MoleculesObject representing the system.
 
     """
-    box_length = np.random.uniform(min(box_length_range), max(box_length_range))
-    num_Ti = np.random.randint(0, target_num_atoms+1)
+    rng = builder_rng(builder_config, moleculeid)  # Its seed and the ID give the same system every time.
+    box_length = rng.uniform(min(box_length_range), max(box_length_range))
+    num_Ti = int(rng.integers(0, target_num_atoms + 1))
 
     atomic_system = {'Ti': num_Ti, 'Al': target_num_atoms - num_Ti}
-    coords = construct_simulation_box(atomic_system, min_distance, box_length, max_tries=25, scale_coords=False)
+    coords = construct_simulation_box(atomic_system, min_distance, box_length, max_tries=25, scale_coords=False,
+                                      rng=rng)
 
     atoms_type_list = []
     for k, v in atomic_system.items():

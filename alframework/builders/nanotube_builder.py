@@ -12,7 +12,6 @@ The builder refuses a tube too narrow for its sheet: one whose inner layer would
 come closer than ``min_dist_A``.
 """
 from fractions import Fraction
-import hashlib
 import math
 import os
 
@@ -238,10 +237,8 @@ def _closest_contact(tube, capped, min_dist):
 
 
 def _rng(builder_config, moleculeid):
-    seed = builder_config.get('seed', 0)
-    if type(seed) is not int:
-        raise ValueError('seed must be an integer.')
-    return np.random.default_rng(int.from_bytes(hashlib.sha256(f'{seed}|{moleculeid}'.encode()).digest()[:16], 'big'))
+    from alframework.builders.rng import builder_rng
+    return builder_rng(builder_config, moleculeid)
 
 
 def _chiralities(value):

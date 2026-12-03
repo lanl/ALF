@@ -3,7 +3,6 @@
 The same molecule ID and ``seed`` always give the same box, and every solute set must be neutral and every solvent
 neutral, so each box is neutral.
 """
-import hashlib
 
 import numpy as np
 
@@ -196,11 +195,10 @@ def rdkit_condensed_phase_builder_task(moleculeid,builder_config,cell_range,Rran
         MoleculesObject: Periodic packed geometry with its molecule id and density metadata.
     """
     
-    seed = builder_config.get('seed', 0)
-    if type(seed) is not int:
-        raise ValueError('seed must be an integer.')
+    from alframework.builders.rng import builder_seed, seeded_rng
+    seed = builder_seed(builder_config)
     check_neutral(solute_molecule_options, solvent_molecules)
-    rng = np.random.default_rng(int.from_bytes(hashlib.sha256(f'{seed}|{moleculeid}'.encode()).digest()[:16], 'big'))
+    rng = seeded_rng(seed, moleculeid)
 
     cell_shape = [rng.uniform(dim[0],dim[1]) for dim in cell_range]
     

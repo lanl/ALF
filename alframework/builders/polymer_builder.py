@@ -23,7 +23,6 @@ With ``cluster``, the builder cuts a finite cluster out of the periodic box, as 
 polymer cells (see :func:`cut_cluster`): whole repeat units around a drawn one, up to an atom budget, with each cut
 bond capped with hydrogen.
 """
-import hashlib
 
 import numpy as np
 from ase import Atoms
@@ -471,10 +470,8 @@ def build_polymer_box(moleculeid, builder_config):
     unknown = set(builder_config) - _KEYS
     if unknown:
         raise ValueError(f'Unknown polymer builder settings: {sorted(unknown)}.')
-    seed = builder_config.get('seed', 0)
-    if type(seed) is not int:
-        raise ValueError('seed must be an integer.')
-    rng = np.random.default_rng(int.from_bytes(hashlib.sha256(f'{seed}|{moleculeid}'.encode()).digest()[:16], 'big'))
+    from alframework.builders.rng import builder_rng
+    rng = builder_rng(builder_config, moleculeid)
     polymers = _polymers(builder_config.get('polymers'))
     low, high = _integer_range(builder_config.get('chains', 1), 'chains')
     density_low, density_high = _float_range(builder_config.get('density_g_cm3', 0.5), 'density_g_cm3')

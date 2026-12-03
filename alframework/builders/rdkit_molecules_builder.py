@@ -326,7 +326,11 @@ def select_seeds(coordinates, numbers, strata, count, n_levels):
             selected.extend(members[farthest_point_order(features[members], quota)].tolist())
             ranks.extend(range(quota))
         details.append({'level': level, 'pool': len(members), 'selected': quota})
-    return np.asarray(selected, dtype=np.int64), np.asarray(ranks, dtype=np.int64), details
+    selected, ranks = np.asarray(selected, dtype=np.int64), np.asarray(ranks, dtype=np.int64)
+    # Rank-major across levels: the bootstrap reads each seed file's first rows, which then cover every distortion
+    # level before any level's second seed.
+    order = np.lexsort((strata[selected, 0], ranks))
+    return selected[order], ranks[order], details
 
 
 def _sha256(path):
@@ -554,8 +558,8 @@ def _interleave_conformer_seeds(paths, output, count, identity):
     numbers, atom_ids, *_ = pools[0]
     if any(z != numbers or not np.array_equal(ids, atom_ids) for z, ids, *_ in pools):
         raise ValueError('Conformer pools have incompatible atom order.')
-    rows = [np.linspace(0, len(pool[2]) - 1, len(range(i, count, len(pools))), dtype=int)
-            for i, pool in enumerate(pools)]
+    # Each pool is rank-major across distortion levels, so its first rows cover every level.
+    rows = [np.arange(len(range(i, count, len(pools)))) % len(pool[2]) for i, pool in enumerate(pools)]
     selected = [(rows[i][round_index], i)
                 for round_index, i in (divmod(index, len(pools)) for index in range(count))]
     _write_geometry_h5(output, np.stack([pools[i][2][row] for row, i in selected]), numbers, atom_ids,

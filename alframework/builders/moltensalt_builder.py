@@ -6,7 +6,7 @@ from collections import Counter
 from itertools import product
 from ase.data import atomic_masses, atomic_numbers
 
-def create_atomic_system(atom_charges, target_num_atoms):
+def create_atomic_system(atom_charges, target_num_atoms, rng=None):
     """Create a neutral atomic system.
 
     Sometimes it will be impossible to have the exact number 'taget_num_atoms' in the system due to the random
@@ -22,6 +22,7 @@ def create_atomic_system(atom_charges, target_num_atoms):
               each atom type in the system.
 
     """
+    choose = random.choice if rng is None else (lambda options: options[int(rng.integers(len(options)))])
     total_charge = 0
     atom_types = set(atom_charges.keys())
     atomic_system = {el: 0 for el in atom_types}
@@ -36,9 +37,9 @@ def create_atomic_system(atom_charges, target_num_atoms):
     while True:
         # Picking a random atom
         if total_charge == 0:
-            atom = random.choice(atom_types)
+            atom = choose(atom_types)
         else:
-            atom = random.choice(anions) if total_charge > 0 else random.choice(cations)
+            atom = choose(anions) if total_charge > 0 else choose(cations)
         atomic_system[atom] += 1
         total_charge += atom_charges[atom]
 
@@ -47,13 +48,13 @@ def create_atomic_system(atom_charges, target_num_atoms):
         # targeted number of atoms, we can always fix the total charge without having to put a lot of atoms.
         if total_charge > 0 and total_charge > abs(max_anion_charge):
             while total_charge > abs(max_anion_charge):
-                balance_atom = random.choice(anions)
+                balance_atom = choose(anions)
                 atomic_system[balance_atom] += 1
                 total_charge += atom_charges[balance_atom]
 
         elif total_charge < 0 and abs(total_charge) > max_cation_charge:
             while abs(total_charge) > max_cation_charge:
-                balance_atom = random.choice(cations)
+                balance_atom = choose(cations)
                 atomic_system[balance_atom] += 1
                 total_charge += atom_charges[balance_atom]
 
@@ -65,7 +66,7 @@ def create_atomic_system(atom_charges, target_num_atoms):
                 # If the anion/cation charges spectrum us "gapped" e.g. {-1,-3} then there is a chance that the total
                 # charge will be, for instance, +2 and no single atom will neutralize it, so candidates will be empty.
                 if candidates:
-                    balance_atom = random.choice(candidates)
+                    balance_atom = choose(candidates)
                     atomic_system[balance_atom] += 1
                     total_charge += atom_charges[balance_atom]
 
@@ -97,7 +98,7 @@ def to_mic(r_ij, box_length):
 
 
 def construct_simulation_box(atomic_system, min_distance, box_length=None, density=None, scale_coords=True,
-                             max_iter=30, max_tries=25):
+                             max_iter=30, max_tries=25, rng=None):
     """Constructs a initial configuration for the given atomic system respecting the imposed constraints.
 
     Given a dictionary containing the atomic species and their charges, a random configuration of the system is
@@ -118,6 +119,8 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
     Returns:
         (ndarray): A (N,3) array where 'N' is the total number of atoms in the system.
     """
+    # Given a generator, every placement is drawn from it, so the same generator gives the same box.
+    rng = np.random.default_rng() if rng is None else rng
     # The box volume is defined by the number of atoms, their type, and the desired density.
     if box_length is None and density is None:
         raise Exception('Please specify either the box length or the density')
@@ -146,7 +149,7 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
     occupied_mesh_grid = np.zeros_like(mesh_grid) # Will store the absolute position of each atom in the grid
 
     all_indices = np.indices((N,N,N)).T.reshape(-1,3)
-    np.random.shuffle(all_indices)
+    rng.shuffle(all_indices)
     available_indices = list(map(tuple, all_indices))
     occupied_indices = []
 
@@ -154,7 +157,6 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
     del aux_neighbors_idx[0] # Removing (0,0,0) since it is useless
     aux_neighbors_idx = np.array(aux_neighbors_idx)
 
-    rng = np.random.default_rng()
     total_tries = 0
 
     while len(occupied_indices) < n_atoms:
@@ -192,7 +194,7 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
 
     occupied_mesh_grid = occupied_mesh_grid.reshape(-1,3)
     coords = occupied_mesh_grid[np.any(occupied_mesh_grid, axis=1)]
-    np.random.shuffle(coords)
+    rng.shuffle(coords)
 
     if scale_coords:
         coords /= box_length
@@ -200,7 +202,8 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
     return coords
 
 
-def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length_range, max_tries=25, scale_coords=False):
+def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length_range, max_tries=25, scale_coords=False,
+                          rng=None):
     """Builds the atomic system
 
     Args:
@@ -211,15 +214,18 @@ def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_leng
         box_length_range (list): A list containing the minimum and maximum simulation box length [L_min, L_max].
         max_tries (int): Maximum number of cycles in the atom placing algorithm
         scale_coords (bool): Determines whether to scale the coordinates by the box length or not.
+        rng (numpy.random.Generator): Draws everything when given, such as
+            ``alframework.builders.rng.builder_rng(builder_config, moleculeid)``, so the build can be reproduced.
 
     Returns:
         (ase.Atoms): ASE atoms object representing a random configuration of the atomic system.
 
     """
-    rng = np.random.default_rng()
+    rng = np.random.default_rng() if rng is None else rng
     box_length = rng.uniform(min(box_length_range), max(box_length_range))
-    atomic_system = create_atomic_system(atom_charges, target_num_atoms)
-    coords = construct_simulation_box(atomic_system, min_distance, box_length, max_tries=max_tries, scale_coords=scale_coords)
+    atomic_system = create_atomic_system(atom_charges, target_num_atoms, rng=rng)
+    coords = construct_simulation_box(atomic_system, min_distance, box_length, max_tries=max_tries,
+                                      scale_coords=scale_coords, rng=rng)
 
     atoms_type_list = []
     for k, v in atomic_system.items():

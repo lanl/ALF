@@ -1,6 +1,5 @@
 """Generate pristine slabs and adslabs from a pool of bulk materials."""
 
-import hashlib
 import warnings
 from collections import Counter
 from dataclasses import dataclass
@@ -278,7 +277,9 @@ def _slabs(source, families, thickness, bounds, bonds, atom_limit, automatic, sy
         raise ValueError(f'{source[0]}: no facet families survived max_miller. ' + ' | '.join(skipped))
     if skipped:
         warnings.warn(f'{source[0]}: skipped facet families: ' + ' | '.join(skipped), stacklevel=2)
-    return tuple(result) if automatic else tuple(slab for group in result for slab in group)
+    # Grouped by facet family in both modes, so a facet is drawn first and then one of its terminations: a facet
+    # with more terminations is not drawn more often.
+    return tuple(result)
 
 
 def _flip_slab(slab):
@@ -399,7 +400,9 @@ class _SurfaceSites:
         return 'random', np.r_[xy, z]
 
 
-def _has_image_clash(atoms):
+def _has_image_clash(atoms, gap=0.0):
+    """Whether atoms meet a periodic image. An adsorbate and its lateral image are different molecules, so they also
+    keep ``gap`` (``inter_adsorbate_gap_A``) between them."""
     radii = covalent_radii[atoms.numbers]
     adsorbate = atoms.get_tags() == 2
     if atoms.cell[2, 2] - np.ptp(atoms.positions[:, 2]) >= 2 * radii.max():
@@ -410,9 +413,10 @@ def _has_image_clash(atoms):
         atoms.pbc = _IN_PLANE
         radii = radii[adsorbate]
         adsorbate = np.ones(len(atoms), dtype=bool)
-    i, j, distance, shift = neighbor_list('ijdS', atoms, 2 * radii.max())
-    images = (shift[:, 2] != 0) | (shift.any(axis=1) & adsorbate[i] & adsorbate[j])
-    return bool(np.any(images & (distance < radii[i] + radii[j] - 1e-8)))
+    i, j, distance, shift = neighbor_list('ijdS', atoms, 2 * radii.max() + gap)
+    lateral = (shift[:, 2] == 0) & shift.any(axis=1) & adsorbate[i] & adsorbate[j]
+    images = (shift[:, 2] != 0) | lateral
+    return bool(np.any(images & (distance < radii[i] + radii[j] + np.where(lateral, gap, 0.0) - 1e-8)))
 
 
 def _finish_cell(atoms, vacuum, cell_height):
@@ -517,7 +521,7 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
         if max_atoms is not None and len(slab) + reserved > max_atoms:
             raise ValueError(f'{source[0]}: {len(slab)} prepared slab atoms and {reserved} reserved adsorbate atoms '
                              f'exceed max_atoms={max_atoms}')
-        slabs = ((families[0][0], None, slab, None, None),)
+        slabs = (((families[0][0], None, slab, None, None),),)
     else:
         slabs = _slabs(source, families, thickness, _in_plane_bounds(config),
                        _bond_cutoffs(config.get('protected_bonds', [])),
@@ -544,6 +548,12 @@ def _material_pools(config, master_directory, seed):
         seen.add(name)
         weight = checked_length(entry.get('weight', 1), f'material {name!r} weight')
         settings = defaults.copy()
+        if 'slab_file' in entry:
+            # A prepared slab takes its size and facet from the file, so shared bulk-cutting settings don't apply to
+            # it; its own entry is still checked for them.
+            for key in (*_IN_PLANE_KEYS, 'max_miller', 'slab_symmetry', 'allow_independent_terminations',
+                        'protected_bonds'):
+                settings.pop(key, None)
         for alternatives in (('miller_indices', 'max_miller'), ('fixed_bottom_layers', 'fixed_bottom_depth_A')):
             if any(key in entry for key in alternatives):
                 for key in alternatives:
@@ -580,20 +590,16 @@ def build_surface(moleculeid, builder_config, master_directory=None):
     """Build one slab or adsorbate geometry deterministically from its ALF ID."""
     if not isinstance(moleculeid, str) or not moleculeid:
         raise ValueError('A nonempty string moleculeid is required')
-    seed = builder_config.get('seed', 0)
-    if type(seed) is not int:
-        raise ValueError('seed must be an integer')
-    rng = np.random.default_rng(int.from_bytes(
-        hashlib.sha256(f'{seed}|{moleculeid}'.encode()).digest()[:16], 'big'))
+    from alframework.builders.rng import builder_seed, seeded_rng
+    seed = builder_seed(builder_config)
+    rng = seeded_rng(seed, moleculeid)
     materials = _material_pools(builder_config, master_directory, seed)
     material = materials[0]
     if len(materials) > 1:
         weights = np.array([item.weight for item in materials])
         weights /= weights.max()
         material = materials[rng.choice(len(materials), p=weights / weights.sum())]
-    slabs = material.slabs
-    if material.automatic:
-        slabs = slabs[rng.integers(len(slabs))]
+    slabs = material.slabs[rng.integers(len(material.slabs))]
     miller, cut, template, symmetric, upper_cut = slabs[rng.integers(len(slabs))]
     slab = template.copy()
     face = material.face
@@ -658,24 +664,31 @@ def _placement_sites(slab, exposed, entry, surface_metadata, *, allow_empty=Fals
 
 def _add_adsorbate(slab, exposed, entry, material, rng, surface_metadata):
     mesh, named = _placement_sites(slab, exposed, entry, surface_metadata)
+    max_span = float('inf') if material.cell_height is None else (
+        material.cell_height - material.vacuum + LENGTH_TOLERANCE)
+    if np.ptp(slab.positions[:, 2]) > max_span:
+        _finish_cell(slab.copy(), material.vacuum, material.cell_height)  # Raises: the slab alone is too tall.
     for _ in range(material.max_placement_attempts):
         kind, site = mesh.random(rng) if named is None else named[rng.integers(len(named))]
         adsorbate, metadata = sample_adsorbate(slab, entry, kind, site, rng, len(slab))
         combined = slab + adsorbate
+        if np.ptp(combined.positions[:, 2]) > max_span:
+            continue  # Too tall for cell_height_A in this orientation; draw another, as several adsorbates do.
         shift = _finish_cell(combined, material.vacuum, material.cell_height)
-        if not _has_image_clash(combined):
+        if not _has_image_clash(combined, material.inter_adsorbate_gap):
             metadata['site'][2] += float(shift)
             return combined, metadata
     raise ValueError(f'{entry.geometry.source}: no placement clears its periodic images for {surface_metadata}; '
-                     'increase the in-plane dimensions or vacuum_A')
+                     'increase the in-plane dimensions, vacuum_A or cell_height_A')
 
 
-def _has_lateral_self_clash(adsorbate, cell):
+def _has_lateral_self_clash(adsorbate, cell, gap=0.0):
+    """Whether an adsorbate comes within ``gap`` of the covalent clearance of its own lateral images."""
     adsorbate.set_cell(cell)
     adsorbate.pbc = _IN_PLANE
     radii = covalent_radii[adsorbate.numbers]
-    i, j, distance, shift = neighbor_list('ijdS', adsorbate, 2 * radii.max())
-    return bool(np.any(shift.any(axis=1) & (distance < radii[i] + radii[j] - LENGTH_TOLERANCE)))
+    i, j, distance, shift = neighbor_list('ijdS', adsorbate, 2 * radii.max() + gap)
+    return bool(np.any(shift.any(axis=1) & (distance < radii[i] + radii[j] + gap - LENGTH_TOLERANCE)))
 
 
 def _unused_named_sites(named, occupied, cell):
@@ -708,7 +721,7 @@ def _try_adsorbate_arrangement(slab, material, order, sites, max_span, rng):
             z = adsorbate.positions[:, 2]
             if (max(high, z.max()) - min(low, z.min()) > max_span
                     or adsorbates_clash(adsorbate, placed, material.inter_adsorbate_gap)
-                    or _has_lateral_self_clash(adsorbate, slab.cell)):
+                    or _has_lateral_self_clash(adsorbate, slab.cell, material.inter_adsorbate_gap)):
                 continue
             if named is not None:
                 occupied.append(site)
@@ -737,7 +750,7 @@ def _add_adsorbates(slab, exposed, material, composition, rng, surface_metadata,
             continue
         combined, placements = arrangement
         shift = _finish_cell(combined, material.vacuum, material.cell_height)
-        if not _has_image_clash(combined):
+        if not _has_image_clash(combined, material.inter_adsorbate_gap):
             for placement in placements:
                 placement['site'][2] += float(shift)
             return combined, placements

@@ -218,10 +218,14 @@ builders.
      - Each atom of a placed molecule moves by a uniform random amount of up to
        this many Å along each axis (default 0.05).
    * - ``periodic``
-     - ``true`` (the default) builds a periodic box. ``false`` builds a cluster inside the cell,
-       for labelers and models that treat structures as non-periodic. ORCA ignores the cell, so
-       use ``false`` whenever a teacher or a fine-tuned model must see the same structure that
-       ORCA labels. The two simple condensed-phase builder tasks take this setting.
+     - ``true`` builds a periodic box, and ``false`` a cluster inside the cell, for labelers and
+       models that treat structures as non-periodic. ``simple_condensed_phase_builder_task``
+       defaults to ``true`` and ``simple_multi_condensed_phase_builder_task`` to ``false``, as on
+       ALF main. ORCA ignores the cell, so use ``false`` whenever a teacher or a fine-tuned model
+       must see the same structure that ORCA labels.
+   * - ``seed``
+     - Integer, 0 by default. With the molecule ID it seeds every random draw of the condensed-phase,
+       atomic-system and CFG builders, so the same ID and seed always give the same structure.
 
 Every solute in the chosen set is placed, even once the target density is reached, and
 an ``early_stop_probability`` can end only the solvent filling. A solute that can't fit
@@ -232,7 +236,7 @@ Atomic-System Builders
 ----------------------
 
 These fields are used by ``atomic_system_task`` and related atomic box
-builders.
+builders. A ``seed`` in the builder configuration and the molecule ID seed every draw.
 
 .. list-table::
    :header-rows: 1
@@ -300,7 +304,7 @@ These fields are used by ``external_geometry_builder_task``.
        Relative paths start from ``master_directory``. HDF5 groups need
        ``coordinates`` shaped ``[frames, atoms, 3]`` and ``species``, and can also
        provide ``cell`` and ``pbc``. A frame with a ``cell`` but no ``pbc``, as in ALF's
-       own shards, is fully periodic.
+       own shards, is fully periodic, so give ``pbc`` for a slab whose vacuum axis isn't periodic.
    * - ``selection_mode``
      - ``"deterministic_hash"`` (default) picks a frame from the molecule ID and
        seed, and can pick the same frame more than once. ``"sequential"`` uses the
@@ -383,7 +387,8 @@ the structure's metadata but no seed.
 CFG Loader
 ----------
 
-``simple_cfg_loader_task`` loads a random ``.cfg`` file from ``molecule_library_dir``.
+``simple_cfg_loader_task`` loads a ``.cfg`` file from ``molecule_library_dir``, drawn with its
+shake from the molecule ID and ``seed``.
 Its optional ``periodic`` setting overrides the file's periodicity: leave it out to keep
 the file's, or set it to ``false`` to label the structure as a molecule, as ORCA and
 Q-Chem do. The cell is kept either way. The ORCA examples that start from CFG seeds set
@@ -436,8 +441,8 @@ Automatic enumeration considers primitive triples for which the largest
 absolute index is at most ``max_miller``. The builder detects which
 lattice operations preserve the atomic geometry and element identities
 in the input crystal. It uses these to group equivalent planes.
-``symmetry_tolerance_A`` defaults to 0.001 Å. Each surviving facet family is equally likely, then
-one of its valid cuts is selected. A family with no valid cut is reported
+``symmetry_tolerance_A`` defaults to 0.001 Å. Each surviving facet family, or each listed facet
+with ``miller_indices``, is equally likely, then one of its valid cuts is selected. A family with no valid cut is reported
 and skipped. If no family survives, or any explicitly listed facet has
 no valid cut, the builder raises an error.
 

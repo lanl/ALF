@@ -1166,3 +1166,51 @@ def test_hollow_sites_need_three_neighboring_atoms(cadmium_bridges, tmp_path):
     entry = dict(cadmium_bridges['adsorbates'][0], site_types=['hollow'])
     with pytest.raises(ValueError, match=r"No \('hollow',\) binding sites found"):
         build_surface('hollow', dict(cadmium_bridges, adsorbates=[entry]), tmp_path)
+
+
+def test_one_adsorbate_drawn_too_tall_for_the_cell_height_is_drawn_again(copper, tmp_path, monkeypatch):
+    from alframework.builders import surface_builder
+
+    draws, sample = [], surface_builder.sample_adsorbate
+
+    def first_too_tall(*args):
+        adsorbate, metadata = sample(*args)
+        draws.append(len(draws))
+        if len(draws) == 1:
+            adsorbate.positions[:, 2] += 30.0  # Taller than cell_height_A leaves room for.
+        return adsorbate, metadata
+
+    monkeypatch.setattr(surface_builder, 'sample_adsorbate', first_too_tall)
+    atoms = build_surface('seed', dict(copper, vacuum_A=20, cell_height_A=40, adsorbates=[_co_placement()]),
+                          tmp_path).get_atoms()
+    assert len(draws) >= 2 and atoms.cell[2, 2] == pytest.approx(40)
+
+
+def test_explicit_facets_are_grouped_so_each_is_equally_likely(copper, tmp_path):
+    from alframework.builders.surface_builder import _material_pools
+
+    material, = _material_pools(dict(copper, miller_indices=[[1, 1, 1], [1, 0, 0]]), tmp_path, 0)
+    # One group per facet; a build draws the facet first, then one of its terminations.
+    assert [{tuple(slab[0]) for slab in group} for group in material.slabs] == [{(1, 1, 1)}, {(1, 0, 0)}]
+
+
+def test_a_material_pool_mixes_bulk_and_prepared_slab_entries(copper, prepared_copper, tmp_path):
+    config = {"min_in_plane_A": 7.0, "materials": [dict(copper, id="cut"), dict(prepared_copper, id="prepared")]}
+    built = {build_surface(f'pool-{i}', config, tmp_path).metadata['surface_builder']['material_id']
+             for i in range(12)}
+    assert built == {"cut", "prepared"}
+    with pytest.raises(ValueError, match="slab_file sets the lateral size"):
+        build_surface('pool-0', {"materials": [dict(prepared_copper, id="prepared", min_in_plane_A=7.0)]}, tmp_path)
+
+
+def test_an_adsorbate_keeps_the_gap_from_its_own_lateral_images():
+    from alframework.builders.surface_builder import _has_image_clash, _has_lateral_self_clash
+
+    # Two hydrogens 0.7 Å apart across a lateral boundary: clear of their summed radii (0.62 Å), not of 0.62 + 0.2.
+    atom = Atoms('H', positions=[[0.0, 0.0, 5.0]], tags=[2])
+    cell = [[0.7, 0, 0], [0, 10, 0], [0, 0, 20]]
+    assert not _has_lateral_self_clash(atom.copy(), cell)
+    assert _has_lateral_self_clash(atom.copy(), cell, gap=0.2)
+    atom.set_cell(cell)
+    atom.pbc = True
+    assert not _has_image_clash(atom) and _has_image_clash(atom, gap=0.2)

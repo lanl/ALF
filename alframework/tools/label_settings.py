@@ -39,7 +39,8 @@ def check(master_config, settings, explicit=()):
                 raise ValueError(f'{path} records {key} = {recorded[key]!r} for the labels already stored, but '
                                  f'this configuration gives {value!r}; labels made both ways would be mixed.')
         return
-    if any(path.parent.glob('*.h5')):
+    from alframework.tools.label_hdf5 import discover_label_shards
+    if path.parent.is_dir() and discover_label_shards(path.parent):
         defaults = sorted(key for key in settings if key not in set(explicit))
         if defaults:
             raise ValueError(f'{path.parent} holds labels made before ALF recorded {", ".join(defaults)}, so they '

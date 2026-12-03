@@ -6,7 +6,7 @@ from numbers import Real
 
 import numpy as np
 from ase import units
-from ase.constraints import FixAtoms, FixCom
+from ase.constraints import FixAtoms, FixCartesian, FixCom
 
 MODES = ('preserve', 'maxwell_boltzmann_if_missing')
 
@@ -51,8 +51,19 @@ def kinetic_temperature(atoms):
     return value if math.isfinite(value) else None
 
 
+def _anchors(constraint):
+    """Whether ``constraint`` holds some atom in place along some axis: FixAtoms, or FixCartesian with a mask."""
+    if isinstance(constraint, FixAtoms):
+        return len(constraint.index) > 0
+    if isinstance(constraint, FixCartesian):
+        return len(constraint.index) > 0 and bool(np.any(constraint.mask))
+    return False
+
+
 def has_fixed_atoms(atoms):
-    return any(isinstance(constraint, FixAtoms) and len(constraint.index) for constraint in atoms.constraints)
+    """Whether ``atoms`` is anchored by fixed atoms (FixAtoms, or FixCartesian on some axis), so its centre of mass
+    isn't free: no centre-of-mass removal, no FixCom, and a fixed cell."""
+    return any(_anchors(constraint) for constraint in atoms.constraints)
 
 
 def held_kinetic_temperature(atoms):
@@ -66,7 +77,7 @@ def held_kinetic_temperature(atoms):
     momenta, masses = atoms.get_momenta(), atoms.get_masses()
     if fixed:
         for constraint in atoms.constraints:
-            if isinstance(constraint, FixAtoms):
+            if _anchors(constraint):
                 constraint.adjust_momenta(atoms, momenta)
     else:
         momenta -= masses[:, None] * momenta.sum(axis=0) / masses.sum()
@@ -81,7 +92,7 @@ def initialize_velocities(atoms, temperature_K, mode='preserve', *, molecule_id,
     An explicit momentum array, even all zeros, is always preserved. Independent
     Gaussian momentum components have variance m*kB*T, as in ASE's thermalizer,
     and the draw's center-of-mass momentum is removed for unanchored systems.
-    With FixAtoms, each mobile atom retains three degrees of freedom.
+    With FixAtoms or FixCartesian, the degrees of freedom are ASE's count, and the centre of mass is left alone.
     ``initial_kinetic_temperature_K`` counts the appropriate degrees of freedom
     (:func:`held_kinetic_temperature`). No exact-temperature
     rescaling or angular-momentum removal is applied. This local NumPy draw avoids

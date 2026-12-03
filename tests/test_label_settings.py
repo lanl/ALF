@@ -36,6 +36,13 @@ def test_labels_from_before_the_record_need_the_setting_given_explicitly(tmp_pat
     label_settings.check(master(tmp_path), OFF)  # The record now says what the stored labels are.
 
 
+def test_hdf5_shards_from_before_the_record_count_too(tmp_path):
+    (tmp_path / "h5").mkdir()
+    (tmp_path / "h5" / "data-0000.hdf5").write_bytes(b"")
+    with pytest.raises(ValueError, match="made before ALF recorded vasp_molecule_dipole_correction"):
+        label_settings.check(master(tmp_path), ON)
+
+
 def test_a_task_without_label_settings_records_nothing(tmp_path):
     from alframework.tools.capabilities import task_label_settings
 

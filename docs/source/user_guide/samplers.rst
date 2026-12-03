@@ -291,6 +291,9 @@ Dynamics engines
    distribution for the mobile degrees of freedom. Unconstrained systems use ``FixCom`` during dynamics
    and their recorded ``kinetic_temperature_K`` counts 3N-3 degrees of freedom. With ``FixAtoms``, fixed
    atoms stay at their original positions and every mobile atom contributes three degrees of freedom.
+   The ``ase`` engine and ``simple_mlmd_sampling_task`` also take ``FixCartesian``: atoms fixed along some
+   axes anchor the structure the same way, and the temperature counts the axes left free. ``torchsim``
+   and ``alchemi`` refuse it.
    The original constraints are carried through to the returned geometry. Screening and uncertainty
    use raw model forces, including forces on fixed atoms.
 

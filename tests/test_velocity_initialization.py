@@ -97,6 +97,23 @@ def test_constrained_atoms_get_no_momentum():
     assert metadata['initial_kinetic_temperature_K'] == pytest.approx(atoms.get_temperature())
 
 
+def test_atoms_fixed_along_an_axis_anchor_the_structure_like_fixed_atoms():
+    """FixCartesian anchors too: the centre of mass isn't removed, and the temperature counts ASE's degrees of
+    freedom."""
+    from ase.constraints import FixCartesian
+    from alframework.tools.velocities import has_fixed_atoms
+    atoms = gas(4)
+    atoms.set_constraint(FixCartesian([0, 1], mask=(True, True, True)))
+    assert has_fixed_atoms(atoms)
+    metadata = thermal(atoms, molecule_id='cartesian', random_seed=8)
+    np.testing.assert_array_equal(atoms.get_momenta()[:2], 0.0)
+    assert np.abs(atoms.get_momenta().sum(axis=0)).max() > 0, "the mobile atoms keep their drawn momentum"
+    assert metadata['initial_kinetic_temperature_K'] == pytest.approx(atoms.get_temperature())
+    unmasked = gas(4)
+    unmasked.set_constraint(FixCartesian([0], mask=(False, False, False)))
+    assert not has_fixed_atoms(unmasked), "a FixCartesian that fixes no axis anchors nothing"
+
+
 def test_with_a_seed_each_molecule_id_always_gets_the_same_momenta():
     first, second, other = gas(), gas(), gas()
     thermal(first, molecule_id='a', random_seed=42)

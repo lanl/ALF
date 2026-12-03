@@ -82,7 +82,7 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
     metadata = molecule_object.get_metadata()
     if Rend is not None and ('surface_builder' in metadata or 'quantum_dot_builder' in metadata
                              or metadata.get('vacuum_axes') or has_fixed_atoms(ase_atoms)):
-        raise ValueError('Sampling slabs, nanotubes, quantum dots or structures with FixAtoms requires a fixed cell. '
+        raise ValueError('Sampling slabs, nanotubes, quantum dots or structures with fixed atoms (FixAtoms or FixCartesian) requires a fixed cell. '
                          'Set end_dens to null.')
     selected_sources = settings.get("selected_force_signals", ())
     force_atom_indices = resolve_force_atom_indices(settings.get("force_atoms"), ase_atoms,
@@ -106,7 +106,7 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
     # Compute energies
     # ase_atoms.calc.get_potential_energy()
 
-    # FixAtoms already anchors the substrate. Adding FixCom would translate the fixed positions.
+    # Fixed atoms (FixAtoms or FixCartesian) already anchor the substrate. Adding FixCom would translate the fixed positions.
     constraints = list(ase_atoms.constraints)
     if not has_fixed_atoms(ase_atoms) and not any(isinstance(constraint, FixCom) for constraint in constraints):
         ase_atoms.set_constraint(constraints + [FixCom()])
@@ -318,7 +318,7 @@ def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, curre
         
     if sampler_config.get('translate_to_center', False):
         if has_fixed_atoms(molecule_object.atoms):
-            raise ValueError('Sampling with FixAtoms requires translate_to_center=false.')
+            raise ValueError('Sampling with fixed atoms (FixAtoms or FixCartesian) requires translate_to_center=false.')
         molecule_object.atoms.set_positions(molecule_object.atoms.get_positions() - molecule_object.atoms.get_center_of_mass())
     
     # build_input_dict reads feed_parameters first, so this task's draw stays out of the shared sampler_config.

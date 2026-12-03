@@ -149,7 +149,7 @@ def test_orca_double_run_averages_results(tmp_path, monkeypatch, h2_atoms):
         ]
     )
 
-    def fake_single_point(self, molecule, properties=None):
+    def fake_single_point(self, molecule, properties=None, **state):
         return next(responses)
 
     monkeypatch.setattr(orca5_interface.orcaGenerator, "single_point", fake_single_point)
@@ -208,3 +208,45 @@ def test_qchem_task_stores_results(tmp_path, monkeypatch, water_atoms):
     check_task_convergence(result, True)
     check_energy_force_results(result.get_results(), natoms=3)
     assert result.get_results() == expected
+
+
+ORCA_CONFIG = {"ncpu": 1, "orca_env_file": None, "QM_run_command": "orca", "orcasimpleinput": "HF", "orcablocks": "",
+               "Ediff": 0.25, "Fdiff": 0.25}
+
+
+def test_legacy_orca_writes_the_structures_charge_and_multiplicity(tmp_path, monkeypatch, h2_atoms):
+    written = []
+    monkeypatch.setattr(orca5_interface.orcaGenerator, "write_orca_input",
+                        lambda self, atoms, charge, multiplicity, *args, **kwargs: written.append((charge, multiplicity)))
+    monkeypatch.setattr(orca5_interface.orcaGenerator, "check_normal_termination", lambda self, path: False)
+    monkeypatch.setattr(orca5_interface.os, "system", lambda command: 0)
+    ion = MoleculesObject(h2_atoms, "h2-cation")
+    ion.update_metadata({"charge": 1, "mult": 2})
+    task = getattr(orca5_interface.orca_calculator_task, "func", orca5_interface.orca_calculator_task)
+    task(ion, ORCA_CONFIG, str(tmp_path), {"energy": ["energy", "system", 1.0]})
+    task(MoleculesObject(h2_atoms.copy(), "h2"), ORCA_CONFIG, str(tmp_path), {"energy": ["energy", "system", 1.0]})
+    assert written == [(1, 2), (0, 1)]
+
+
+@pytest.mark.parametrize("failed", [0, 1])
+def test_legacy_orca_double_run_reports_a_failed_run_instead_of_raising(tmp_path, monkeypatch, h2_atoms, failed):
+    runs = [{"energy": -1.0, "forces": np.zeros((2, 3)), "converged": True} for _ in range(2)]
+    runs[failed] = {"converged": False}
+    responses = iter(runs)
+    monkeypatch.setattr(orca5_interface.orcaGenerator, "single_point",
+                        lambda self, molecule, properties=None, **state: next(responses))
+    task = getattr(orca5_interface.orca_double_calculator_task, "func", orca5_interface.orca_double_calculator_task)
+    result = task(MoleculesObject(h2_atoms, "h2"), ORCA_CONFIG, str(tmp_path),
+                  {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]})
+    assert not result.check_convergence()
+    assert ("first", "second")[failed] in result.get_metadata()["labeling_error"]
+
+
+def test_legacy_orca_reads_the_correlation_energy(tmp_path):
+    generator = orcaGenerator(scratch_path=str(tmp_path) + "/")
+    (tmp_path / "orca.engrad").write_text("")
+    (tmp_path / "orca_property.txt").write_text("SCF Energy:   -1.0\nCorrelation Energy:   -0.25\nTotal Energy:   -1.25\n")
+    (tmp_path / "orca.log").write_text("")
+    values = generator.parse_output(str(tmp_path) + "/", "orca", 2, ["CORR_energy"])
+    assert values["CORR_energy"] == pytest.approx(-0.25 * generator.E_unit)
+

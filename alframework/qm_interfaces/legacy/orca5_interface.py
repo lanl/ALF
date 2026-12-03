@@ -78,7 +78,7 @@ class orcaGenerator():
 
         ase.io.write(job_path+"input.xyz", ase_atoms,format='xyz')
 
-    def single_point(self, molecule, prefix="orca", properties=['energy', 'forces']):
+    def single_point(self, molecule, prefix="orca", properties=['energy', 'forces'], charge=0, multiplicity=1):
         """Runs a single point calculation using ORCA.
 
            Unlike other generators, the choice of calculations will be performed is setup in __init__: orcainput
@@ -87,6 +87,8 @@ class orcaGenerator():
             molecule (ase.Atoms): ase.Atoms object that describes the system.
             prefix (str): Prefix common to all input and output files.
             properties (list): List containing the properties to extract from ORCA's output file.
+            charge (int): Total charge of the system.
+            multiplicity (int): Spin multiplicity, 2S+1.
 
         Returns:
             (dict): Dictionary that stores the desired properties of the single point calculation.
@@ -99,7 +101,7 @@ class orcaGenerator():
 
         #logF.write('directory made\n')
         # prepare orca input
-        self.write_orca_input(molecule, 0, 1, job_path, filename=prefix+".inp")
+        self.write_orca_input(molecule, charge, multiplicity, job_path, filename=prefix+".inp")
 
         #logF.write('input printed\n')
 
@@ -181,7 +183,7 @@ class orcaGenerator():
         if 'SCF_energy' in properties:
             outproperties['SCF_energy'] = float(reEnergy.findall(outproperty)[-1]) * self.E_unit
         if 'CORR_energy' in properties:
-            outproperties['CORR_energy'] = float(reEnergy.findall(outproperty)[-1]) * self.E_unit
+            outproperties['CORR_energy'] = float(reCORRenergy.findall(outproperty)[-1]) * self.E_unit
         if 'dipole' in properties:
             outproperties['dipole'] = np.array([float(i.split()[1]) for i in reDipole.findall(outproperty)[-1].split("\n")[1:4]])
         if 'quadrupole' in properties:
@@ -213,6 +215,12 @@ class orcaGenerator():
 #        return return_dictionary
 
 
+def _electronic_state(molecule_object):
+    """The structure's charge and multiplicity from its metadata, 0 and 1 when it records none."""
+    metadata = molecule_object.get_metadata() or {}
+    return dict(charge=int(metadata.get('charge', 0)), multiplicity=int(metadata.get('mult', 1)))
+
+
 @alf_task('QM')
 def orca_calculator_task(molecule_object, QM_config, QM_scratch_dir, properties_list):
     """ORCA calculator task based on the parameters in qm_config.json.
@@ -238,7 +246,7 @@ def orca_calculator_task(molecule_object, QM_config, QM_scratch_dir, properties_
                          orca_command=QM_config['QM_run_command'], orcainput=QM_config['orcasimpleinput'],
                          orcablocks=QM_config['orcablocks'])
 
-    out_properties = orca.single_point(molecule=atoms, properties=properties)
+    out_properties = orca.single_point(molecule=atoms, properties=properties, **_electronic_state(molecule_object))
 
     molecule_object.store_results(out_properties)
     molecule_object.set_converged_flag(out_properties['converged'])
@@ -273,13 +281,23 @@ def orca_double_calculator_task(molecule_object, QM_config, QM_scratch_dir, prop
                           orca_command=QM_config['QM_run_command'], orcainput=QM_config['orcasimpleinput'],
                           orcablocks=QM_config['orcablocks'])
 
-    properties1 = orca1.single_point(molecule=atoms, properties=properties)
+    state = _electronic_state(molecule_object)
+    properties1 = orca1.single_point(molecule=atoms, properties=properties, **state)
 
     orca2 = orcaGenerator(scratch_path=directory2, nproc=QM_config['ncpu'], orca_env_file=QM_config['orca_env_file'],
                           orca_command=QM_config['QM_run_command'], orcainput=QM_config['orcasimpleinput'],
                           orcablocks=QM_config['orcablocks'])
 
-    properties2 =  orca2.single_point(molecule=atoms, properties=properties)
+    properties2 = orca2.single_point(molecule=atoms, properties=properties, **state)
+
+    failed = [name for name, run in (('first', properties1), ('second', properties2)) if not run['converged']]
+    if failed:
+        # A failed run has no energy or forces to compare.
+        molecule_object.set_converged_flag(False)
+        molecule_object.update_metadata({'labeling_error': f'The {" and ".join(failed)} ORCA run did not terminate '
+                                                          'normally.'})
+        molecule_object.store_results({'converged': False})
+        return molecule_object
 
     maxEdev = np.abs(properties1['energy'] - properties2['energy'])
     maxFdev = np.max(np.abs(properties1['forces'] - properties2['forces']))

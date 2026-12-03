@@ -208,5 +208,7 @@ def test_the_bundled_slurm_options_are_well_formed():
     import re
     from pathlib import Path
     import alframework.parsl_resource_configs as configs
-    for path in Path(configs.__file__).parent.glob("*.py"):
+    paths = [path for path in Path(configs.__file__).parent.glob("*.py") if path.name != "__init__.py"]
+    assert paths
+    for path in paths:
         assert not re.search(r"(?<!-)---\w", path.read_text()), f"{path.name} has an option with three dashes"

@@ -124,7 +124,9 @@ def test_worker_parts_grouped_by_atom_count_publish_the_same_frames(tmp_path, me
         assert handle.attrs[GROUP_BY] == 'atom_count'
         assert sorted(handle) == ['atoms_0004', 'atoms_0006', 'atoms_0007']
         assert handle['atoms_0006']['species'].is_virtual
-    for part in part_directory(snapshot).glob('part-*.h5'):
+    parts = list(part_directory(snapshot).glob('part-*.h5'))
+    assert parts
+    for part in parts:
         with h5py.File(part) as handle:
             assert handle.attrs[GROUP_BY] == 'atom_count'
     _assert_same_frames(_frames(snapshot), _frames(control))

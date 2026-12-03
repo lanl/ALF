@@ -1,10 +1,13 @@
 """PySCF labeling on the CPU: the ASE calculator and ``pyscf_task``, for molecules and periodic cells.
 
 These test ALF's wrapper, not PySCF's physics. Unit, sign, and stress conversions use a stand-in SCF with
-known numbers. Tests marked ``needs_pyscf`` run real PySCF, with a minimal basis or a tiny cell, once for
-each path ALF uses, so a PySCF release that changes what ALF calls is caught; they check that the path
-runs and returns finite results of the right shape, never accuracy. Accuracy is for ``--test_qm`` and the
-qualification rounds. They skip where PySCF isn't installed, as in CI's minimal job.
+known numbers. A real PySCF SCF runs, with a minimal basis or a tiny cell, once for each path ALF uses (a
+molecule's ground state, a periodic cell, excited states, and the coordinator), so a PySCF release that
+changes what ALF calls is caught; they check that the path runs and returns finite results of the right
+shape, never accuracy. Other settings are checked on the method PySCF sets up, without running its SCF,
+since an SCF's convergence is too sensitive for a test. Accuracy is for ``--test_qm`` and the
+qualification rounds. Tests marked ``needs_pyscf`` skip where PySCF isn't installed, as in CI's minimal
+job.
 """
 
 import types
@@ -51,20 +54,32 @@ def energy(atoms, **settings):
     return atoms.get_potential_energy()
 
 
+def built(atoms, charge=0, mult=1, **settings):
+    """The PySCF method the calculator sets up for ``atoms``, without running its SCF."""
+    import pyscf
+    calculator = PySCFCalculator(**settings)
+    calculator.atoms = atoms.copy()
+    return calculator._build("periodic" if atoms.pbc.all() else "molecule", charge, mult, pyscf)
+
+
 # The calculator: molecules.
 
 
-@needs_pyscf
-def test_calculator_works_with_ase_dynamics():
+def test_calculator_works_with_ase_dynamics(monkeypatch):
     from ase import units
     from ase.md.verlet import VelocityVerlet
 
+    with_fake_scf(monkeypatch, FakeSCF(gradient=np.full((3, 3), 0.01)))
     atoms = WATER.copy()
     atoms.calc = PySCFCalculator(**MOLECULE)
     VelocityVerlet(atoms, timestep=0.25 * units.fs).run(2)
     assert np.isfinite(atoms.get_potential_energy()) and np.isfinite(atoms.get_forces()).all()
     assert atoms.calc.metadata["qm_backend"] == "pyscf" and atoms.calc.metadata["qm_system"] == "molecule"
-    assert "RKS" in atoms.calc.metadata["qm_method"]
+
+
+@needs_pyscf
+def test_a_closed_shell_molecule_is_set_up_as_restricted_dft():
+    assert type(built(WATER, **MOLECULE)).__name__.endswith("RKS")  # DFRKS with density fitting
 
 
 @needs_pyscf
@@ -78,12 +93,8 @@ def test_impossible_multiplicity_is_refused():
 
 
 @needs_pyscf
-def test_periodic_cell_runs_with_multigrid():
-    atoms = hydrogen_cell()
-    atoms.calc = PySCFCalculator(**PERIODIC)
-    assert atoms.get_forces().shape == (2, 3) and np.isfinite(atoms.get_forces()).all()
-    assert atoms.calc.metadata["qm_system"] == "periodic"
-    assert "multigrid" in atoms.calc.metadata["qm_numint"]
+def test_periodic_cell_is_set_up_with_multigrid():
+    assert "multigrid" in type(built(hydrogen_cell(), **PERIODIC)._numint).__module__
 
 
 # The conversions ALF applies to PySCF's results, with a stand-in SCF. Round unit constants make each
@@ -317,19 +328,27 @@ def test_task_labels_excited_states_and_gaps():
 
 
 @needs_pyscf
-def test_failed_scf_marks_the_structure_unconverged():
-    labeled = pi.label_pyscf_molecule(molecule(WATER), dict(MOLECULE, scf_max_cycle=1), GROUND)
+def test_failed_scf_marks_the_structure_unconverged(monkeypatch):
+    with_fake_scf(monkeypatch, FakeSCF(converged=False, gradient=np.zeros((3, 3))))
+    labeled = pi.label_pyscf_molecule(molecule(WATER), MOLECULE, GROUND)
     assert not labeled.check_convergence() and labeled.get_results() == {}
     assert labeled.get_metadata()["qm_failed_stage"] == "scf"
 
 
 @needs_pyscf
-def test_open_shell_structure_runs_unrestricted_dft():
+def test_open_shell_structure_is_set_up_as_unrestricted_dft(monkeypatch):
+    """The radical's multiplicity reaches the method, which is UKS; its SCF isn't run, as an open-shell SCF's
+    convergence is too sensitive for a test (OH once failed on CI)."""
+    assert type(built(Atoms("NH2", positions=NH2), mult=2, **MOLECULE)).__name__.endswith("UKS")
+    seen = []
+    with_fake_scf(monkeypatch, FakeSCF(gradient=np.zeros((3, 3))))
+    build = PySCFCalculator._build
+    monkeypatch.setattr(PySCFCalculator, "_build",
+                        lambda self, kind, charge, mult, pyscf: seen.append(mult) or build(self, kind, charge, mult, pyscf))
     radical = MoleculesObject(Atoms("NH2", positions=NH2), "mol-0000-0000000000")
     radical.update_metadata({"mult": 2})
     labeled = pi.label_pyscf_molecule(radical, MOLECULE, GROUND)
-    assert labeled.check_convergence(), labeled.get_metadata().get("qm_error")
-    assert labeled.get_metadata()["mult"] == 2 and "UKS" in labeled.get_metadata()["qm_method"]
+    assert seen == [2] and labeled.get_metadata()["mult"] == 2
 
 
 @pytest.mark.parametrize(
@@ -351,7 +370,7 @@ def test_task_works_with_sequential_batching():
     coordinator = LabelingCoordinator(pi.pyscf_task, "pyscf", dict(MOLECULE, batching={"mode": "sequential",
                                                                                        "batch_size": 2}),
                                       {"properties_list": GROUND})
-    assert coordinator is not None
+    assert coordinator.describe().startswith("sequential batches of up to 2 structures")
 
 
 @pytest.mark.parametrize("extra", [{"compute_nacr": True}, {"_compute_optical": True}, {"solvent": {"method": "C-PCM"}}],
@@ -364,12 +383,10 @@ def test_cpu_state_path_refuses_what_only_the_gpu_gives(extra):
 
 
 @needs_pyscf
-def test_periodic_cell_runs_with_smearing():
-    settings = {"periodic": {"basis": "gth-szv", "pseudo": "gth-pade", "smearing_eV": 2.0}}
-    atoms = hydrogen_cell()
-    atoms.calc = PySCFCalculator(**settings)
-    assert np.isfinite(atoms.get_forces()).all()
-    assert atoms.calc.metadata["smearing_eV"] == 2.0 and atoms.calc.metadata["smearing_entropy"] >= 0
+def test_periodic_cell_is_set_up_with_fermi_smearing():
+    from pyscf.data.nist import HARTREE2EV
+    method = built(hydrogen_cell(), periodic={"basis": "gth-szv", "pseudo": "gth-pade", "smearing_eV": 2.0})
+    assert method.sigma == pytest.approx(2.0 / HARTREE2EV) and method.smearing_method == "fermi"
 
 
 @needs_pyscf

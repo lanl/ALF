@@ -294,7 +294,7 @@ def test_coordinator_ctrl_c_in_a_terminal_releases_everything(tmp_path, real_coo
     started = real_coordinator("slow_multinode", new_session=True, environ={"ALF_PARSL_CLEANUP_TIMEOUT": "5"})
     os.killpg(started.coordinator.pid, signal.SIGINT)
     output = started.coordinator.communicate(timeout=60)[0]
-    assert started.coordinator.returncode is not None
+    assert started.coordinator.returncode != 0, "a coordinator stopped by Ctrl-C exits with an error"
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline and _workers_for(tmp_path):
         time.sleep(0.5)

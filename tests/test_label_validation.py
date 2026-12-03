@@ -109,7 +109,9 @@ def test_a_finite_bootstrap_replaces_an_invalid_label_and_trains_only_on_valid_d
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id, h5_dir):
-        for shard in Path(h5_dir).glob("*.h5"):
+        shards = list(Path(h5_dir).glob("*.h5"))
+        assert shards, "training was given no shards to check"
+        for shard in shards:
             with h5py.File(shard) as handle:
                 assert all(np.isfinite(group["energy"][()]).all() for group in handle.values())
         trained.append(current_training_id)
@@ -148,12 +150,22 @@ def test_the_startup_checks_include_the_properties_list(tmp_path):
         check_workflow(master, {}, {}, {}, {})
 
 
-def test_the_properties_lists_alf_documents_pass_the_startup_check():
+def test_the_properties_lists_the_examples_ship_pass_the_startup_check():
     from alframework.tools.label_validation import check_properties_list
-    from tests.test_label_group_by import EXCITED
-    check_properties_list(PROPERTIES)
-    check_properties_list(dict(EXCITED, dE01=["dE01", "system", 1.0], dE0_10=["dE0_10", "system", 1.0],
-                               E10=["E10", "system", 1.0], dipole=["dipole", "system", 1.0]))
+    root = Path(__file__).resolve().parents[1] / "examples"
+    checked = 0
+    for path in sorted(root.glob("*/master_config*.json")):
+        properties = json.loads(path.read_text()).get("properties_list")
+        if properties is not None:
+            check_properties_list(properties)
+            checked += 1
+    assert checked >= 15, "every example's properties_list is checked"
+
+
+def test_multi_digit_gaps_pass_the_startup_check():
+    from alframework.tools.label_validation import check_properties_list
+    states = {f"E{n}": [f"E{n}", "system", 1.0] for n in range(11)}
+    check_properties_list(dict(states, dE01=["dE01", "system", 1.0], dE0_10=["dE0_10", "system", 1.0]))
 
 
 @pytest.mark.parametrize("key, value", [("energy", np.array([-1.0])), ("energy", np.array([[-1.0]])),

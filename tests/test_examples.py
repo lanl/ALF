@@ -724,14 +724,19 @@ def test_the_molten_salt_builder_uses_the_charges_of_the_ions():
 def test_periodic_water_pins_each_gpu4pyscf_worker_to_one_gpu(monkeypatch):
     import importlib
     monkeypatch.syspath_prepend(str(ROOT / "examples" / "periodic_water"))
-    monkeypatch.delitem(sys.modules, "parsl_configs", raising=False)
-    configs = importlib.import_module("parsl_configs")
-    for name, gpu in (("config_1node", True), ("config_debug", True), ("config_1node_cpu_qm", False),
-                      ("config_debug_cpu_qm", False)):
-        for executor in getattr(configs, name).executors:
-            if "QM" in executor.label:
-                pinned = list(executor.available_accelerators)
-                assert (len(pinned) == executor.max_workers_per_node) if gpu else not pinned, (name, executor.label)
+    # Another example's parsl_configs must not answer this import, nor this one stay for the next test.
+    previous = sys.modules.pop("parsl_configs", None)
+    try:
+        configs = importlib.import_module("parsl_configs")
+        for name, gpu in (("config_1node", True), ("config_debug", True), ("config_1node_cpu_qm", False),
+                          ("config_debug_cpu_qm", False)):
+            for executor in getattr(configs, name).executors:
+                if "QM" in executor.label:
+                    pinned = list(executor.available_accelerators)
+                    assert (len(pinned) == executor.max_workers_per_node) if gpu else not pinned, (name, executor.label)
+    finally:
+        sys.modules.pop("parsl_configs", None)
+        if previous is not None:
+            sys.modules["parsl_configs"] = previous
     assert read(ROOT / "examples" / "periodic_water" / "master_config_espresso.json")["parsl_configuration"] == \
         "parsl_configs.config_1node_cpu_qm", "Quantum Espresso runs on CPU nodes"
-    monkeypatch.delitem(sys.modules, "parsl_configs", raising=False)

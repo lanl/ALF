@@ -194,7 +194,7 @@ def test_the_report_writes_every_figure_and_a_summary(tmp_path):
         assert (out / name).stat().st_size > 0
 
 
-def test_the_shard_stored_at_a_budget_stop_is_marked_and_not_counted_as_an_iteration(tmp_path, monkeypatch):
+def test_the_run_report_leaves_the_budget_stop_shard_out_of_its_iterations(tmp_path, monkeypatch):
     from alframework.tools.restarts import STORED_AT_BUDGET_STOP
 
     run = make_run(tmp_path / "run")

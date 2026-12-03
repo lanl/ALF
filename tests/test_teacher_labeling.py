@@ -420,7 +420,9 @@ def test_labeling_coordinator_runs_the_teacher_check_at_startup(checkpoint, tmp_
     bad["teacher"]["checkpoint"] = str(tmp_path / "missing.model")
     with pytest.raises(ValueError, match="checkpoint not found"):
         LabelingCoordinator(task, "teacher", dict(bad, **({"batching": batching} if batching else {})), master(tmp_path))
-    assert LabelingCoordinator(task, "teacher", config(checkpoint), master(tmp_path)) is not None
+    good = LabelingCoordinator(task, "teacher", dict(config(checkpoint), **({"batching": batching} if batching else {})),
+                               master(tmp_path))
+    assert good.batched is bool(batching)
 
 
 def test_labeling_coordinator_ignores_labelers_without_a_check():
@@ -428,7 +430,7 @@ def test_labeling_coordinator_ignores_labelers_without_a_check():
     def qm(molecule_object):
         return molecule_object
 
-    assert LabelingCoordinator(qm, "qm", {}, {}) is not None
+    assert LabelingCoordinator(qm, "qm", {}, {}).describe() == "one structure per QM task"
 
 
 # The real coordinator.

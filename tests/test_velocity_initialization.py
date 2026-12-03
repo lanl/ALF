@@ -109,6 +109,14 @@ def test_atoms_fixed_along_an_axis_anchor_the_structure_like_fixed_atoms():
     np.testing.assert_array_equal(atoms.get_momenta()[:2], 0.0)
     assert np.abs(atoms.get_momenta().sum(axis=0)).max() > 0, "the mobile atoms keep their drawn momentum"
     assert metadata['initial_kinetic_temperature_K'] == pytest.approx(atoms.get_temperature())
+    slab = gas(4)  # The usual slab: bottom atoms held only along z.
+    slab.set_constraint(FixCartesian([0, 1], mask=(False, False, True)))
+    assert has_fixed_atoms(slab)
+    metadata = thermal(slab, molecule_id='slab', random_seed=8)
+    np.testing.assert_array_equal(slab.get_momenta()[:2, 2], 0.0)
+    assert np.all(slab.get_momenta()[:2, :2] != 0.0), "the held atoms still move in the plane"
+    assert slab.get_number_of_degrees_of_freedom() == 3 * 4 - 2
+    assert metadata['initial_kinetic_temperature_K'] == pytest.approx(slab.get_temperature())
     unmasked = gas(4)
     unmasked.set_constraint(FixCartesian([0], mask=(False, False, False)))
     assert not has_fixed_atoms(unmasked), "a FixCartesian that fixes no axis anchors nothing"

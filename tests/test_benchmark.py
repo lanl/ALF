@@ -4,6 +4,7 @@ The suggestion tests use made-up measurements, so they check the rules, not any 
 """
 
 import json
+import sys
 
 import pytest
 
@@ -107,12 +108,14 @@ def test_benchmark_reads_a_sized_run_as_its_coordinator_would(tmp_path, monkeypa
     monkeypatch.chdir(tmp_path)  # not the run directory, which "master_directory": "pwd" would otherwise mean
     # The template finds the coordinator's address on import, which needs this machine's host name to resolve.
     monkeypatch.setattr("parsl.addresses.address_by_hostname", lambda: "127.0.0.1")
+    # Another example's parsl_configs, imported by an earlier test, would otherwise answer the run's import.
+    monkeypatch.delitem(sys.modules, "parsl_configs", raising=False)
     run = read_run(example)
     assert (run["sampler_batch"], run["parallel_samplers"]) == (256, 16 * 256)
     assert (run["members"], run["gpus_per_member"]) == (8, 4)
 
 
-def test_sampling_throughput_is_the_total_over_every_sampler_gpu():
+def test_benchmark_sampling_throughput_is_the_total_over_every_sampler_gpu():
     records = [_sample("hipnn64", 64, 0.07)]
     suggestion = recommend.sampling_suggestions(records, memory_gib=40, sampler_gpus=8)["hipnn64"]
     assert suggestion["structures_per_second_per_gpu"] == pytest.approx(64 / 0.07)
@@ -126,7 +129,7 @@ def test_gpus_per_member_also_divides_the_runs_other_batch_totals():
     assert recommend.gpus_for_batch(64, fitting, totals=[96, None]) == 2, "an unset total isn't checked"
 
 
-def test_benchmark_explains_a_run_it_cannot_measure(tmp_path):
+def test_benchmark_explains_a_run_it_cannot_measure(tmp_path, capsys):
     from alframework.benchmark.__main__ import parse, read_run
 
     (tmp_path / "master_config.json").write_text(json.dumps(dict(ML_config_path="ml.json",
@@ -136,3 +139,4 @@ def test_benchmark_explains_a_run_it_cannot_measure(tmp_path):
         read_run(tmp_path)
     with pytest.raises(SystemExit):
         parse(["--profiles", "run"])
+    assert "needs --run-dir" in capsys.readouterr().err

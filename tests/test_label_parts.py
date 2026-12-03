@@ -1,3 +1,6 @@
+"""Bounded label storage: held labels written as HDF5 parts, recovered after a crash, and published as a snapshot
+that reads like one shard."""
+
 import json
 import shutil
 from pathlib import Path

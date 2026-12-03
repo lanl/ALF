@@ -198,7 +198,7 @@ def test_labels_per_member_gpu_sizes_each_member(labels, gpus, nodes, ml_nodes):
     assert layout['labels_per_gpu'] == 2048 and not layout['capped']
 
 
-def test_members_on_one_node_are_packed_whole():
+def test_sizing_packs_whole_members_onto_each_node():
     """Four 3-GPU members on 4-GPU nodes: one fits on each node, so they need four nodes, not three."""
     layout = derive_sizing(dict(labels_per_member_gpu=2048, labels_per_round=3 * 2048), gpus_per_node=4,
                            n_models=4)['ML']

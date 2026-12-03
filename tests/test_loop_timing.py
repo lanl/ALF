@@ -1,3 +1,6 @@
+"""The coordinator loop timer: one row per pass with its phases, appended across restarts, and never stopping the
+run when the timing file can't be written."""
+
 import csv
 
 import pytest

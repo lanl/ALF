@@ -122,6 +122,8 @@ def test_every_in_process_gpu_task_releases_on_failure(module, name):
     try:
         task = getattr(importlib.import_module(module), name)
     except ImportError as missing:
+        if (missing.name or "").split(".")[0] == "alframework":
+            raise  # ALF's own import broke: that's a failure, not a missing optional package.
         pytest.skip(f"{module} needs {missing.name}")
     function, chain = task.func, []
     while function is not None:

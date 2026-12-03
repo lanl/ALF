@@ -1,3 +1,6 @@
+"""Transparent huge pages: the coordinator's option, the workers' ALF_THP_DISABLE flag, and every timed task
+applying it once per process."""
+
 import sys
 
 import pytest

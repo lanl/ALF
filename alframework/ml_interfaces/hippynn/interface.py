@@ -612,7 +612,8 @@ def train_HIPNN_model(model_dir,
                 )
 
                 # Coulomb Screening with Combined energy. 
-                from hippynn.layers.physics import LocalDampingCosine, CombineScreenings, WolfScreening
+                from alframework.ml_interfaces.hippynn.compat import coulomb_screenings
+                LocalDampingCosine, CombineScreenings, WolfScreening = coulomb_screenings()
                 energy_conv = aca_params["coulomb_const"]
                 
                 # Handle different types of screnings
@@ -630,9 +631,10 @@ def train_HIPNN_model(model_dir,
                     (atom_charges,
                         pairfinder.pair_dist, pairfinder.pair_first, pairfinder.pair_second,
                         padidxer.mol_index, padidxer.n_molecules),
-                    energy_conversion=energy_conv, 
-                    screening=charge_screening, 
-                    cutoff_distance=coulomb_r_max
+                    # Positional: hippynn 0.1.3 calls it energy_conversion, later releases energy_conversion_factor.
+                    energy_conv,
+                    coulomb_r_max,
+                    screening=charge_screening,
                 )
                 
                 # Energy network. 

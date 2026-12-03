@@ -4,7 +4,8 @@ hippynn renamed ``hippynn.experiment.serialization`` to ``hippynn.experiment.che
 November 2026) without keeping the old name, so ALF looks up whichever one the installed hippynn has.
 It also renamed a graph's ``node_from_name`` to ``unique_node_from_name`` and an energy target's
 ``mol_energy`` to ``system_energy``, keeping the old names with a deprecation warning; release 0.1.3 has
-only the old ones.
+only the old ones. Its Coulomb screening layers moved from the module ``hippynn.layers.physics`` to the package's
+``coulomb`` submodule, and the package doesn't re-export all of them.
 """
 import importlib
 
@@ -37,3 +38,12 @@ def checkpoints():
             if error.name != name:
                 raise
     raise ModuleNotFoundError(f'hippynn provides none of {", ".join(CHECKPOINT_MODULES)}', name=CHECKPOINT_MODULES[0])
+
+
+def coulomb_screenings():
+    """HIPPYNN's ``LocalDampingCosine``, ``CombineScreenings`` and ``WolfScreening`` layers, wherever the installed
+    hippynn has them."""
+    physics = importlib.import_module('hippynn.layers.physics')
+    # hippynn 0.1.3 has a module with the layers in it; later releases, a package with them in its coulomb submodule.
+    found = importlib.import_module('hippynn.layers.physics.coulomb') if hasattr(physics, '__path__') else physics
+    return found.LocalDampingCosine, found.CombineScreenings, found.WolfScreening

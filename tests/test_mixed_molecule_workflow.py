@@ -123,3 +123,14 @@ def test_mixed_excited_state_acquisition_then_replay(trained_run):
     ml.train_single_excited_state_model(model_id=0, model_dir=str(second), h5_train_dir=str(label_path.parent),
                                         properties_list=properties, ML_config=trained_run.config)
     assert len(json.loads((second / 'training_input_manifest.json').read_text())['frames']) == len(frames) + len(acquired)
+
+
+def test_a_prepared_gpu_run_binds_each_gpu4pyscf_worker_to_one_gpu(tmp_path):
+    pytest.importorskip('rdkit')
+    from examples.molecular_excited_states.prepare import prepare
+    panel = tmp_path / 'panel.json'
+    panel.write_text(json.dumps(['C=O', 'CCC=O', 'CC(=O)C']))
+    run = prepare(panel, tmp_path / 'run', mode='random', pool_size=12, seed_size=8)
+    cpp = Path(__file__).resolve().parents[1] / 'examples' / 'CPP_excited_gpu4pyscf'
+    for name in ('parsl_configs.py', 'qm_worker_pool.py'):
+        assert (run / name).read_text() == (cpp / name).read_text()

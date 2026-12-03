@@ -1200,3 +1200,9 @@ def test_a_batched_calculator_needs_an_engine_that_accepts_one():
     from alframework.tools.sampler_coordinator import driver_settings
     with pytest.raises(ValueError, match="batched_calculator needs an engine that evaluates batches"):
         driver_settings({"driver": {"engine": "tests.helpers.engines.CountingASEEngine"}, "batched_calculator": "x.y"})
+
+
+def test_the_batched_sampler_refuses_a_density_schedule_for_a_cluster():
+    with pytest.raises(ValueError, match="Set end_dens to null for clusters"):
+        sample_trajectories([MoleculesObject(SPRING_WATER.copy(), "cluster")], fake_ensemble(),
+                            dict(GROUP_CONFIG, end_dens=[0.004, 0.004]))

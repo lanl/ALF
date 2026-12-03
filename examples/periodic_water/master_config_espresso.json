@@ -28,8 +28,8 @@
   "retraining": {"after": 33},
   "parallel_samplers": 32,
   "bootstrap_set": 64,
-  "parsl_configuration": "parsl_configs.config_1node",
-  "parsl_debug_configuration": "parsl_configs.config_debug",
+  "parsl_configuration": "parsl_configs.config_1node_cpu_qm",
+  "parsl_debug_configuration": "parsl_configs.config_debug_cpu_qm",
   "gpus_per_node": 4,
   "plotting_utility": "alframework.tools.plotting.analysis_plot",
   "plot_dir": "status_plots_espresso/"

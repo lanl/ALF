@@ -90,10 +90,15 @@ def configure(root, panel, *, mode, bootstrap_per_molecule, seed_size, seed, loc
         terms = {f'gap_ntk_{a}{b}': {'uncertainty': f'ntk_dE{a}{b}', 'cutoff': .01} for a, b in pairs}
         acquisition.update(strategy='largest', eligibility=list(terms), terms=terms)
     if local:
-        base = HERE.parent / 'surface_training'
         master.update(parsl_configuration='parsl_configs.config_local',
                       parsl_debug_configuration='parsl_configs.config_debug', gpus_per_node=1)
-    shutil.copyfile(base / 'parsl_configs.py', root / 'parsl_configs.py')
+        shutil.copyfile(HERE.parent / 'surface_training' / 'parsl_configs.py', root / 'parsl_configs.py')
+    else:
+        # GPU4PySCF needs each QM worker to see one GPU: the GPU4PySCF example's template binds each worker to
+        # one allocated GPU through qm_worker_pool.py. (The PySEQM example's template gives a worker all four.)
+        cpp = HERE.parent / 'CPP_excited_gpu4pyscf'
+        for name in ('parsl_configs.py', 'qm_worker_pool.py'):
+            shutil.copyfile(cpp / name, root / name)
     write_json(root / 'master_config.json', master)
     write_json(root / 'hippynn_config.json', model)
     write_json(root / 'sampler_config.json', sampler)

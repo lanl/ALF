@@ -69,194 +69,180 @@ def slurm_options(extra_options="", account=None, qos=None):
     return "\n".join(lines)
 
 
-config_1node = Config(
-    executors=[
-        # QM labeling tasks, such as ORCA single-point calculations.
-        # Use one ALF worker per node when each QM task expects the whole node.
+def qm_executors(gpu=True, debug=False):
+    """The QM executors. GPU4PySCF (qm_config.json) needs each worker to see
+    exactly one GPU, so on GPU nodes each worker is pinned to its own GPU by
+    available_accelerators. CPU labels (qm_config_cpu.json, or Quantum Espresso
+    in qm_config_espresso.json) use one worker per CPU node, which the QM task
+    spreads over the node's cores."""
+    if debug:
+        partition, account, qos = DEBUG_PARTITION, (GPU_ACCOUNT if gpu else DEBUG_ACCOUNT), DEBUG_QOS
+        options = DEBUG_GPU_RESOURCE_OPTIONS if gpu else DEBUG_CPU_RESOURCE_OPTIONS
+        labels = [("alf_QM_executor", "2:00:00")]
+    else:
+        partition, account, qos = (GPU_PARTITION, GPU_ACCOUNT, GPU_QOS) if gpu else (CPU_PARTITION, CPU_ACCOUNT, CPU_QOS)
+        options = GPU_SAMPLER_RESOURCE_OPTIONS if gpu else CPU_RESOURCE_OPTIONS
+        # The standby executor is optional and lower priority. ALF adds it automatically when it exists, so
+        # remove it if your cluster has no standby/preemptible queue.
+        labels = [("alf_QM_executor", "6:00:00"), ("alf_QM_standby_executor", "1:00:00")]
+    workers = (1 if debug else 4) if gpu else 1
+    return [
         HighThroughputExecutor(
-            label="alf_QM_executor",
-            max_workers_per_node=1,
+            label=label,
+            max_workers_per_node=workers,
+            **({"available_accelerators": workers} if gpu else {}),
             provider=SlurmProvider(
-                partition=CPU_PARTITION,
-                # Start with no allocation and scale up on demand. With
-                # nodes_per_block=1 and max_blocks=1, this executor requests
-                # at most one CPU node at a time.
+                partition=partition,
+                # Start with no allocation and scale up on demand: at most one node at a time.
                 init_blocks=0,
                 min_blocks=0,
                 max_blocks=1,
                 nodes_per_block=1,
-                scheduler_options=slurm_options(
-                    CPU_RESOURCE_OPTIONS,
-                    account=CPU_ACCOUNT,
-                    qos=CPU_QOS,
-                ),
-                worker_init=CPU_WORKER_INIT,
+                scheduler_options=slurm_options(options, account=account, qos=qos),
+                worker_init=GPU_WORKER_INIT if gpu else CPU_WORKER_INIT,
                 launcher=SimpleLauncher(),
-                walltime="6:00:00",
+                walltime=walltime,
                 cmd_timeout=30,
             ),
-        ),
-        # Optional lower-priority QM executor. ALF automatically adds this label
-        # when it exists, so remove this executor if your cluster has no
-        # standby/preemptible queue.
-        HighThroughputExecutor(
-            label="alf_QM_standby_executor",
-            max_workers_per_node=1,
-            provider=SlurmProvider(
-                partition=CPU_PARTITION,
-                init_blocks=0,
-                min_blocks=0,
-                max_blocks=1,
-                nodes_per_block=1,
-                scheduler_options=slurm_options(
-                    CPU_RESOURCE_OPTIONS,
-                    account=CPU_ACCOUNT,
-                    qos=CPU_QOS,
-                ),
-                worker_init=CPU_WORKER_INIT,
-                launcher=SimpleLauncher(),
-                walltime="1:00:00",
-                cmd_timeout=30,
-            ),
-        ),
-        # ML training tasks, such as HIPPYNN ensemble training. This template
-        # requests one GPU allocation and runs one ALF training task in it.
-        HighThroughputExecutor(
-            label="alf_ML_executor",
-            max_workers_per_node=1,
-            provider=SlurmProvider(
-                partition=GPU_PARTITION,
-                init_blocks=0,
-                min_blocks=0,
-                max_blocks=1,
-                nodes_per_block=1,
-                scheduler_options=slurm_options(
-                    GPU_TRAINING_RESOURCE_OPTIONS,
-                    account=GPU_ACCOUNT,
-                    qos=GPU_QOS,
-                ),
-                worker_init=GPU_WORKER_INIT,
-                launcher=SingleNodeLauncher(),
-                walltime="16:00:00",
-                cmd_timeout=30,
-            ),
-        ),
-        # ML-driven molecular dynamics sampling tasks. The master config's
-        # gpus_per_node value controls GPU assignment inside sampler workers.
-        # With max_workers_per_node=4 and gpus_per_node=4, ALF can run up to
-        # four sampler tasks on one GPU node, one per GPU.
-        HighThroughputExecutor(
-            label="alf_sampler_executor",
-            max_workers_per_node=4,
-            provider=SlurmProvider(
-                partition=GPU_PARTITION,
-                init_blocks=0,
-                min_blocks=0,
-                # Increase max_blocks only when you want Parsl to request more
-                # simultaneous GPU allocations for sampling.
-                max_blocks=1,
-                nodes_per_block=1,
-                scheduler_options=slurm_options(
-                    GPU_SAMPLER_RESOURCE_OPTIONS,
-                    account=GPU_ACCOUNT,
-                    qos=GPU_QOS,
-                ),
-                worker_init=GPU_WORKER_INIT,
-                launcher=SingleNodeLauncher(),
-                walltime="4:00:00",
-                cmd_timeout=30,
-            ),
-        ),
-        # Optional lower-priority sampler executor. Remove this executor if your
-        # cluster does not provide a suitable standby/preemptible GPU queue.
-        HighThroughputExecutor(
-            label="alf_sampler_standby_executor",
-            max_workers_per_node=4,
-            provider=SlurmProvider(
-                partition=GPU_PARTITION,
-                init_blocks=0,
-                min_blocks=0,
-                max_blocks=1,
-                nodes_per_block=1,
-                scheduler_options=slurm_options(
-                    GPU_SAMPLER_RESOURCE_OPTIONS,
-                    account=GPU_ACCOUNT,
-                    qos=GPU_QOS,
-                ),
-                worker_init=GPU_WORKER_INIT,
-                launcher=SingleNodeLauncher(),
-                walltime="4:00:00",
-                cmd_timeout=30,
-            ),
-        ),
+        )
+        for label, walltime in labels
     ]
-)
+
+
+def make_config_1node(qm_on_gpu=True):
+    return Config(
+        executors=[
+            *qm_executors(gpu=qm_on_gpu),
+            # ML training tasks, such as HIPPYNN ensemble training. This template
+            # requests one GPU allocation and runs one ALF training task in it.
+            HighThroughputExecutor(
+                label="alf_ML_executor",
+                max_workers_per_node=1,
+                provider=SlurmProvider(
+                    partition=GPU_PARTITION,
+                    init_blocks=0,
+                    min_blocks=0,
+                    max_blocks=1,
+                    nodes_per_block=1,
+                    scheduler_options=slurm_options(
+                        GPU_TRAINING_RESOURCE_OPTIONS,
+                        account=GPU_ACCOUNT,
+                        qos=GPU_QOS,
+                    ),
+                    worker_init=GPU_WORKER_INIT,
+                    launcher=SingleNodeLauncher(),
+                    walltime="16:00:00",
+                    cmd_timeout=30,
+                ),
+            ),
+            # ML-driven molecular dynamics sampling tasks. The master config's
+            # gpus_per_node value controls GPU assignment inside sampler workers.
+            # With max_workers_per_node=4 and gpus_per_node=4, ALF can run up to
+            # four sampler tasks on one GPU node, one per GPU.
+            HighThroughputExecutor(
+                label="alf_sampler_executor",
+                max_workers_per_node=4,
+                provider=SlurmProvider(
+                    partition=GPU_PARTITION,
+                    init_blocks=0,
+                    min_blocks=0,
+                    # Increase max_blocks only when you want Parsl to request more
+                    # simultaneous GPU allocations for sampling.
+                    max_blocks=1,
+                    nodes_per_block=1,
+                    scheduler_options=slurm_options(
+                        GPU_SAMPLER_RESOURCE_OPTIONS,
+                        account=GPU_ACCOUNT,
+                        qos=GPU_QOS,
+                    ),
+                    worker_init=GPU_WORKER_INIT,
+                    launcher=SingleNodeLauncher(),
+                    walltime="4:00:00",
+                    cmd_timeout=30,
+                ),
+            ),
+            # Optional lower-priority sampler executor. Remove this executor if your
+            # cluster does not provide a suitable standby/preemptible GPU queue.
+            HighThroughputExecutor(
+                label="alf_sampler_standby_executor",
+                max_workers_per_node=4,
+                provider=SlurmProvider(
+                    partition=GPU_PARTITION,
+                    init_blocks=0,
+                    min_blocks=0,
+                    max_blocks=1,
+                    nodes_per_block=1,
+                    scheduler_options=slurm_options(
+                        GPU_SAMPLER_RESOURCE_OPTIONS,
+                        account=GPU_ACCOUNT,
+                        qos=GPU_QOS,
+                    ),
+                    worker_init=GPU_WORKER_INIT,
+                    launcher=SingleNodeLauncher(),
+                    walltime="4:00:00",
+                    cmd_timeout=30,
+                ),
+            ),
+        ]
+    )
+
+
+def make_config_debug(qm_on_gpu=True):
+    return Config(
+        executors=[
+            *qm_executors(gpu=qm_on_gpu, debug=True),
+            HighThroughputExecutor(
+                label="alf_ML_executor",
+                max_workers_per_node=1,
+                provider=SlurmProvider(
+                    partition=DEBUG_PARTITION,
+                    init_blocks=0,
+                    min_blocks=0,
+                    max_blocks=1,
+                    nodes_per_block=1,
+                    scheduler_options=slurm_options(
+                        DEBUG_GPU_RESOURCE_OPTIONS,
+                        account=GPU_ACCOUNT,
+                        qos=DEBUG_QOS,
+                    ),
+                    worker_init=GPU_WORKER_INIT,
+                    launcher=SingleNodeLauncher(),
+                    walltime="1:00:00",
+                    cmd_timeout=30,
+                ),
+            ),
+            HighThroughputExecutor(
+                label="alf_sampler_executor",
+                max_workers_per_node=4,
+                provider=SlurmProvider(
+                    partition=DEBUG_PARTITION,
+                    init_blocks=0,
+                    min_blocks=0,
+                    max_blocks=1,
+                    nodes_per_block=1,
+                    scheduler_options=slurm_options(
+                        DEBUG_GPU_RESOURCE_OPTIONS,
+                        account=GPU_ACCOUNT,
+                        qos=DEBUG_QOS,
+                    ),
+                    worker_init=GPU_WORKER_INIT,
+                    launcher=SingleNodeLauncher(),
+                    walltime="1:00:00",
+                    cmd_timeout=30,
+                ),
+            ),
+        ]
+    )
+
+
+# GPU4PySCF labels (qm_config.json).
+config_1node = make_config_1node()
+# CPU labels: PySCF (qm_config_cpu.json) or Quantum Espresso (master_config_espresso.json).
+config_1node_cpu_qm = make_config_1node(qm_on_gpu=False)
 
 
 # The --test_builder, --test_qm, --test_ml, and --test_sampler commands use
 # this smaller debug config when parsl_debug_configuration is set in
 # master_config.json.
-config_debug = Config(
-    executors=[
-        HighThroughputExecutor(
-            label="alf_QM_executor",
-            max_workers_per_node=1,
-            provider=SlurmProvider(
-                partition=DEBUG_PARTITION,
-                init_blocks=0,
-                min_blocks=0,
-                max_blocks=1,
-                nodes_per_block=1,
-                scheduler_options=slurm_options(
-                    DEBUG_CPU_RESOURCE_OPTIONS,
-                    account=DEBUG_ACCOUNT,
-                    qos=DEBUG_QOS,
-                ),
-                worker_init=CPU_WORKER_INIT,
-                launcher=SimpleLauncher(),
-                walltime="2:00:00",
-                cmd_timeout=30,
-            ),
-        ),
-        HighThroughputExecutor(
-            label="alf_ML_executor",
-            max_workers_per_node=1,
-            provider=SlurmProvider(
-                partition=DEBUG_PARTITION,
-                init_blocks=0,
-                min_blocks=0,
-                max_blocks=1,
-                nodes_per_block=1,
-                scheduler_options=slurm_options(
-                    DEBUG_GPU_RESOURCE_OPTIONS,
-                    account=GPU_ACCOUNT,
-                    qos=DEBUG_QOS,
-                ),
-                worker_init=GPU_WORKER_INIT,
-                launcher=SingleNodeLauncher(),
-                walltime="1:00:00",
-                cmd_timeout=30,
-            ),
-        ),
-        HighThroughputExecutor(
-            label="alf_sampler_executor",
-            max_workers_per_node=4,
-            provider=SlurmProvider(
-                partition=DEBUG_PARTITION,
-                init_blocks=0,
-                min_blocks=0,
-                max_blocks=1,
-                nodes_per_block=1,
-                scheduler_options=slurm_options(
-                    DEBUG_GPU_RESOURCE_OPTIONS,
-                    account=GPU_ACCOUNT,
-                    qos=DEBUG_QOS,
-                ),
-                worker_init=GPU_WORKER_INIT,
-                launcher=SingleNodeLauncher(),
-                walltime="1:00:00",
-                cmd_timeout=30,
-            ),
-        ),
-    ]
-)
+config_debug = make_config_debug()
+config_debug_cpu_qm = make_config_debug(qm_on_gpu=False)

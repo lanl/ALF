@@ -29,16 +29,18 @@ Two QM configurations are provided:
 
 ``qm_config.json``
    ``"backend": "gpu"`` with ``"df": "gdf"``, for production. It needs GPU4PySCF; see
-   :ref:`qm-interfaces-pyscf`.
+   :ref:`qm-interfaces-pyscf`. ``parsl_configs.config_1node`` runs four QM workers per GPU node, each
+   pinned to one GPU, as GPU4PySCF requires.
 ``qm_config_cpu.json``
    ``"backend": "cpu"`` with ``"df": "multigrid"``, for bring-up without a GPU. Set it as
-   ``QM_config_path`` in ``master_config.json``.
+   ``QM_config_path`` in ``master_config.json``, with ``parsl_configs.config_1node_cpu_qm`` and
+   ``parsl_configs.config_debug_cpu_qm`` as the Parsl configurations, which run QM on CPU nodes.
 
 Both store the ground state as ``energy`` and ``forces``, which the trainer reads, and the shards record
 each box's ``cell``.
 
 To label with Quantum ESPRESSO instead, run with ``master_config_espresso.json``, which uses
-``qm_config_espresso.json`` and keeps its own output directories, so the two labelers' data never mix. Set
+``qm_config_espresso.json`` and the CPU QM Parsl configurations, and keeps its own output directories, so the two labelers' data never mix. Set
 ``pseudo_dir`` and the pseudopotential files for your library; see :ref:`qm-quantum-espresso`. To also store the stress, add ``"stress": ["stress", "system", 1.0]`` to
 ``properties_list``; on the CPU, that needs ``"df": "fftdf"``.
 

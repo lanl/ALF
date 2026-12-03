@@ -47,9 +47,10 @@ active-learning space includes multiple possible cation/anion combinations or
 solvent environments.
 
 The sampler uses HIPPYNN models through ``HIPNN_ASE_load_ensemble``. Unlike the
-simple water example, this sampler config includes temperature and density
-fluctuation ranges, so ALF can explore both thermal and box-size variation
-during MLMD.
+simple water example, this sampler config includes temperature fluctuation ranges,
+so ALF explores thermal variation during MLMD. The builder makes nonperiodic
+clusters, so there is no density schedule: scaling a cluster's coordinates would
+compress its bonds, and ALF refuses ``end_dens`` for a structure with no periodic axis.
 
 The QM task, ``ase_workflow_task``, runs the same ORCA calculation twice, from the same
 geometry. The label is the mean of the two, if both succeed and the energies and every force
@@ -89,7 +90,7 @@ Configuration Files
        shaking.
    * - ``mlmd_config.json``
      - Defines MD time step, maximum time, uncertainty thresholds, temperature
-       and density schedules, trajectory output, and ML calculator options.
+       schedules, trajectory output, and ML calculator options.
    * - ``orca_config.json``
      - Defines ORCA commands and input blocks.
    * - ``hippynn_config.json``

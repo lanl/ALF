@@ -703,3 +703,35 @@ def test_the_large_scale_parsl_template_runs_one_pool_per_node(monkeypatch):
     assert executors["alf_ML_executor"].max_workers_per_node == 1
     assert all("export ALF_THP_DISABLE=1" in executor.provider.worker_init for executor in executors.values())
     monkeypatch.delitem(sys.modules, "parsl_configs", raising=False)
+
+
+def test_no_example_sets_a_density_schedule_for_nonperiodic_clusters():
+    for master in MASTERS:
+        config = read(master)
+        if "builder_config_path" not in config or "sampler_config_path" not in config:
+            continue
+        builder = read(master.parent / config["builder_config_path"])
+        sampler = read(master.parent / config["sampler_config_path"])
+        if builder.get("periodic") is False:
+            assert sampler.get("end_dens") is None, f"{master} samples clusters with a density schedule"
+
+
+def test_the_molten_salt_builder_uses_the_charges_of_the_ions():
+    charges = read(ROOT / "examples" / "molten_salt" / "builder_config.json")["atom_charges"]
+    assert charges == {"F": -1, "Li": 1, "Na": 1, "K": 1, "Cl": -1, "Mg": 2, "Be": 2}
+
+
+def test_periodic_water_pins_each_gpu4pyscf_worker_to_one_gpu(monkeypatch):
+    import importlib
+    monkeypatch.syspath_prepend(str(ROOT / "examples" / "periodic_water"))
+    monkeypatch.delitem(sys.modules, "parsl_configs", raising=False)
+    configs = importlib.import_module("parsl_configs")
+    for name, gpu in (("config_1node", True), ("config_debug", True), ("config_1node_cpu_qm", False),
+                      ("config_debug_cpu_qm", False)):
+        for executor in getattr(configs, name).executors:
+            if "QM" in executor.label:
+                pinned = list(executor.available_accelerators)
+                assert (len(pinned) == executor.max_workers_per_node) if gpu else not pinned, (name, executor.label)
+    assert read(ROOT / "examples" / "periodic_water" / "master_config_espresso.json")["parsl_configuration"] == \
+        "parsl_configs.config_1node_cpu_qm", "Quantum Espresso runs on CPU nodes"
+    monkeypatch.delitem(sys.modules, "parsl_configs", raising=False)

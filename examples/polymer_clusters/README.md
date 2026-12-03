@@ -64,7 +64,7 @@ where `qm_config_teacher_uma.json` looks for them:
 hf auth login
 hf download facebook/UMA checkpoints/uma-s-1p2p1.pt --local-dir teachers
 python -m alframework --master master_config_teacher.json --check_config
-python -m alframework --master master_config_teacher.json --test_builder --builder_count 3 --builder_output_dir preview
+python -m alframework --master master_config_teacher.json --test_builder --builder_count 3 --builder_output_dir preview_teacher
 python -m alframework --master master_config_teacher.json --test_qm
 python -m alframework --master master_config_teacher.json
 ```

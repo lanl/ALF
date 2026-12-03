@@ -474,3 +474,13 @@ def test_a_task_that_skips_its_trajectory_file_leaves_the_shared_config_alone(mo
     module.simple_mlmd_sampling_task.func(MoleculesObject(Atoms("H2", positions=[[0, 0, 0], [0.74, 0, 0]]), "m"),
                                           config, "models/{}", 0, 0)
     assert seen == [None] and config["trajectory_interval"] == 5
+
+
+def test_serial_sampler_refuses_a_density_schedule_for_a_cluster():
+    """Density scaling moves every coordinate, so a cluster's bonds would be compressed."""
+    atoms = Atoms("H2", positions=[[0, 0, 0], [0.74, 0, 0]])
+    models = [FixedCalculator(0.0, np.zeros((2, 3))) for _ in range(2)]
+    config = dict(dt=0.5, maxt=0.001, Ncheck=1, Escut=1.0, Fscut=1.0, distcut=0.5, min_time=0.0,
+                  Tamp=0.0, Tper=1.0, Tsrt=0.0, Tend=0.0, Ramp=0.0, Rper=1.0, Rend=1.0)
+    with pytest.raises(ValueError, match="Set end_dens to null for clusters"):
+        mlmd_sampling(MoleculesObject(atoms, "cluster"), MLMD_calculator(models, well_params=None), **config)

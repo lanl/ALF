@@ -10,6 +10,11 @@ from alframework.tools.annealing import annealing_schedule
 from alframework.tools.config import load_module_from_config
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
 from alframework.tools.velocities import has_fixed_atoms
+
+# A density schedule scales every coordinate. A cluster with no periodic axis has no box to fill, so the scaling would
+# stretch or compress its bonds.
+NONPERIODIC_DENSITY = ('A density schedule (end_dens) scales every coordinate, so on a structure with no periodic '
+                       'axis it would compress or stretch its bonds. Set end_dens to null for clusters.')
 from alframework.ml_interfaces.ensemble_inference import atomic_uncertainty_arrays
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.config import build_input_dict
@@ -84,6 +89,8 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
                              or metadata.get('vacuum_axes') or has_fixed_atoms(ase_atoms)):
         raise ValueError('Sampling slabs, nanotubes, quantum dots or structures with fixed atoms (FixAtoms or FixCartesian) requires a fixed cell. '
                          'Set end_dens to null.')
+    if Rend is not None and not ase_atoms.pbc.any():
+        raise ValueError(NONPERIODIC_DENSITY)
     selected_sources = settings.get("selected_force_signals", ())
     force_atom_indices = resolve_force_atom_indices(settings.get("force_atoms"), ase_atoms,
                                                     molecule_object.get_moleculeid())

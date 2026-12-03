@@ -54,6 +54,7 @@ from alframework.samplers.acquisition import (acquisition_settings, assess_frame
 from alframework.samplers.engines.ase import (ASEEngine, OBSERVED_PROPERTIES, _PredictedMember,
                                              _StateMeanCalculator, has_fixed_atoms)
 from alframework.samplers.engines.factory import make_engine
+from alframework.samplers.mlmd_sampling import NONPERIODIC_DENSITY
 from alframework.tools.gap_seeking import adjacent_pairs, gap_seeking_settings, select_trigger
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.molecules import MoleculesObject
@@ -741,6 +742,8 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
                 or fixed):
             raise ValueError('Sampling slabs, nanotubes, quantum dots or structures with fixed atoms (FixAtoms or '
                              'FixCartesian) requires a fixed cell. Set end_dens to null.')
+        if sampler_config.get('end_dens') is not None and not atoms.pbc.any():
+            raise ValueError(NONPERIODIC_DENSITY)
         if fixed and sampler_config.get('translate_to_center', False):
             raise ValueError('Sampling with fixed atoms (FixAtoms or FixCartesian) requires translate_to_center=false.')
         seed = trajectory_seed(molecule.get_moleculeid(), sampler_config.get('random_seed'))

@@ -7,7 +7,7 @@ Starting configurations for two builders, to preview structures and to adapt for
 | [`nanotube_builder.json`](nanotube_builder.json) | `alframework.builders.nanotube_builder.nanotube_builder_task` | Periodic carbon nanotubes of four chiralities, 8–15 Å repeats, 12 Å of vacuum around each |
 | [`nanotube_builder_finite.json`](nanotube_builder_finite.json) | `alframework.builders.nanotube_builder.nanotube_builder_task` | Finite boron nitride tubes, 8–12 Å long, with hydrogen on every bond the cut breaks |
 | [`polymer_builder.json`](polymer_builder.json) | `alframework.builders.polymer_builder.polymer_builder_task` | Periodic boxes of three or four chains at 0.4–0.5 g/cm³: polyethylene, methyl-capped poly(ethylene oxide), and a random ethylene–propylene copolymer |
-| [`polymer_cluster_builder.json`](polymer_cluster_builder.json) | `alframework.builders.polymer_builder.polymer_builder_task` | Finite clusters of 150, 200 or 300 atoms, whole repeat units capped with hydrogen, cut from boxes of the same three polymers |
+| [`polymer_cluster_builder.json`](polymer_cluster_builder.json) | `alframework.builders.polymer_builder.polymer_builder_task` | Finite clusters of up to 150, 200 or 300 atoms, whole repeat units capped with hydrogen, cut from boxes of the same three polymers |
 
 The [builders guide](../../docs/source/user_guide/builders.rst) explains every setting.
 

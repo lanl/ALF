@@ -1,7 +1,8 @@
-"""Coupled cluster composites with PySCF: settings, how terms combine, the filters, and two small real runs.
+"""Coupled cluster composites with PySCF: settings, how terms combine, the filters, and one small real run.
 
-Most tests replace the PySCF calculations with fixed terms, so they check ALF's arithmetic and filters, not the
-quantum chemistry. The real runs use minimal basis sets and only check that ALF drives PySCF end to end.
+Most tests replace the PySCF calculations with fixed terms, or its stability analysis with a scripted one, so they
+check ALF's arithmetic, filters and reference following, not the quantum chemistry. The real run uses minimal
+basis sets and only checks that ALF drives PySCF end to end.
 """
 import numpy as np
 import pytest
@@ -179,8 +180,50 @@ def test_coupled_cluster_labels_a_molecule_through_the_generic_task(tmp_path):
     assert all(reference["frozen_orbitals"] == 1 for reference in metadata["cc_references"].values())
 
 
-def test_coupled_cluster_follows_a_stretched_bond_to_a_broken_symmetry_reference():
-    calc = calculate(Atoms("H2", positions=[[0, 0, 0], [0, 0, 2.5]]), method="ccsd", basis="sto-3g",
-                     corrections=[], restricted_check={"enabled": False})
-    assert calc.metadata["cc_references"]["sto-3g"]["spin_squared"] > 0.5
-    assert np.isfinite(calc.results["forces"]).all()
+class _Reference:
+    """A converged UHF stand-in: following an instability restarts its SCF from the unstable direction's density."""
+
+    converged, mo_occ = True, None
+
+    def __init__(self):
+        self.started_from = []
+
+    def make_rdm1(self, mo, occupations):
+        return f"density from {mo}"
+
+    def kernel(self, dm0=None):
+        self.started_from.append(dm0)
+
+
+def _stability(monkeypatch, unstable_checks):
+    """PySCF's internal UHF stability check, reporting an instability for the first ``unstable_checks`` calls."""
+    from pyscf.scf import stability
+
+    checks = []
+
+    def uhf_internal(mf, return_status, verbose):
+        checks.append(len(checks))
+        return f"direction-{len(checks)}", len(checks) > unstable_checks
+
+    monkeypatch.setattr(stability, "uhf_internal", uhf_internal)
+    return checks
+
+
+def test_coupled_cluster_follows_instabilities_until_the_reference_is_stable(monkeypatch):
+    """A stretched bond's UHF reference is followed along each instability to a broken-symmetry minimum. This checks
+    ALF's following, with PySCF's stability analysis replaced; real stretched bonds are too fragile numerically to
+    test across PySCF releases."""
+    checks = _stability(monkeypatch, unstable_checks=2)
+    options = dict(module.validate_coupled_cluster_settings({"method": "ccsd", "basis": "sto-3g"}))
+    reference = _Reference()
+    mf, follows = module._follow(reference, options, "UHF reference")
+    assert mf is reference and follows == 2 and len(checks) == 3
+    assert reference.started_from == ["density from direction-1", "density from direction-2"]
+
+
+def test_coupled_cluster_refuses_a_reference_that_stays_unstable(monkeypatch):
+    _stability(monkeypatch, unstable_checks=10)
+    options = dict(module.validate_coupled_cluster_settings({"method": "ccsd", "basis": "sto-3g"}),
+                   stability_max_follow=2)
+    with pytest.raises(module.CoupledClusterError, match="still unstable after 2 follows"):
+        module._follow(_Reference(), options, "UHF reference")

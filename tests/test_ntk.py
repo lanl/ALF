@@ -1295,3 +1295,10 @@ def test_a_posterior_copy_has_its_own_information_matrix(copy_of):
     other = original.with_ridge(1e-2) if copy_of == "with_ridge" else original.to()
     other.add(torch.ones(1, 3, dtype=torch.float64), 1.0, "energy")
     torch.testing.assert_close(original.information, before)
+
+
+def test_only_an_energy_only_evaluator_of_one_state_reports_the_energy_ntk_row():
+    """adaptive_ntk refuses an evaluator that does not report ``energy_ntk``; the ground-state loaders fit on forces."""
+    from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator
+
+    assert GroundStateNTKPackedEvaluator.reports_energy_ntk is False

@@ -545,5 +545,3 @@ def test_adaptive_ntk_refuses_an_evaluator_whose_basis_is_fitted_on_forces():
     with pytest.raises(ValueError, match="needs an energy-only basis.*load_mace_ntk"):
         sample_trajectories([MoleculesObject(WATER.copy(), "mol-0000-0000000000")], ForceFitted(), config,
                             device="cpu")
-    from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator
-    assert GroundStateNTKPackedEvaluator.reports_energy_ntk is False

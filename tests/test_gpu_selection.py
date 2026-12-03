@@ -353,3 +353,17 @@ def test_use_device_makes_only_indexed_cuda_devices_current(monkeypatch):
         assert use_device(device) == device
     assert current == []
     assert use_device("cuda:3") == "cuda:3" and current == ["cuda:3"]
+
+
+@pytest.mark.parametrize("cuda", ["12.4", None], ids=["cuda_build", "cpu_build"])
+def test_an_amd_node_without_a_rocm_torch_is_an_error_not_the_cpu(monkeypatch, cuda):
+    import alframework.tools.gpu as gpu
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: False, device_count=lambda: 0),
+        version=SimpleNamespace(hip=None, cuda=cuda)))
+    exists = os.path.exists
+    monkeypatch.setattr(gpu.os.path, "exists", lambda path: path == gpu.AMD_GPU_DRIVER or exists(path))
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    monkeypatch.setenv("ROCR_VISIBLE_DEVICES", "3")
+    with pytest.raises(RuntimeError, match="no AMD GPU support"):
+        sampling_device({}, 4)

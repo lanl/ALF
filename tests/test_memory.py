@@ -74,3 +74,21 @@ def test_requested_setting_reaches_a_child_process():
     if not out:
         pytest.skip('this kernel does not report THP_enabled')
     assert out.split()[-1] == '0'
+
+
+@pytest.mark.parametrize("value", ["false", "no", "FALSE", " 0 "])
+def test_a_flag_written_as_false_leaves_huge_pages_on(libc, monkeypatch, value):
+    from alframework.tools.task_timeline import timed
+
+    @timed('QM')
+    def task():
+        return True
+
+    assert memory.disable_transparent_huge_pages_if_requested({memory.THP_VARIABLE: value}) is False
+    monkeypatch.setenv(memory.THP_VARIABLE, value)
+    assert task() and libc.calls == []
+
+
+def test_an_unrecognized_flag_is_an_error():
+    with pytest.raises(ValueError, match="ALF_THP_DISABLE must be 1 or 0"):
+        memory.disable_transparent_huge_pages_if_requested({memory.THP_VARIABLE: 'maybe'})

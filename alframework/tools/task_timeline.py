@@ -126,7 +126,7 @@ def timed(stage):
     def decorator(function):
         @functools.wraps(function)
         def wrapper(*args, **kwargs):
-            if os.environ.get(HUGE_PAGES_ENV, '') not in ('', '0'):
+            if os.environ.get(HUGE_PAGES_ENV):  # The memory module reads its value (false and no are off).
                 from alframework.tools.memory import disable_transparent_huge_pages_if_requested
                 disable_transparent_huge_pages_if_requested()
             directory = os.environ.get(ENV)

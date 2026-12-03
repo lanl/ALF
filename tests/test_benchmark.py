@@ -110,3 +110,29 @@ def test_benchmark_reads_a_sized_run_as_its_coordinator_would(tmp_path, monkeypa
     run = read_run(example)
     assert (run["sampler_batch"], run["parallel_samplers"]) == (256, 16 * 256)
     assert (run["members"], run["gpus_per_member"]) == (8, 4)
+
+
+def test_sampling_throughput_is_the_total_over_every_sampler_gpu():
+    records = [_sample("hipnn64", 64, 0.07)]
+    suggestion = recommend.sampling_suggestions(records, memory_gib=40, sampler_gpus=8)["hipnn64"]
+    assert suggestion["structures_per_second_per_gpu"] == pytest.approx(64 / 0.07)
+    assert suggestion["structures_per_second"] == pytest.approx(8 * 64 / 0.07)
+
+
+def test_gpus_per_member_also_divides_the_runs_other_batch_totals():
+    fitting = {32: {}}
+    assert recommend.gpus_for_batch(64, fitting) == 2
+    assert recommend.gpus_for_batch(64, fitting, totals=[65]) is None, "an eval batch of 65 can't split over 2 GPUs"
+    assert recommend.gpus_for_batch(64, fitting, totals=[96, None]) == 2, "an unset total isn't checked"
+
+
+def test_benchmark_explains_a_run_it_cannot_measure(tmp_path):
+    from alframework.benchmark.__main__ import parse, read_run
+
+    (tmp_path / "master_config.json").write_text(json.dumps(dict(ML_config_path="ml.json",
+                                                                 ML_task="mace_fine_tuning_task")))
+    (tmp_path / "ml.json").write_text(json.dumps(dict(fine_tune={"n_models": 2})))
+    with pytest.raises(ValueError, match="measures HIPPYNN networks, not MACE or UMA"):
+        read_run(tmp_path)
+    with pytest.raises(SystemExit):
+        parse(["--profiles", "run"])

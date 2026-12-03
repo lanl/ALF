@@ -64,13 +64,15 @@ The benchmark prints its measurements, then suggested settings, and writes every
 
 ``gpus_per_member``
    With ``--run-dir``, when the run's batch size doesn't fit on one GPU, the fewest GPUs that split it
-   into shares that did fit. See :ref:`ml-multigpu-members`. This is an estimate: GPUs also spend time
+   into shares that did fit, and that also divide the run's ``eval_batch_size`` and the scheduler's
+   ``max_batch_size``, as training requires. See :ref:`ml-multigpu-members`. This is an estimate: GPUs also spend time
    exchanging gradients, which a single-GPU measurement can't show.
 
 Trajectories per sampler GPU
    The smallest number whose throughput is within 10% of the best that fits, as
    ``"batching": {"batch_size": ...}``, and ``parallel_samplers`` for the sampler GPUs
-   (``--sampler-gpus``, by default the GPUs visible). See :doc:`batching`.
+   (``--sampler-gpus``, by default the GPUs visible). The MD steps per second it prints are the total
+   over those GPUs. See :doc:`batching`.
 
 What It Doesn't Measure
 -----------------------

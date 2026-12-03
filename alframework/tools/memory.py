@@ -65,12 +65,26 @@ def disable_transparent_huge_pages(reason=THP_VARIABLE):
     return True
 
 
-def disable_transparent_huge_pages_if_requested(environ=None):
-    """With ``ALF_THP_DISABLE=1`` in the environment, :func:`disable_transparent_huge_pages`. Every ALF task
-    applies this when it starts (``task_timeline.timed``), so set it in the workers' ``worker_init``, for example
-    with ``worker_setup(disable_huge_pages=True)``. Returns whether it was applied."""
+FLAG_OFF = ('', '0', 'false', 'no')
+FLAG_ON = ('1', 'true', 'yes')
+
+
+def environment_flag(name, environ=None):
+    """An on/off environment variable: unset, ``0``, ``false`` or ``no`` is off, and ``1``, ``true`` or ``yes``
+    is on, in any case; anything else raises ``ValueError``."""
     environ = os.environ if environ is None else environ
-    if environ.get(THP_VARIABLE, '') in ('', '0'):
+    value = environ.get(name, '').strip().lower()
+    if value not in FLAG_OFF + FLAG_ON:
+        raise ValueError(f'{name} must be 1 or 0, not {value!r}')
+    return value in FLAG_ON
+
+
+def disable_transparent_huge_pages_if_requested(environ=None):
+    """With ``ALF_THP_DISABLE`` on in the environment (:func:`environment_flag`),
+    :func:`disable_transparent_huge_pages`. Every ALF task applies this when it starts (``task_timeline.timed``), so
+    set it in the workers' ``worker_init``, for example with ``worker_setup(disable_huge_pages=True)``. Returns
+    whether it was applied."""
+    if not environment_flag(THP_VARIABLE, environ):
         return False
     return disable_transparent_huge_pages()
 

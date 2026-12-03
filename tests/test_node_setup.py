@@ -195,3 +195,18 @@ def test_single_node_lines_are_unchanged_by_the_multinode_option(tmp_path):
     assert worker_setup(all_nodes=True) == ([], None), "nothing to run on the nodes"
     lines, _ = worker_setup(archive, all_nodes="mpiexec -ppn 1")
     assert any(line.startswith('mpiexec -ppn 1 bash -c "$ALF_NODE_SCRIPT"') for line in lines)
+
+
+def test_the_all_nodes_step_runs_one_task_per_node_whatever_the_job_asked_for():
+    """srun takes SLURM_NTASKS from the job unless --ntasks is given."""
+    from alframework.tools.worker_setup import ALL_NODES_COMMAND
+    assert '--ntasks="${SLURM_JOB_NUM_NODES:-1}"' in ALL_NODES_COMMAND
+    assert "--ntasks-per-node=1" in ALL_NODES_COMMAND
+
+
+def test_the_bundled_slurm_options_are_well_formed():
+    import re
+    from pathlib import Path
+    import alframework.parsl_resource_configs as configs
+    for path in Path(configs.__file__).parent.glob("*.py"):
+        assert not re.search(r"(?<!-)---\w", path.read_text()), f"{path.name} has an option with three dashes"

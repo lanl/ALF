@@ -121,13 +121,17 @@ def sampling_device(sampler_config, gpus_per_node=None):
     else:
         count = torch.cuda.device_count() if torch.cuda.is_available() else 0
         version = getattr(torch, 'version', None)
-        amd = bool(getattr(version, 'hip', None))
-        gpu_build = amd or bool(getattr(version, 'cuda', None))
+        hip = bool(getattr(version, 'hip', None))
+        # An AMD node is AMD whatever PyTorch build is installed: a CUDA or CPU-only build there sees no GPU, and
+        # the GPUs Parsl assigned are in ROCR_VISIBLE_DEVICES.
+        amd = hip or os.path.exists(AMD_GPU_DRIVER)
+        gpu_build = hip if amd else bool(getattr(version, 'cuda', None))
     if requested is None and count == 0:
         assigned = _assigned_masks(amd=amd)
         if assigned:
             # Falling back to the CPU here would quietly run GPU work orders of magnitude slower.
-            reason = ('This PyTorch build has no GPU support.' if not gpu_build else
+            reason = (('This PyTorch build has no AMD GPU support (it is a CUDA or CPU-only build).' if amd else
+                       'This PyTorch build has no GPU support.') if not gpu_build else
                       'On AMD GPUs this happens when CUDA_VISIBLE_DEVICES repeats ROCR_VISIBLE_DEVICES (as '
                       'Parsl\'s available_accelerators sets them) and the GPU runtime started before '
                       'alframework was imported.')

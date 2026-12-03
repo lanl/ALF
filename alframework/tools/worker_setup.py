@@ -65,7 +65,9 @@ def worker_setup(env_tarball=None, node_dir=None, local_caches=False, cupy_cache
 
 
 # One task on each node of the current Slurm allocation, alongside any other step.
-ALL_NODES_COMMAND = 'srun --nodes="${SLURM_JOB_NUM_NODES:-1}" --ntasks-per-node=1 --overlap'
+# --ntasks is given, so srun doesn't take the job's SLURM_NTASKS.
+ALL_NODES_COMMAND = ('srun --nodes="${SLURM_JOB_NUM_NODES:-1}" --ntasks="${SLURM_JOB_NUM_NODES:-1}" '
+                     '--ntasks-per-node=1 --overlap')
 
 
 def _setup_lines(env_tarball, node_dir, local_caches, cupy_cache, env_python):
@@ -125,13 +127,9 @@ def setup_from_environment(role_prefix, environ=None, all_nodes=False):
     ``ALF_ENV_PYTHON``, ``ALF_NODE_LOCAL_DIR``, ``ALF_NODE_LOCAL_CACHES``, ``ALF_CUPY_CACHE_DIR``, and
     ``ALF_THP_DISABLE``. ``environ`` defaults to the current process environment.
     ``all_nodes`` is passed to ``worker_setup``, for multi-node blocks."""
+    from alframework.tools.memory import environment_flag
     environ = os.environ if environ is None else environ
-    flags = {}
-    for name in ('ALF_NODE_LOCAL_CACHES', 'ALF_THP_DISABLE'):
-        value = environ.get(name, '').strip().lower()
-        if value not in {'', '0', 'false', 'no', '1', 'true', 'yes'}:
-            raise ValueError(f'{name} must be 1 or 0, not {value!r}')
-        flags[name] = value in {'1', 'true', 'yes'}
+    flags = {name: environment_flag(name, environ) for name in ('ALF_NODE_LOCAL_CACHES', 'ALF_THP_DISABLE')}
     return worker_setup(environ.get(role_prefix + '_ENV_TARBALL') or environ.get('ALF_ENV_TARBALL') or None,
                         environ.get('ALF_NODE_LOCAL_DIR') or None, flags['ALF_NODE_LOCAL_CACHES'],
                         environ.get('ALF_CUPY_CACHE_DIR') or None, environ.get('ALF_ENV_PYTHON') or 'bin/python',

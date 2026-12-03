@@ -61,12 +61,17 @@ def read_run(run_dir):
         print(f'Note: reading {run_dir} as written, without its scaling and sizing blocks: {error}', flush=True)
         configs = load_workflow_configs(run_dir / 'master_config.json', base=run_dir, required=False)
     master, ml, sampler = configs.master, configs.ML, configs.sampler
+    if 'network_params' not in ml:
+        raise ValueError(f'{run_dir} trains with {master.get("ML_task")}, whose ML configuration has no network_params: '
+                         'the benchmark measures HIPPYNN networks, not MACE or UMA fine-tuning.')
     states = sum(1 for key in master.get('properties_list', {}) if re.fullmatch(r'E\d+', key)) or 1
     controller = ml.get('controller_options') or {}
     reference = run_dir / 'reference.xyz'
     return dict(network=dict(network_choice=int(ml.get('network_choice', 0)), network_params=ml['network_params']),
                 states=states, members=int(ml.get('n_models', 4)),
                 batch_size=ml.get('batch_size', controller.get('batch_size')),
+                eval_batch_size=ml.get('eval_batch_size', controller.get('eval_batch_size')),
+                max_batch_size=(ml.get('scheduler_options') or {}).get('max_batch_size'),
                 gpus_per_member=ml.get('gpus_per_member', 1),
                 sampler_batch=(sampler.get('batching') or {}).get('batch_size'),
                 parallel_samplers=master.get('parallel_samplers'),
@@ -98,7 +103,10 @@ def parse(argv=None):
     parser.add_argument('--only', choices=['training', 'sampling'])
     parser.add_argument('--output', type=Path, default=Path('gpu_sizing.json'))
     parser.add_argument('--case', help=argparse.SUPPRESS)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if 'run' in (args.profiles or ()) and not args.run_dir:
+        parser.error('profile run measures the run directory\'s own network, so it needs --run-dir.')
+    return args
 
 
 def run_in_process(case):
@@ -190,7 +198,9 @@ def report(records, args, memory, visible, run):
                 r['result']] for r in sampling])
     train = recommend.training_suggestions(records, memory_gib=memory, memory_fraction=args.memory_fraction,
                                            train_rows=args.train_rows, epochs=args.epochs,
-                                           walltime_hours=args.walltime_hours, run_batch=(run or {}).get('batch_size'))
+                                           walltime_hours=args.walltime_hours, run_batch=(run or {}).get('batch_size'),
+                                           run_totals=[(run or {}).get('eval_batch_size'),
+                                                       (run or {}).get('max_batch_size')])
     sample = recommend.sampling_suggestions(records, memory_gib=memory, memory_fraction=args.memory_fraction,
                                             sampler_gpus=args.sampler_gpus or visible or 1)
     print('\nSuggestions' + ('' if memory else ' (from CPU timings, so only a check of the script)'))

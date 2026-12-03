@@ -140,7 +140,7 @@ config_standard = Config(
 
                 # string to prepend to #SBATCH blocks in the submit
                 #scheduler_options='#SBATCH --qos=debug',
-                scheduler_options='#SBATCH --nodes=1 -p gpu --qos=standby ---time-min=00:10:00',
+                scheduler_options='#SBATCH --nodes=1 -p gpu --qos=standby --time-min=00:10:00',
 
                 # Command to be run before starting a worker
                 #worker_init=
@@ -250,7 +250,7 @@ config_gpu = Config(
                 #workers_per_node=1,
 
                 # string to prepend to #SBATCH blocks in the submit
-                scheduler_options='#SBATCH --ntasks-per-node=32 --nodes=4 --qos=standby ---time-min=01:00:00',
+                scheduler_options='#SBATCH --ntasks-per-node=32 --nodes=4 --qos=standby --time-min=01:00:00',
 
                 # Command to be run before starting a worker
                 #worker_init=

@@ -309,7 +309,8 @@ places, each off unless set:
 
 - **The coordinator:** ``"disable_transparent_huge_pages": true`` in the master configuration. The
   coordinator opts out when it starts, before Parsl does, so Parsl's interchanges inherit it.
-- **The workers:** ``ALF_THP_DISABLE=1`` in their environment, for example with
+- **The workers:** ``ALF_THP_DISABLE=1`` in their environment (``true`` and ``yes`` also turn it on;
+  ``0``, ``false`` and ``no`` leave it off), for example with
   ``worker_setup(disable_huge_pages=True)`` in the Parsl configuration's ``worker_init``, or
   ``ALF_THP_DISABLE=1`` where the CPP and AcAc templates read their settings. Every ALF builder, sampler, QM
   and ML task then opts out its worker when it starts, and everything the task starts inherits it, including

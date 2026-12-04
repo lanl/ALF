@@ -230,10 +230,45 @@ ALF refuses commands that set up or run the simulation itself: ``run``, ``rerun`
 ``units``, ``atom_style``, ``boundary``, ``read_data``, ``read_restart``, ``create_box``, ``create_atoms``,
 ``delete_atoms``, ``change_box``, ``pair_style`` and ``pair_coeff``. It also refuses fixes that change the box
 (such as ``npt``, ``nph``, ``deform``, ``box/relax`` and ``press/berendsen``), since only ALF's density schedule
-changes the cell, and fixes that integrate the atoms (such as ``nve``, ``nvt`` and ``rigid``), since ALF already
-does. To use another thermostat, set ``friction_per_fs: 0``, so that ALF integrates at constant energy, and add one
-that doesn't integrate the atoms itself, such as ``fix temp/csvr``, ``fix temp/berendsen`` or ``fix langevin``, as
-a command that reads ``v_alf_temperature``.
+changes the cell, and fixes that integrate the atoms (such as ``nve``, ``nvt``, ``nvk`` and ``rigid``), since ALF
+already does. Fixes that add or remove atoms, such as ``deposit``, ``evaporate`` and ``gcmc``, pass that check but
+fail the trajectory at its next frame, since every frame needs the same atoms.
+
+Other fixes run as commands, for example:
+
+* Biases and enhanced sampling: ``fix colvars``, ``fix plumed``, ``fix spring``, ``fix restrain``,
+  ``fix addforce``.
+* Fields and walls: ``fix efield`` (see `Per-Atom Outputs`_ for the model's charges), ``fix wall/*``.
+* Output: ``fix ave/time``, ``fix ave/atom``, ``fix print``, and computes, dumps and variables.
+
+Each needs its package in the LAMMPS build. With KOKKOS on a GPU, a fix without a KOKKOS version still runs, but
+LAMMPS copies the atoms' data to the CPU and back for it at each step, which slows the dynamics.
+
+**Thermostats.** ALF's own thermostat is Langevin dynamics at the scheduled temperature (``friction_per_fs``), as in
+the other engines. To use another, set ``friction_per_fs: 0``, so that ALF integrates at constant energy, and add a
+thermostat that only changes the velocities. Give it ``v_alf_temperature`` as its start temperature, so that it
+follows ALF's temperature schedule (LAMMPS then ignores the stop temperature, which must still be a number), and
+apply it to ``alf_mobile``, so that atoms held by ``FixAtoms`` stay in place:
+
+* ``fix temp/csvr``, stochastic velocity rescaling, samples the canonical ensemble with smaller changes to the
+  dynamics than Langevin. It is the closest replacement for Nosé-Hoover, which LAMMPS provides only as an
+  integrator (``fix nvt``).
+* ``fix temp/rescale`` every step holds the kinetic energy at the target, which is close to constant
+  kinetic-energy dynamics. ``fix nvk`` integrates its own equations of motion, so it isn't available.
+* ``fix temp/berendsen`` relaxes the temperature smoothly, but doesn't sample the canonical ensemble.
+
+.. code-block:: json
+
+   {
+     "driver": {"strategy": "single", "engine": "lammps"},
+     "friction_per_fs": 0,
+     "lammps": {
+       "commands": ["fix csvr alf_mobile temp/csvr v_alf_temperature 0.0 0.1 ${alf_seed}"]
+     }
+   }
+
+Here ``0.1`` is the damping time in ps, in LAMMPS's ``metal`` units. For constant kinetic energy, the command is
+``fix iso alf_mobile temp/rescale 1 v_alf_temperature 0.0 0.0 1.0``.
 
 Metadynamics with colvars, reading ``colvars.inp`` from the directory the sampler worker runs in:
 
@@ -363,6 +398,10 @@ Troubleshooting
 
 ``A LAMMPS command changed the periodic box``
    A command changed the cell during the dynamics. Only the density schedule (``end_dens``) changes it.
+
+``LAMMPS lost atoms during dynamics``
+   A command added or removed atoms, such as ``fix deposit`` or ``fix evaporate``. Every frame needs the atoms
+   the trajectory started with.
 
 ``The LAMMPS worker didn't connect`` or ``exited before connecting``
    LAMMPS, or its MPI launcher, didn't start. Under MPI, check that the launcher in ``PARSL_MPI_PREFIX`` runs in the

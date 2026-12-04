@@ -36,20 +36,19 @@ class PackedState:
 
 import numpy as np
 from ase import units
-from ase.constraints import FixAtoms, FixCom
+from ase.constraints import FixCom
 from ase.io.trajectory import Trajectory
 
 from alframework.ml_interfaces.ensemble_inference import (ASEEnsembleEvaluator, add_observed_uncertainty,
                                                           atomic_uncertainty_batch, batched_uncertainty_observations,
                                                           merge_uncertainty_observations)
 from alframework.tools.geometry import batched_minimum_distances, minimum_distance
+from alframework.samplers.engines import biases
 from alframework.tools.gap_seeking import gap_seeking_energy_forces
-from alframework.tools.velocities import has_fixed_atoms
+from alframework.tools.velocities import has_fixed_atoms, require_fix_atoms_only
 
 KB_EV_PER_K = 8.617333262145e-5
 logger = logging.getLogger(__name__)
-CALCULATOR_OPTIONS = ("well_params", "udd_bias_weight", "udd_bias_eps", "debug_print")
-WELL_PARAMS = ("r_start", "force", "origin", "zero_properties", "mass_weighted")
 
 
 class ASECalculatorBatch:
@@ -96,12 +95,8 @@ class PackedMLMDEngine:
             raise ValueError(f"{self.engine_name} batches must share one periodic boundary condition.")
         self._constraints = [list(atoms.constraints) for atoms in self._atoms]
         fixed_masks = []
-        for atoms, constraints in zip(self._atoms, self._constraints):
-            fixed = np.zeros(len(atoms), dtype=bool)
-            for constraint in constraints:
-                if not isinstance(constraint, FixAtoms):
-                    raise NotImplementedError(f"The {self.engine_name} engine only supports ASE FixAtoms constraints.")
-                fixed[constraint.get_indices()] = True
+        for atoms in self._atoms:
+            fixed = require_fix_atoms_only(atoms, self.engine_name)
             if fixed.all():
                 raise ValueError("Packed dynamics requires at least one mobile atom per trajectory.")
             fixed_masks.append(fixed)
@@ -110,7 +105,7 @@ class PackedMLMDEngine:
         for atoms, enabled in zip(self._atoms, remove_com):
             if enabled:
                 atoms.set_constraint(FixCom())
-        self._options = _calculator_options(calculator_options)
+        self._options = biases.calculator_options(calculator_options, self.engine_name)
         self._rngs = list(rngs)
         self._temperatures = [float(value) for value in temperatures_K]
         self._dt = float(dt) * units.fs
@@ -244,13 +239,9 @@ class PackedMLMDEngine:
             energy, force = energy + well_energy, force + well_force
         weight = self._options["udd_bias_weight"]
         if weight is not None:
-            spread = energies.std(0, unbiased=False)
-            deviations = energies - energies.mean(0)
-            bias = (deviations[:, state.system_idx, None] * (forces - forces.mean(0))).sum(0)
-            scale = torch.where(spread > self._options["udd_bias_eps"], weight / (self.n_models * spread),
-                                torch.zeros_like(spread))
-            energy = energy + weight * spread
-            force = force + bias * scale[state.system_idx, None]
+            coefficients, energy_bias = biases.udd_coefficients(energies, weight, self._options["udd_bias_eps"])
+            energy = energy + energy_bias
+            force = force + (coefficients[:, state.system_idx, None] * (forces - forces.mean(0))).sum(0)
         state.energy, state.forces = energy, self._project_motion(force)
         bad_atoms = (~torch.isfinite(force)).any(1).to(self.dtype)
         bad = ~torch.isfinite(energy) | (torch.zeros_like(energy).index_add_(0, state.system_idx, bad_atoms) > 0)
@@ -277,17 +268,9 @@ class PackedMLMDEngine:
         self._stale = True
 
     def _well(self, params):
-        torch, state = self._torch, self.state
-        relative = state.positions - torch.as_tensor(params.get("origin", [0, 0, 0]), dtype=self.dtype,
-                                                     device=self.device)
-        weights = state.masses if params.get("mass_weighted", True) else torch.ones_like(state.masses)
-        distance = relative.norm(dim=1)
-        depth = (distance - params["r_start"]).clamp(min=0)
-        outside = depth > 0
-        energy = torch.zeros_like(state.energy).index_add_(0, state.system_idx, weights * depth * params["force"])
-        unit = relative / (distance + 1e-4 * (~outside & (distance - params["r_start"] < 0)))[:, None]
-        force = -(unit * (outside * weights * params["force"])[:, None])
-        return energy, force
+        state = self.state
+        energies, force = biases.well_atom_energies_forces(state.positions, state.masses, params)
+        return self._torch.zeros_like(state.energy).index_add_(0, state.system_idx, energies), force
 
     # -- integration -----------------------------------------------------------------------------
 
@@ -506,18 +489,3 @@ class PackedMLMDEngine:
         for index, (writer, interval) in self._writers.items():
             if index in self._position and self.steps[index] % interval == 0:
                 writer.write(self.atoms(index))
-
-
-def _calculator_options(options):
-    options = dict(options or {})
-    unknown = set(options) - set(CALCULATOR_OPTIONS)
-    if unknown:
-        raise ValueError(f"Unknown MLMD_calculator_options for the packed engine: {sorted(unknown)}.")
-    well = options.get("well_params")
-    if well is not None:
-        unknown = set(well) - set(WELL_PARAMS)
-        if unknown:
-            raise ValueError(f"Unknown well_params: {sorted(unknown)}.")
-    return {"well_params": None if well is None else dict(well),
-            "udd_bias_weight": options.get("udd_bias_weight"),
-            "udd_bias_eps": float(options.get("udd_bias_eps", 1e-12))}

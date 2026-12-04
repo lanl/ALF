@@ -112,6 +112,10 @@ The tasks, files and outputs of the run.
      - Parsl resource configuration used for normal runs.
    * - ``parsl_debug_configuration``
      - Optional smaller Parsl configuration used by stage-test commands.
+   * - ``sampler_resource_specification``
+     - Optional. The Parsl resource specification of every builder and sampler task, such as
+       ``{"num_nodes": 1, "num_ranks": 32}``, for a sampler executor in Parsl's MPI mode. See
+       :ref:`parsl-sampler-cores`.
 
 Loop Control
 ~~~~~~~~~~~~

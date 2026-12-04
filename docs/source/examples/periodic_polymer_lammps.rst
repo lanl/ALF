@@ -36,7 +36,8 @@ Two configurations are provided:
    GPU node.
 ``master_config_cpu.json``
    For CPU nodes: two members, and LAMMPS on the CPU (``mlmd_config_cpu.json``), where the energy spread is the
-   vector ``d_energy_std``. ``parsl_configs.config_cpu`` runs everything on CPU nodes.
+   vector ``d_energy_std``. ``parsl_configs.config_cpu`` runs everything on CPU nodes, with four samplers per
+   node that each use a quarter of its cores as threads (``cpu_affinity="block"``).
 
 Both evaluate the members at each check with ALF's own evaluator, so screening and acquisition work as with the
 other engines. The LAMMPS block of the CPU sampler configuration is:

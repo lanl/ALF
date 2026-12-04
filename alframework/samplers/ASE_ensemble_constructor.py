@@ -4,6 +4,8 @@ import sys
 from ase.calculators.calculator import Calculator, all_changes
 from ase.calculators.mixing import Mixer
 
+from alframework.samplers.engines.biases import udd_coefficients, well_atom_energies_forces
+
 class Well_Potential(Calculator):
     """ This calculator applies a restoring force to constrain a series of particles.
 
@@ -52,20 +54,11 @@ class Well_Potential(Calculator):
         """
         Calculator.calculate(self, atoms, properties, system_changes)
         self.atoms = atoms.copy()
-        relative_positions = self.atoms.get_positions() - self.origin[np.newaxis]
-        
-        if self.mass_weighted:
-            mass_vector = self.atoms.get_masses()
-        else:
-            mass_vector = np.ones(len(self.atoms))
-            
-        depth = np.linalg.norm(relative_positions, axis=1) - self.r_start
-        in_potential = depth>0
-        in_hole = depth<0
-        depth[depth<0] = 0
-        unit_vectors = (relative_positions.T / (1e-4*in_hole + np.linalg.norm(relative_positions, axis=1))).T # Unit vectors not perfectly normalized for atoms in the flat piece of well
-        self.results['energy'] = np.sum(mass_vector * depth * self.force)
-        self.results['forces'] = -1*(unit_vectors.T * in_potential * mass_vector * self.force).T
+        energies, forces = well_atom_energies_forces(
+            self.atoms.get_positions(), self.atoms.get_masses(),
+            {'r_start': self.r_start, 'force': self.force, 'origin': self.origin, 'mass_weighted': self.mass_weighted})
+        self.results['energy'] = np.sum(energies)
+        self.results['forces'] = forces
         for current_property in properties:
             if current_property in self.zero_properties:
                 self.results[current_property] = np.array(0)
@@ -165,23 +158,14 @@ class MLMD_calculator(Calculator):
             self._apply_udd_bias()
 
     def _apply_udd_bias(self):
-        energy_stdev = self.results['energy_stdev']
         energy_contributions = np.array(self.results['energy_contributions'][:self.N_models])
         force_contributions = np.array(self.results['forces_contributions'][:self.N_models])
         unbiased_energy = self.results['energy']
         unbiased_forces = self.results['forces'].copy()
 
-        energy_bias = self.udd_bias_weight * energy_stdev
-        if energy_stdev <= self.udd_bias_eps:
-            force_bias = np.zeros_like(unbiased_forces)
-        else:
-            energy_deviations = energy_contributions - np.mean(energy_contributions)
-            force_deviations = force_contributions - np.mean(force_contributions, axis=0)
-            force_bias = self.udd_bias_weight * np.sum(
-                energy_deviations[:, np.newaxis, np.newaxis] * force_deviations,
-                axis=0,
-            ) / (self.N_models * energy_stdev)
-
+        coefficients, energy_bias = udd_coefficients(energy_contributions, self.udd_bias_weight, self.udd_bias_eps)
+        force_bias = np.sum(coefficients[:, np.newaxis, np.newaxis]
+                            * (force_contributions - np.mean(force_contributions, axis=0)), axis=0)
         self.results['unbiased_energy'] = unbiased_energy
         self.results['unbiased_forces'] = unbiased_forces
         self.results['E_en_bias'] = energy_bias

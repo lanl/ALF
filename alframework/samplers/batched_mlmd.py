@@ -59,7 +59,8 @@ from alframework.tools.gap_seeking import adjacent_pairs, gap_seeking_settings, 
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.gpu import sampling_device, use_device
-from alframework.tools.sampler_coordinator import driver_settings, state_settings, resolve_selected_state
+from alframework.tools.sampler_coordinator import (apply_driver_threads, driver_settings, state_settings,
+                                                  resolve_selected_state)
 from alframework.tools.annealing import annealing_schedule
 from alframework.tools.config import load_module_from_config
 from alframework.tools.tasks import alf_task
@@ -770,6 +771,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         if isinstance(gamma, bool) or not np.isfinite(float(gamma)) or float(gamma) < 0:
             raise ValueError('friction_per_fs must be finite and nonnegative')
         friction_options['friction'] = float(gamma) / units.fs
+    apply_driver_threads(sampler_config)
     if engine_class is None:
         engine = make_engine(driver['engine'], *engine_args, device=device, **friction_options)
     else:

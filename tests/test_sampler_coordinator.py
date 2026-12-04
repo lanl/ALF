@@ -184,8 +184,10 @@ def test_driver_settings_are_validated():
     assert driver_settings(dict(lammps, batched_calculator="x.y"))["engine"] == "lammps"  # Observations may batch.
     with pytest.raises(ValueError, match="driver.strategy must be 'single'"):
         driver_settings(dict(lammps, batching={"batch_size": 2}))
-    with pytest.raises(ValueError, match="can't set udd_bias_weight"):
-        driver_settings(dict(lammps, MLMD_calculator_options={"well_params": None, "udd_bias_weight": 0.1}))
+    # Wells and UDD work as in the other engines; unknown options are refused as they are.
+    driver_settings(dict(lammps, MLMD_calculator_options={"well_params": None, "udd_bias_weight": 0.1}))
+    with pytest.raises(ValueError, match="Unknown MLMD_calculator_options for the LAMMPS engine"):
+        driver_settings(dict(lammps, MLMD_calculator_options={"udd_weight": 0.1}))
     with pytest.raises(ValueError, match="Unknown driver"):
         driver_settings({"driver": {"stratgy": "single"}})
 
@@ -519,3 +521,25 @@ def test_a_reload_that_would_strand_a_full_only_batch_is_refused():
     with pytest.raises(ValueError, match="requires parallel_samplers >= batching.batch_size"):
         coordinator.check_reloaded({"parallel_samplers": 3})
     SamplerCoordinator(batched_mlmd.mlmd_trajectories_task, "batched", SAMPLER).check_reloaded({"parallel_samplers": 1})
+
+
+@pytest.mark.parametrize("threads", [0, -2, 1.5, "4", True])
+def test_driver_threads_must_be_a_positive_integer(threads):
+    with pytest.raises(ValueError, match="driver.threads must be a positive integer"):
+        driver_settings({"driver": {"threads": threads}})
+
+
+def test_driver_threads_reach_every_engine_the_same_way():
+    torch = pytest.importorskip("torch")
+    from alframework.tools.sampler_coordinator import apply_driver_threads
+
+    assert driver_settings({})["threads"] is None
+    assert driver_settings({"driver": {"threads": 3}})["threads"] == 3
+    before = torch.get_num_threads()
+    try:
+        apply_driver_threads({})
+        assert torch.get_num_threads() == before
+        apply_driver_threads({"driver": {"threads": 2}})
+        assert torch.get_num_threads() == 2
+    finally:
+        torch.set_num_threads(before)

@@ -7,6 +7,7 @@ torch. Set ALF_TEST_ENGINE_DEVICE to run on a GPU.
 """
 
 import copy
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -29,7 +30,7 @@ from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator  # noq
 from alframework.samplers.batched_mlmd import sample_trajectories  # noqa: E402
 from alframework.tools.molecules import MoleculesObject  # noqa: E402
 from tests.helpers.engines import (  # noqa: E402
-    DEVICE, Tether, engine_class, require_lammps, require_lammps_kokkos_cpu, without_net_force)
+    DEVICE, Tether, engine_class, require_lammps, require_lammps_kokkos_cpu, require_lammps_mpi, without_net_force)
 from tests.helpers.fakes import (
     QuadraticStateEnsemble,
     QuadraticStateMember,
@@ -918,7 +919,9 @@ def lammps_library():
     yield libraries
     if libraries:
         libraries[-1].lammps_kokkos_finalize()
-        libraries[-1].lammps_mpi_finalize()
+        # With an MPI build and mpi4py installed, LAMMPS initializes MPI through mpi4py, which finalizes it at exit.
+        if "mpi4py.MPI" not in sys.modules:
+            libraries[-1].lammps_mpi_finalize()
 
 
 @pytest.mark.parametrize("periodic", [False, True], ids=["molecular", "periodic"])
@@ -1375,5 +1378,142 @@ def test_lammps_reports_atom_output_width_mismatches(atom_output_members, lammps
         with pytest.raises(ValueError, match="d2_scores.*scores.*needs 3.*returned 4"):
             worker.initialize(_lammps_water(True), members, _worker_settings(
                 atom_properties=[("d2_scores", "scores", "mean", 3)]))
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+def _water_lattice(repeats, spacing=3.1):
+    """Waters on a cubic lattice, in a periodic box of ``repeats`` waters a side."""
+    positions = []
+    for index in np.ndindex(*repeats):
+        center = (np.asarray(index) + 0.25) * spacing
+        positions += [center, center + [0.96, 0, 0], center + [-0.24, 0.93, 0]]
+    return Atoms("OH2" * int(np.prod(repeats)), positions=positions, cell=np.asarray(repeats) * spacing, pbc=True)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("options", [None, {"udd_bias_weight": 0.5, "well_params": {"r_start": 2.0, "force": 0.05}}],
+                         ids=["mean", "udd-and-well"])
+def test_lammps_runs_one_trajectory_across_mpi_ranks(trained_periodic_ensemble, monkeypatch, tmp_path, options):
+    """Two ranks (``PARSL_MPI_PREFIX``, as Parsl's MPI mode sets it) follow the same trajectory as one process,
+    including the biases whose energies sum over ranks. On GPUs (ALF_TEST_ENGINE_DEVICE), each rank uses one."""
+    import torch
+
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    if DEVICE != "cpu" and torch.cuda.device_count() < 2:
+        pytest.skip("Two-rank LAMMPS GPU sampling requires two visible GPUs.")
+    launcher = require_lammps_mpi()  # Such as ALF_TEST_MPIEXEC=srun inside an allocation with two GPUs.
+    atoms = _water_lattice((2, 2, 4))
+    trajectories = {}
+    for ranks in (None, 2):
+        if ranks is None:
+            monkeypatch.delenv("PARSL_MPI_PREFIX", raising=False)
+        else:
+            monkeypatch.setenv("PARSL_MPI_PREFIX", f"{launcher} -n {ranks}")
+        models = LammpsEngine.load_models(trained_periodic_ensemble, DEVICE, {"driver": {"threads": 1}})
+        engine = LammpsEngine([atoms.copy()], models, 0.5, [0.0], [np.random.RandomState(0)], options, device=DEVICE,
+                              friction=0)
+        engine.attach_directory(0, tmp_path / f"ranks-{ranks}")
+        try:
+            assert not engine.step([0], 5)
+            trajectories[ranks] = engine.atoms(0).get_positions()
+        finally:
+            engine.close()
+    # On GPUs, each rank runs on its own device, in float32 models with a different summation order.
+    np.testing.assert_allclose(trajectories[2], trajectories[None], atol=1e-6 if DEVICE == "cpu" else 1e-4)
+    log = (tmp_path / "ranks-2" / "log.lammps").read_text()
+    assert "MPI processor grid" in log and "1 by 1 by 1 MPI" not in log  # LAMMPS split the box between ranks.
+
+
+def _triclinic_waters():
+    """Waters in an oblique periodic cell, one O-H pair across a tilted boundary, and the first water fixed."""
+    cell = np.array([[7.0, 0.0, 0.0], [-3.1, 6.6, 0.0], [1.2, 0.9, 7.4]])
+    centers = np.array([[0.3, 0.2, 0.3], [0.7, 0.6, 0.4], [0.2, 0.8, 0.8]]) @ cell
+    positions = np.concatenate([[center, center + [0.96, 0, 0], center + [-0.24, 0.93, 0]] for center in centers])
+    atoms = Atoms("OH2" * 3, positions=positions, cell=cell, pbc=True)
+    atoms.rotate(25, "z", rotate_cell=True)  # Off LAMMPS's axes, so the frame rotation matters.
+    return atoms
+
+
+@pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
+def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(trained_periodic_ensemble, lammps_library,
+                                                                           kokkos):
+    from ase.constraints import FixAtoms
+
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    _require_coupling(kokkos)
+    atoms = _triclinic_waters()
+    atoms.set_velocities(np.random.default_rng(1).normal(scale=0.01, size=(len(atoms), 3)))
+    reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(trained_periodic_ensemble), device=DEVICE))
+    worker = Worker()
+    try:
+        worker.initialize(atoms, LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
+                          _worker_settings(fixed=[0, 1, 2],
+                                           **({"gpu": False, "kokkos": kokkos} if DEVICE == "cpu" else {})))
+        expected = reference.predict([atoms])
+        assert worker.lmp.get_thermo("pe") == pytest.approx(expected["energies"].mean(), abs=1e-4)
+        np.testing.assert_allclose(worker._gather("f"), expected["forces"][0].mean(axis=0), atol=1e-4)
+        positions, velocities = worker.advance(20)
+        np.testing.assert_allclose(positions[:3], atoms.positions[:3], atol=1e-10)
+        np.testing.assert_allclose(velocities[:3], 0.0, atol=1e-10)
+        assert np.abs(positions[3:] - atoms.positions[3:]).max() > 1e-4
+        # Unwrapped positions in ASE's frame: the members agree with LAMMPS at the new frame too (under NVE, LAMMPS's
+        # forces are the model's alone).
+        moved = atoms.copy()
+        moved.set_positions(positions, apply_constraint=False)
+        worker.advance(0)
+        np.testing.assert_allclose(worker._gather("f"), reference.predict([moved])["forces"][0].mean(axis=0),
+                                   atol=1e-4)
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodic_ensemble, lammps_library):
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    atoms = _triclinic_waters()
+    reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(trained_periodic_ensemble), device=DEVICE))
+    worker = Worker()
+    try:
+        worker.initialize(atoms.copy(), LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
+                          _worker_settings())
+        worker.scale_cell(1.08)
+        positions, _ = worker.advance(3)  # The box check accepts ALF's own change.
+        scaled = atoms.copy()
+        scaled.set_cell(atoms.cell.array * 1.08, scale_atoms=True)
+        np.testing.assert_allclose(worker.atoms.cell.array, scaled.cell.array)
+        moved = scaled.copy()
+        moved.set_positions(positions)
+        np.testing.assert_allclose(worker._gather("f"), reference.predict([moved])["forces"][0].mean(axis=0),
+                                   atol=1e-4)
+        assert np.abs(positions - scaled.positions).max() < 0.5  # Scaled with the cell, then moved a little.
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+@pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
+def test_lammps_applies_wells_and_udd_as_the_ase_calculator_does(trained_ensemble, lammps_library, kokkos):
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.biases import calculator_options
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    _require_coupling(kokkos)
+    options = {"udd_bias_weight": 0.5, "well_params": {"r_start": 0.5, "force": 0.2, "origin": [0.3, 0.1, 0.0]}}
+    atoms = _lammps_water(False)
+    calculator = MLMD_calculator(HIPNN_ASE_load_ensemble(str(trained_ensemble), device=DEVICE),
+                                 **{**options, "well_params": dict(options["well_params"])})
+    expected = atoms.copy()
+    expected.calc = calculator
+    worker = Worker()
+    try:
+        worker.initialize(atoms.copy(), LammpsEnsemble.from_directory(trained_ensemble).members,
+                          _worker_settings(bias=calculator_options(options, "LAMMPS"),
+                                           **({"gpu": False, "kokkos": kokkos} if DEVICE == "cpu" else {})))
+        assert worker.lmp.get_thermo("pe") == pytest.approx(expected.get_potential_energy(), abs=1e-4)
+        np.testing.assert_allclose(worker._gather("f"), expected.get_forces(), atol=1e-4)
     finally:
         _close_worker(worker, lammps_library)

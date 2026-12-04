@@ -66,6 +66,17 @@ def has_fixed_atoms(atoms):
     return any(_anchors(constraint) for constraint in atoms.constraints)
 
 
+def require_fix_atoms_only(atoms, engine_name):
+    """The mask of atoms fixed by ASE ``FixAtoms``, the one constraint the TorchSim, ALCHEMI and LAMMPS engines
+    apply; any other constraint is refused."""
+    fixed = np.zeros(len(atoms), dtype=bool)
+    for constraint in atoms.constraints:
+        if not isinstance(constraint, FixAtoms):
+            raise NotImplementedError(f'The {engine_name} engine only supports ASE FixAtoms constraints.')
+        fixed[constraint.get_indices()] = True
+    return fixed
+
+
 def held_kinetic_temperature(atoms):
     """Initial kinetic temperature projected onto the motion allowed by the sampler."""
     fixed = has_fixed_atoms(atoms)

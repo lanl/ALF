@@ -43,11 +43,13 @@ def slurm_options(extra_options="", account=None, qos=None):
     return "\n".join(lines)
 
 
-def slurm_executor(label, partition, resources, account, worker_init, workers_per_node, walltime, launcher):
+def slurm_executor(label, partition, resources, account, worker_init, workers_per_node, walltime, launcher,
+                   cpu_affinity="none"):
     """One ALF executor on Slurm allocations of one node, requested on demand, at most one at a time."""
     return HighThroughputExecutor(
         label=label,
         max_workers_per_node=workers_per_node,
+        cpu_affinity=cpu_affinity,
         provider=SlurmProvider(
             partition=partition,
             init_blocks=0,
@@ -85,8 +87,10 @@ config_cpu = Config(
         vasp_executor(),
         slurm_executor("alf_ML_executor", CPU_PARTITION, CPU_RESOURCE_OPTIONS, CPU_ACCOUNT, CPU_WORKER_INIT, 1,
                        "16:00:00", SingleNodeLauncher()),
-        # Each LAMMPS sampler runs on one CPU core.
-        slurm_executor("alf_sampler_executor", CPU_PARTITION, CPU_RESOURCE_OPTIONS, CPU_ACCOUNT, CPU_WORKER_INIT, 16,
-                       "4:00:00", SingleNodeLauncher()),
+        # Four LAMMPS samplers per node, each with a quarter of its cores as threads (cpu_affinity "block" sets
+        # each worker's OMP_NUM_THREADS). For one trajectory over many MPI ranks, see "Cores, Threads And MPI" in
+        # the LAMMPS dynamics guide: an MPIExecutor here and sampler_resource_specification in the master config.
+        slurm_executor("alf_sampler_executor", CPU_PARTITION, CPU_RESOURCE_OPTIONS, CPU_ACCOUNT, CPU_WORKER_INIT, 4,
+                       "4:00:00", SingleNodeLauncher(), cpu_affinity="block"),
     ]
 )

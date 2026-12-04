@@ -147,3 +147,58 @@ def test_mliap_ensemble_refuses_members_that_disagree(change, message):
     setattr(second, change, ["O", "H"] if change == "element_types" else 2.5)
     with pytest.raises(ValueError, match=message):
         MLIAPEnsemble([first, second])
+
+
+class OtherRank:
+    """MPI.COMM_WORLD whose allreduce adds another rank's member energies."""
+
+    def __init__(self, energies):
+        self.energies = np.asarray(energies, dtype=float)
+
+    def allreduce(self, value):
+        return value + self.energies
+
+
+@pytest.mark.parametrize("data", [CPUData, KokkosData], ids=["cpu", "kokkos"])
+@pytest.mark.parametrize("comm", [None, OtherRank([4.0, -2.0])], ids=["one-rank", "two-ranks"])
+def test_mliap_ensemble_applies_the_udd_bias_of_the_other_engines(data, comm):
+    from alframework.samplers.engines.biases import udd_coefficients
+
+    data = data()
+    ensemble = MLIAPEnsemble(members(), udd_bias_weight=0.5, udd_bias_eps=1e-12, comm=comm)
+    ensemble.compute_forces(data)
+    local = np.array([3.0, 9.0])  # Each member's energy on this rank.
+    totals = local + (comm.energies if comm is not None else 0.0)
+    coefficients, energy_bias = udd_coefficients(totals, 0.5, 1e-12)
+    member_atoms = np.array([[1.0, 2.0], [3.0, 6.0]])
+    member_pairs = np.array([[[1.0, 0, 0], [0, 1.0, 0]], [[3.0, 0, 0], [0, 3.0, 0]]])
+    expected_atoms = member_atoms.mean(0) + coefficients @ (member_atoms - member_atoms.mean(0))
+    expected_pairs = member_pairs.mean(0) + np.tensordot(coefficients, member_pairs - member_pairs.mean(0), axes=1)
+    eatoms = data.eatoms if isinstance(data, KokkosData) else data.written["eatoms"]
+    energy = data.energy if isinstance(data, KokkosData) else data.written["energy"]
+    np.testing.assert_allclose(np.asarray(eatoms), expected_atoms)
+    assert energy == pytest.approx(expected_atoms.sum())
+    np.testing.assert_allclose(np.asarray(data.written["pair_forces"]), expected_pairs)
+    if comm is None:
+        # On one rank the energy gains the bias weight * sigma, as in the ASE and packed engines.
+        assert energy == pytest.approx(local.mean() + energy_bias)
+    # The reported spread is the members' own.
+    np.testing.assert_allclose(ensemble.atom_property_values["atom_energy_std"].numpy(), [1.0, 2.0])
+
+
+def test_mliap_ensemble_with_no_local_atoms_still_joins_the_udd_sum():
+    class Counting(OtherRank):
+        calls = 0
+
+        def allreduce(self, value):
+            Counting.calls += 1
+            np.testing.assert_array_equal(value, [0.0, 0.0])
+            return value + self.energies
+
+    class Silent(Member):
+        def compute_forces(self, data):
+            pass
+
+    data = CPUData()
+    MLIAPEnsemble([Silent([], []), Silent([], [])], udd_bias_weight=0.5, comm=Counting([1.0, 2.0])).compute_forces(data)
+    assert Counting.calls == 1 and "energy" not in data.written

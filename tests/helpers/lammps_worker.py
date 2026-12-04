@@ -1,6 +1,6 @@
 """A stand-in for the LAMMPS child process of ``driver.engine: lammps``, with known numbers.
 
-It speaks the same pipe protocol as ``alframework.samplers.engines._lammps_worker`` and moves every atom in a straight
+It speaks the same protocol as ``alframework.samplers.engines._lammps_worker`` and moves every atom in a straight
 line at its initial velocity, in LAMMPS ``units metal``, so tests can check the parent's unit conversions, chunking
 and failure handling without LAMMPS. It records each ``advance`` chunk.
 """
@@ -16,7 +16,7 @@ ENERGIES = [[1.0], [3.0]]
 
 
 class FreeFlightWorker:
-    def __init__(self):
+    def __init__(self, comm=None):
         self.lmp = None
         self.chunks = []
 
@@ -42,7 +42,10 @@ class FreeFlightWorker:
     def set_temperature(self, temperature):
         pass
 
+    def scale_cell(self, scalar):
+        self.positions = self.positions * scalar
+
 
 if __name__ == '__main__':
     _lammps_worker.Worker = FreeFlightWorker
-    _lammps_worker.main(int(sys.argv[1]))
+    _lammps_worker.main(sys.argv[1:])

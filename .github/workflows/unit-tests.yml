@@ -108,9 +108,19 @@ jobs:
         run: python -m pytest
 
   # The lammps dynamics engine with HIPPYNN and MACE members. conda-forge's Linux CPU builds of LAMMPS
-  # include Python ML-IAP, so this job installs LAMMPS with micromamba.
+  # include Python ML-IAP, so this job installs LAMMPS with micromamba: once without MPI, and once with MPICH and
+  # mpi4py, for trajectories over several MPI ranks.
   lammps:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mpi: nompi
+            packages: ""
+          - mpi: mpich
+            packages: mpi4py
+    name: lammps (${{ matrix.mpi }})
     defaults:
       run:
         shell: bash -el {0}
@@ -125,7 +135,8 @@ jobs:
           environment-name: alf-lammps
           create-args: >-
             python=3.12
-            lammps=2025.07.22=cpu_py312*nompi*
+            lammps=2025.07.22=cpu_py312*${{ matrix.mpi }}*
+            ${{ matrix.packages }}
           condarc: |
             channels:
               - conda-forge
@@ -154,8 +165,12 @@ jobs:
           instance = lammps(cmdargs=['-log', 'none', '-screen', 'none', '-nocite'])
           assert instance.has_style('pair', 'mliap'), 'This LAMMPS library has no mliap pair style.'
           assert instance.has_style('fix', 'colvars'), 'This LAMMPS library has no COLVARS package.'
+          if '${{ matrix.mpi }}' == 'mpich':
+              import mpi4py.MPI
+              assert instance.has_mpi_support, 'This LAMMPS library has no MPI.'
           instance.close()
           EOF
+          if [ "${{ matrix.mpi }}" = mpich ]; then command -v mpiexec; fi
 
       - name: Run pytest
         run: python -m pytest -k "lammps or mliap"

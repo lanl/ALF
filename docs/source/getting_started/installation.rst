@@ -175,13 +175,17 @@ Other backends are installed separately:
 
   For the methods of :ref:`samplers-lammps`, add the packages they come from, such as
   ``-DPKG_COLVARS=ON`` for ``fix colvars`` or ``-DPKG_PLUMED=ON -DDOWNLOAD_PLUMED=ON`` for ``fix plumed``;
-  conda-forge's package includes both. ALF runs LAMMPS on one process per trajectory, so MPI is optional.
+  conda-forge's package includes both. To run one trajectory over several MPI ranks, build with
+  ``-DBUILD_MPI=ON`` and install ``mpi4py`` for the same MPI library.
   KOKKOS (``-DPKG_KOKKOS=ON``) is needed on GPUs, and on the CPU for MACE models with more than one
   interaction layer. KOKKOS's back end is chosen at build time: for the CPU, add
   ``-DPKG_KOKKOS=ON -DKokkos_ENABLE_OPENMP=ON`` (or ``-DKokkos_ENABLE_SERIAL=ON``) to a separate
   build. For NVIDIA GPUs, also install CuPy
   for your CUDA version, and add ``-DPKG_KOKKOS=ON -DKokkos_ENABLE_CUDA=ON`` and the KOKKOS
-  architecture flag of your GPU, such as ``-DKokkos_ARCH_AMPERE80=ON``.
+  architecture flag of your GPU, such as ``-DKokkos_ARCH_AMPERE80=ON``. For AMD GPUs, install ROCm builds of
+  PyTorch and CuPy, and add ``-DPKG_KOKKOS=ON -DKokkos_ENABLE_HIP=ON``, ``-DCMAKE_CXX_COMPILER=hipcc`` and the
+  architecture flag, such as ``-DKokkos_ARCH_AMD_GFX90A=ON``; :doc:`../user_guide/samplers_lammps` lists a change
+  that the ML-IAP bridge may need for HIP.
 * **ORCA, VASP, and Q-Chem:** install the executables yourself. These and other
   ASE-supported QM engines can also require environment variables,
   pseudopotential paths, and license or module setup.

@@ -367,6 +367,33 @@ and binds one to each worker; see :doc:`../examples/cpp_excited_gpu4pyscf`. It m
 PCI addresses with ``nvidia-smi``, so it works on NVIDIA GPUs only, and ``nvidia-smi`` must be on the
 QM workers' ``PATH``.
 
+.. _parsl-sampler-cores:
+
+Cores For Sampler Tasks
+-----------------------
+
+A sampler task's dynamics use the CPU threads of the worker that runs it: torch's default, which follows
+``OMP_NUM_THREADS``. With ``cpu_affinity="block"``, a ``HighThroughputExecutor`` divides each node's cores between
+its ``max_workers_per_node`` workers and sets ``OMP_NUM_THREADS`` to each worker's share, so that the workers don't
+compete for cores:
+
+.. code-block:: python
+
+   HighThroughputExecutor(
+       label="alf_sampler_executor",
+       max_workers_per_node=4,
+       cpu_affinity="block",
+       provider=provider,
+   )
+
+The sampler setting ``driver.threads`` sets a number instead, in every engine.
+
+The ``lammps`` engine can also run one trajectory over several MPI ranks. Run the sampler executor in Parsl's MPI
+mode, with an ``MPIExecutor``, and set the ranks of each task in the master configuration's
+``sampler_resource_specification``, such as ``{"num_nodes": 1, "num_ranks": 32}``. Parsl gives each task the
+command that launches its ranks, and ALF starts LAMMPS with it. Builders run on the sampler executor too, so they
+take the same specification. See :doc:`samplers_lammps` for when ranks pay off, and an example.
+
 Globus Compute Endpoints
 ------------------------
 

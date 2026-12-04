@@ -125,6 +125,28 @@ def resolve_selected_state(molecule, settings, ordinal=None):
     return state
 
 
+def driver_threads(sampler_config):
+    """``driver.threads``: the CPU threads each trajectory's model evaluation uses, or None (default) for the threads
+    the sampler worker has, which is torch's own default and follows ``OMP_NUM_THREADS``, such as Parsl's
+    ``cpu_affinity`` sets. Every engine reads it the same way."""
+    threads = (sampler_config.get("driver") or {}).get("threads")
+    if threads is not None and (type(threads) is not int or threads < 1):
+        raise ValueError(f"driver.threads must be a positive integer; received {threads!r}.")
+    return threads
+
+
+def apply_driver_threads(sampler_config):
+    """Set torch's threads in this process to ``driver.threads``, when it is set and torch is installed."""
+    threads = driver_threads(sampler_config)
+    if threads is None:
+        return
+    try:
+        import torch
+    except ImportError:
+        return
+    torch.set_num_threads(threads)
+
+
 def driver_settings(sampler_config):
     """Return validated ``driver`` settings for a multi-trajectory sampler.
 
@@ -134,7 +156,7 @@ def driver_settings(sampler_config):
     block = sampler_config.get("driver") or {}
     if not isinstance(block, dict):
         raise ValueError("driver must be a dictionary.")
-    unknown = set(block) - {"strategy", "engine"}
+    unknown = set(block) - {"strategy", "engine", "threads"}
     if unknown:
         raise ValueError(f"Unknown driver settings: {sorted(unknown)}.")
     strategy = block.get("strategy", "batched" if sampler_config.get("batching") is not None else "single")
@@ -162,7 +184,7 @@ def driver_settings(sampler_config):
         raise ValueError("driver.strategy 'batched' requires a sampler 'batching' block.")
     if strategy == "single" and batching is not None:
         raise ValueError("A sampler 'batching' block requires driver.strategy 'batched'.")
-    return {"strategy": strategy, "engine": engine, "batching": batching}
+    return {"strategy": strategy, "engine": engine, "batching": batching, "threads": driver_threads(sampler_config)}
 
 
 class SamplerCoordinator(BatchedSubmitter):

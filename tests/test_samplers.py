@@ -484,3 +484,26 @@ def test_serial_sampler_refuses_a_density_schedule_for_a_cluster():
                   Tamp=0.0, Tper=1.0, Tsrt=0.0, Tend=0.0, Ramp=0.0, Rper=1.0, Rend=1.0)
     with pytest.raises(ValueError, match="Set end_dens to null for clusters"):
         mlmd_sampling(MoleculesObject(atoms, "cluster"), MLMD_calculator(models, well_params=None), **config)
+
+
+def test_dynamics_biases_agree_on_numpy_and_torch():
+    torch = pytest.importorskip("torch")
+    from alframework.samplers.engines.biases import udd_coefficients, well_atom_energies_forces
+
+    rng = np.random.default_rng(0)
+    energies = rng.normal(size=(4, 3))
+    for eps in (1e-12, 10.0):  # A spread below eps turns the force bias off.
+        numpy_result = udd_coefficients(energies, 0.5, eps)
+        torch_result = udd_coefficients(torch.as_tensor(energies), 0.5, eps)
+        for expected, actual in zip(numpy_result, torch_result):
+            np.testing.assert_allclose(actual.numpy(), expected)
+    np.testing.assert_allclose(numpy_result[1], 0.5 * energies.std(0))
+    assert not numpy_result[0].any()
+    positions, masses = rng.normal(scale=3.0, size=(6, 3)), rng.uniform(1.0, 16.0, size=6)
+    params = {"r_start": 2.0, "force": 0.3, "origin": [0.5, 0.0, -0.5]}
+    for mass_weighted in (True, False):
+        params["mass_weighted"] = mass_weighted
+        numpy_result = well_atom_energies_forces(positions, masses, params)
+        torch_result = well_atom_energies_forces(torch.as_tensor(positions), torch.as_tensor(masses), params)
+        for expected, actual in zip(numpy_result, torch_result):
+            np.testing.assert_allclose(actual.numpy(), expected)

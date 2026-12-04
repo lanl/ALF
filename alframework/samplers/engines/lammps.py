@@ -9,42 +9,54 @@ Each ``model-*`` member becomes an ``MLIAPUnified`` object through ``lammps.mlia
 evaluates the members with the sampler's own ``ase_calculator`` or ``batched_calculator``, as the other engines do,
 and at the start it checks that LAMMPS's energy and forces match that evaluator's mean.
 
-LAMMPS runs in a child process for the whole trajectory (``python -m alframework.samplers.engines._lammps_worker``,
-driven over a pipe), started on first use in the trajectory's directory. The LAMMPS library, and KOKKOS and MPI under
-it, can be initialized only once per process, and a crash inside LAMMPS then fails one trajectory instead of the
-sampler worker.
+LAMMPS runs in a child process for the whole trajectory (``python -m alframework.samplers.engines._lammps_worker``),
+started on first use in the trajectory's directory, which connects back over an authenticated socket. The LAMMPS
+library, and KOKKOS and MPI under it, can be initialized only once per process, and a crash inside LAMMPS then fails
+one trajectory instead of the sampler worker. When Parsl's MPI mode gives the sampler task a launcher
+(``PARSL_MPI_PREFIX``), the child runs under it as several MPI ranks, which split the box; rank 0 connects and passes
+each command to the others. The model evaluation, and KOKKOS on the CPU, use the sampler worker's threads (torch's
+default, which follows ``OMP_NUM_THREADS``), or ``driver.threads``.
 
 The sampler's ``lammps`` block opens LAMMPS's own sampling methods to ALF:
 
 - ``commands``: LAMMPS commands run after ALF's setup and before the dynamics, such as metadynamics with
-  ``fix colvars`` or ``fix plumed``, or an applied field with ``fix efield``. They can use the groups ``alf_<element>``
-  and the variables ``alf_temperature`` (the scheduled temperature), ``alf_seed``, ``alf_dt_ps``, ``alf_run_dir`` (the
-  directory the sampler worker runs in) and ``alf_trajectory_dir`` (the trajectory's directory, where LAMMPS runs).
+  ``fix colvars`` or ``fix plumed``, or an applied field with ``fix efield``. They can use the groups
+  ``alf_<element>``, ``alf_fixed`` and ``alf_mobile``, and the variables ``alf_temperature`` (the scheduled
+  temperature), ``alf_seed``, ``alf_dt_ps``, ``alf_run_dir`` (the directory the sampler worker runs in) and
+  ``alf_trajectory_dir`` (the trajectory's directory, where LAMMPS runs).
 - ``atom_properties``: per-atom outputs of the model written into LAMMPS at every force evaluation, mapping ``q``,
   ``d_<name>`` (one value per atom) or ``d2_<name>`` (``columns`` values per atom), custom per-atom properties of
   ``fix property/atom``, to a model output, as ``"charges"`` or ``{"output": "charges", "reduce": "std"}``.
   ``"reduce"`` is ``"mean"`` (default) or ``"std"`` over the members; ``atom_energies`` with ``"std"`` is the
   members' per-atom energy spread.
 
-Scope: ground-state models, finite molecules or fully periodic orthorhombic cells, a fixed cell, no constraints, no
-``MLMD_calculator_options`` bias, and
-``driver.strategy: single``. LAMMPS removes the center-of-mass velocity at the start, and the center of mass then
-stays at rest, as ``FixCom`` keeps it in the other engines. With ``friction_per_fs: 0`` LAMMPS integrates NVE
-(velocity Verlet); otherwise it adds ``fix langevin`` at the scheduled temperature, with ``zero yes`` so that the
-random forces have no net force. The device is the CPU, or one NVIDIA GPU through KOKKOS CUDA. ``lammps.kokkos``
-(default: on for a GPU) also turns on KOKKOS on the CPU, which members whose features of ghost atoms LAMMPS must
-exchange (such as MACE models with several interaction layers) need; it needs a LAMMPS whose KOKKOS back end is
-OpenMP or Serial. On a GPU, ``atom_properties`` take only ``d2_<name>`` arrays, for host-side consumers such as
+Scope: ground-state models, finite molecules or cells periodic along all three axes (of any shape: LAMMPS's
+triclinic box, rotated, with positions, velocities and forces rotated back), and ``driver.strategy: single``. As in
+the other engines, ``FixAtoms`` is the one constraint (its atoms stay in place), the density schedule (``end_dens``)
+scales the cell and the atoms at each check, and ``MLMD_calculator_options`` apply a well (``fix external``) and
+Uncertainty-Driven Dynamics (in :class:`~alframework.ml_interfaces.mliap.MLIAPEnsemble`) with the formulas of
+:mod:`alframework.samplers.engines.biases`. Without fixed atoms, LAMMPS removes the center-of-mass velocity at the
+start, and the center of mass then stays at rest, as ``FixCom`` keeps it in the other engines. With
+``friction_per_fs: 0`` LAMMPS integrates NVE (velocity Verlet); otherwise it adds ``fix langevin`` at the scheduled
+temperature, with ``zero yes`` (without fixed atoms) so that the random forces have no net force. The device is the
+CPU, or one GPU per process through KOKKOS's CUDA (NVIDIA) or HIP (AMD) back end. ``lammps.kokkos`` (default: on for
+a GPU) also turns on KOKKOS on the CPU, which members whose features of ghost atoms LAMMPS must exchange (such as
+MACE models with several interaction layers) need; it needs a LAMMPS whose KOKKOS back end is OpenMP or Serial. On a GPU, ``atom_properties`` take only ``d2_<name>`` arrays, for host-side consumers such as
 atom-style variables and dumps.
 
 ALF works in ASE units (Angstrom, eV, amu, ASE time; ``dt`` in fs); LAMMPS runs in ``units metal`` (ps, Angstrom/ps).
 """
 
+import json
 import os
+import shlex
+import socket
 import subprocess
 import sys
+import tempfile
+import time
 from dataclasses import dataclass, field
-from multiprocessing import Pipe
+from multiprocessing.connection import Connection, answer_challenge, deliver_challenge
 from pathlib import Path
 
 import numpy as np
@@ -52,10 +64,16 @@ from ase import units
 from ase.constraints import FixCom
 from ase.io.trajectory import Trajectory
 
+from alframework.samplers.engines import biases
 from alframework.tools.geometry import minimum_distance
+from alframework.tools.velocities import has_fixed_atoms, require_fix_atoms_only
 
 PICOSECOND = 1000 * units.fs  # One picosecond in ASE time units.
 WORKER_POLL_S = 1.0
+# How long the child, and under MPI its launcher, may take to connect back.
+WORKER_CONNECT_S = 600.0
+# Parsl's MPI mode sets this to the launcher of a task's ranks, such as "srun --ntasks 32 ...".
+MPI_PREFIX = 'PARSL_MPI_PREFIX'
 LAMMPS_SETTINGS = ('commands', 'atom_properties', 'mliap_member', 'kokkos')
 DEFAULT_MLIAP_MEMBER = 'alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member'
 # What evaluates the members at observations when the sampler names neither, matching the default member.
@@ -134,8 +152,8 @@ def lammps_settings(sampler_config):
         if style is None:
             continue
         if style in BOX_FIXES or style.startswith(BOX_FIX_PREFIXES):
-            raise ValueError(f'lammps.commands can\'t use fix {words[3]}: it changes the box, and the LAMMPS engine '
-                             f'keeps a fixed cell.')
+            raise ValueError(f'lammps.commands can\'t use fix {words[3]}: it changes the box, and only ALF\'s '
+                             f'density schedule (end_dens) changes the cell.')
         if style.startswith(INTEGRATING_FIX_PREFIXES):
             raise ValueError(f'lammps.commands can\'t use fix {words[3]}: ALF already integrates the atoms (fix '
                              f'alf_integrate nve). For another thermostat, set friction_per_fs: 0 and add one that '
@@ -194,6 +212,7 @@ class LammpsEnsemble:
     mliap_member: str = DEFAULT_MLIAP_MEMBER
     kokkos: bool | None = None
     observer: dict = field(default_factory=lambda: dict(DEFAULT_OBSERVER))
+    threads: int | None = None
 
     @property
     def n_models(self):
@@ -205,6 +224,8 @@ class LammpsEnsemble:
 
     @classmethod
     def from_directory(cls, directory, sampler_config=None):
+        from alframework.tools.sampler_coordinator import driver_threads
+
         sampler_config = sampler_config or {}
         members = tuple(sorted(path for path in Path(directory).resolve().glob('model-*') if path.is_dir()))
         if not members:
@@ -214,37 +235,53 @@ class LammpsEnsemble:
         if settings['mliap_member'] != DEFAULT_MLIAP_MEMBER and not observer:
             raise ValueError(f"driver.engine 'lammps': {MISSING_OBSERVER}.")
         return cls(members, tuple(settings['commands']), tuple(settings['atom_properties']), settings['mliap_member'],
-                   settings['kokkos'], observer if observer else dict(DEFAULT_OBSERVER))
+                   settings['kokkos'], observer if observer else dict(DEFAULT_OBSERVER), driver_threads(sampler_config))
 
 
 def _observer_settings(sampler_config):
     return {key: sampler_config[key] for key in OBSERVER_SETTINGS if sampler_config.get(key) is not None}
 
 
-def _child_environment(device):
-    """The child's environment, with the assigned CUDA device as its only visible device (or none for the CPU)."""
+def _listening_host(mpi):
+    """Where the child connects back: this node's name under MPI, whose rank 0 can run on another node of the task's
+    allocation, when it resolves; otherwise the loopback address."""
+    if mpi:
+        name = socket.gethostname()
+        try:
+            socket.getaddrinfo(name, None)
+            return name
+        except OSError:
+            pass
+    return '127.0.0.1'
+
+
+def _child_environment(device, mpi=False):
+    """The child's environment, with the assigned CUDA device as its only visible device (or none for the CPU).
+    Under MPI the launcher binds each rank's devices, so the GPU mask stays as it is."""
     env = os.environ.copy()
     if device == 'cpu':
         env['CUDA_VISIBLE_DEVICES'] = ''
         return env
+    if device == 'cuda':
+        device = 'cuda:0'
     prefix, separator, ordinal = device.partition(':')
     if prefix != 'cuda' or not separator or not ordinal.isascii() or not ordinal.isdecimal():
-        raise ValueError(f'driver.engine lammps needs "cpu" or a resolved CUDA device such as "cuda:0", received '
+        raise ValueError(f'driver.engine lammps needs "cpu" or a CUDA device such as "cuda" or "cuda:0", received '
                          f'{device!r}.')
-    visible = env.get('CUDA_VISIBLE_DEVICES')
-    if visible is None:
+    if mpi:
+        return env
+    # ROCm also reads HIP_VISIBLE_DEVICES: narrow the masks the worker has, or set CUDA_VISIBLE_DEVICES when it has
+    # none. ROCR_VISIBLE_DEVICES selects devices before them, so it stays as it is.
+    masks = [name for name in ('CUDA_VISIBLE_DEVICES', 'HIP_VISIBLE_DEVICES') if env.get(name) is not None]
+    if not masks:
         env['CUDA_VISIBLE_DEVICES'] = ordinal
-    else:
+    for name in masks:
+        visible = env[name]
         entries = visible.split(',')
         if int(ordinal) >= len(entries) or not entries[int(ordinal)].strip():
-            raise ValueError(f'{device} is outside the worker CUDA_VISIBLE_DEVICES mask {visible!r}.')
-        env['CUDA_VISIBLE_DEVICES'] = entries[int(ordinal)].strip()
+            raise ValueError(f'{device} is outside the worker {name} mask {visible!r}.')
+        env[name] = entries[int(ordinal)].strip()
     return env
-
-
-def _bias_options(options):
-    """The ``MLMD_calculator_options`` that are set, which LAMMPS dynamics don't apply."""
-    return sorted(name for name, value in (options or {}).items() if value is not None)
 
 
 class LammpsEngine:
@@ -266,11 +303,7 @@ class LammpsEngine:
             unsupported.append("driver.strategy must be 'single'")
         if state_settings(sampler_config) is not None:
             unsupported.append('model_mode must be ground_state')
-        if sampler_config.get('end_dens') is not None:
-            unsupported.append('end_dens must be null (a fixed cell)')
-        if _bias_options(sampler_config.get('MLMD_calculator_options')):
-            unsupported.append(f"MLMD_calculator_options can't set "
-                               f"{', '.join(_bias_options(sampler_config['MLMD_calculator_options']))}")
+        biases.calculator_options(sampler_config.get('MLMD_calculator_options'), 'LAMMPS')
         if unsupported:
             raise ValueError(f"driver.engine 'lammps': {'; '.join(unsupported)}.")
 
@@ -286,16 +319,17 @@ class LammpsEngine:
             raise ValueError("driver.engine 'lammps' runs one trajectory per task (driver.strategy 'single').")
         if not isinstance(models, LammpsEnsemble):
             raise ValueError("driver.engine 'lammps' takes the LammpsEnsemble of LammpsEngine.load_models.")
-        if _bias_options(calculator_options):
-            raise ValueError(f"driver.engine 'lammps' doesn't apply MLMD_calculator_options "
-                             f"{_bias_options(calculator_options)}.")
+        bias = biases.calculator_options(calculator_options, 'LAMMPS')
         atoms = atoms_list[0].copy()
-        if atoms.constraints or not len(atoms):
-            raise ValueError("driver.engine 'lammps' needs a nonempty structure without constraints.")
+        if not len(atoms):
+            raise ValueError("driver.engine 'lammps' needs a nonempty structure.")
+        fixed = require_fix_atoms_only(atoms, 'LAMMPS')
+        if fixed.all():
+            raise ValueError("driver.engine 'lammps' needs at least one atom that FixAtoms leaves free.")
         cell = atoms.cell.array
-        if atoms.pbc.any() and (not atoms.pbc.all() or not np.array_equal(cell, np.diag(cell.diagonal()))
-                                or np.any(cell.diagonal() <= 0)):
-            raise ValueError("driver.engine 'lammps' needs a finite molecule or a fully periodic orthorhombic cell.")
+        if atoms.pbc.any() and (not atoms.pbc.all() or not np.isfinite(cell).all() or abs(np.linalg.det(cell)) < 1e-6):
+            raise ValueError("driver.engine 'lammps' needs a finite molecule or a cell periodic along all three axes "
+                             "with a nonzero volume.")
         if not all(np.isfinite(values).all() for values in (cell, atoms.positions, atoms.get_momenta())):
             raise ValueError("driver.engine 'lammps' needs a finite cell, positions and momenta.")
         if not np.isfinite(dt) or dt <= 0 or not np.isfinite(friction) or friction < 0:
@@ -308,15 +342,19 @@ class LammpsEngine:
             raise ValueError("On a GPU, lammps.atom_properties take only d2_<name> arrays: KOKKOS keeps q and "
                              "d_<name> vectors on the GPU, where ALF's values don't reach them.")
 
-        self._env = _child_environment(str(device))
+        self._mpi_prefix = os.environ.get(MPI_PREFIX) or None
+        self._env = _child_environment(str(device), mpi=self._mpi_prefix is not None)
         self._initial = atoms_list[0].copy()
         self._models = models
         self._settings = dict(dt=float(dt), temperature=float(temperatures_K[0]), friction=float(friction), gpu=gpu,
                               kokkos=kokkos, seed=int(rngs[0].randint(1, 900_000_000)), run_dir=os.getcwd(),
                               commands=list(models.commands), atom_properties=list(models.atom_properties),
-                              mliap_member=models.mliap_member, observer=dict(models.observer))
-        # LAMMPS holds the center of mass at rest; FixCom here makes the recorded temperatures count 3N - 3.
-        atoms.set_constraint(FixCom())
+                              mliap_member=models.mliap_member, observer=dict(models.observer),
+                              threads=models.threads, fixed=np.flatnonzero(fixed).tolist(), bias=bias)
+        # Without fixed atoms LAMMPS holds the center of mass at rest; FixCom here makes the recorded temperatures
+        # count 3N - 3. FixAtoms stays, as in the other engines, so they count the mobile atoms' degrees of freedom.
+        if not fixed.any():
+            atoms.set_constraint(FixCom())
         self._atoms = atoms
         self.steps = [0]
         self._writer = None
@@ -334,21 +372,55 @@ class LammpsEngine:
         self._directory = str(path)
 
     def _start(self):
-        directory = self._directory or os.getcwd()
+        directory = os.path.abspath(self._directory or os.getcwd())
         os.makedirs(directory, exist_ok=True)
-        self._channel, child = Pipe()
+        prefix = shlex.split(self._mpi_prefix or '')
+        # Ranks that an MPI launcher starts don't inherit file descriptors, and rank 0 can run on another node, so
+        # the child connects back over a socket, which a key in a file only this user can read authenticates.
+        server = socket.create_server((_listening_host(bool(prefix)), 0))
+        connect_file = None
+        key = os.urandom(32)
         try:
-            self._process = subprocess.Popen([sys.executable, '-m', self.worker_module, str(child.fileno())],
-                                             env=self._env, cwd=directory, pass_fds=(child.fileno(),))
-            child.close()
-            log = os.path.join(os.path.abspath(directory), 'log.lammps') if self._directory else None
+            descriptor, connect_file = tempfile.mkstemp(prefix='.alf_lammps_connect-', suffix='.json', dir=directory)
+            with os.fdopen(descriptor, 'w') as handle:
+                json.dump({'address': list(server.getsockname()[:2]), 'key': key.hex()}, handle)
+            command = [sys.executable, '-m', self.worker_module, connect_file, *(['mpi'] if prefix else [])]
+            self._process = subprocess.Popen(prefix + command, env=self._env, cwd=directory)
+            self._channel = self._accept(server, key)
+            log = os.path.join(directory, 'log.lammps') if self._directory else None
             self._call('initialize', self._initial, self._models.members,
-                       dict(self._settings, trajectory_dir=os.path.abspath(directory), log=log))
+                       dict(self._settings, trajectory_dir=directory, log=log))
         except BaseException:
             self.close()
             raise
         finally:
-            child.close()
+            server.close()
+            if connect_file is not None:
+                Path(connect_file).unlink(missing_ok=True)
+
+    def _accept(self, server, key):
+        """The child's authenticated connection, once it connects back."""
+        server.settimeout(WORKER_POLL_S)
+        deadline = time.monotonic() + WORKER_CONNECT_S
+        while True:
+            try:
+                peer, _ = server.accept()
+                break
+            except TimeoutError:
+                if self._process.poll() is not None:
+                    raise RuntimeError('The LAMMPS worker exited before connecting.') from None
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f'The LAMMPS worker didn\'t connect within {WORKER_CONNECT_S:g} s.') from None
+        peer.setblocking(True)
+        channel = Connection(peer.detach())
+        try:
+            # The same mutual challenge as multiprocessing's Listener.accept.
+            deliver_challenge(channel, key)
+            answer_challenge(channel, key)
+        except BaseException:
+            channel.close()
+            raise
+        return channel
 
     def _call(self, command, *args):
         """Run ``command`` in the child, starting it first if needed, and wait for as long as it is alive."""
@@ -407,9 +479,11 @@ class LammpsEngine:
         return self._atoms
 
     def snapshot(self, index):
-        """A copy of the current frame without the FixCom used for bookkeeping."""
+        """A copy of the current frame with the structure's own constraints, without the FixCom used for
+        bookkeeping."""
         snapshot = self._atoms.copy()
-        snapshot.set_constraint()
+        snapshot.set_constraint([constraint for constraint in snapshot.constraints
+                                 if not isinstance(constraint, FixCom)])
         return snapshot
 
     def attach_trajectory(self, index, path, interval):
@@ -426,7 +500,16 @@ class LammpsEngine:
             self._call('set_temperature', temperature_K)
 
     def scale_cell(self, index, scalar):
-        raise ValueError("driver.engine 'lammps' needs a fixed cell (end_dens: null).")
+        """Scale the cell and the atoms in it, as the other engines do for the density schedule (``end_dens``)."""
+        if has_fixed_atoms(self._atoms):
+            raise ValueError('Sampling with FixAtoms requires a fixed cell.')
+        if not self._atoms.pbc.all():
+            raise ValueError("driver.engine 'lammps' scales only periodic cells.")
+        if self._process is None:
+            self._initial.set_cell(self._initial.cell.array * scalar, scale_atoms=True)
+        else:
+            self._call('scale_cell', scalar)
+        self._atoms.set_cell(self._atoms.cell.array * scalar, scale_atoms=True, apply_constraint=False)
 
     def finish(self, index):
         """The only trajectory is done, so the child process ends too."""

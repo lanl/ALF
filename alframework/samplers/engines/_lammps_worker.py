@@ -1,13 +1,18 @@
 """The LAMMPS process behind :class:`alframework.samplers.engines.lammps.LammpsEngine`.
 
-Run as ``python -m alframework.samplers.engines._lammps_worker FD``. It answers each ``(command, args)`` message on the
-pipe with file descriptor ``FD`` with ``(True, result)``, or with ``(False, traceback)`` and then exits. It closes
-LAMMPS when the pipe closes.
+Run as ``python -m alframework.samplers.engines._lammps_worker CONNECT_FILE [mpi]``. It connects to the address in
+``CONNECT_FILE`` with the key there, and answers each ``(command, args)`` message with ``(True, result)``, or with
+``(False, traceback)`` and then exits. It closes LAMMPS when the connection closes.
+
+With ``mpi``, every rank of ``MPI.COMM_WORLD`` runs one LAMMPS together: rank 0 connects, passes each command to
+all ranks, since LAMMPS's commands and gathers are collective, and answers with its result or the first rank's
+error.
 """
 
+import json
 import sys
 import traceback
-from multiprocessing.connection import Connection
+from multiprocessing.connection import Client
 
 import numpy as np
 
@@ -15,8 +20,11 @@ from alframework.samplers.engines.lammps import langevin_damping_ps, metal_times
 
 NEIGHBOR_SKIN = 1.0  # Angstrom
 ATOM_ENERGY_SPREAD = 'atom_energy_std'  # What MLIAPEnsemble calls the members' atom-energy spread.
-# How far LAMMPS's start may be from the observation evaluator's: float32 models agree to far better than this.
-ENERGY_TOLERANCE = 1e-3  # eV, plus 1e-6 of the energy
+# How far LAMMPS's start may be from the observation evaluator's: float32 models agree to far better than this. The
+# total energy is a float32 sum of every atom's energy, in a different order in LAMMPS than in the evaluator, so
+# its tolerance grows with the energy; the forces are what tell different models apart.
+ENERGY_TOLERANCE = 1e-3  # eV, plus ENERGY_RELATIVE_TOLERANCE of the energy
+ENERGY_RELATIVE_TOLERANCE = 1e-5
 FORCE_TOLERANCE = 1e-3  # eV/Angstrom
 
 
@@ -28,14 +36,15 @@ def property_key(output, reduce):
     return output if reduce == 'mean' else f'{output}_std'
 
 
-def load_members(members, device, loader, outputs=()):
+def load_members(members, device, loader, outputs=(), udd_bias_weight=None, udd_bias_eps=1e-12, comm=None):
     """The members' :class:`~alframework.ml_interfaces.mliap.MLIAPEnsemble`, built with the ``lammps.mliap_member``
-    loader (an import path)."""
+    loader (an import path), with the UDD bias of ``MLMD_calculator_options`` when ``udd_bias_weight`` is set."""
     from alframework.ml_interfaces.mliap import MLIAPEnsemble
     from alframework.tools.config import load_module_from_string
 
     build = load_module_from_string(loader)
-    return MLIAPEnsemble([build(str(member), device, tuple(outputs)) for member in members])
+    return MLIAPEnsemble([build(str(member), device, tuple(outputs)) for member in members],
+                         udd_bias_weight=udd_bias_weight, udd_bias_eps=udd_bias_eps, comm=comm)
 
 
 class BatchedObserver:
@@ -101,21 +110,36 @@ def load_observer(settings, directory, device):
     return ASEEnsembleEvaluator(list(models))
 
 
-def check_consistency(lmp, atoms, prediction):
-    """Raise unless LAMMPS's energy and forces match the observation evaluator's member mean."""
-    energy = float(np.mean(prediction['energies']))
-    forces = np.mean(prediction['forces'][0], axis=0)
-    lammps_energy = lmp.get_thermo('pe')
-    lammps_forces = np.asarray(lmp.gather_atoms('f', 1, 3)).reshape(-1, 3)
-    gap = float(np.abs(lammps_forces - forces).max())
-    if abs(lammps_energy - energy) > ENERGY_TOLERANCE + 1e-6 * abs(energy) or gap > FORCE_TOLERANCE:
-        raise ValueError(f'LAMMPS and the observation evaluator disagree on the starting structure: energy '
-                         f'{lammps_energy} eV against {energy} eV, forces up to {gap} eV/Angstrom apart. Check that '
-                         f'lammps.mliap_member and the sampler\'s ase_calculator or batched_calculator load the same '
-                         f'models.')
+def check_consistency(lammps_energy, lammps_forces, prediction, comm=None, bias=None):
+    """Raise unless LAMMPS's energy and forces (in ASE's frame) match the observation evaluator's member mean, plus
+    the UDD bias of ``bias`` (``calculator_options``) when it sets one. Under MPI every rank raises together; only
+    rank 0 has the ``prediction``."""
+    message = None
+    if prediction is not None:
+        member_energies = np.asarray(prediction['energies'], dtype=float).reshape(-1)
+        member_forces = np.asarray(prediction['forces'][0], dtype=float)
+        energy, forces = float(member_energies.mean()), member_forces.mean(axis=0)
+        if bias is not None and bias.get('udd_bias_weight') is not None:
+            from alframework.samplers.engines.biases import udd_coefficients
+
+            coefficients, energy_bias = udd_coefficients(member_energies, bias['udd_bias_weight'],
+                                                         bias['udd_bias_eps'])
+            energy += float(energy_bias)
+            forces = forces + np.tensordot(coefficients, member_forces - forces, axes=1)
+        gap = float(np.abs(lammps_forces - forces).max())
+        if (abs(lammps_energy - energy) > ENERGY_TOLERANCE + ENERGY_RELATIVE_TOLERANCE * abs(energy)
+                or gap > FORCE_TOLERANCE):
+            message = (f'LAMMPS and the observation evaluator disagree on the starting structure: energy '
+                       f'{lammps_energy} eV against {energy} eV, forces up to {gap} eV/Angstrom apart. Check that '
+                       f'lammps.mliap_member and the sampler\'s ase_calculator or batched_calculator load the same '
+                       f'models.')
+    if comm is not None:
+        message = comm.bcast(message, root=0)
+    if message:
+        raise ValueError(message)
 
 
-def check_kokkos_build(config, gpu, atom_properties):
+def check_kokkos_build(config, gpu, atom_properties, gpu_api='cuda'):
     """Refuse KOKKOS builds that can't run as requested.
 
     The KOKKOS back end is fixed when LAMMPS is built: with a GPU back end, KOKKOS runs on the GPU even when ALF's
@@ -126,9 +150,14 @@ def check_kokkos_build(config, gpu, atom_properties):
         config (dict): The build's ``accelerator_config['KOKKOS']``, with ``api`` and ``precision`` lists.
         gpu (bool): Whether ALF runs on a GPU.
         atom_properties: The ``(target, output, reduce, columns)`` tuples of ``lammps.atom_properties``.
+        gpu_api (str): The GPU back end of this torch: ``'cuda'`` (NVIDIA) or ``'hip'`` (AMD ROCm).
     """
     apis = set(config.get('api') or ())
     on_gpu = bool(apis & {'cuda', 'hip'})
+    if gpu and gpu_api not in apis:
+        raise RuntimeError(f"driver.engine 'lammps' on this GPU needs a LAMMPS built with KOKKOS's "
+                           f"{gpu_api.upper()} back end, as torch uses; this one's KOKKOS back ends are "
+                           f"{sorted(apis)}.")
     if not gpu and on_gpu:
         raise RuntimeError(f"lammps.kokkos on the CPU needs a LAMMPS built with KOKKOS's OpenMP or Serial back end; "
                            f"this one's KOKKOS back ends are {sorted(apis)}.")
@@ -138,29 +167,76 @@ def check_kokkos_build(config, gpu, atom_properties):
                            f'build; this one is {precision[0]}. Use d2_<name> arrays or a double-precision build.')
 
 
-def box_commands(atoms, padding):
-    """The LAMMPS boundary and region for ``atoms``, positions inside the box, and image flags (or None)."""
-    positions = atoms.get_positions()
-    if atoms.pbc.all():
-        lo, hi = np.zeros(3), atoms.cell.lengths()
-        images = np.floor(positions / hi).astype(int)
-        positions = positions - images * hi
-        boundary = 'p p p'
-    else:
-        # Shrink-wrapped with the initial box as the minimum, so atoms can't leave it and the box never gets
-        # smaller than the neighbor cutoff.
-        lo, hi = positions.min(axis=0) - padding, positions.max(axis=0) + padding
-        images = None
-        boundary = 'm m m'
-    bounds = ' '.join(str(value) for value in np.stack((lo, hi), axis=1).ravel())
-    return [f'boundary {boundary}', f'region alf_box block {bounds} units box'], positions, images
+def kokkos_threads(config, threads, requested):
+    """KOKKOS's CPU threads: the trajectory's ``threads`` when the build has a threaded back end (OpenMP or
+    pthreads), else 1. An explicit ``driver.threads`` above 1 (``requested``) on a build without one is refused,
+    while inherited threads still go to the model."""
+    if set(config.get('api') or ()) & {'openmp', 'pthreads'}:
+        return threads
+    if requested is not None and requested > 1:
+        raise RuntimeError(f"driver.threads {requested} under KOKKOS needs a LAMMPS built with KOKKOS's OpenMP back "
+                           f"end; this one's KOKKOS back ends are {sorted(config.get('api') or ())}. Use an OpenMP "
+                           f"build, or driver.threads: 1.")
+    return 1
+
+
+class Frame:
+    """How a structure sits in LAMMPS: the box commands, and the rotation between ASE's frame and LAMMPS's.
+
+    A periodic cell becomes LAMMPS's restricted triclinic box (ASE's ``Prism``): ``a`` along x, ``b`` in the xy plane,
+    with the cell reduced to the shortest equivalent basis, which spans the same lattice. ``to_lammps`` rotates
+    vectors into LAMMPS's frame and ``to_ase`` back; a finite molecule's frame is ASE's own.
+    """
+
+    def __init__(self, atoms, padding):
+        positions = atoms.get_positions()
+        self.rotation = np.eye(3)
+        if atoms.pbc.all():
+            from ase.calculators.lammps import Prism
+
+            prism = Prism(atoms.cell.array, pbc=True, reduce_cell=True)
+            self.rotation = prism.rot_mat
+            self.cell = np.array(prism.cell)  # Rows are LAMMPS's box vectors.
+            # Round-off tilts of an orthogonal cell are zero, so that LAMMPS gets an orthogonal box.
+            self.cell[np.abs(self.cell) < 1e-10 * np.abs(self.cell).max()] = 0.0
+            rotated = positions @ self.rotation
+            self.images = np.floor(np.linalg.solve(self.cell.T, rotated.T).T).astype(int)
+            self.positions = rotated - self.images @ self.cell
+            boundary = 'p p p'
+            region = self.region_command(self.cell)
+        else:
+            # Shrink-wrapped with the initial box as the minimum, so atoms can't leave it and the box never gets
+            # smaller than the neighbor cutoff.
+            self.cell = self.images = None
+            self.positions = positions
+            lo, hi = positions.min(axis=0) - padding, positions.max(axis=0) + padding
+            bounds = ' '.join(str(value) for value in np.stack((lo, hi), axis=1).ravel())
+            boundary = 'm m m'
+            region = f'region alf_box block {bounds} units box'
+        self.commands = [f'boundary {boundary}', region]
+
+    @staticmethod
+    def region_command(cell):
+        (xx, _, _), (xy, yy, _), (xz, yz, zz) = cell
+        if xy == 0 and xz == 0 and yz == 0:
+            return f'region alf_box block 0 {xx} 0 {yy} 0 {zz} units box'
+        return f'region alf_box prism 0 {xx} 0 {yy} 0 {zz} {xy} {xz} {yz} units box'
+
+    def to_lammps(self, vectors):
+        return vectors @ self.rotation
+
+    def to_ase(self, vectors):
+        return vectors @ self.rotation.T
 
 
 class Worker:
-    def __init__(self):
+    def __init__(self, comm=None):
+        self.comm = comm  # MPI.COMM_WORLD under MPI, else None.
+        self.root = comm is None or comm.rank == 0
         self.lmp = None
         self.atom_property_error = None
         self.box = None
+        self.evaluator = None
 
     def initialize(self, atoms, members, settings):
         import torch
@@ -174,16 +250,23 @@ class Worker:
         gpu, kokkos = settings['gpu'], settings['kokkos']
         periodic = bool(atoms.pbc.all())
         if gpu:
-            if not torch.cuda.is_available() or torch.version.hip is not None:
-                raise RuntimeError("driver.engine 'lammps' on a GPU needs a visible NVIDIA CUDA device.")
-            torch.cuda.set_device(0)
-        else:
-            torch.set_num_threads(1)
-        device = 'cuda:0' if gpu else 'cpu'
+            if not torch.cuda.is_available():
+                raise RuntimeError("driver.engine 'lammps' on a GPU needs a visible CUDA (NVIDIA) or ROCm (AMD) "
+                                   "device.")
+            # Under MPI, each rank on a node takes the next visible GPU, as KOKKOS assigns them.
+            torch.cuda.set_device(self._local_rank() % torch.cuda.device_count())
+        # The worker's threads (torch's default, which follows OMP_NUM_THREADS), unless driver.threads sets them.
+        if settings.get('threads') is not None:
+            torch.set_num_threads(settings['threads'])
+        threads = torch.get_num_threads()
+        device = f'cuda:{torch.cuda.current_device()}' if gpu else 'cpu'
         requested = settings['atom_properties']
         outputs = list(dict.fromkeys(output for _, output, _, _ in requested if output != 'atom_energies'))
-        unified = load_members(members, device, settings['mliap_member'], outputs)
-        self.evaluator = load_observer(settings['observer'], members[0].parent, device)
+        bias = settings.get('bias') or {}
+        unified = load_members(members, device, settings['mliap_member'], outputs, bias.get('udd_bias_weight'),
+                               bias.get('udd_bias_eps', 1e-12), self.comm)
+        # Every rank runs the members inside LAMMPS; rank 0 alone observes.
+        self.evaluator = self._on_root(lambda: load_observer(settings['observer'], members[0].parent, device))
         missing = sorted(set(atoms.get_chemical_symbols()) - set(unified.element_types))
         if missing:
             raise ValueError(f'The ML-IAP members have no species {missing}; they have {unified.element_types}.')
@@ -199,13 +282,20 @@ class Worker:
         self.log = settings.get('log')
         args = ['-log', self.log or 'none', '-screen', 'none', '-nocite']
         if kokkos:
+            # KOKKOS starts once per process, so read the build's back ends from a plain instance first.
+            probe = lammps(cmdargs=['-log', 'none', '-screen', 'none', '-nocite'], comm=self.comm)
+            config = probe.accelerator_config.get('KOKKOS', {})
+            probe.close()
+            check_kokkos_build(config, gpu, requested, gpu_api='hip' if torch.version.hip is not None else 'cuda')
             # ML-IAP requests its own full neighbor list and needs Newton on; KOKKOS rejects a global full list
             # with Newton on, so the global setting stays half.
-            args += ['-k', 'on', *(['g', '1'] if gpu else ['t', '1']), '-pk', 'kokkos', 'neigh', 'half', 'newton', 'on',
+            if gpu:
+                cores = ['g', str(torch.cuda.device_count())]
+            else:
+                cores = ['t', str(kokkos_threads(config, threads, settings.get('threads')))]
+            args += ['-k', 'on', *cores, '-pk', 'kokkos', 'neigh', 'half', 'newton', 'on',
                      *(['gpu/aware', 'off'] if gpu else [])]
-        self.lmp = lmp = lammps(cmdargs=args)
-        if kokkos:
-            check_kokkos_build(lmp.accelerator_config.get('KOKKOS', {}), gpu, requested)
+        self.lmp = lmp = lammps(cmdargs=args, comm=self.comm)
         suffix = '/kk' if kokkos else ''
         pair_style = f'mliap{suffix}'
         if not lmp.has_style('pair', pair_style):
@@ -220,22 +310,29 @@ class Worker:
         # One LAMMPS type per element and mass, in order of first appearance.
         types = list(zip(atoms.get_chemical_symbols(), atoms.get_masses()))
         distinct = list(dict.fromkeys(types))
-        box, positions, images = box_commands(atoms, padding=2 * unified.rcutfac + NEIGHBOR_SKIN)
+        self.frame = frame = Frame(atoms, padding=2 * unified.rcutfac + NEIGHBOR_SKIN)
+        box = frame.commands
         atom_style = 'charge' if any(target == 'q' for target, _, _, _ in requested) else 'atomic'
         lmp.commands_list(['units metal', f'atom_style {atom_style}{suffix}', 'atom_modify map array', box[0],
                            'newton on', box[1], f'create_box {len(distinct)} alf_box'])
         type_ids = {key: index for index, key in enumerate(distinct, 1)}
         velocities = atoms.get_momenta() / atoms.get_masses()[:, None]
         created = lmp.create_atoms(
-            len(atoms), list(range(1, len(atoms) + 1)), [type_ids[key] for key in types], positions.ravel(),
-            metal_velocities(velocities).ravel(),
-            image=None if images is None else [lmp.encode_image_flags(*row) for row in images.tolist()])
+            len(atoms), list(range(1, len(atoms) + 1)), [type_ids[key] for key in types], frame.positions.ravel(),
+            metal_velocities(frame.to_lammps(velocities)).ravel(),
+            image=None if frame.images is None else [lmp.encode_image_flags(*row) for row in frame.images.tolist()])
         if created != len(atoms):
             raise RuntimeError(f'LAMMPS created {created} of {len(atoms)} atoms.')
         for index, (_, mass) in enumerate(distinct, 1):
             lmp.command(f'mass {index} {mass}')
-        # Hold the center of mass at rest, as FixCom does in the other engines.
-        lmp.command('velocity all zero linear')
+        # FixAtoms holds its atoms in place, as in the other engines. Otherwise the center of mass stays at rest, as
+        # FixCom holds it in the other engines.
+        fixed = [int(index) + 1 for index in settings.get('fixed', ())]
+        if fixed:
+            lmp.commands_list([f'group alf_fixed id {" ".join(map(str, fixed))}',
+                               'group alf_mobile subtract all alf_fixed', 'velocity alf_fixed set 0.0 0.0 0.0'])
+        else:
+            lmp.commands_list(['group alf_fixed empty', 'group alf_mobile union all', 'velocity all zero linear'])
         for symbol in dict.fromkeys(symbol for symbol, _ in distinct):
             ids = ' '.join(str(index) for (element, _), index in type_ids.items() if element == symbol)
             lmp.command(f'group alf_{symbol} type {ids}')
@@ -260,18 +357,74 @@ class Worker:
             f'variable alf_dt_ps equal {timestep}',
             f'variable alf_run_dir string "{settings["run_dir"]}"',
             f'variable alf_trajectory_dir string "{settings["trajectory_dir"]}"',
-            f'run_style verlet{suffix}', f'timestep {timestep}', f'fix alf_integrate all nve{suffix}',
+            f'run_style verlet{suffix}', f'timestep {timestep}', f'fix alf_integrate alf_mobile nve{suffix}',
         ])
         # The model's own forces, before the thermostat and commands add theirs.
         self._run('run 0')
-        check_consistency(lmp, atoms, self.evaluator.predict([atoms]))
+        prediction = self._on_root(lambda: self.evaluator.predict([atoms]))
+        check_consistency(lmp.get_thermo('pe'), self._gather('f'), prediction, self.comm, bias)
         self.set_temperature(settings['temperature'])
         if settings['friction'] > 0:
-            lmp.command(f'fix alf_thermostat all langevin{suffix} v_alf_temperature 0.0 '
-                        f'{langevin_damping_ps(settings["friction"])} {settings["seed"]} zero yes')
+            # zero yes keeps the random forces from moving the center of mass, which fixed atoms anchor instead.
+            zero = 'no' if fixed else 'yes'
+            lmp.command(f'fix alf_thermostat alf_mobile langevin{suffix} v_alf_temperature 0.0 '
+                        f'{langevin_damping_ps(settings["friction"])} {settings["seed"]} zero {zero}')
+        if bias.get('well_params') is not None:
+            self._add_well(bias['well_params'], atoms.get_masses())
         lmp.commands_list(settings['commands'])
         self._run('run 0')
         self.box = self._box()
+
+    def _add_well(self, params, masses):
+        """The ``well_params`` well of ``MLMD_calculator_options``, applied by ``fix external`` with the formula every
+        engine uses, at unwrapped positions in ASE's frame."""
+        from alframework.samplers.engines.biases import well_atom_energies_forces
+
+        lmp, frame = self.lmp, self.frame
+        image = {name: lmp.extract_setting(name) for name in ('IMGMASK', 'IMGBITS', 'IMG2BITS', 'IMGMAX')}
+
+        def apply(caller, step, nlocal, tag, x, f):
+            positions = np.array(x[:nlocal], dtype=float)
+            if frame.cell is not None and nlocal:
+                flags = np.asarray(lmp.numpy.extract_atom('image')[:nlocal]).astype(np.int64)
+                images = np.stack([(flags & image['IMGMASK']) - image['IMGMAX'],
+                                   ((flags >> image['IMGBITS']) & image['IMGMASK']) - image['IMGMAX'],
+                                   (flags >> image['IMG2BITS']) - image['IMGMAX']], axis=1)
+                positions = positions + images @ frame.cell
+            energies, forces = well_atom_energies_forces(frame.to_ase(positions),
+                                                         masses[np.asarray(tag[:nlocal]) - 1], params)
+            f[:nlocal] = frame.to_lammps(forces)
+            energy = float(energies.sum())
+            # fix external takes the total over all ranks.
+            total = energy if self.comm is None else self.comm.allreduce(energy)
+            lmp.fix_external_set_energy_global('alf_well', total)
+
+        lmp.commands_list(['fix alf_well all external pf/callback 1 1', 'fix_modify alf_well energy yes'])
+        lmp.set_fix_external_callback('alf_well', apply)
+
+    def _on_root(self, function):
+        """``function()`` on rank 0 (None on the others). Under MPI, a failure there raises on every rank, so that no
+        rank waits in a collective LAMMPS call for one that raised."""
+        if self.comm is None:
+            return function()
+        result = error = None
+        if self.root:
+            try:
+                result = function()
+            except Exception:
+                error = traceback.format_exc()
+        error = self.comm.bcast(error, root=0)
+        if error:
+            raise RuntimeError(f'Rank 0 failed:\n{error}')
+        return result
+
+    def _local_rank(self):
+        """This rank's index among the ranks on its node (0 without MPI)."""
+        if self.comm is None:
+            return 0
+        from mpi4py import MPI
+
+        return self.comm.Split_type(MPI.COMM_TYPE_SHARED).rank
 
     def _writer(self, properties):
         """Copy local-atom values into LAMMPS host storage on each force evaluation."""
@@ -312,10 +465,21 @@ class Worker:
         # including chunks split for trajectory output.
         self._run(f'run {count} pre no post no')
         if self._box() != self.box:
-            # Frames carry the starting cell, and positions are unwrapped with it.
-            raise RuntimeError('A LAMMPS command changed the periodic box; driver.engine \'lammps\' keeps a fixed '
-                               'cell.')
+            # Frames carry ALF's cell, and positions are unwrapped with it.
+            raise RuntimeError('A LAMMPS command changed the periodic box; under driver.engine \'lammps\' only ALF\'s '
+                               'density schedule (end_dens) changes the cell.')
         return self._gather('x', unwrap=True), self._gather('v')
+
+    def scale_cell(self, scalar):
+        """Scale the periodic cell and the atoms in it by ``scalar``, as the density schedule (``end_dens``) does in
+        every engine."""
+        cell = self.frame.cell * scalar
+        (xx, _, _), (xy, yy, _), (xz, yz, zz) = cell
+        tilts = f' xy final {xy} xz final {xz} yz final {yz}' if self.lmp.extract_setting('triclinic') else ''
+        self.lmp.command(f'change_box all x final 0 {xx} y final 0 {yy} z final 0 {zz}{tilts} remap units box')
+        self.frame.cell = cell
+        self.atoms.set_cell(self.atoms.cell.array * scalar, scale_atoms=True)
+        self.box = self._box()
 
     def _box(self):
         """The periodic box, or None for a finite molecule, whose shrink-wrapped box follows the atoms."""
@@ -325,18 +489,21 @@ class Worker:
         return tuple(low), tuple(high), xy, yz, xz
 
     def _gather(self, name, unwrap=False):
+        """A per-atom vector of every atom, in ASE's frame and atom order; positions unwrapped with ``unwrap``."""
         lmp = self.lmp
         if lmp.get_natoms() != len(self.atoms):
             raise RuntimeError('LAMMPS lost atoms during dynamics.')
         values = np.asarray(lmp.gather_atoms(name, 1, 3)).reshape(-1, 3)
-        if unwrap and self.atoms.pbc.all():
+        if unwrap and self.frame.cell is not None:
             images = np.asarray(lmp.gather_atoms('image', 0, 3)).reshape(-1, 3)
-            values = values + images * self.atoms.cell.lengths()
+            values = values + images @ self.frame.cell
         if not np.isfinite(values).all():
             raise RuntimeError(f'LAMMPS returned nonfinite values for {name}.')
-        return values
+        return self.frame.to_ase(values)
 
     def predict(self, positions, score_uncertainty=True, force_atom_indices=None):
+        if not self.root:
+            return None
         self.atoms.set_positions(positions)
         prediction = self.evaluator.predict([self.atoms])
         if score_uncertainty:
@@ -350,24 +517,65 @@ class Worker:
         self.lmp.command(f'variable alf_temperature equal {temperature}')
 
 
-def main(fd):
-    worker = Worker()
-    with Connection(fd) as channel:
+def _serve(worker, channel, comm):
+    """Answer the parent's commands until it disconnects or a command fails on some rank."""
+    root = comm is None or comm.rank == 0
+    while True:
+        message = None
+        if root:
+            try:
+                message = channel.recv()
+            except EOFError:
+                pass
+        if comm is not None:
+            message = comm.bcast(message, root=0)
+        if message is None:
+            return
+        command, args = message
         try:
-            while True:
-                command, args = channel.recv()
-                channel.send((True, getattr(worker, command)(*args)))
-        except EOFError:
-            pass
+            reply = (True, getattr(worker, command)(*args))
         except Exception:
             log = getattr(worker, 'log', None)
-            channel.send((False, traceback.format_exc() + (f'LAMMPS log: {log}\n' if log else '')))
-        finally:
-            if worker.lmp is not None:
-                worker.lmp.close()
-                worker.lmp.lib.lammps_kokkos_finalize()
+            reply = (False, traceback.format_exc() + (f'LAMMPS log: {log}\n' if log else ''))
+        if comm is not None:
+            # Only rank 0's result goes back; the others report whether they failed.
+            replies = comm.gather(reply if root or not reply[0] else (True, None), root=0)
+            if root:
+                reply = next((entry for entry in replies if not entry[0]), reply)
+            failed = comm.bcast(not reply[0] if root else None, root=0)
+        else:
+            failed = not reply[0]
+        if root:
+            channel.send(reply)
+        if failed:
+            return
+
+
+def main(argv):
+    connect_file, *mode = argv
+    comm = None
+    if mode == ['mpi']:
+        from mpi4py import MPI
+
+        comm = MPI.COMM_WORLD
+    worker = Worker(comm)
+    channel = None
+    try:
+        if comm is None or comm.rank == 0:
+            with open(connect_file) as handle:
+                details = json.load(handle)
+            channel = Client(tuple(details['address']), authkey=bytes.fromhex(details['key']))
+        _serve(worker, channel, comm)
+    finally:
+        if channel is not None:
+            channel.close()
+        if worker.lmp is not None:
+            worker.lmp.close()
+            worker.lmp.lib.lammps_kokkos_finalize()
+            # LAMMPS initializes MPI through mpi4py when both are available, and mpi4py then finalizes it at exit.
+            if 'mpi4py.MPI' not in sys.modules:
                 worker.lmp.lib.lammps_mpi_finalize()
 
 
 if __name__ == '__main__':
-    main(int(sys.argv[1]))
+    main(sys.argv[1:])

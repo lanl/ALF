@@ -18,7 +18,7 @@ guide at https://lanl.github.io/ALF/dev/user_guide/samplers_lammps.html.
 | [`mlmd_config.json`](mlmd_config.json) | LAMMPS on a GPU through KOKKOS, dumping the energy spread as an array, `d2_energy_std` |
 | [`mlmd_config_cpu.json`](mlmd_config_cpu.json) | LAMMPS on the CPU, dumping the energy spread as a vector, `d_energy_std` |
 | [`hippynn_config.json`](hippynn_config.json), [`hippynn_config_cpu.json`](hippynn_config_cpu.json) | Periodic HIP-NN-TS models for H, C and O, four on GPUs or two on CPUs |
-| [`parsl_configs.py`](parsl_configs.py) | `config_gpu` and `config_cpu`, Slurm profiles with placeholders for your site |
+| [`parsl_configs.py`](parsl_configs.py) | `config_gpu` and `config_cpu`, Slurm profiles with placeholders for your site; on CPUs, four samplers per node, each with a quarter of its cores |
 
 It needs ALF with RDKit (the `topology` extra), HIPPYNN, VASP, and LAMMPS with Python ML-IAP (KOKKOS with CUDA for
 the GPU configuration).

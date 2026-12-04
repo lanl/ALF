@@ -16,9 +16,10 @@ How It Works
 Select the engine in a ``mlmd_trajectories_task`` sampler with
 ``"driver": {"strategy": "single", "engine": "lammps"}``. Each sampler task then runs one trajectory in LAMMPS:
 
-* **One LAMMPS process per trajectory.** ALF starts LAMMPS in a child process of the sampler worker and drives it
-  through LAMMPS's Python module. The LAMMPS library, and KOKKOS and MPI under it, can start only once per
-  process, and a crash inside LAMMPS fails that trajectory instead of the sampler worker.
+* **One LAMMPS run per trajectory.** ALF starts LAMMPS in a child process of the sampler worker, or in several MPI
+  ranks (see `Cores, Threads And MPI`_), and drives it through LAMMPS's Python module. The LAMMPS library, and
+  KOKKOS and MPI under it, can start only once per process, and a crash inside LAMMPS fails that trajectory instead
+  of the sampler worker.
 * **Forces through ML-IAP.** LAMMPS evaluates the models with its ML-IAP Unified pair style
   (``pair_style mliap unified``), its interface for Python models. ALF turns each ``model-*`` member of the
   current model generation into an ML-IAP model with ``lammps.mliap_member``, and
@@ -29,13 +30,18 @@ Select the engine in a ``mlmd_trajectories_task`` sampler with
   hooks such as NTK scores, and ``acquisition.force_atoms`` work the same way. Without either setting,
   ``alframework.ml_interfaces.hippynn.HIPNN_ASE_load_ensemble`` is used.
 * **A consistency check at the start.** Before the dynamics start, ALF compares LAMMPS's energy and forces with
-  the evaluator's member mean, to 1e-3 eV (plus one part in a million of the energy) and 1e-3 eV/Angstrom, so
-  that both load the same models. The check runs before the thermostat and your commands add forces.
+  the evaluator's member mean (with the Uncertainty-Driven Dynamics bias, when it is on), to 1e-3 eV (plus 1e-5 of
+  the energy, for float32 sums over many atoms) and 1e-3 eV/Angstrom, so that both load the same models. The check
+  runs before the thermostat, a well and your commands add forces.
 * **Dynamics.** LAMMPS runs in ``units metal``; ALF converts its timestep, velocities and friction. With
   ``friction_per_fs: 0``, LAMMPS integrates at constant energy (``fix nve``); otherwise it adds a Langevin
-  thermostat (``fix langevin ... zero yes``) that follows the temperature schedule. The center of mass is held at
-  rest, and the recorded ``kinetic_temperature_K`` counts 3N-3 degrees of freedom. LAMMPS runs in chunks between
+  thermostat (``fix langevin``) that follows the temperature schedule. As in the other engines, the center of mass
+  is held at rest and ``kinetic_temperature_K`` counts 3N-3 degrees of freedom, unless ``FixAtoms`` anchors the
+  structure: then the fixed atoms stay in place and each mobile atom counts three. LAMMPS runs in chunks between
   ALF's checks and keeps its state, including fixes such as metadynamics hills, from one chunk to the next.
+* **Cells.** A periodic cell of any shape becomes LAMMPS's triclinic box, rotated so that its first vector lies
+  along x, and reduced to the shortest equivalent cell vectors. ALF rotates positions, velocities and forces between
+  the two frames, so frames and labels keep the structure's own cell and orientation.
 * **Files.** When ``meta_dir`` is set, LAMMPS runs in the directory ``dynamics-<molecule id>`` in the task's
   metadata directory, which holds its log (``log.lammps``) and the files your commands write.
 
@@ -49,9 +55,18 @@ Requirements
 * The model package's ML-IAP interface. HIPPYNN members work with HIPPYNN 0.1.3 and later; named per-atom outputs,
   such as charges, need a HIPPYNN whose ``MLIAPInterface`` takes ``atom_properties``. MACE members use MACE's
   ``LAMMPS_MLIAP_MACE``.
-* For a GPU, LAMMPS built with KOKKOS's CUDA back end, and one NVIDIA GPU per sampler worker. For KOKKOS on the CPU
-  (``lammps.kokkos: true`` with ``device: "cpu"``), LAMMPS built with KOKKOS's OpenMP or Serial back end. The back
-  end is fixed when LAMMPS is built, so a GPU build of KOKKOS always runs on the GPU.
+* For an NVIDIA GPU, LAMMPS built with KOKKOS's CUDA back end, and CuPy for the same CUDA version, which LAMMPS's
+  ML-IAP bridge uses for the GPU's arrays.
+* For an AMD GPU, LAMMPS built with KOKKOS's HIP back end, and ROCm builds of PyTorch and CuPy. LAMMPS's ML-IAP
+  bridge must treat HIP arrays as GPU memory: if ``src/KOKKOS/mliap_data_kokkos.h`` in your LAMMPS sources sets
+  ``dev(1)`` only under ``KOKKOS_ENABLE_CUDA``, add ``|| defined(KOKKOS_ENABLE_HIP)`` to that condition before
+  building.
+* Each trajectory, or each of its MPI ranks, uses one GPU.
+* For KOKKOS on the CPU (``lammps.kokkos: true`` with ``device: "cpu"``), LAMMPS built with KOKKOS's OpenMP back
+  end, or Serial for one thread. The back end is fixed when LAMMPS is built, so a GPU build of KOKKOS always runs
+  on the GPU.
+* For several MPI ranks per trajectory, LAMMPS built with MPI and ``mpi4py`` for the same MPI library, in the
+  sampler workers' environment.
 
 Configuring The Sampler
 -----------------------
@@ -80,14 +95,19 @@ engines. The settings specific to this engine are:
    * - Field
      - Meaning
    * - ``driver``
-     - ``{"strategy": "single", "engine": "lammps"}``. Other strategies aren't supported.
+     - ``{"strategy": "single", "engine": "lammps"}``. Other strategies aren't supported. ``driver.threads`` sets
+       the CPU threads of each trajectory, as in every engine (see `Cores, Threads And MPI`_).
    * - ``device``
-     - ``"cpu"``, or a CUDA device such as ``"cuda:0"``. A GPU needs KOKKOS.
+     - ``"cpu"``, or a GPU as PyTorch names it, such as ``"cuda"`` or ``"cuda:0"``; ROCm builds of PyTorch use the
+       same names for AMD GPUs. A GPU needs KOKKOS.
    * - ``friction_per_fs``
      - ``0`` for constant energy; otherwise the Langevin friction of ALF's thermostat.
    * - ``ase_calculator``, ``batched_calculator``
      - The evaluator for observations and the consistency check. It must load the same models as
        ``lammps.mliap_member``.
+   * - ``MLMD_calculator_options``
+     - Optional. A well (``well_params``) and Uncertainty-Driven Dynamics (``udd_bias_weight``,
+       ``udd_bias_eps``), with the same formulas as the other engines.
    * - ``lammps.commands``
      - Optional. LAMMPS commands, run after ALF has set up the box, atoms, potential, integrator and thermostat,
        and before the dynamics. See :ref:`samplers-lammps`.
@@ -101,25 +121,86 @@ engines. The settings specific to this engine are:
    * - ``lammps.kokkos``
      - Optional. Run LAMMPS with KOKKOS. The default is on for a GPU and off for the CPU.
 
+Cores, Threads And MPI
+----------------------
+
+Each trajectory takes its CPU resources from the sampler worker that runs it, so they are set where the other
+tasks' resources are, in the Parsl configuration.
+
+* **Threads.** The model evaluation, and KOKKOS on the CPU, use as many threads as the sampler worker has: torch's
+  default, which follows ``OMP_NUM_THREADS``. Parsl's ``cpu_affinity`` option of a ``HighThroughputExecutor``
+  divides each node's cores between its workers and sets ``OMP_NUM_THREADS`` to each worker's share; a
+  ``worker_init`` can also export it. ``driver.threads`` sets a number instead, for every engine. KOKKOS on the
+  CPU uses those threads when LAMMPS is built with its OpenMP back end, and one thread with the Serial back end.
+* **MPI ranks.** When the sampler executor runs in Parsl's MPI mode (an ``MPIExecutor``, or a
+  ``HighThroughputExecutor`` with ``enable_mpi_mode=True``), each task's ``parsl_resource_specification`` sets its
+  ranks, and Parsl gives the task the launcher command for them (``PARSL_MPI_PREFIX``). ALF starts LAMMPS under
+  that command, so LAMMPS splits the box between the ranks. The master setting ``sampler_resource_specification``
+  is the specification of every task on the sampler executor; builders run there too, and Parsl's MPI mode needs
+  one for every task. Each rank loads the members; rank 0 also runs the observations.
+* **GPUs.** Without MPI, a trajectory runs on the sampler's ``device``, and ALF hides the worker's other GPUs from
+  LAMMPS. Under MPI, each rank uses one of the GPUs it sees, chosen by its rank on the node, so give the task one
+  rank per GPU.
+
+Threads help when one force evaluation is large enough to divide: a large model, or a large box. Small models on
+boxes of a few hundred atoms, the size that labelers usually take, gain little from them, and running more
+trajectories at once, with one or a few threads each, uses a node better. Ranks pay off for larger boxes, from a
+few thousand atoms, where each rank's share of the box is much larger than the model's cutoff. Time a few steps of
+your own models before choosing.
+
+One trajectory per node, using all of its cores as threads (``parsl_configs.py``):
+
+.. code-block:: python
+
+   HighThroughputExecutor(label="alf_sampler_executor", max_workers_per_node=1, cpu_affinity="block", ...)
+
+Four trajectories per node, each with a quarter of the cores: ``max_workers_per_node=4`` and
+``cpu_affinity="block"``.
+
+One trajectory over 32 MPI ranks on one node:
+
+.. code-block:: python
+
+   from parsl.executors import MPIExecutor
+   from parsl.launchers import SimpleLauncher
+
+   MPIExecutor(label="alf_sampler_executor", mpi_launcher="srun", max_workers_per_block=1,
+               provider=SlurmProvider(..., nodes_per_block=1, launcher=SimpleLauncher()))
+
+with, in the master configuration:
+
+.. code-block:: json
+
+   "sampler_resource_specification": {"num_nodes": 1, "num_ranks": 32}
+
+Set ``driver.threads: 1`` with one rank per core, or fewer ranks with several threads each.
+
 What It Supports
 ----------------
 
 Supported:
 
 * Ground-state models, including HIPPYNN models trained with electrostatics.
-* Finite molecules (in a shrink-wrapped box) and fully periodic orthorhombic cells.
+* Finite molecules (in a shrink-wrapped box) and cells periodic along all three axes, of any shape, such as the
+  slabs with vacuum that the surface builder makes.
+* ``FixAtoms``, as in the TorchSim and ALCHEMI engines: the fixed atoms stay in place, and the constraint stays on
+  the sampled frames.
+* The density schedule (``end_dens``), which scales the cell and the atoms in it at each check, as in the other
+  engines.
+* Wells and Uncertainty-Driven Dynamics (``MLMD_calculator_options``), with the same formulas as the other
+  engines.
 * Models with several message-passing layers, on the CPU and the GPU (see `KOKKOS, GPUs And Multi-Layer Models`_).
 * Any model with an ML-IAP interface, through ``lammps.mliap_member``.
-* The CPU, one NVIDIA GPU through KOKKOS, and KOKKOS on the CPU.
+* The CPU with threads or MPI ranks, KOKKOS on the CPU, and NVIDIA or AMD GPUs through KOKKOS, one per trajectory
+  or per MPI rank.
 * The sampler's uncertainty signals, acquisition and runtime screens, as with the other engines.
 
 Not supported:
 
 * ``driver.strategy`` other than ``single``: each task runs one trajectory.
-* ``MLMD_calculator_options``, so wells and Uncertainty-Driven Dynamics aren't available.
-* A changing cell: the density schedule (``end_dens``) and barostats. ALF refuses fixes that change the box,
-  and a periodic box that changes anyway fails the trajectory.
-* Triclinic cells, cells periodic along only some axes, and constraints such as ``FixAtoms``.
+* Barostats, and fixes that change the box: only the density schedule changes the cell, and a periodic box that
+  changes otherwise fails the trajectory.
+* Cells periodic along only some axes, and constraints other than ``FixAtoms``, such as ``FixCartesian``.
 * Excited-state sampling (``model_mode`` must be ``ground_state``).
 * Fixes that integrate the atoms, since ALF already does (see :ref:`samplers-lammps`).
 
@@ -135,22 +216,24 @@ with the models' own uncertainty.
 The commands can use these groups and variables, which ALF defines first:
 
 * ``alf_<element>``, such as ``alf_O``: a group of the atoms of that element.
+* ``alf_fixed`` and ``alf_mobile``: the atoms that ``FixAtoms`` holds, and the others (all atoms without it).
 * ``alf_temperature``: the scheduled temperature in K, also without ALF's thermostat.
 * ``alf_seed``: an integer seed for the trajectory.
 * ``alf_dt_ps``: the timestep in ps.
 * ``alf_run_dir``: the directory the sampler worker runs in, for input files such as a colvars file.
 * ``alf_trajectory_dir``: the trajectory's directory, where LAMMPS runs.
 
-Atom IDs follow the order of the input structure, starting at 1.
+Atom IDs follow the order of the input structure, starting at 1. Positions in LAMMPS are in its rotated frame
+(see `How It Works`_), which is ASE's own frame for finite molecules and orthorhombic cells along the axes.
 
 ALF refuses commands that set up or run the simulation itself: ``run``, ``rerun``, ``minimize``, ``clear``,
 ``units``, ``atom_style``, ``boundary``, ``read_data``, ``read_restart``, ``create_box``, ``create_atoms``,
 ``delete_atoms``, ``change_box``, ``pair_style`` and ``pair_coeff``. It also refuses fixes that change the box
-(such as ``npt``, ``nph``, ``deform``, ``box/relax`` and ``press/berendsen``), since frames keep the starting
-cell, and fixes that integrate the atoms (such as ``nve``, ``nvt`` and ``rigid``), since ALF already does. To use
-another thermostat, set ``friction_per_fs: 0``, so that ALF integrates at constant energy, and add one that
-doesn't integrate the atoms itself, such as ``fix temp/csvr``, ``fix temp/berendsen`` or ``fix langevin``, as a
-command that reads ``v_alf_temperature``.
+(such as ``npt``, ``nph``, ``deform``, ``box/relax`` and ``press/berendsen``), since only ALF's density schedule
+changes the cell, and fixes that integrate the atoms (such as ``nve``, ``nvt`` and ``rigid``), since ALF already
+does. To use another thermostat, set ``friction_per_fs: 0``, so that ALF integrates at constant energy, and add one
+that doesn't integrate the atoms itself, such as ``fix temp/csvr``, ``fix temp/berendsen`` or ``fix langevin``, as
+a command that reads ``v_alf_temperature``.
 
 Metadynamics with colvars, reading ``colvars.inp`` from the directory the sampler worker runs in:
 
@@ -174,6 +257,7 @@ names where the values go:
 * ``q``: the atom charges. ALF then uses ``atom_style charge``.
 * ``d_<name>``: one custom value per atom.
 * ``d2_<name>``: ``columns`` custom values per atom. ALF flattens trailing model dimensions in row-major order.
+  Vector outputs, such as dipoles, keep the model's frame, which in a rotated triclinic cell is LAMMPS's.
 
 ALF defines the custom ones with ``fix property/atom``. LAMMPS keeps them with the atoms, and atom-style variables,
 dumps, computes and other fixes read them as ``d_<name>`` and ``d2_<name>[i]``.
@@ -240,8 +324,9 @@ neighboring atoms that LAMMPS keeps around each process's atoms.
 * MACE models with more than one interaction layer only support the exchange, so they need KOKKOS, also on the CPU
   (``lammps.kokkos: true``).
 
-ALF checks the LAMMPS build when it starts: KOKKOS on the CPU needs a CPU back end, and ``q`` or ``d_<name>``
-targets under KOKKOS need double precision.
+ALF checks the LAMMPS build when it starts: KOKKOS on the CPU needs a CPU back end, more than one thread set by
+``driver.threads`` needs its OpenMP back end, and ``q`` or ``d_<name>`` targets under KOKKOS need double
+precision.
 
 Other Models
 ------------
@@ -277,7 +362,11 @@ Troubleshooting
    :ref:`samplers-lammps`.
 
 ``A LAMMPS command changed the periodic box``
-   A command changed the cell during the dynamics, which the engine doesn't support.
+   A command changed the cell during the dynamics. Only the density schedule (``end_dens``) changes it.
+
+``The LAMMPS worker didn't connect`` or ``exited before connecting``
+   LAMMPS, or its MPI launcher, didn't start. Under MPI, check that the launcher in ``PARSL_MPI_PREFIX`` runs in the
+   sampler worker's environment, with ``mpi4py`` installed.
 
 Related Example And API
 -----------------------

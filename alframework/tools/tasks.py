@@ -36,6 +36,9 @@ current one. A role's ``accepts`` lists former executor labels, which ALF relabe
 a Parsl configuration (:func:`relabel_executors`), so existing configurations still run. Keep a role's stage name,
 which run directories already record, unless their readers accept both.
 """
+from copy import copy
+from functools import wraps
+from inspect import signature
 from typing import NamedTuple
 
 from alframework.tools.capabilities import declares as _declares
@@ -172,3 +175,51 @@ def alf_join_task(name, *, declares=(), validate_config=None, member_layout=None
             task.member_layout = member_layout
         return parsl.join_app(task)
     return decorate
+
+
+class WithResourceSpecification:
+    """A Parsl app whose every call carries ``parsl_resource_specification``, such as the ranks of Parsl's MPI mode.
+
+    Other attributes, such as ``func``, are the app's own.
+    """
+
+    def __init__(self, app, specification):
+        self.app = app
+        self.specification = dict(specification)
+        self._scheduled_app = app
+        function = app.func
+        if 'parsl_resource_specification' not in signature(function).parameters:
+            # Parsl reads this keyword for scheduling and also passes it through to the app body.
+            @wraps(function)
+            def run(*args, parsl_resource_specification, **kwargs):
+                return function(*args, **kwargs)
+
+            self._scheduled_app = copy(app)
+            self._scheduled_app.func = run
+
+    def __call__(self, *args, **kwargs):
+        # Parsl adds derived keys to the specification it is given, so each call gets its own copy.
+        return self._scheduled_app(*args, parsl_resource_specification=dict(self.specification), **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.app, name)
+
+
+def sampler_resource_specification(master_config, executors):
+    """The master setting ``sampler_resource_specification``, checked: None, or the Parsl resource specification
+    of every task on the sampler executor, such as ``{"num_nodes": 1, "num_ranks": 32}``. Builders run there too,
+    and Parsl's MPI mode needs a specification for every task."""
+    specification = master_config.get('sampler_resource_specification')
+    if specification is None:
+        return None
+    if not isinstance(specification, dict) or not specification:
+        raise ValueError('sampler_resource_specification must be a nonempty dictionary, such as '
+                         '{"num_nodes": 1, "num_ranks": 32}.')
+    label = executor_label('sampler')
+    executor = executors.get(label)
+    if executor is None or not getattr(executor, 'enable_mpi_mode', False):
+        raise ValueError(f'sampler_resource_specification needs the {label} in Parsl\'s MPI mode (an MPIExecutor, '
+                         f'or a HighThroughputExecutor with enable_mpi_mode=True).')
+    from parsl.executors.high_throughput.mpi_prefix_composer import validate_resource_spec
+    validate_resource_spec(dict(specification))
+    return specification

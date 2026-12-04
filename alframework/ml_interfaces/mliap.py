@@ -9,6 +9,10 @@ LAMMPS data that passes on what it reads, including KOKKOS ghost exchanges, and 
 then writes the member mean to LAMMPS, so LAMMPS propagates the ensemble's mean energy and forces. It also keeps
 per-atom outputs: ``atom_energy_std``, the spread of the members' atom energies, for any members, and the mean and
 spread (``<name>_std``) of any per-atom values the members report in their ``atom_property_values``.
+
+With ``udd_bias_weight``, LAMMPS propagates uncertainty-driven dynamics instead of the plain mean, with the same
+bias as the other engines (:mod:`alframework.samplers.engines.biases`): each member's energy, summed over MPI ranks,
+weights its atom energies and pair forces.
 """
 
 import numpy as np
@@ -121,6 +125,18 @@ def _apply_pair_forces(data, fij, applies_ghost_pairs):
     return applies_ghost_pairs
 
 
+def _combine(stacked, coefficients):
+    """The members' mean of ``stacked`` (members first), plus the UDD bias for ``coefficients`` when given. The bias
+    is linear in each member's values, so it applies to energies, atom energies and pair forces alike."""
+    mean = stacked.mean(0)
+    if coefficients is None:
+        return mean
+    import torch
+
+    weights = torch.as_tensor(coefficients, dtype=stacked.dtype, device=stacked.device)
+    return mean + (weights.reshape(-1, *([1] * (stacked.dim() - 1))) * (stacked - mean)).sum(0)
+
+
 def _tensor(value):
     import torch
     return torch.as_tensor(np.asarray(value) if not isinstance(value, torch.Tensor) else value).detach().double()
@@ -133,7 +149,7 @@ class MLIAPEnsemble(MLIAPUnified):
     ``atom_property_callback(values, data)`` work as in HIPPYNN's ``MLIAPInterface``.
     """
 
-    def __init__(self, members):
+    def __init__(self, members, udd_bias_weight=None, udd_bias_eps=1e-12, comm=None):
         super().__init__()
         members = list(members)
         if not members:
@@ -152,6 +168,9 @@ class MLIAPEnsemble(MLIAPUnified):
         self.atom_property_values = {}
         self.atom_property_callback = None
         self._applies_ghost_pairs = None  # Whether LAMMPS's CPU update_pair_forces applies ghost-centered pairs.
+        self.udd_bias_weight = udd_bias_weight
+        self.udd_bias_eps = float(udd_bias_eps)
+        self.comm = comm  # MPI.COMM_WORLD when LAMMPS runs on several ranks.
 
     @property
     def ghost_neighbor_cutoff(self):
@@ -173,26 +192,39 @@ class MLIAPEnsemble(MLIAPUnified):
             stand_in = _stand_in(data)
             member.compute_forces(stand_in)
             writes.append(stand_in.written)
+        coefficients = self._udd_coefficients(writes)  # Collective under MPI, so before any rank returns.
         if not any(writes):  # No local atoms: the members wrote nothing.
             return
-        energy = float(np.mean([float(written['energy']) for written in writes]))
+        energies = torch.tensor([float(written['energy']) for written in writes], dtype=torch.float64)
         atom_energies = torch.stack([_tensor(written['eatoms']).reshape(-1) for written in writes])
         kokkos = uses_kokkos(data)
+        propagated = _combine(atom_energies, coefficients)
         if kokkos:
-            torch.as_tensor(data.eatoms).copy_(atom_energies.mean(0))
+            torch.as_tensor(data.eatoms).copy_(propagated)
         else:
-            data.eatoms = np.ascontiguousarray(atom_energies.mean(0).cpu().numpy())
-        data.energy = energy
+            data.eatoms = np.ascontiguousarray(propagated.cpu().numpy())
+        data.energy = float(_combine(energies, coefficients))
         pair_forces = [written.get('pair_forces') for written in writes]
         if pair_forces[0] is not None:
             method = pair_forces[0][0]
-            mean = torch.stack([_tensor(fij) for _, fij in pair_forces]).mean(0)
+            mean = _combine(torch.stack([_tensor(fij) for _, fij in pair_forces]), coefficients)
             if method == 'update_pair_forces':
                 fij = np.ascontiguousarray(mean.cpu().numpy())
                 self._applies_ghost_pairs = _apply_pair_forces(data, fij, self._applies_ghost_pairs)
             else:
                 getattr(data, method)(mean.to(torch.as_tensor(pair_forces[0][1]).device))
         self._keep_atom_properties(atom_energies, data)
+
+    def _udd_coefficients(self, writes):
+        """Each member's UDD coefficient from its energy summed over all ranks, or None without UDD."""
+        if self.udd_bias_weight is None:
+            return None
+        from alframework.samplers.engines.biases import udd_coefficients
+
+        energies = np.array([float(written['energy']) if written else 0.0 for written in writes])
+        if self.comm is not None:
+            energies = self.comm.allreduce(energies)
+        return udd_coefficients(energies, self.udd_bias_weight, self.udd_bias_eps)[0]
 
     def _keep_atom_properties(self, atom_energies, data):
         import torch

@@ -64,6 +64,28 @@ def require_lammps_kokkos_cpu():
         instance.close()
 
 
+def require_lammps_mpi():
+    """Skip the calling test unless LAMMPS was built with MPI, mpi4py is installed, and ``mpiexec`` (or
+    ``ALF_TEST_MPIEXEC``) can start ranks. Returns the launcher."""
+    import os
+    import shutil
+
+    require_lammps()
+    pytest.importorskip("mpi4py")
+    import lammps
+
+    instance = lammps.lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
+    try:
+        if not instance.has_mpi_support:
+            pytest.skip("this LAMMPS library was built without MPI")
+    finally:
+        instance.close()
+    launcher = os.environ.get("ALF_TEST_MPIEXEC") or shutil.which("mpiexec")
+    if launcher is None:
+        pytest.skip("no mpiexec on PATH (or ALF_TEST_MPIEXEC)")
+    return launcher
+
+
 def without_net_force(atoms, forces):
     """``forces`` less their mass-weighted center-of-mass part: the forces that move the atoms under ``FixCom``.
 

@@ -29,7 +29,8 @@ from alframework.tools.sampler_coordinator import SamplerCoordinator
 from alframework.tools.scaling import apply_scaling, describe as describe_scaling, large_run_warning
 from alframework.tools.serialization import data_serializer
 from alframework.tools.sizing import apply_sizing, derive_sizing, describe as describe_sizing, sizing_block
-from alframework.tools.tasks import executor_label, relabel_executors, standby_label
+from alframework.tools.tasks import (WithResourceSpecification, executor_label, relabel_executors,
+                                    sampler_resource_specification, standby_label)
 
 
 def bind_task(path, executors):
@@ -174,6 +175,10 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
     warning = large_run_warning(master, sampler_config, sampler)
     if warning:
         print('Warning: ' + warning, flush=True)
+    # Under Parsl's MPI mode, every builder and sampler task carries the resource specification of its ranks.
+    resources = sampler_resource_specification(master, executors)
+    if resources is not None:
+        builder, sampler = WithResourceSpecification(builder, resources), WithResourceSpecification(sampler, resources)
     sampling_master = master
     if test_sampler and 'data_by_reference' in master:
         sampling_master = dict(master)

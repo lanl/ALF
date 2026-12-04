@@ -33,7 +33,7 @@
   "retraining": {
     "after": 17
   },
-  "parallel_samplers": 16,
+  "parallel_samplers": 4,
   "bootstrap_set": 32,
   "parsl_configuration": "parsl_configs.config_cpu",
   "gpus_per_node": 0,

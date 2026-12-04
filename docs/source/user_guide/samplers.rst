@@ -228,6 +228,10 @@ Select it in ``master_config.json``, then add its settings to the sampler config
        ``"alchemi"``, ``"lammps"``, or the import path of an engine class of your own, such as
        ``"my_package.engines.MyEngine"`` (see :mod:`alframework.samplers.engines.factory`
        for what the class provides). See below.
+   * - ``driver.threads``
+     - Optional. The CPU threads each task's dynamics use, in every engine. Without it, they use the
+       threads the sampler worker has: torch's default, which follows ``OMP_NUM_THREADS``, as Parsl's
+       ``cpu_affinity`` sets it for each worker's share of a node's cores.
    * - ``batched_calculator``
      - Import string for a loader that evaluates many structures at once, used by
        the ``torchsim`` and ``alchemi`` engines in place of ``ase_calculator``. For
@@ -281,7 +285,7 @@ Dynamics engines
         - ``alchemi`` extra, Python 3.11+. Versions 0.2.0 and 0.3.0 are supported.
       * - ``lammps``
         - One trajectory per task in LAMMPS, which propagates the members' mean through ML-IAP.
-        - CPU, or one NVIDIA GPU through KOKKOS.
+        - CPU with threads or MPI ranks, or one NVIDIA GPU through KOKKOS.
         - LAMMPS with Python ML-IAP; see :doc:`../getting_started/installation`.
 
    The ``lammps`` engine runs one trajectory per task in LAMMPS, through LAMMPS's ML-IAP Unified pair style,
@@ -292,8 +296,9 @@ Dynamics engines
    The ``torchsim`` and ``alchemi`` engines must be installed in the sampler worker
    environment; see :doc:`../getting_started/installation`. They support ASE's
    ``FixAtoms`` with at least one mobile atom, a fixed cell (``end_dens: null``),
-   and ``translate_to_center: false``. Their ``MLMD_calculator_options`` are limited to
-   ``well_params``, ``udd_bias_weight``, ``udd_bias_eps``, and ``debug_print``.
+   and ``translate_to_center: false``. Their ``MLMD_calculator_options``, like the ``lammps`` engine's, are limited
+   to ``well_params``, ``udd_bias_weight``, ``udd_bias_eps``, and ``debug_print``, with the same formulas as the
+   ``ase`` engine.
 
    The ``ase`` engine and ``simple_mlmd_sampling_task`` integrate with ASE's ``Langevin``; ``torchsim`` and
    ``alchemi`` with a BAOAB splitting (Leimkuhler and Matthews, 2013). Those engines sample the same canonical
@@ -809,6 +814,7 @@ paths still import and emit a warning with the new path.
 * :doc:`TorchSim engine module <../api_documentation/alframework.samplers.engines.torchsim>`
 * :doc:`ALCHEMI engine module <../api_documentation/alframework.samplers.engines.alchemi>`
 * :doc:`Shared packed engine module <../api_documentation/alframework.samplers.engines.packed>`
+* :doc:`Dynamics biases module <../api_documentation/alframework.samplers.engines.biases>` (wells and UDD)
 * :doc:`LAMMPS engine module <../api_documentation/alframework.samplers.engines.lammps>`
 * :doc:`ML-IAP ensemble module <../api_documentation/alframework.ml_interfaces.mliap>`
 * :doc:`Velocity initialization module <../api_documentation/alframework.tools.velocities>`

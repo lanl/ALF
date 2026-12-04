@@ -1,0 +1,7 @@
+alframework.tools.batching module
+=================================
+
+.. automodule:: alframework.tools.batching
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -1,0 +1,612 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LAMMPS Dynamics &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Acquisition" href="acquisition.html" />
+    <link rel="prev" title="Samplers" href="samplers.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="builders.html">Builders</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="samplers.html">Samplers</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#supported-sampler-tasks">Supported Sampler Tasks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#choosing-a-sampler">Choosing A Sampler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#how-mlmd-sampling-works">How MLMD Sampling Works</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#multi-trajectory-sampling">Multi-Trajectory Sampling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#uncertainty-driven-dynamics">Uncertainty-Driven Dynamics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#initial-velocities-and-temperature">Initial Velocities And Temperature</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#runtime-screens">Runtime Screens</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#sampling-windows">Sampling Windows</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#gpu-selection">GPU Selection</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#what-the-sampler-returns">What The Sampler Returns</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#reactive-sampler">Reactive Sampler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="samplers.html#related-examples">Related Examples</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="samplers.html#sampler-api-links">Sampler API Links</a><ul class="current">
+<li class="toctree-l3 current"><a class="current reference internal" href="#">LAMMPS Dynamics</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#how-it-works">How It Works</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#requirements">Requirements</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#configuring-the-sampler">Configuring The Sampler</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#cores-threads-and-mpi">Cores, Threads And MPI</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-it-supports">What It Supports</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#lammps-sampling-methods">LAMMPS Sampling Methods</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#per-atom-outputs">Per-Atom Outputs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#kokkos-gpus-and-multi-layer-models">KOKKOS, GPUs And Multi-Layer Models</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#other-models">Other Models</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#troubleshooting">Troubleshooting</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#related-example-and-api">Related Example And API</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="samplers.html">Samplers</a></li>
+      <li class="breadcrumb-item active">LAMMPS Dynamics</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/samplers_lammps.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="samplers.html" class="btn btn-neutral float-left" title="Samplers" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="acquisition.html" class="btn btn-neutral float-right" title="Acquisition" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="lammps-dynamics">
+<h1>LAMMPS Dynamics<a class="headerlink" href="#lammps-dynamics" title="Link to this heading"></a></h1>
+<p>The <code class="docutils literal notranslate"><span class="pre">lammps</span></code> dynamics engine runs ALF’s MLMD sampling in LAMMPS. The models still drive the dynamics, and ALF
+still screens frames, scores their uncertainty, and sends them to the labeler. LAMMPS adds its own sampling
+methods, such as metadynamics with <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">colvars</span></code> or <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">plumed</span></code> and applied electric fields with
+<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">efield</span></code>. It can also read per-atom outputs of the models, such as charges or each atom’s ensemble energy
+spread, through its variables, computes, dumps and fixes.</p>
+<p>This page describes how the engine works, what it needs, how to configure it, and what it does and doesn’t
+support. <a class="reference internal" href="samplers.html"><span class="doc">Samplers</span></a> describes the sampler settings that all engines share.</p>
+<section id="how-it-works">
+<h2>How It Works<a class="headerlink" href="#how-it-works" title="Link to this heading"></a></h2>
+<p>Select the engine in a <code class="docutils literal notranslate"><span class="pre">mlmd_trajectories_task</span></code> sampler with
+<code class="docutils literal notranslate"><span class="pre">&quot;driver&quot;:</span> <span class="pre">{&quot;strategy&quot;:</span> <span class="pre">&quot;single&quot;,</span> <span class="pre">&quot;engine&quot;:</span> <span class="pre">&quot;lammps&quot;}</span></code>. Each sampler task then runs one trajectory in LAMMPS:</p>
+<ul class="simple">
+<li><p><strong>One LAMMPS run per trajectory.</strong> ALF starts LAMMPS in a child process of the sampler worker, or in several MPI
+ranks (see <a class="reference internal" href="#cores-threads-and-mpi">Cores, Threads And MPI</a>), and drives it through LAMMPS’s Python module. The LAMMPS library, and
+KOKKOS and MPI under it, can start only once per process, and a crash inside LAMMPS fails that trajectory instead
+of the sampler worker.</p></li>
+<li><p><strong>Forces through ML-IAP.</strong> LAMMPS evaluates the models with its ML-IAP Unified pair style
+(<code class="docutils literal notranslate"><span class="pre">pair_style</span> <span class="pre">mliap</span> <span class="pre">unified</span></code>), its interface for Python models. ALF turns each <code class="docutils literal notranslate"><span class="pre">model-*</span></code> member of the
+current model generation into an ML-IAP model with <code class="docutils literal notranslate"><span class="pre">lammps.mliap_member</span></code>, and
+<a class="reference internal" href="../api_documentation/alframework.ml_interfaces.mliap.html#alframework.ml_interfaces.mliap.MLIAPEnsemble" title="alframework.ml_interfaces.mliap.MLIAPEnsemble"><code class="xref py py-class docutils literal notranslate"><span class="pre">MLIAPEnsemble</span></code></a> gives LAMMPS the members’ mean energy and forces. The
+members must share their element list and cutoff.</p></li>
+<li><p><strong>Uncertainty from ALF’s own evaluator.</strong> At each check, ALF evaluates the members with the sampler’s
+<code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code> or <code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code>, as the other engines do, so screening, acquisition, uncertainty
+hooks such as NTK scores, and <code class="docutils literal notranslate"><span class="pre">acquisition.force_atoms</span></code> work the same way. Without either setting,
+<code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.HIPNN_ASE_load_ensemble</span></code> is used.</p></li>
+<li><p><strong>A consistency check at the start.</strong> Before the dynamics start, ALF compares LAMMPS’s energy and forces with
+the evaluator’s member mean (with the Uncertainty-Driven Dynamics bias, when it is on), to 1e-3 eV (plus 1e-5 of
+the energy, for float32 sums over many atoms) and 1e-3 eV/Angstrom, so that both load the same models. The check
+runs before the thermostat, a well and your commands add forces.</p></li>
+<li><p><strong>Dynamics.</strong> LAMMPS runs in <code class="docutils literal notranslate"><span class="pre">units</span> <span class="pre">metal</span></code>; ALF converts its timestep, velocities and friction. With
+<code class="docutils literal notranslate"><span class="pre">friction_per_fs:</span> <span class="pre">0</span></code>, LAMMPS integrates at constant energy (<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">nve</span></code>); otherwise it adds a Langevin
+thermostat (<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">langevin</span></code>) that follows the temperature schedule. As in the other engines, the center of mass
+is held at rest and <code class="docutils literal notranslate"><span class="pre">kinetic_temperature_K</span></code> counts 3N-3 degrees of freedom, unless <code class="docutils literal notranslate"><span class="pre">FixAtoms</span></code> anchors the
+structure: then the fixed atoms stay in place and each mobile atom counts three. LAMMPS runs in chunks between
+ALF’s checks and keeps its state, including fixes such as metadynamics hills, from one chunk to the next.</p></li>
+<li><p><strong>Cells.</strong> A periodic cell of any shape becomes LAMMPS’s triclinic box, rotated so that its first vector lies
+along x, and reduced to the shortest equivalent cell vectors. ALF rotates positions, velocities and forces between
+the two frames, so frames and labels keep the structure’s own cell and orientation.</p></li>
+<li><p><strong>Files.</strong> When <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code> is set, LAMMPS runs in the directory <code class="docutils literal notranslate"><span class="pre">dynamics-&lt;molecule</span> <span class="pre">id&gt;</span></code> in the task’s
+metadata directory, which holds its log (<code class="docutils literal notranslate"><span class="pre">log.lammps</span></code>) and the files your commands write.</p></li>
+</ul>
+</section>
+<section id="requirements">
+<h2>Requirements<a class="headerlink" href="#requirements" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>LAMMPS’s Python module, built as a shared library with Python ML-IAP (the <code class="docutils literal notranslate"><span class="pre">ML-IAP</span></code>, <code class="docutils literal notranslate"><span class="pre">ML-SNAP</span></code> and <code class="docutils literal notranslate"><span class="pre">PYTHON</span></code>
+packages), against the Python that the sampler workers use. On Linux, the conda-forge <code class="docutils literal notranslate"><span class="pre">lammps</span></code> package
+includes it for the CPU; <a class="reference internal" href="../getting_started/installation.html"><span class="doc">Installation</span></a> shows how to build LAMMPS from source. Add the
+packages that your commands use, such as <code class="docutils literal notranslate"><span class="pre">COLVARS</span></code> or <code class="docutils literal notranslate"><span class="pre">PLUMED</span></code>.</p></li>
+<li><p>The model package’s ML-IAP interface. HIPPYNN members work with HIPPYNN 0.1.3 and later; named per-atom outputs,
+such as charges, need a HIPPYNN whose <code class="docutils literal notranslate"><span class="pre">MLIAPInterface</span></code> takes <code class="docutils literal notranslate"><span class="pre">atom_properties</span></code>. MACE members use MACE’s
+<code class="docutils literal notranslate"><span class="pre">LAMMPS_MLIAP_MACE</span></code>.</p></li>
+<li><p>For an NVIDIA GPU, LAMMPS built with KOKKOS’s CUDA back end, and CuPy for the same CUDA version, which LAMMPS’s
+ML-IAP bridge uses for the GPU’s arrays.</p></li>
+<li><p>For an AMD GPU, LAMMPS built with KOKKOS’s HIP back end, and ROCm builds of PyTorch and CuPy. LAMMPS’s ML-IAP
+bridge must treat HIP arrays as GPU memory: if <code class="docutils literal notranslate"><span class="pre">src/KOKKOS/mliap_data_kokkos.h</span></code> in your LAMMPS sources sets
+<code class="docutils literal notranslate"><span class="pre">dev(1)</span></code> only under <code class="docutils literal notranslate"><span class="pre">KOKKOS_ENABLE_CUDA</span></code>, add <code class="docutils literal notranslate"><span class="pre">||</span> <span class="pre">defined(KOKKOS_ENABLE_HIP)</span></code> to that condition before
+building.</p></li>
+<li><p>Each trajectory, or each of its MPI ranks, uses one GPU.</p></li>
+<li><p>For KOKKOS on the CPU (<code class="docutils literal notranslate"><span class="pre">lammps.kokkos:</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">device:</span> <span class="pre">&quot;cpu&quot;</span></code>), LAMMPS built with KOKKOS’s OpenMP back
+end, or Serial for one thread. The back end is fixed when LAMMPS is built, so a GPU build of KOKKOS always runs
+on the GPU.</p></li>
+<li><p>For several MPI ranks per trajectory, LAMMPS built with MPI and <code class="docutils literal notranslate"><span class="pre">mpi4py</span></code> for the same MPI library, in the
+sampler workers’ environment.</p></li>
+</ul>
+</section>
+<section id="configuring-the-sampler">
+<h2>Configuring The Sampler<a class="headerlink" href="#configuring-the-sampler" title="Link to this heading"></a></h2>
+<p>A minimal sampler configuration, on the CPU with Langevin dynamics:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"single"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lammps"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"device"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cpu"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"ase_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.hippynn.HIPNN_ASE_load_ensemble"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"translate_to_center"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"dt"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"end_dens"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"meta_dir"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sampling/"</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The temperature schedule, <code class="docutils literal notranslate"><span class="pre">Ncheck</span></code>, the uncertainty thresholds and the runtime screens work as for the other
+engines. The settings specific to this engine are:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 75.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">driver</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">{&quot;strategy&quot;:</span> <span class="pre">&quot;single&quot;,</span> <span class="pre">&quot;engine&quot;:</span> <span class="pre">&quot;lammps&quot;}</span></code>. Other strategies aren’t supported. <code class="docutils literal notranslate"><span class="pre">driver.threads</span></code> sets
+the CPU threads of each trajectory, as in every engine (see <a class="reference internal" href="#cores-threads-and-mpi">Cores, Threads And MPI</a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">device</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;cpu&quot;</span></code>, or a GPU as PyTorch names it, such as <code class="docutils literal notranslate"><span class="pre">&quot;cuda&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;cuda:0&quot;</span></code>; ROCm builds of PyTorch use the
+same names for AMD GPUs. A GPU needs KOKKOS.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">friction_per_fs</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0</span></code> for constant energy; otherwise the Langevin friction of ALF’s thermostat.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code>, <code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code></p></td>
+<td><p>The evaluator for observations and the consistency check. It must load the same models as
+<code class="docutils literal notranslate"><span class="pre">lammps.mliap_member</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MLMD_calculator_options</span></code></p></td>
+<td><p>Optional. A well (<code class="docutils literal notranslate"><span class="pre">well_params</span></code>) and Uncertainty-Driven Dynamics (<code class="docutils literal notranslate"><span class="pre">udd_bias_weight</span></code>,
+<code class="docutils literal notranslate"><span class="pre">udd_bias_eps</span></code>), with the same formulas as the other engines.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lammps.commands</span></code></p></td>
+<td><p>Optional. LAMMPS commands, run after ALF has set up the box, atoms, potential, integrator and thermostat,
+and before the dynamics. See <a class="reference internal" href="#samplers-lammps"><span class="std std-ref">LAMMPS Sampling Methods</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lammps.atom_properties</span></code></p></td>
+<td><p>Optional. Per-atom outputs of the models, written into LAMMPS at every force evaluation. See
+<a class="reference internal" href="#samplers-lammps-atom-properties"><span class="std std-ref">Per-Atom Outputs</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lammps.mliap_member</span></code></p></td>
+<td><p>Optional. The import path of a function <code class="docutils literal notranslate"><span class="pre">(member_directory,</span> <span class="pre">device,</span> <span class="pre">outputs)</span></code> that returns one member’s
+ML-IAP model (an <code class="docutils literal notranslate"><span class="pre">MLIAPUnified</span></code> object). The default is
+<code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member</span></code>. See <a class="reference internal" href="#other-models">Other Models</a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lammps.kokkos</span></code></p></td>
+<td><p>Optional. Run LAMMPS with KOKKOS. The default is on for a GPU and off for the CPU.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="cores-threads-and-mpi">
+<h2>Cores, Threads And MPI<a class="headerlink" href="#cores-threads-and-mpi" title="Link to this heading"></a></h2>
+<p>Each trajectory takes its CPU resources from the sampler worker that runs it, so they are set where the other
+tasks’ resources are, in the Parsl configuration.</p>
+<ul class="simple">
+<li><p><strong>Threads.</strong> The model evaluation, and KOKKOS on the CPU, use as many threads as the sampler worker has: torch’s
+default, which follows <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code>. Parsl’s <code class="docutils literal notranslate"><span class="pre">cpu_affinity</span></code> option of a <code class="docutils literal notranslate"><span class="pre">HighThroughputExecutor</span></code>
+divides each node’s cores between its workers and sets <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> to each worker’s share; a
+<code class="docutils literal notranslate"><span class="pre">worker_init</span></code> can also export it. <code class="docutils literal notranslate"><span class="pre">driver.threads</span></code> sets a number instead, for every engine. KOKKOS on the
+CPU uses those threads when LAMMPS is built with its OpenMP back end, and one thread with the Serial back end.</p></li>
+<li><p><strong>MPI ranks.</strong> When the sampler executor runs in Parsl’s MPI mode (an <code class="docutils literal notranslate"><span class="pre">MPIExecutor</span></code>, or a
+<code class="docutils literal notranslate"><span class="pre">HighThroughputExecutor</span></code> with <code class="docutils literal notranslate"><span class="pre">enable_mpi_mode=True</span></code>), each task’s <code class="docutils literal notranslate"><span class="pre">parsl_resource_specification</span></code> sets its
+ranks, and Parsl gives the task the launcher command for them (<code class="docutils literal notranslate"><span class="pre">PARSL_MPI_PREFIX</span></code>). ALF starts LAMMPS under
+that command, so LAMMPS splits the box between the ranks. The master setting <code class="docutils literal notranslate"><span class="pre">sampler_resource_specification</span></code>
+is the specification of every task on the sampler executor; builders run there too, and Parsl’s MPI mode needs
+one for every task. Each rank loads the members; rank 0 also runs the observations.</p></li>
+<li><p><strong>GPUs.</strong> Without MPI, a trajectory runs on the sampler’s <code class="docutils literal notranslate"><span class="pre">device</span></code>, and ALF hides the worker’s other GPUs from
+LAMMPS. Under MPI, each rank uses one of the GPUs it sees, chosen by its rank on the node, so give the task one
+rank per GPU.</p></li>
+</ul>
+<p>Threads help when one force evaluation is large enough to divide: a large model, or a large box. Small models on
+boxes of a few hundred atoms, the size that labelers usually take, gain little from them, and running more
+trajectories at once, with one or a few threads each, uses a node better. Ranks pay off for larger boxes, from a
+few thousand atoms, where each rank’s share of the box is much larger than the model’s cutoff. Time a few steps of
+your own models before choosing.</p>
+<p>One trajectory per node, using all of its cores as threads (<code class="docutils literal notranslate"><span class="pre">parsl_configs.py</span></code>):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">HighThroughputExecutor</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">"alf_sampler_executor"</span><span class="p">,</span> <span class="n">max_workers_per_node</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">cpu_affinity</span><span class="o">=</span><span class="s2">"block"</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Four trajectories per node, each with a quarter of the cores: <code class="docutils literal notranslate"><span class="pre">max_workers_per_node=4</span></code> and
+<code class="docutils literal notranslate"><span class="pre">cpu_affinity=&quot;block&quot;</span></code>.</p>
+<p>One trajectory over 32 MPI ranks on one node:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">parsl.executors</span><span class="w"> </span><span class="kn">import</span> <span class="n">MPIExecutor</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">parsl.launchers</span><span class="w"> </span><span class="kn">import</span> <span class="n">SimpleLauncher</span>
+
+<span class="n">MPIExecutor</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">"alf_sampler_executor"</span><span class="p">,</span> <span class="n">mpi_launcher</span><span class="o">=</span><span class="s2">"srun"</span><span class="p">,</span> <span class="n">max_workers_per_block</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+            <span class="n">provider</span><span class="o">=</span><span class="n">SlurmProvider</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">nodes_per_block</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">launcher</span><span class="o">=</span><span class="n">SimpleLauncher</span><span class="p">()))</span>
+</pre></div>
+</div>
+<p>with, in the master configuration:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="nt">"sampler_resource_specification"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"num_nodes"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"num_ranks"</span><span class="p">:</span><span class="w"> </span><span class="mi">32</span><span class="p">}</span>
+</pre></div>
+</div>
+<p>Set <code class="docutils literal notranslate"><span class="pre">driver.threads:</span> <span class="pre">1</span></code> with one rank per core, or fewer ranks with several threads each.</p>
+</section>
+<section id="what-it-supports">
+<h2>What It Supports<a class="headerlink" href="#what-it-supports" title="Link to this heading"></a></h2>
+<p>Supported:</p>
+<ul class="simple">
+<li><p>Ground-state models, including HIPPYNN models trained with electrostatics.</p></li>
+<li><p>Finite molecules (in a shrink-wrapped box) and cells periodic along all three axes, of any shape, such as the
+slabs with vacuum that the surface builder makes.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">FixAtoms</span></code>, as in the TorchSim and ALCHEMI engines: the fixed atoms stay in place, and the constraint stays on
+the sampled frames.</p></li>
+<li><p>The density schedule (<code class="docutils literal notranslate"><span class="pre">end_dens</span></code>), which scales the cell and the atoms in it at each check, as in the other
+engines.</p></li>
+<li><p>Wells and Uncertainty-Driven Dynamics (<code class="docutils literal notranslate"><span class="pre">MLMD_calculator_options</span></code>), with the same formulas as the other
+engines.</p></li>
+<li><p>Models with several message-passing layers, on the CPU and the GPU (see <a class="reference internal" href="#kokkos-gpus-and-multi-layer-models">KOKKOS, GPUs And Multi-Layer Models</a>).</p></li>
+<li><p>Any model with an ML-IAP interface, through <code class="docutils literal notranslate"><span class="pre">lammps.mliap_member</span></code>.</p></li>
+<li><p>The CPU with threads or MPI ranks, KOKKOS on the CPU, and NVIDIA or AMD GPUs through KOKKOS, one per trajectory
+or per MPI rank.</p></li>
+<li><p>The sampler’s uncertainty signals, acquisition and runtime screens, as with the other engines.</p></li>
+</ul>
+<p>Not supported:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">driver.strategy</span></code> other than <code class="docutils literal notranslate"><span class="pre">single</span></code>: each task runs one trajectory.</p></li>
+<li><p>Barostats, and fixes that change the box: only the density schedule changes the cell, and a periodic box that
+changes otherwise fails the trajectory.</p></li>
+<li><p>Cells periodic along only some axes, and constraints other than <code class="docutils literal notranslate"><span class="pre">FixAtoms</span></code>, such as <code class="docutils literal notranslate"><span class="pre">FixCartesian</span></code>.</p></li>
+<li><p>Excited-state sampling (<code class="docutils literal notranslate"><span class="pre">model_mode</span></code> must be <code class="docutils literal notranslate"><span class="pre">ground_state</span></code>).</p></li>
+<li><p>Fixes that integrate the atoms, since ALF already does (see <a class="reference internal" href="#samplers-lammps"><span class="std std-ref">LAMMPS Sampling Methods</span></a>).</p></li>
+</ul>
+</section>
+<section id="lammps-sampling-methods">
+<span id="samplers-lammps"></span><h2>LAMMPS Sampling Methods<a class="headerlink" href="#lammps-sampling-methods" title="Link to this heading"></a></h2>
+<p>The sampler’s <code class="docutils literal notranslate"><span class="pre">lammps.commands</span></code> run LAMMPS’s own sampling methods during ALF’s dynamics. ALF still evaluates the
+unbiased members at each check, so screening and acquisition score the structures that the biased dynamics visit
+with the models’ own uncertainty.</p>
+<p>The commands can use these groups and variables, which ALF defines first:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">alf_&lt;element&gt;</span></code>, such as <code class="docutils literal notranslate"><span class="pre">alf_O</span></code>: a group of the atoms of that element.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alf_fixed</span></code> and <code class="docutils literal notranslate"><span class="pre">alf_mobile</span></code>: the atoms that <code class="docutils literal notranslate"><span class="pre">FixAtoms</span></code> holds, and the others (all atoms without it).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alf_temperature</span></code>: the scheduled temperature in K, also without ALF’s thermostat.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alf_seed</span></code>: an integer seed for the trajectory.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alf_dt_ps</span></code>: the timestep in ps.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alf_run_dir</span></code>: the directory the sampler worker runs in, for input files such as a colvars file.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alf_trajectory_dir</span></code>: the trajectory’s directory, where LAMMPS runs.</p></li>
+</ul>
+<p>Atom IDs follow the order of the input structure, starting at 1. Positions in LAMMPS are in its rotated frame
+(see <a class="reference internal" href="#how-it-works">How It Works</a>), which is ASE’s own frame for finite molecules and orthorhombic cells along the axes.</p>
+<p>ALF refuses commands that set up or run the simulation itself: <code class="docutils literal notranslate"><span class="pre">run</span></code>, <code class="docutils literal notranslate"><span class="pre">rerun</span></code>, <code class="docutils literal notranslate"><span class="pre">minimize</span></code>, <code class="docutils literal notranslate"><span class="pre">clear</span></code>,
+<code class="docutils literal notranslate"><span class="pre">units</span></code>, <code class="docutils literal notranslate"><span class="pre">atom_style</span></code>, <code class="docutils literal notranslate"><span class="pre">boundary</span></code>, <code class="docutils literal notranslate"><span class="pre">read_data</span></code>, <code class="docutils literal notranslate"><span class="pre">read_restart</span></code>, <code class="docutils literal notranslate"><span class="pre">create_box</span></code>, <code class="docutils literal notranslate"><span class="pre">create_atoms</span></code>,
+<code class="docutils literal notranslate"><span class="pre">delete_atoms</span></code>, <code class="docutils literal notranslate"><span class="pre">change_box</span></code>, <code class="docutils literal notranslate"><span class="pre">pair_style</span></code> and <code class="docutils literal notranslate"><span class="pre">pair_coeff</span></code>. It also refuses fixes that change the box
+(such as <code class="docutils literal notranslate"><span class="pre">npt</span></code>, <code class="docutils literal notranslate"><span class="pre">nph</span></code>, <code class="docutils literal notranslate"><span class="pre">deform</span></code>, <code class="docutils literal notranslate"><span class="pre">box/relax</span></code> and <code class="docutils literal notranslate"><span class="pre">press/berendsen</span></code>), since only ALF’s density schedule
+changes the cell, and fixes that integrate the atoms (such as <code class="docutils literal notranslate"><span class="pre">nve</span></code>, <code class="docutils literal notranslate"><span class="pre">nvt</span></code>, <code class="docutils literal notranslate"><span class="pre">nvk</span></code> and <code class="docutils literal notranslate"><span class="pre">rigid</span></code>), since ALF
+already does. Fixes that add or remove atoms, such as <code class="docutils literal notranslate"><span class="pre">deposit</span></code>, <code class="docutils literal notranslate"><span class="pre">evaporate</span></code> and <code class="docutils literal notranslate"><span class="pre">gcmc</span></code>, pass that check but
+fail the trajectory at its next frame, since every frame needs the same atoms.</p>
+<p>Other fixes run as commands, for example:</p>
+<ul class="simple">
+<li><p>Biases and enhanced sampling: <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">colvars</span></code>, <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">plumed</span></code>, <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">spring</span></code>, <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">restrain</span></code>,
+<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">addforce</span></code>.</p></li>
+<li><p>Fields and walls: <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">efield</span></code> (see <a class="reference internal" href="#per-atom-outputs">Per-Atom Outputs</a> for the model’s charges), <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">wall/*</span></code>.</p></li>
+<li><p>Output: <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">ave/time</span></code>, <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">ave/atom</span></code>, <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">print</span></code>, and computes, dumps and variables.</p></li>
+</ul>
+<p>Each needs its package in the LAMMPS build. With KOKKOS on a GPU, a fix without a KOKKOS version still runs, but
+LAMMPS copies the atoms’ data to the CPU and back for it at each step, which slows the dynamics.</p>
+<p><strong>Thermostats.</strong> ALF’s own thermostat is Langevin dynamics at the scheduled temperature (<code class="docutils literal notranslate"><span class="pre">friction_per_fs</span></code>), as in
+the other engines. To use another, set <code class="docutils literal notranslate"><span class="pre">friction_per_fs:</span> <span class="pre">0</span></code>, so that ALF integrates at constant energy, and add a
+thermostat that only changes the velocities. Give it <code class="docutils literal notranslate"><span class="pre">v_alf_temperature</span></code> as its start temperature, so that it
+follows ALF’s temperature schedule (LAMMPS then ignores the stop temperature, which must still be a number), and
+apply it to <code class="docutils literal notranslate"><span class="pre">alf_mobile</span></code>, so that atoms held by <code class="docutils literal notranslate"><span class="pre">FixAtoms</span></code> stay in place:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">temp/csvr</span></code>, stochastic velocity rescaling, samples the canonical ensemble with smaller changes to the
+dynamics than Langevin. It is the closest replacement for Nosé-Hoover, which LAMMPS provides only as an
+integrator (<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">nvt</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">temp/rescale</span></code> every step holds the kinetic energy at the target, which is close to constant
+kinetic-energy dynamics. <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">nvk</span></code> integrates its own equations of motion, so it isn’t available.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">temp/berendsen</span></code> relaxes the temperature smoothly, but doesn’t sample the canonical ensemble.</p></li>
+</ul>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"single"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lammps"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"friction_per_fs"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"lammps"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"commands"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"fix csvr alf_mobile temp/csvr v_alf_temperature 0.0 0.1 ${alf_seed}"</span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Here <code class="docutils literal notranslate"><span class="pre">0.1</span></code> is the damping time in ps, in LAMMPS’s <code class="docutils literal notranslate"><span class="pre">metal</span></code> units. For constant kinetic energy, the command is
+<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">iso</span> <span class="pre">alf_mobile</span> <span class="pre">temp/rescale</span> <span class="pre">1</span> <span class="pre">v_alf_temperature</span> <span class="pre">0.0</span> <span class="pre">0.0</span> <span class="pre">1.0</span></code>.</p>
+<p>Metadynamics with colvars, reading <code class="docutils literal notranslate"><span class="pre">colvars.inp</span></code> from the directory the sampler worker runs in:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"single"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lammps"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"lammps"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"commands"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"fix meta all colvars ${alf_run_dir}/colvars.inp output meta seed ${alf_seed}"</span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
+<section id="per-atom-outputs">
+<span id="samplers-lammps-atom-properties"></span><h2>Per-Atom Outputs<a class="headerlink" href="#per-atom-outputs" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">lammps.atom_properties</span></code> writes per-atom outputs of the models into LAMMPS at every force evaluation. Each key
+names where the values go:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">q</span></code>: the atom charges. ALF then uses <code class="docutils literal notranslate"><span class="pre">atom_style</span> <span class="pre">charge</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">d_&lt;name&gt;</span></code>: one custom value per atom.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">d2_&lt;name&gt;</span></code>: <code class="docutils literal notranslate"><span class="pre">columns</span></code> custom values per atom. ALF flattens trailing model dimensions in row-major order.
+Vector outputs, such as dipoles, keep the model’s frame, which in a rotated triclinic cell is LAMMPS’s.</p></li>
+</ul>
+<p>ALF defines the custom ones with <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">property/atom</span></code>. LAMMPS keeps them with the atoms, and atom-style variables,
+dumps, computes and other fixes read them as <code class="docutils literal notranslate"><span class="pre">d_&lt;name&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">d2_&lt;name&gt;[i]</span></code>.</p>
+<p>Each value names a model output, such as <code class="docutils literal notranslate"><span class="pre">&quot;charges&quot;</span></code>, or is <code class="docutils literal notranslate"><span class="pre">{&quot;output&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;reduce&quot;:</span> <span class="pre">...}</span></code>, with
+<code class="docutils literal notranslate"><span class="pre">&quot;reduce&quot;</span></code> either <code class="docutils literal notranslate"><span class="pre">&quot;mean&quot;</span></code> (default) or <code class="docutils literal notranslate"><span class="pre">&quot;std&quot;</span></code>, the spread over the members, and <code class="docutils literal notranslate"><span class="pre">&quot;columns&quot;</span></code> for arrays.
+<code class="docutils literal notranslate"><span class="pre">&quot;atom_energies&quot;</span></code> with <code class="docutils literal notranslate"><span class="pre">&quot;std&quot;</span></code> is the members’ spread of each atom’s energy, a per-atom uncertainty, for any
+members. Other outputs need members that compute them: HIPPYNN members name outputs by <code class="docutils literal notranslate"><span class="pre">db_name</span></code> or node name.</p>
+<p>The values are written for the local atoms during the force evaluation, so fixes later in the same step, such as
+<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">efield</span></code>, and computes, dumps and variables see the current values. Pair styles that read the charges of
+ghost atoms don’t. With <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">efield</span></code> and the model’s charges, the field’s force on each atom is its charge
+times the field; the force from charges that change with geometry isn’t included. A model trained with
+electrostatics already includes its Coulomb energy, so don’t add a LAMMPS Coulomb pair style on top.</p>
+<p>An applied field of 0.05 V/Angstrom along z on the model’s charges, with each atom’s energy spread available to
+computes and dumps as <code class="docutils literal notranslate"><span class="pre">d_energy_std</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"single"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lammps"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"device"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cpu"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"lammps"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"atom_properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"q"</span><span class="p">:</span><span class="w"> </span><span class="s2">"charges"</span><span class="p">,</span><span class="w"> </span><span class="nt">"d_energy_std"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"output"</span><span class="p">:</span><span class="w"> </span><span class="s2">"atom_energies"</span><span class="p">,</span><span class="w"> </span><span class="nt">"reduce"</span><span class="p">:</span><span class="w"> </span><span class="s2">"std"</span><span class="p">}},</span>
+<span class="w">    </span><span class="nt">"commands"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"fix field all efield 0.0 0.0 0.05"</span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>A two-class HIPPYNN head named <code class="docutils literal notranslate"><span class="pre">scores</span></code> can provide both scores for each atom. In this synthetic example, column
+1 scores class A and column 2 scores class B. The atom variable <code class="docutils literal notranslate"><span class="pre">v_class</span></code> stores the winning class ID for
+coloring. A tie selects class A.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"single"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lammps"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"lammps"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"atom_properties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"d2_scores"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"output"</span><span class="p">:</span><span class="w"> </span><span class="s2">"scores"</span><span class="p">,</span><span class="w"> </span><span class="nt">"columns"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">}},</span>
+<span class="w">    </span><span class="nt">"commands"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">      </span><span class="s2">"variable class atom \"1+(d2_scores[2]&gt;d2_scores[1])\""</span><span class="p">,</span>
+<span class="w">      </span><span class="s2">"dump classes all custom 10 scores.lammpstrj id x y z v_class d2_scores[1] d2_scores[2]"</span>
+<span class="w">    </span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>On the CPU, with or without KOKKOS, all three kinds of target work; with KOKKOS, LAMMPS must be built in double
+precision, the default. On a GPU, <code class="docutils literal notranslate"><span class="pre">atom_properties</span></code> take only <code class="docutils literal notranslate"><span class="pre">d2_&lt;name&gt;</span></code> arrays: ALF writes them to the host
+copy, so use them with atom-style variables and dumps rather than fixes or computes that run on the GPU. For one
+value per atom on a GPU, use an array with <code class="docutils literal notranslate"><span class="pre">&quot;columns&quot;:</span> <span class="pre">1</span></code>.</p>
+</section>
+<section id="kokkos-gpus-and-multi-layer-models">
+<h2>KOKKOS, GPUs And Multi-Layer Models<a class="headerlink" href="#kokkos-gpus-and-multi-layer-models" title="Link to this heading"></a></h2>
+<p>A model with several message-passing layers needs the features of ghost atoms, the periodic images and
+neighboring atoms that LAMMPS keeps around each process’s atoms.</p>
+<ul class="simple">
+<li><p>With KOKKOS, on the GPU or the CPU, LAMMPS exchanges those features between layers.</p></li>
+<li><p>Without KOKKOS, in periodic cells, LAMMPS finds neighbors of ghost atoms through every interaction layer, so that
+the model computes the ghost features itself. This needs members that report how far that reaches (HIPPYNN’s
+do). The forces of pairs between ghost atoms count too: LAMMPS releases from late 2023 apply them, while
+22Jul2025 update 5 and later, and 30Sep2026, skip them, so ALF checks which at the first force evaluation and
+applies them only if LAMMPS didn’t.</p></li>
+<li><p>MACE models with more than one interaction layer only support the exchange, so they need KOKKOS, also on the CPU
+(<code class="docutils literal notranslate"><span class="pre">lammps.kokkos:</span> <span class="pre">true</span></code>).</p></li>
+</ul>
+<p>ALF checks the LAMMPS build when it starts: KOKKOS on the CPU needs a CPU back end, more than one thread set by
+<code class="docutils literal notranslate"><span class="pre">driver.threads</span></code> needs its OpenMP back end, and <code class="docutils literal notranslate"><span class="pre">q</span></code> or <code class="docutils literal notranslate"><span class="pre">d_&lt;name&gt;</span></code> targets under KOKKOS need double
+precision.</p>
+</section>
+<section id="other-models">
+<h2>Other Models<a class="headerlink" href="#other-models" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">lammps.mliap_member</span></code> is the import path of a function <code class="docutils literal notranslate"><span class="pre">(member_directory,</span> <span class="pre">device,</span> <span class="pre">outputs)</span></code> that returns
+one member’s ML-IAP model. ALF provides two:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member</span></code> (the default), for HIPPYNN members that ALF
+trained. It reads the energy key each member was trained with.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member</span></code>, for MACE members (<code class="docutils literal notranslate"><span class="pre">mace.model</span></code> in each member
+directory).</p></li>
+</ul>
+<p>For another model, write a function that builds its package’s ML-IAP model. Members other than HIPPYNN’s need the
+sampler’s <code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code> or <code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code> for the same models, since the default evaluator loads
+HIPPYNN members.</p>
+</section>
+<section id="troubleshooting">
+<h2>Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this heading"></a></h2>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">log.lammps</span></code> in the trajectory’s directory</dt><dd><p>LAMMPS’s own messages, including errors from your commands. A failed trajectory’s error message names it.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">LAMMPS</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">observation</span> <span class="pre">evaluator</span> <span class="pre">disagree</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">starting</span> <span class="pre">structure</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">lammps.mliap_member</span></code> and the sampler’s <code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code> or <code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code> loaded different models,
+or treat the structure differently. The message gives both energies and the largest force difference.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">LAMMPS's</span> <span class="pre">Python</span> <span class="pre">ML-IAP</span> <span class="pre">can't</span> <span class="pre">run</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">Python</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">lammps.mliap</span></code> imported without its loaders, which happens when LAMMPS can’t attach to the running Python, for
+example a statically linked one. Use a Python with a shared <code class="docutils literal notranslate"><span class="pre">libpython</span></code>, as LAMMPS was built against.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">lammps.commands</span> <span class="pre">can't</span> <span class="pre">use</span> <span class="pre">...</span></code></dt><dd><p>The command sets up or runs the simulation, changes the box, or integrates the atoms. See
+<a class="reference internal" href="#samplers-lammps"><span class="std std-ref">LAMMPS Sampling Methods</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">LAMMPS</span> <span class="pre">command</span> <span class="pre">changed</span> <span class="pre">the</span> <span class="pre">periodic</span> <span class="pre">box</span></code></dt><dd><p>A command changed the cell during the dynamics. Only the density schedule (<code class="docutils literal notranslate"><span class="pre">end_dens</span></code>) changes it.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">LAMMPS</span> <span class="pre">lost</span> <span class="pre">atoms</span> <span class="pre">during</span> <span class="pre">dynamics</span></code></dt><dd><p>A command added or removed atoms, such as <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">deposit</span></code> or <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">evaporate</span></code>. Every frame needs the atoms
+the trajectory started with.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">LAMMPS</span> <span class="pre">worker</span> <span class="pre">didn't</span> <span class="pre">connect</span></code> or <code class="docutils literal notranslate"><span class="pre">exited</span> <span class="pre">before</span> <span class="pre">connecting</span></code></dt><dd><p>LAMMPS, or its MPI launcher, didn’t start. Under MPI, check that the launcher in <code class="docutils literal notranslate"><span class="pre">PARSL_MPI_PREFIX</span></code> runs in the
+sampler worker’s environment, with <code class="docutils literal notranslate"><span class="pre">mpi4py</span></code> installed.</p>
+</dd>
+</dl>
+</section>
+<section id="related-example-and-api">
+<h2>Related Example And API<a class="headerlink" href="#related-example-and-api" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="../examples/periodic_polymer_lammps.html"><span class="doc">Periodic Polymer With LAMMPS Dynamics</span></a>: periodic polymer boxes with VASP labels, on CPUs or GPUs, dumping
+each atom’s energy spread.</p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.samplers.engines.lammps.html"><span class="doc">LAMMPS engine module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.mliap.html"><span class="doc">ML-IAP ensemble module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.hippynn.mliap.html"><span class="doc">HIPPYNN ML-IAP members</span></a></p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="samplers.html" class="btn btn-neutral float-left" title="Samplers" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="acquisition.html" class="btn btn-neutral float-right" title="Acquisition" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

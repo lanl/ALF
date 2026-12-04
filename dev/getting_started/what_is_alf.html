@@ -1,0 +1,299 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>What Is ALF &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="How Active Learning Works" href="how_active_learning_works.html" />
+    <link rel="prev" title="Active Learning Framework" href="../index.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">What Is ALF</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#what-alf-can-do">What ALF Can Do</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#overview-of-the-workflow">Overview Of The Workflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#execution-model">Execution Model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#testing-individual-stages">Testing Individual Stages</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">What Is ALF</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/getting_started/what_is_alf.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="../index.html" class="btn btn-neutral float-left" title="Active Learning Framework" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="how_active_learning_works.html" class="btn btn-neutral float-right" title="How Active Learning Works" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="what-is-alf">
+<h1>What Is ALF<a class="headerlink" href="#what-is-alf" title="Link to this heading"></a></h1>
+<p>The <strong>Active Learning Framework (ALF)</strong> builds training datasets for machine-learned interatomic
+potentials (MLIPs). It runs an active-learning loop: the current models drive sampling, frames
+where their uncertainty is high are labeled with quantum chemistry, and the models are retrained on
+the growing dataset, without a person in the loop. Uncertainty comes from an ensemble’s disagreement
+or from one model’s own estimate.</p>
+<p>ALF coordinates four kinds of task:</p>
+<ul class="simple">
+<li><p><strong>Builders</strong> make starting structures.</p></li>
+<li><p><strong>Samplers</strong> run ML-driven dynamics and pick frames to label.</p></li>
+<li><p><strong>QM interfaces</strong> compute reference energies, forces, and other properties.</p></li>
+<li><p><strong>ML interfaces</strong> train or fine-tune one model or an ensemble.</p></li>
+</ul>
+<p><strong>A run goes like this:</strong></p>
+<ol class="arabic simple">
+<li><p>Build starting structures (the bootstrap) and label them with the QM code of your choice.</p></li>
+<li><p>Train an initial model or ensemble on those labels.</p></li>
+<li><p>Sample new structures with molecular dynamics driven by the current model or ensemble.</p></li>
+<li><p>Send frames whose uncertainty passes the acquisition criteria to QM for labeling.</p></li>
+<li><p>Store converged labels in HDF5 shards.</p></li>
+<li><p>Retrain once enough new converged labels have arrived (<code class="docutils literal notranslate"><span class="pre">retraining</span></code>), then sample with
+the updated models. Sampling and labeling continue during training.</p></li>
+<li><p>Repeat until <code class="docutils literal notranslate"><span class="pre">maximum_stored_labels</span></code> is reached, or until you stop the run. The final models
+are used for production simulations outside ALF.</p></li>
+</ol>
+<section id="what-alf-can-do">
+<h2>What ALF Can Do<a class="headerlink" href="#what-alf-can-do" title="Link to this heading"></a></h2>
+<p>Beyond the basic loop:</p>
+<ul class="simple">
+<li><p><strong>Build starting structures:</strong> molecules from SMILES, condensed phases, crystals with defects,
+surface slabs with adsorbates, and ligand-capped quantum dots; preview them with
+<code class="docutils literal notranslate"><span class="pre">--test_builder</span></code> before a run; see <a class="reference internal" href="../user_guide/builders.html"><span class="doc">Builders</span></a>.</p></li>
+<li><p><strong>Choose what to label:</strong> uncertainty thresholds, ranking, per-trajectory policies, and
+selection across groups of trajectories, from ensemble disagreement or from one model’s NTK
+or local-environment scores; see <a class="reference internal" href="../user_guide/acquisition.html"><span class="doc">Acquisition</span></a> and
+<a class="reference internal" href="../user_guide/uncertainty_sources.html"><span class="doc">Uncertainty Sources</span></a>.</p></li>
+<li><p><strong>Steer sampling:</strong> uncertainty-driven dynamics, confining potentials, gap-seeking for excited
+states, and sampling windows that switch methods as the dataset grows; see
+<a class="reference internal" href="../user_guide/samplers.html"><span class="doc">Samplers</span></a>.</p></li>
+<li><p><strong>Excited states:</strong> multi-state models with energy gaps, trained on TDDFT or semi-empirical
+labels, which can also store nonadiabatic coupling vectors; see <a class="reference internal" href="../user_guide/excited_states.html"><span class="doc">Excited States</span></a>.</p></li>
+<li><p><strong>Start from existing models:</strong> fine-tune HIPPYNN ensembles or foundation models such as MACE and
+UMA, or label with a foundation model as a teacher; see <a class="reference internal" href="../user_guide/fine_tuning.html"><span class="doc">Fine-Tuning Existing Models With ALF</span></a> and
+<a class="reference internal" href="../user_guide/teacher_student.html"><span class="doc">Teacher–Student Labeling (Distillation)</span></a>.</p></li>
+<li><p><strong>Run on GPUs in bulk:</strong> batched dynamics engines that advance many trajectories per GPU, and
+batched QM labeling; see <a class="reference internal" href="../user_guide/batching.html"><span class="doc">Batching</span></a>.</p></li>
+<li><p><strong>Run at HPC scale:</strong> Parsl executors on Slurm or Globus Compute, ensembles spread across nodes,
+members trained on several GPUs, restarts after a crash, and node-local environments; see
+<a class="reference internal" href="../user_guide/parsl.html"><span class="doc">Parsl And HPC Execution</span></a> and <a class="reference internal" href="../user_guide/running_at_scale.html"><span class="doc">Running At Scale</span></a>.</p></li>
+</ul>
+<figure class="align-center" id="id1">
+<a class="reference internal image-reference" href="../_images/alf.png"><img alt="Core ALF workflow from initial sampling (bootstrapping) to production-ready MLIP." src="../_images/alf.png" style="width: 85%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Core ALF workflow from initial sampling (bootstrapping) to production-ready MLIP.</span><a class="headerlink" href="#id1" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+</section>
+<section id="overview-of-the-workflow">
+<h2>Overview Of The Workflow<a class="headerlink" href="#overview-of-the-workflow" title="Link to this heading"></a></h2>
+<p>ALF uses a master process to orchestrate tasks and data flow between the core
+stages. The process is typically launched with:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">master_config.json</span></code> file points to the other configuration files and task
+definitions needed for each stage, so you can choose their names. In practice,
+ALF uses five JSON files. The examples name them like this:</p>
+<ol class="arabic simple">
+<li><p>Master configuration — <code class="docutils literal notranslate"><span class="pre">master_config.json</span></code></p></li>
+<li><p>Builder configuration — <code class="docutils literal notranslate"><span class="pre">builder_config.json</span></code></p></li>
+<li><p>Sampler configuration — <code class="docutils literal notranslate"><span class="pre">mlmd_config.json</span></code></p></li>
+<li><p>ML configuration — <code class="docutils literal notranslate"><span class="pre">hippynn_config.json</span></code></p></li>
+<li><p>QM configuration — <code class="docutils literal notranslate"><span class="pre">orca_config.json</span></code></p></li>
+</ol>
+<figure class="align-center" id="id2">
+<a class="reference internal image-reference" href="../_images/alf_architecture.png"><img alt="Overview of ALF's code structure." src="../_images/alf_architecture.png" style="width: 85%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Overview of ALF’s code structure.</span><a class="headerlink" href="#id2" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+</section>
+<section id="execution-model">
+<h2>Execution Model<a class="headerlink" href="#execution-model" title="Link to this heading"></a></h2>
+<p>ALF is integrated with Parsl for task execution, so jobs can be launched on
+local resources or queued cluster resources depending on your Parsl config.
+The master configuration names the Parsl config to use. Each example includes a
+<code class="docutils literal notranslate"><span class="pre">parsl_configs.py</span></code> template to edit for your system; start from one of these.</p>
+<p>By default each task handles one structure. When a dynamics engine or QM code
+can process many structures together, <a class="reference internal" href="../user_guide/batching.html"><span class="doc">Batching</span></a> groups them
+into wider tasks.</p>
+</section>
+<section id="testing-individual-stages">
+<h2>Testing Individual Stages<a class="headerlink" href="#testing-individual-stages" title="Link to this heading"></a></h2>
+<p>Before a run, validate the configuration, preview structures, and check a
+single reference calculation:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json<span class="w"> </span>--check_config
+python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json<span class="w"> </span>--test_builder
+python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json<span class="w"> </span>--test_qm
+</pre></div>
+</div>
+<p>Use <code class="docutils literal notranslate"><span class="pre">--test_ml</span></code> once labeled training shards exist and <code class="docutils literal notranslate"><span class="pre">--test_sampler</span></code>
+once a model has been trained. See <a class="reference internal" href="../user_guide/configuration.html#stage-test-commands"><span class="std std-ref">Stage Test Commands</span></a>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../index.html" class="btn btn-neutral float-left" title="Active Learning Framework" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="how_active_learning_works.html" class="btn btn-neutral float-right" title="How Active Learning Works" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

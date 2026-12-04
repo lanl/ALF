@@ -1,0 +1,27 @@
+alframework.builders package
+============================
+
+.. automodule:: alframework.builders
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 5
+
+   alframework.builders.builders
+   alframework.builders.defect_crystal_builder
+   alframework.builders.external_geometry_builder
+   alframework.builders.ligand_placement
+   alframework.builders.moltensalt_builder
+   alframework.builders.nanotube_builder
+   alframework.builders.polymer_builder
+   alframework.builders.quantum_dot_builder
+   alframework.builders.rdkit_condensed_phase_builder
+   alframework.builders.rdkit_molecules_builder
+   alframework.builders.reactive_builder
+   alframework.builders.rng
+   alframework.builders.surface_builder

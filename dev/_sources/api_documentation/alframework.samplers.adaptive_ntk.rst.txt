@@ -1,0 +1,7 @@
+alframework.samplers.adaptive\_ntk module
+=========================================
+
+.. automodule:: alframework.samplers.adaptive_ntk
+   :members:
+   :show-inheritance:
+   :undoc-members:

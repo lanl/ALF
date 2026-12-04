@@ -1,0 +1,7 @@
+alframework.tools.scaling module
+================================
+
+.. automodule:: alframework.tools.scaling
+   :members:
+   :show-inheritance:
+   :undoc-members:

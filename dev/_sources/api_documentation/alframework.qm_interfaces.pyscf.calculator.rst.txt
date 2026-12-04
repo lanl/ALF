@@ -1,0 +1,7 @@
+alframework.qm\_interfaces.pyscf.calculator module
+==================================================
+
+.. automodule:: alframework.qm_interfaces.pyscf.calculator
+   :members:
+   :show-inheritance:
+   :undoc-members:

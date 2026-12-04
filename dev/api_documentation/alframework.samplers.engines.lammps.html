@@ -1,0 +1,509 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.samplers.engines.lammps module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.samplers.engines.packed module" href="alframework.samplers.engines.packed.html" />
+    <link rel="prev" title="alframework.samplers.engines.factory module" href="alframework.samplers.engines.factory.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.samplers.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l7 current"><a class="reference internal" href="alframework.samplers.engines.html">alframework.samplers.engines package</a><ul class="current">
+<li class="toctree-l8 current"><a class="reference internal" href="alframework.samplers.engines.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l9"><a class="reference internal" href="alframework.samplers.engines.alchemi.html">alframework.samplers.engines.alchemi module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.samplers.engines.ase.html">alframework.samplers.engines.ase module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.samplers.engines.biases.html">alframework.samplers.engines.biases module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.samplers.engines.factory.html">alframework.samplers.engines.factory module</a></li>
+<li class="toctree-l9 current"><a class="current reference internal" href="#">alframework.samplers.engines.lammps module</a><ul>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine"><code class="docutils literal notranslate"><span class="pre">LammpsEngine</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.accepts_batched_calculator"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.accepts_batched_calculator</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.atoms"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.atoms()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.attach_directory"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.attach_directory()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.attach_trajectory"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.attach_trajectory()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.close"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.close()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.finish"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.finish()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.load_models"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.load_models()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.observe"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.observe()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.observe_physical"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.observe_physical()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.scale_cell"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.scale_cell()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.set_force_atom_indices"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.set_force_atom_indices()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.set_temperature"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.set_temperature()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.snapshot"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.snapshot()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.step"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.step()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.validate_settings"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.validate_settings()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEngine.worker_module"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.worker_module</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.atom_properties"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.atom_properties</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.commands"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.commands</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.directory"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.directory</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.from_directory"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.from_directory()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.kokkos"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.kokkos</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.members"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.members</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.mliap_member"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.mliap_member</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.n_models"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.n_models</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.observer"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.observer</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.samplers.engines.lammps.LammpsEnsemble.threads"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.threads</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.samplers.engines.lammps.ase_velocities"><code class="docutils literal notranslate"><span class="pre">ase_velocities()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.samplers.engines.lammps.lammps_settings"><code class="docutils literal notranslate"><span class="pre">lammps_settings()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.samplers.engines.lammps.langevin_damping_ps"><code class="docutils literal notranslate"><span class="pre">langevin_damping_ps()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.samplers.engines.lammps.metal_timestep"><code class="docutils literal notranslate"><span class="pre">metal_timestep()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.samplers.engines.lammps.metal_velocities"><code class="docutils literal notranslate"><span class="pre">metal_velocities()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.samplers.engines.packed.html">alframework.samplers.engines.packed module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.samplers.engines.torchsim.html">alframework.samplers.engines.torchsim module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l6"><a class="reference internal" href="alframework.samplers.html#submodules">Submodules</a></li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.samplers.html">alframework.samplers package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.samplers.engines.html">alframework.samplers.engines package</a></li>
+      <li class="breadcrumb-item active">alframework.samplers.engines.lammps module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.samplers.engines.lammps.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.samplers.engines.factory.html" class="btn btn-neutral float-left" title="alframework.samplers.engines.factory module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.engines.packed.html" class="btn btn-neutral float-right" title="alframework.samplers.engines.packed module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.samplers.engines.lammps">
+<span id="alframework-samplers-engines-lammps-module"></span><h1>alframework.samplers.engines.lammps module<a class="headerlink" href="#module-alframework.samplers.engines.lammps" title="Link to this heading"></a></h1>
+<p>LAMMPS dynamics for the multi-trajectory sampler (<code class="docutils literal notranslate"><span class="pre">driver.engine:</span> <span class="pre">lammps</span></code>).</p>
+<p>LAMMPS integrates one trajectory per task with its ML-IAP Unified pair style, LAMMPS’s interface for Python models.
+Each <code class="docutils literal notranslate"><span class="pre">model-*</span></code> member becomes an <code class="docutils literal notranslate"><span class="pre">MLIAPUnified</span></code> object through <code class="docutils literal notranslate"><span class="pre">lammps.mliap_member</span></code>, an import path of
+<code class="docutils literal notranslate"><span class="pre">(member_directory,</span> <span class="pre">device,</span> <span class="pre">outputs)</span> <span class="pre">-&gt;</span> <span class="pre">MLIAPUnified</span></code>: HIPPYNN’s <code class="docutils literal notranslate"><span class="pre">MLIAPInterface</span></code> by default
+(<a class="reference internal" href="alframework.ml_interfaces.hippynn.mliap.html#alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member" title="alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member"><code class="xref py py-func docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member()</span></code></a>), or MACE’s <code class="docutils literal notranslate"><span class="pre">LAMMPS_MLIAP_MACE</span></code>
+(<a class="reference internal" href="alframework.ml_interfaces.fine_tuning.mace.html#alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member" title="alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member"><code class="xref py py-func docutils literal notranslate"><span class="pre">alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member()</span></code></a>).
+<a class="reference internal" href="alframework.ml_interfaces.mliap.html#alframework.ml_interfaces.mliap.MLIAPEnsemble" title="alframework.ml_interfaces.mliap.MLIAPEnsemble"><code class="xref py py-class docutils literal notranslate"><span class="pre">alframework.ml_interfaces.mliap.MLIAPEnsemble</span></code></a> gives LAMMPS the members’ mean. At each observation, ALF
+evaluates the members with the sampler’s own <code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code> or <code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code>, as the other engines do,
+and at the start it checks that LAMMPS’s energy and forces match that evaluator’s mean.</p>
+<p>LAMMPS runs in a child process for the whole trajectory (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">alframework.samplers.engines._lammps_worker</span></code>),
+started on first use in the trajectory’s directory, which connects back over an authenticated socket. The LAMMPS
+library, and KOKKOS and MPI under it, can be initialized only once per process, and a crash inside LAMMPS then fails
+one trajectory instead of the sampler worker. When Parsl’s MPI mode gives the sampler task a launcher
+(<code class="docutils literal notranslate"><span class="pre">PARSL_MPI_PREFIX</span></code>), the child runs under it as several MPI ranks, which split the box; rank 0 connects and passes
+each command to the others. The model evaluation, and KOKKOS on the CPU, use the sampler worker’s threads (torch’s
+default, which follows <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code>), or <code class="docutils literal notranslate"><span class="pre">driver.threads</span></code>.</p>
+<p>The sampler’s <code class="docutils literal notranslate"><span class="pre">lammps</span></code> block opens LAMMPS’s own sampling methods to ALF:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">commands</span></code>: LAMMPS commands run after ALF’s setup and before the dynamics, such as metadynamics with
+<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">colvars</span></code> or <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">plumed</span></code>, or an applied field with <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">efield</span></code>. They can use the groups
+<code class="docutils literal notranslate"><span class="pre">alf_&lt;element&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">alf_fixed</span></code> and <code class="docutils literal notranslate"><span class="pre">alf_mobile</span></code>, and the variables <code class="docutils literal notranslate"><span class="pre">alf_temperature</span></code> (the scheduled
+temperature), <code class="docutils literal notranslate"><span class="pre">alf_seed</span></code>, <code class="docutils literal notranslate"><span class="pre">alf_dt_ps</span></code>, <code class="docutils literal notranslate"><span class="pre">alf_run_dir</span></code> (the directory the sampler worker runs in) and
+<code class="docutils literal notranslate"><span class="pre">alf_trajectory_dir</span></code> (the trajectory’s directory, where LAMMPS runs).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">atom_properties</span></code>: per-atom outputs of the model written into LAMMPS at every force evaluation, mapping <code class="docutils literal notranslate"><span class="pre">q</span></code>,
+<code class="docutils literal notranslate"><span class="pre">d_&lt;name&gt;</span></code> (one value per atom) or <code class="docutils literal notranslate"><span class="pre">d2_&lt;name&gt;</span></code> (<code class="docutils literal notranslate"><span class="pre">columns</span></code> values per atom), custom per-atom properties of
+<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">property/atom</span></code>, to a model output, as <code class="docutils literal notranslate"><span class="pre">&quot;charges&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">{&quot;output&quot;:</span> <span class="pre">&quot;charges&quot;,</span> <span class="pre">&quot;reduce&quot;:</span> <span class="pre">&quot;std&quot;}</span></code>.
+<code class="docutils literal notranslate"><span class="pre">&quot;reduce&quot;</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;mean&quot;</span></code> (default) or <code class="docutils literal notranslate"><span class="pre">&quot;std&quot;</span></code> over the members; <code class="docutils literal notranslate"><span class="pre">atom_energies</span></code> with <code class="docutils literal notranslate"><span class="pre">&quot;std&quot;</span></code> is the
+members’ per-atom energy spread.</p></li>
+</ul>
+<p>Scope: ground-state models, finite molecules or cells periodic along all three axes (of any shape: LAMMPS’s
+triclinic box, rotated, with positions, velocities and forces rotated back), and <code class="docutils literal notranslate"><span class="pre">driver.strategy:</span> <span class="pre">single</span></code>. As in
+the other engines, <code class="docutils literal notranslate"><span class="pre">FixAtoms</span></code> is the one constraint (its atoms stay in place), the density schedule (<code class="docutils literal notranslate"><span class="pre">end_dens</span></code>)
+scales the cell and the atoms at each check, and <code class="docutils literal notranslate"><span class="pre">MLMD_calculator_options</span></code> apply a well (<code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">external</span></code>) and
+Uncertainty-Driven Dynamics (in <a class="reference internal" href="alframework.ml_interfaces.mliap.html#alframework.ml_interfaces.mliap.MLIAPEnsemble" title="alframework.ml_interfaces.mliap.MLIAPEnsemble"><code class="xref py py-class docutils literal notranslate"><span class="pre">MLIAPEnsemble</span></code></a>) with the formulas of
+<a class="reference internal" href="alframework.samplers.engines.biases.html#module-alframework.samplers.engines.biases" title="alframework.samplers.engines.biases"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.samplers.engines.biases</span></code></a>. Without fixed atoms, LAMMPS removes the center-of-mass velocity at the
+start, and the center of mass then stays at rest, as <code class="docutils literal notranslate"><span class="pre">FixCom</span></code> keeps it in the other engines. With
+<code class="docutils literal notranslate"><span class="pre">friction_per_fs:</span> <span class="pre">0</span></code> LAMMPS integrates NVE (velocity Verlet); otherwise it adds <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">langevin</span></code> at the scheduled
+temperature, with <code class="docutils literal notranslate"><span class="pre">zero</span> <span class="pre">yes</span></code> (without fixed atoms) so that the random forces have no net force. The device is the
+CPU, or one GPU per process through KOKKOS’s CUDA (NVIDIA) or HIP (AMD) back end. <code class="docutils literal notranslate"><span class="pre">lammps.kokkos</span></code> (default: on for
+a GPU) also turns on KOKKOS on the CPU, which members whose features of ghost atoms LAMMPS must exchange (such as
+MACE models with several interaction layers) need; it needs a LAMMPS whose KOKKOS back end is OpenMP or Serial. On a GPU, <code class="docutils literal notranslate"><span class="pre">atom_properties</span></code> take only <code class="docutils literal notranslate"><span class="pre">d2_&lt;name&gt;</span></code> arrays, for host-side consumers such as
+atom-style variables and dumps.</p>
+<p>ALF works in ASE units (Angstrom, eV, amu, ASE time; <code class="docutils literal notranslate"><span class="pre">dt</span></code> in fs); LAMMPS runs in <code class="docutils literal notranslate"><span class="pre">units</span> <span class="pre">metal</span></code> (ps, Angstrom/ps).</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">LammpsEngine</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms_list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">models</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temperatures_K</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rngs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">calculator_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cpu'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">friction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.02</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One trajectory in a LAMMPS library instance that lives in a child process.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.accepts_batched_calculator">
+<span class="sig-name descname"><span class="pre">accepts_batched_calculator</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.accepts_batched_calculator" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.atoms">
+<span class="sig-name descname"><span class="pre">atoms</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.atoms" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.attach_directory">
+<span class="sig-name descname"><span class="pre">attach_directory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.attach_directory" title="Link to this definition"></a></dt>
+<dd><p>Run LAMMPS in <code class="docutils literal notranslate"><span class="pre">path</span></code>, so that its log and the files its commands write stay with the trajectory.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.attach_trajectory">
+<span class="sig-name descname"><span class="pre">attach_trajectory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interval</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.attach_trajectory" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.close">
+<span class="sig-name descname"><span class="pre">close</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.close" title="Link to this definition"></a></dt>
+<dd><p>Close the trajectory file and end the child process. Safe to call more than once.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.finish">
+<span class="sig-name descname"><span class="pre">finish</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.finish" title="Link to this definition"></a></dt>
+<dd><p>The only trajectory is done, so the child process ends too.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.load_models">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">load_models</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.load_models" title="Link to this definition"></a></dt>
+<dd><p>The members, <code class="docutils literal notranslate"><span class="pre">lammps</span></code> settings and observation loader for the child process; this process loads no
+model.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.observe">
+<span class="sig-name descname"><span class="pre">observe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.observe" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.observe_physical">
+<span class="sig-name descname"><span class="pre">observe_physical</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.observe_physical" title="Link to this definition"></a></dt>
+<dd><p>The members’ predictions without the evaluator’s uncertainty scores, for screening before dynamics.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.scale_cell">
+<span class="sig-name descname"><span class="pre">scale_cell</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scalar</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.scale_cell" title="Link to this definition"></a></dt>
+<dd><p>Scale the cell and the atoms in it, as the other engines do for the density schedule (<code class="docutils literal notranslate"><span class="pre">end_dens</span></code>).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.set_force_atom_indices">
+<span class="sig-name descname"><span class="pre">set_force_atom_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">selections</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.set_force_atom_indices" title="Link to this definition"></a></dt>
+<dd><p>The trajectory’s <code class="docutils literal notranslate"><span class="pre">acquisition.force_atoms</span></code>, for evaluators that score selected atoms’ forces.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.set_temperature">
+<span class="sig-name descname"><span class="pre">set_temperature</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">temperature_K</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.set_temperature" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.snapshot">
+<span class="sig-name descname"><span class="pre">snapshot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.snapshot" title="Link to this definition"></a></dt>
+<dd><p>A copy of the current frame with the structure’s own constraints, without the FixCom used for
+bookkeeping.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.step">
+<span class="sig-name descname"><span class="pre">step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">indices</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.step" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.validate_settings">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">validate_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strategy</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.validate_settings" title="Link to this definition"></a></dt>
+<dd><p>Refuse sampler settings that LAMMPS dynamics don’t support.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEngine.worker_module">
+<span class="sig-name descname"><span class="pre">worker_module</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'alframework.samplers.engines._lammps_worker'</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEngine.worker_module" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">LammpsEnsemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">members:</span> <span class="pre">tuple[~pathlib.Path,</span> <span class="pre">...],</span> <span class="pre">commands:</span> <span class="pre">tuple[str,</span> <span class="pre">...]</span> <span class="pre">=</span> <span class="pre">(),</span> <span class="pre">atom_properties:</span> <span class="pre">tuple[tuple[str,</span> <span class="pre">str,</span> <span class="pre">str,</span> <span class="pre">int</span> <span class="pre">|</span> <span class="pre">None],</span> <span class="pre">...]</span> <span class="pre">=</span> <span class="pre">(),</span> <span class="pre">mliap_member:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">'alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member',</span> <span class="pre">kokkos:</span> <span class="pre">bool</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None,</span> <span class="pre">observer:</span> <span class="pre">dict</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;,</span> <span class="pre">threads:</span> <span class="pre">int</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The <code class="docutils literal notranslate"><span class="pre">model-*</span></code> members of one model generation, which the LAMMPS child process loads, and the sampler’s
+<code class="docutils literal notranslate"><span class="pre">lammps</span></code> settings and observation loader.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.atom_properties">
+<span class="sig-name descname"><span class="pre">atom_properties</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.atom_properties" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.commands">
+<span class="sig-name descname"><span class="pre">commands</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.commands" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.directory">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">directory</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.directory" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.from_directory">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_directory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.from_directory" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.kokkos">
+<span class="sig-name descname"><span class="pre">kokkos</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.kokkos" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.members">
+<span class="sig-name descname"><span class="pre">members</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">Path</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.members" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.mliap_member">
+<span class="sig-name descname"><span class="pre">mliap_member</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member'</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.mliap_member" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.n_models">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">n_models</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.n_models" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.observer">
+<span class="sig-name descname"><span class="pre">observer</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.observer" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.LammpsEnsemble.threads">
+<span class="sig-name descname"><span class="pre">threads</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#alframework.samplers.engines.lammps.LammpsEnsemble.threads" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.ase_velocities">
+<span class="sig-name descname"><span class="pre">ase_velocities</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">velocities</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.ase_velocities" title="Link to this definition"></a></dt>
+<dd><p>LAMMPS <code class="docutils literal notranslate"><span class="pre">units</span> <span class="pre">metal</span></code> velocities (Angstrom/ps) in ASE units.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.lammps_settings">
+<span class="sig-name descname"><span class="pre">lammps_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.lammps_settings" title="Link to this definition"></a></dt>
+<dd><p>The sampler’s validated <code class="docutils literal notranslate"><span class="pre">lammps</span></code> block.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">commands</span></code>, a list of LAMMPS commands; <code class="docutils literal notranslate"><span class="pre">atom_properties</span></code>, a list of
+<code class="docutils literal notranslate"><span class="pre">(target,</span> <span class="pre">output,</span> <span class="pre">reduce,</span> <span class="pre">columns)</span></code>;
+<code class="docutils literal notranslate"><span class="pre">mliap_member</span></code>, an import path; and <code class="docutils literal notranslate"><span class="pre">kokkos</span></code>, True, False or None (on for a GPU).</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.langevin_damping_ps">
+<span class="sig-name descname"><span class="pre">langevin_damping_ps</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">friction</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.langevin_damping_ps" title="Link to this definition"></a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">fix</span> <span class="pre">langevin</span></code> damping time (ps) for an ALF friction (inverse ASE time units).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.metal_timestep">
+<span class="sig-name descname"><span class="pre">metal_timestep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dt_fs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.metal_timestep" title="Link to this definition"></a></dt>
+<dd><p>An ALF timestep (fs) in LAMMPS <code class="docutils literal notranslate"><span class="pre">units</span> <span class="pre">metal</span></code> (ps).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.engines.lammps.metal_velocities">
+<span class="sig-name descname"><span class="pre">metal_velocities</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">velocities</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.engines.lammps.metal_velocities" title="Link to this definition"></a></dt>
+<dd><p>ASE velocities (Angstrom per ASE time unit) in LAMMPS <code class="docutils literal notranslate"><span class="pre">units</span> <span class="pre">metal</span></code> (Angstrom/ps).</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.samplers.engines.factory.html" class="btn btn-neutral float-left" title="alframework.samplers.engines.factory module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.engines.packed.html" class="btn btn-neutral float-right" title="alframework.samplers.engines.packed module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

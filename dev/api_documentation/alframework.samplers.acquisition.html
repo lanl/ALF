@@ -1,0 +1,455 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.samplers.acquisition module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.samplers.adaptive_ntk module" href="alframework.samplers.adaptive_ntk.html" />
+    <link rel="prev" title="alframework.samplers.ASE_ensemble_constructor module" href="alframework.samplers.ASE_ensemble_constructor.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a><ul class="current">
+<li class="toctree-l6"><a class="reference internal" href="alframework.samplers.html#subpackages">Subpackages</a></li>
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.samplers.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html">alframework.samplers.ASE_ensemble_constructor module</a></li>
+<li class="toctree-l7 current"><a class="current reference internal" href="#">alframework.samplers.acquisition module</a><ul>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.acquisition_settings"><code class="docutils literal notranslate"><span class="pre">acquisition_settings()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.assess_frame"><code class="docutils literal notranslate"><span class="pre">assess_frame()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.candidate_key"><code class="docutils literal notranslate"><span class="pre">candidate_key()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.cohort_selection"><code class="docutils literal notranslate"><span class="pre">cohort_selection()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.custom_terms"><code class="docutils literal notranslate"><span class="pre">custom_terms()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.fps_select"><code class="docutils literal notranslate"><span class="pre">fps_select()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.frame_id"><code class="docutils literal notranslate"><span class="pre">frame_id()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.member_count"><code class="docutils literal notranslate"><span class="pre">member_count()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.ranking_key"><code class="docutils literal notranslate"><span class="pre">ranking_key()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.ranking_score"><code class="docutils literal notranslate"><span class="pre">ranking_score()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.require_members"><code class="docutils literal notranslate"><span class="pre">require_members()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.resolve_force_atom_indices"><code class="docutils literal notranslate"><span class="pre">resolve_force_atom_indices()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.score_term"><code class="docutils literal notranslate"><span class="pre">score_term()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.select_candidates"><code class="docutils literal notranslate"><span class="pre">select_candidates()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.selected_force_diagnostics"><code class="docutils literal notranslate"><span class="pre">selected_force_diagnostics()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.term_signal_and_cutoff"><code class="docutils literal notranslate"><span class="pre">term_signal_and_cutoff()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.top_k"><code class="docutils literal notranslate"><span class="pre">top_k()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.uncertainty_flags"><code class="docutils literal notranslate"><span class="pre">uncertainty_flags()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.used_terms"><code class="docutils literal notranslate"><span class="pre">used_terms()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.uses_spread"><code class="docutils literal notranslate"><span class="pre">uses_spread()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.acquisition.worker_retention_limit"><code class="docutils literal notranslate"><span class="pre">worker_retention_limit()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.adaptive_ntk.html">alframework.samplers.adaptive_ntk module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.batched_mlmd.html">alframework.samplers.batched_mlmd module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.local_novelty.html">alframework.samplers.local_novelty module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.mlmd_sampling.html">alframework.samplers.mlmd_sampling module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.reactive_sampler.html">alframework.samplers.reactive_sampler module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.udd_sampling.html">alframework.samplers.udd_sampling module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.samplers.html">alframework.samplers package</a></li>
+      <li class="breadcrumb-item active">alframework.samplers.acquisition module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.samplers.acquisition.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.samplers.ASE_ensemble_constructor.html" class="btn btn-neutral float-left" title="alframework.samplers.ASE_ensemble_constructor module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.adaptive_ntk.html" class="btn btn-neutral float-right" title="alframework.samplers.adaptive_ntk module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.samplers.acquisition">
+<span id="alframework-samplers-acquisition-module"></span><h1>alframework.samplers.acquisition module<a class="headerlink" href="#module-alframework.samplers.acquisition" title="Link to this heading"></a></h1>
+<p>Acquisition: frame eligibility, ranking, selection, and identity for MLMD sampling.</p>
+<p>Eligibility is ALF’s existing uncertainty trigger, unchanged from
+<code class="docutils literal notranslate"><span class="pre">mlmd_sampling</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Es</span> <span class="pre">&gt;</span> <span class="pre">Escut</span></code>, <code class="docutils literal notranslate"><span class="pre">Fs</span> <span class="pre">&gt;</span> <span class="pre">Fscut</span></code>, or <code class="docutils literal notranslate"><span class="pre">Fsmax</span> <span class="pre">&gt;</span> <span class="pre">3</span> <span class="pre">*</span> <span class="pre">Fscut</span></code>;</p></li>
+<li><p>only once simulated time reaches <code class="docutils literal notranslate"><span class="pre">min_time</span></code>;</p></li>
+<li><p>a frame whose minimum interatomic distance is below <code class="docutils literal notranslate"><span class="pre">distcut</span></code> is rejected
+(it ends the trajectory), regardless of uncertainty. With
+<code class="docutils literal notranslate"><span class="pre">acquisition.distcut_frames</span></code> “label” it is a frame to label instead.</p></li>
+</ul>
+<p>Ranking orders eligible frames and never makes an ineligible frame eligible.
+Scores are built from normalized terms in <code class="xref py py-data docutils literal notranslate"><span class="pre">SCORE_TERMS</span></code>:</p>
+<table class="docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Es</span> <span class="pre">/</span> <span class="pre">Escut</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">force_mean</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Fs</span> <span class="pre">/</span> <span class="pre">Fscut</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">force_max</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Fsmax</span> <span class="pre">/</span> <span class="pre">(3*Fscut)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">force_rms</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Fsrms</span> <span class="pre">/</span> <span class="pre">Fscut</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">uncertainty</span></code> (default) ranks by the largest of <code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">force_mean</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">force_max</span></code>: the worst violation of the three trigger thresholds.
+<code class="docutils literal notranslate"><span class="pre">summed</span></code> ranks by a weighted sum of the configured terms:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="s2">"acquisition"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"strategy"</span><span class="p">:</span> <span class="s2">"summed"</span><span class="p">,</span> <span class="s2">"weights"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"energy"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">,</span> <span class="s2">"force_rms"</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">}}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">w_energy</span></code>/<code class="docutils literal notranslate"><span class="pre">w_force</span></code> are accepted as shorthand for the <code class="docutils literal notranslate"><span class="pre">energy</span></code> and
+<code class="docutils literal notranslate"><span class="pre">force_rms</span></code> weights. A new term (for example an excited-state gap
+uncertainty) is one <code class="xref py py-data docutils literal notranslate"><span class="pre">SCORE_TERMS</span></code> entry naming the signal it reads and
+the configuration cutoff that normalizes it; the inference adapter must supply
+that signal.</p>
+<p><code class="docutils literal notranslate"><span class="pre">random</span></code> admits frames that pass the time and physical screens and ranks
+them by a seeded score derived from their trajectory ID and step.</p>
+<p>Selection is configured with <code class="docutils literal notranslate"><span class="pre">trajectory_policy</span></code> and <code class="docutils literal notranslate"><span class="pre">selection</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="s2">"acquisition"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"trajectory_policy"</span><span class="p">:</span> <span class="s2">"continue"</span><span class="p">,</span>
+                <span class="s2">"selection"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"mode"</span><span class="p">:</span> <span class="s2">"cohort_top_k"</span><span class="p">,</span> <span class="s2">"cohort_size"</span><span class="p">:</span> <span class="mi">50</span><span class="p">,</span> <span class="s2">"k"</span><span class="p">:</span> <span class="mi">16</span><span class="p">,</span>
+                              <span class="s2">"max_candidates_per_trajectory"</span><span class="p">:</span> <span class="mi">4</span><span class="p">}}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">first_trigger</span></code> (default) returns each trajectory’s first eligible frame.
+<code class="docutils literal notranslate"><span class="pre">final_frame</span></code> runs each trajectory to its configured duration and returns the
+final frame. Uncertainty and distance thresholds produce diagnostics in this
+mode. Explicit topology and physical-force screens still reject frames.
+<code class="docutils literal notranslate"><span class="pre">distcut_frames</span></code> is “reject” (default) or “label”. With “label”, a <code class="docutils literal notranslate"><span class="pre">distcut</span></code>
+violation is a frame to label rather than a rejection: <code class="docutils literal notranslate"><span class="pre">first_trigger</span></code> stops
+there and labels it, and <code class="docutils literal notranslate"><span class="pre">final_frame</span></code> still runs to its duration but labels
+the first such frame instead of the final one. It doesn’t apply to
+<code class="docutils literal notranslate"><span class="pre">cohort_top_k</span></code>.
+<code class="docutils literal notranslate"><span class="pre">cohort_top_k</span></code> pools eligible frames from <code class="docutils literal notranslate"><span class="pre">cohort_size</span></code> trajectories and
+labels the <code class="docutils literal notranslate"><span class="pre">k</span></code> best (see <a class="reference internal" href="alframework.tools.cohorts.html#module-alframework.tools.cohorts" title="alframework.tools.cohorts"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.cohorts</span></code></a>). Under
+<code class="docutils literal notranslate"><span class="pre">trajectory_policy</span></code> <code class="docutils literal notranslate"><span class="pre">continue</span></code> a trajectory keeps sampling after an
+eligible frame, optionally keeping only its best
+<code class="docutils literal notranslate"><span class="pre">max_candidates_per_trajectory</span></code> frames.</p>
+<p>Frames are identified by <code class="docutils literal notranslate"><span class="pre">(trajectory_id,</span> <span class="pre">step)</span></code>. Ties in score are broken
+by trajectory ID and then step, so selections do not depend on how
+trajectories were grouped into tasks or the order in which tasks finished.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.acquisition_settings">
+<span class="sig-name descname"><span class="pre">acquisition_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.acquisition_settings" title="Link to this definition"></a></dt>
+<dd><p>Return validated acquisition settings; <code class="docutils literal notranslate"><span class="pre">uncertainty</span></code>/<code class="docutils literal notranslate"><span class="pre">first_trigger</span></code> when unconfigured.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.assess_frame">
+<span class="sig-name descname"><span class="pre">assess_frame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">signals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_distance</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_ps</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">trajectory_id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.assess_frame" title="Link to this definition"></a></dt>
+<dd><p>Classify one observed frame.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">outcome</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;rejected&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">distcut</span></code> violation, ending
+the trajectory), <code class="docutils literal notranslate"><span class="pre">&quot;eligible&quot;</span></code> (a candidate, which with <code class="docutils literal notranslate"><span class="pre">distcut_frames</span></code>
+“label” includes a <code class="docutils literal notranslate"><span class="pre">distcut</span></code> violation), or <code class="docutils literal notranslate"><span class="pre">&quot;continue&quot;</span></code>; plus
+the uncertainty flags, <code class="docutils literal notranslate"><span class="pre">distcrit</span></code>, and, for eligible frames,
+<code class="docutils literal notranslate"><span class="pre">ranking_score</span></code>.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>(dict)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.candidate_key">
+<span class="sig-name descname"><span class="pre">candidate_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">candidate</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.candidate_key" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.cohort_selection">
+<span class="sig-name descname"><span class="pre">cohort_selection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.cohort_selection" title="Link to this definition"></a></dt>
+<dd><p>Return the <code class="docutils literal notranslate"><span class="pre">cohort_top_k</span></code> selection settings, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for first-trigger sampling.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.custom_terms">
+<span class="sig-name descname"><span class="pre">custom_terms</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.custom_terms" title="Link to this definition"></a></dt>
+<dd><p>The run’s own acquisition terms, <code class="docutils literal notranslate"><span class="pre">acquisition.terms</span></code>: <code class="docutils literal notranslate"><span class="pre">{name:</span> <span class="pre">{&quot;uncertainty&quot;:</span> <span class="pre">key,</span> <span class="pre">&quot;cutoff&quot;:</span> <span class="pre">value}}</span></code>.</p>
+<p>A term reads the named per-structure <code class="docutils literal notranslate"><span class="pre">uncertainty</span></code> an evaluator or ASE calculator reports of its own (see
+<a class="reference internal" href="alframework.ml_interfaces.ensemble_inference.html#module-alframework.ml_interfaces.ensemble_inference" title="alframework.ml_interfaces.ensemble_inference"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.ml_interfaces.ensemble_inference</span></code></a>) and is normalized by <code class="docutils literal notranslate"><span class="pre">cutoff</span></code>, like the built-in terms.
+Names can’t reuse a built-in term’s.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.fps_select">
+<span class="sig-name descname"><span class="pre">fps_select</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">candidates</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.fps_select" title="Link to this definition"></a></dt>
+<dd><p>Return up to <code class="docutils literal notranslate"><span class="pre">k</span></code> geometrically diverse candidates, by farthest-point sampling.</p>
+<p>Candidates are put in a canonical order first, so that the result doesn’t depend on how
+trajectories were grouped or the order in which they finished. Pair-distance descriptors
+need one composition and no periodic images.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.frame_id">
+<span class="sig-name descname"><span class="pre">frame_id</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">trajectory_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">step</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.frame_id" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.member_count">
+<span class="sig-name descname"><span class="pre">member_count</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">models</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.member_count" title="Link to this definition"></a></dt>
+<dd><p>How many members a loaded ensemble has: its <code class="docutils literal notranslate"><span class="pre">n_models</span></code>, the length of a list of calculators, or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.ranking_key">
+<span class="sig-name descname"><span class="pre">ranking_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">candidate</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.ranking_key" title="Link to this definition"></a></dt>
+<dd><p>Sort key: highest score first, then trajectory ID, then step.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.ranking_score">
+<span class="sig-name descname"><span class="pre">ranking_score</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">signals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.ranking_score" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.require_members">
+<span class="sig-name descname"><span class="pre">require_members</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">models</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">what</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&quot;The</span> <span class="pre">sampler's</span> <span class="pre">model&quot;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.require_members" title="Link to this definition"></a></dt>
+<dd><p>Refuse a one-member model for a run whose acquisition reads the ensemble’s spread.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.resolve_force_atom_indices">
+<span class="sig-name descname"><span class="pre">resolve_force_atom_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">selection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trajectory_id</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.resolve_force_atom_indices" title="Link to this definition"></a></dt>
+<dd><p>Resolve a validated selection in this trajectory’s original atom order.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.score_term">
+<span class="sig-name descname"><span class="pre">score_term</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">term</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.score_term" title="Link to this definition"></a></dt>
+<dd><p>Return one normalized score term.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.select_candidates">
+<span class="sig-name descname"><span class="pre">select_candidates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">candidates</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">selection</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.select_candidates" title="Link to this definition"></a></dt>
+<dd><p>Return the frames a finished cohort sends to QM, in rank order.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.selected_force_diagnostics">
+<span class="sig-name descname"><span class="pre">selected_force_diagnostics</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">signals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sources</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indices</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_forces</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">atomic</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">selected</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.selected_force_diagnostics" title="Link to this definition"></a></dt>
+<dd><p>Add selected-atom signals before eligibility and return the corresponding diagnostics.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.term_signal_and_cutoff">
+<span class="sig-name descname"><span class="pre">term_signal_and_cutoff</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">term</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.term_signal_and_cutoff" title="Link to this definition"></a></dt>
+<dd><p>The signal a term reads and the cutoff that normalizes it.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.top_k">
+<span class="sig-name descname"><span class="pre">top_k</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">candidates</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.top_k" title="Link to this definition"></a></dt>
+<dd><p>Return the <code class="docutils literal notranslate"><span class="pre">k</span></code> best candidates in deterministic rank order.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.uncertainty_flags">
+<span class="sig-name descname"><span class="pre">uncertainty_flags</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">signals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Escut</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Fscut</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.uncertainty_flags" title="Link to this definition"></a></dt>
+<dd><p>Apply the existing energy, mean-force, and max-force thresholds.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.used_terms">
+<span class="sig-name descname"><span class="pre">used_terms</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">settings</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.used_terms" title="Link to this definition"></a></dt>
+<dd><p>Every term a run’s acquisition reads: its eligibility, its ranking, and its positive weights.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.uses_spread">
+<span class="sig-name descname"><span class="pre">uses_spread</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.uses_spread" title="Link to this definition"></a></dt>
+<dd><p>Whether acquisition reads an ensemble spread and therefore needs two or more members.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.acquisition.worker_retention_limit">
+<span class="sig-name descname"><span class="pre">worker_retention_limit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">selection</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.acquisition.worker_retention_limit" title="Link to this definition"></a></dt>
+<dd><p>Return how many frames one trajectory must keep for this selection.</p>
+<p>Top-K can never select a frame outside a trajectory’s own best <code class="docutils literal notranslate"><span class="pre">k</span></code>. FPS and adaptive
+NTK can, so they keep what the explicit per-trajectory cap allows.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.samplers.ASE_ensemble_constructor.html" class="btn btn-neutral float-left" title="alframework.samplers.ASE_ensemble_constructor module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.adaptive_ntk.html" class="btn btn-neutral float-right" title="alframework.samplers.adaptive_ntk module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

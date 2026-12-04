@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.ntk.posterior module
+===============================================
+
+.. automodule:: alframework.ml_interfaces.ntk.posterior
+   :members:
+   :show-inheritance:
+   :undoc-members:

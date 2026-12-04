@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.ensemble\_inference module
+=====================================================
+
+.. automodule:: alframework.ml_interfaces.ensemble_inference
+   :members:
+   :show-inheritance:
+   :undoc-members:

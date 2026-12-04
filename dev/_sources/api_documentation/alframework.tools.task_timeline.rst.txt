@@ -1,0 +1,7 @@
+alframework.tools.task\_timeline module
+=======================================
+
+.. automodule:: alframework.tools.task_timeline
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -1,0 +1,1439 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Builders &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Samplers" href="samplers.html" />
+    <link rel="prev" title="Configuration" href="configuration.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Builders</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#supported-builder-tasks">Supported Builder Tasks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#choosing-a-builder">Choosing A Builder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#checking-builder-output">Checking Builder Output</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#condensed-phase-builders">Condensed-Phase Builders</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#atomic-system-builders">Atomic-System Builders</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#reactive-builder">Reactive Builder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#external-geometry-builder">External Geometry Builder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#molecular-collection-builder">Molecular Collection Builder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#defect-crystal-builder">Defect Crystal Builder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#cfg-loader">CFG Loader</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#batched-builders">Batched Builders</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#surface-builder">Surface Builder</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#facets-and-size">Facets And Size</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#starting-from-a-slab-file">Starting From A Slab File</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#terminations">Terminations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#cell-and-vacuum">Cell And Vacuum</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fixed-atoms">Fixed Atoms</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#face-symmetry-and-protected-bonds">Face Symmetry And Protected Bonds</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#adsorbates">Adsorbates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#coverage-as-a-fraction-of-sites">Coverage As A Fraction Of Sites</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#placement">Placement</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#charge">Charge</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#multiple-materials">Multiple Materials</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#quantum-dot-builder">Quantum Dot Builder</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#random-draws">Random Draws</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#sizes-and-materials">Sizes And Materials</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#vacancies">Vacancies</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#ligands">Ligands</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tags-cell-and-charge">Tags, Cell And Charge</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#preparing-molecular-seeds-with-rdkit">Preparing Molecular Seeds With RDKit</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#preparing-a-smiles-collection-with-rdkit">Preparing A SMILES Collection With RDKit</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#nanotube-builder">Nanotube Builder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#polymer-builder">Polymer Builder</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#clusters-cut-from-a-box">Clusters Cut From A Box</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#related-examples">Related Examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#builder-api-links">Builder API Links</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Builders</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/builders.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="configuration.html" class="btn btn-neutral float-left" title="Configuration" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="samplers.html" class="btn btn-neutral float-right" title="Samplers" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="builders">
+<h1>Builders<a class="headerlink" href="#builders" title="Link to this heading"></a></h1>
+<p>Builders construct the initial structures that enter an ALF active-learning
+loop. A builder task typically returns a <code class="docutils literal notranslate"><span class="pre">MoleculesObject</span></code> containing an
+<code class="docutils literal notranslate"><span class="pre">ase.Atoms</span></code> object, a molecule id, and any metadata the sampler needs later.</p>
+<p>A builder task returns one <code class="docutils literal notranslate"><span class="pre">MoleculesObject</span></code> or a list of them. The bootstrap, active
+learning and <code class="docutils literal notranslate"><span class="pre">--test_builder</span></code> check this the same way: anything else, such as an older
+<code class="docutils literal notranslate"><span class="pre">[id,</span> <span class="pre">atoms,</span> <span class="pre">results]</span></code> record or a tuple, stops the coordinator with an error naming the
+builder. A builder may return an empty list during a run, but <code class="docutils literal notranslate"><span class="pre">--test_builder</span></code> needs a
+structure to test.</p>
+<p>In a master configuration, the selected builder is specified with the
+<code class="docutils literal notranslate"><span class="pre">builder_task</span></code> import string:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"builder_task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.builders.builders.simple_condensed_phase_builder_task"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"builder_config_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"builder_config.json"</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Builder tasks run on the <code class="docutils literal notranslate"><span class="pre">alf_sampler_executor</span></code> Parsl executor because
+they feed candidate structures into the sampler queue. To write one of your own, see
+<a class="reference internal" href="extending.html"><span class="doc">Extending ALF</span></a>; <code class="docutils literal notranslate"><span class="pre">alframework.testing.check_builder_task</span></code> checks it in your tests.</p>
+<section id="supported-builder-tasks">
+<h2>Supported Builder Tasks<a class="headerlink" href="#supported-builder-tasks" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 36.0%" />
+<col style="width: 34.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Builder task</p></th>
+<th class="head"><p>What it builds</p></th>
+<th class="head"><p>Typical use</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_cfg_loader_task</span></code></p></td>
+<td><p>Loads a random <code class="docutils literal notranslate"><span class="pre">.cfg</span></code> structure from a configured library and applies
+a small coordinate perturbation.</p></td>
+<td><p>Reusing pre-generated atomic configurations, such as the UO2 example.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_condensed_phase_builder_task</span></code></p></td>
+<td><p>Places fragment-library molecules into a simulation cell with density,
+minimum-distance, and placement controls.</p></td>
+<td><p>Standard molecular or condensed-phase workflows, including simple water
+and ionic-liquid examples.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_multi_condensed_phase_builder_task</span></code></p></td>
+<td><p>Batched condensed-phase builder that returns multiple
+<code class="docutils literal notranslate"><span class="pre">MoleculesObject</span></code> instances from one builder task.</p></td>
+<td><p>Higher builder throughput when <code class="docutils literal notranslate"><span class="pre">maximum_builder_structures</span></code> is set in
+the master config.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.atomic_system_task</span></code></p></td>
+<td><p>Creates a charge-neutral random atomic system from element charge rules,
+then places atoms in a cubic periodic box.</p></td>
+<td><p>Molten salts or other ionic atomic systems.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.TiAl_builder_task</span></code></p></td>
+<td><p>Creates a specialized binary Ti/Al random atomic system.</p></td>
+<td><p>Ti/Al alloy-style test or demonstration systems. No example uses it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.reactive_builder.load_reactive_task</span></code></p></td>
+<td><p>Loads reactant, transition-state, and product structures and stores the
+reaction set in metadata.</p></td>
+<td><p>Reactive sampling workflows.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.rdkit_condensed_phase_builder.rdkit_condensed_phase_builder_task</span></code></p></td>
+<td><p>Builds molecular fragments from SMILES with RDKit, then uses
+condensed-phase placement logic.</p></td>
+<td><p>Optional SMILES-based condensed-phase workflows when RDKit is installed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.external_geometry_builder.external_geometry_builder_task</span></code></p></td>
+<td><p>Imports geometries from XYZ, extended XYZ, or HDF5 files, without any labels
+stored with them.</p></td>
+<td><p>Starting from structures you already have, including frames from an existing
+dataset that need relabeling.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task</span></code></p></td>
+<td><p>Replays molecular seed geometries prepared ahead of time with RDKit, then
+geometries from stored labels.</p></td>
+<td><p>Single molecules that need varied starting geometries; see
+<a class="reference internal" href="#builders-rdkit-seeds"><span class="std std-ref">Preparing Molecular Seeds With RDKit</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task</span></code></p></td>
+<td><p>Interleaves the training molecules’ seed files during bootstrap, then
+samples from seed files and stored labels. The same task is
+<code class="docutils literal notranslate"><span class="pre">alframework.builders.external_geometry_builder.molecular_collection_builder_task</span></code>.</p></td>
+<td><p>Isolated-molecule collections with optional validation and holdout splits.
+See <a class="reference internal" href="#builders-rdkit-collection"><span class="std std-ref">Preparing A SMILES Collection With RDKit</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.defect_crystal_builder.defect_cell_builder_task</span></code></p></td>
+<td><p>Loads a random <code class="docutils literal notranslate"><span class="pre">.cfg</span></code> crystal structure, then applies random vacancies,
+interstitials, replacements, atom displacements, and cell scaling.</p></td>
+<td><p>Crystals with point defects.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.surface_builder.surface_builder_task</span></code></p></td>
+<td><p>Cleaves a bulk crystal and optionally places a molecule on its surface.</p></td>
+<td><p>Slabs and adslabs, including crystals that contain molecular ions.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.quantum_dot_builder.quantum_dot_builder_task</span></code></p></td>
+<td><p>Cuts a stoichiometric spherical dot or loads a prepared dot, then optionally adds vacancies and ligands.</p></td>
+<td><p>Isolated quantum dots and ligand-decorated dots.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.nanotube_builder.nanotube_builder_task</span></code></p></td>
+<td><p>Rolls a 2D sheet into a tube of a chosen chirality, periodic along its axis or finite.</p></td>
+<td><p>Nanotubes from any sheet, single-layer or several atoms thick; see <a class="reference internal" href="#nanotube-builder">Nanotube Builder</a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.polymer_builder.polymer_builder_task</span></code></p></td>
+<td><p>Assembles capped oligomers from repeat-unit SMILES with RDKit and packs them into a periodic box
+or a finite cluster, or cuts a cluster of whole repeat units out of a box.</p></td>
+<td><p>Amorphous polymers and polymer blends; see <a class="reference internal" href="#polymer-builder">Polymer Builder</a>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="choosing-a-builder">
+<h2>Choosing A Builder<a class="headerlink" href="#choosing-a-builder" title="Link to this heading"></a></h2>
+<p>Use <code class="docutils literal notranslate"><span class="pre">simple_condensed_phase_builder_task</span></code> for most workflows that start from
+fragment files such as <code class="docutils literal notranslate"><span class="pre">.xyz</span></code> or other ASE-readable molecule files. This is
+the standard choice for molecular liquid, solvent, and mixture examples.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">simple_multi_condensed_phase_builder_task</span></code> when builder submission
+overhead is significant or when one builder task should produce several
+independent candidates. Pair this with <code class="docutils literal notranslate"><span class="pre">maximum_builder_structures</span></code> in the
+master configuration so ALF accounts for the number of structures returned by
+each builder task.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">atomic_system_task</span></code> when the system is described by atomic species and
+formal charges rather than molecular fragments. The task chooses a neutral
+composition near <code class="docutils literal notranslate"><span class="pre">target_num_atoms</span></code> and enforces minimum-image placement
+constraints in a cubic periodic box.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">simple_cfg_loader_task</span></code> when useful initial structures already exist as
+<code class="docutils literal notranslate"><span class="pre">.cfg</span></code> files. This is a lightweight loader rather than a packing builder.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">load_reactive_task</span></code> for reaction-path workflows. It loads one reactant,
+transition-state, and product triplet, chooses one structure as the current
+configuration, and stores the rest of the reaction context in metadata for the
+reactive sampler.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">rdkit_condensed_phase_builder_task</span></code> only when RDKit is installed and
+SMILES strings are the desired source of molecular fragments. It is optional
+because RDKit is not part of the lightest ALF setup. Its solutes and solvents are
+SMILES rather than fragment files. The same molecule ID and <code class="docutils literal notranslate"><span class="pre">seed</span></code> (an integer,
+default 0) always give the same box. Every box is neutral: solvents must carry no
+net formal charge, and each solute set must be neutral as a whole, so ions go in
+solute sets, for example <code class="docutils literal notranslate"><span class="pre">[&quot;[Li+]&quot;,</span> <span class="pre">&quot;F[P-](F)(F)(F)(F)F&quot;]</span></code> for a salt. A charged
+solvent or an unbalanced set fails the build. RDKit’s embedding has no geometry for
+atoms with five or six neighbors, such as the central atom of an octahedral anion,
+so the builder sets their neighbors on an ideal trigonal bipyramid or octahedron. Each
+embedded molecule is then checked for a bond angle under 50° or atoms three or more
+bonds apart that clash; one that fails is embedded again with another seed, and
+after ten attempts the build fails with the reason. Give such a molecule as a
+geometry file with a file-based builder instead. <a class="reference internal" href="../examples/carbonate_electrolyte.html"><span class="doc">Carbonate Electrolyte</span></a>
+builds salt-in-solvent boxes this way.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">external_geometry_builder_task</span></code> when you already have the starting
+structures and want each one labeled again from scratch. It copies only the
+geometry, so it never inherits results or calculator settings from the source file.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">surface_builder_task</span></code> to generate new surface geometries during a run.
+It uses ASE and SciPy for geometry generation and returns one candidate per task.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">rdkit_molecule_builder_task</span></code> for one isolated molecule that needs varied
+starting geometries, and <code class="docutils literal notranslate"><span class="pre">rdkit_collection_builder_task</span></code> for a panel of
+molecules with whole-molecule validation and holdout splits. Both replay
+geometries prepared ahead of time with RDKit; see <a class="reference internal" href="#builders-rdkit-seeds"><span class="std std-ref">Preparing Molecular Seeds With RDKit</span></a>
+and <a class="reference internal" href="#builders-rdkit-collection"><span class="std std-ref">Preparing A SMILES Collection With RDKit</span></a>.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">defect_cell_builder_task</span></code> for crystals with random point defects that
+start from <code class="docutils literal notranslate"><span class="pre">.cfg</span></code> files, and <code class="docutils literal notranslate"><span class="pre">quantum_dot_builder_task</span></code> for isolated dots,
+with optional vacancies and ligands. Use <code class="docutils literal notranslate"><span class="pre">nanotube_builder_task</span></code> for tubes rolled
+from a 2D sheet, and <code class="docutils literal notranslate"><span class="pre">polymer_builder_task</span></code> for amorphous boxes or finite clusters of oligomer
+chains, or for clusters of whole repeat units cut from a box.</p>
+<p>To combine a built-in builder with a small change of your own, wrap it in a task
+of your own. The surface training example’s <code class="docutils literal notranslate"><span class="pre">custom_modules.py</span></code> calls
+<code class="docutils literal notranslate"><span class="pre">surface_builder_task</span></code> and then rattles the atoms.</p>
+</section>
+<section id="checking-builder-output">
+<h2>Checking Builder Output<a class="headerlink" href="#checking-builder-output" title="Link to this heading"></a></h2>
+<p>Run the builder alone before a full run:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json<span class="w"> </span>--test_builder<span class="w"> </span>--builder_count<span class="w"> </span><span class="m">10</span>
+</pre></div>
+</div>
+<p>This builds structures for the first bootstrap IDs without opening the run’s
+status, model or label stores. It writes <code class="docutils literal notranslate"><span class="pre">structures.extxyz</span></code>, which keeps the
+builder’s tags and fixed atoms (as a <code class="docutils literal notranslate"><span class="pre">move_mask</span></code> column), and <code class="docutils literal notranslate"><span class="pre">report.json</span></code>,
+which names any ID that returned no structure and why. Open the structures in
+ASE or another viewer to check the cell, vacuum, coverage and frozen atoms.
+<a class="reference internal" href="configuration.html#stage-test-commands"><span class="std std-ref">Stage Test Commands</span></a> describes the options.</p>
+</section>
+<section id="condensed-phase-builders">
+<h2>Condensed-Phase Builders<a class="headerlink" href="#condensed-phase-builders" title="Link to this heading"></a></h2>
+<p>These fields are used by <code class="docutils literal notranslate"><span class="pre">simple_condensed_phase_builder_task</span></code>,
+<code class="docutils literal notranslate"><span class="pre">simple_multi_condensed_phase_builder_task</span></code>, and related condensed-phase
+builders.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">molecule_library_dir</span></code></p></td>
+<td><p>Directory containing molecular fragment files. A <code class="docutils literal notranslate"><span class="pre">molecule_library_path</span></code>
+key also works: ALF turns any <code class="docutils literal notranslate"><span class="pre">*_path</span></code> key into a <code class="docutils literal notranslate"><span class="pre">*_dir</span></code> key that
+names the directory holding that path.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">solute_molecule_options</span></code></p></td>
+<td><p>List of possible solute fragment sets. A builder task chooses one set
+for a generated structure.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">solvent_molecules</span></code></p></td>
+<td><p>Solvent fragments, optionally with relative sampling weights.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cell_range</span></code></p></td>
+<td><p>Per-axis simulation-cell size ranges.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Rrange</span></code></p></td>
+<td><p>Range of target densities in g/cm³. Each structure draws one uniformly.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">min_dist</span></code></p></td>
+<td><p>Minimum allowed interatomic distance during placement.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_patience</span></code></p></td>
+<td><p>Number of failed placement attempts before giving up on a structure.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">center_first_molecule</span></code></p></td>
+<td><p>Whether to center the first solute without random rotation.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_atoms</span></code></p></td>
+<td><p>Optional atom-count cap for generated systems. A fragment is added only if the
+structure stays within it, so solvent filling stops at the cap.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shake</span></code></p></td>
+<td><p>Each atom of a placed molecule moves by a uniform random amount of up to
+this many Å along each axis (default 0.05).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">periodic</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code> builds a periodic box, and <code class="docutils literal notranslate"><span class="pre">false</span></code> a cluster inside the cell, for labelers and
+models that treat structures as non-periodic. <code class="docutils literal notranslate"><span class="pre">simple_condensed_phase_builder_task</span></code>
+defaults to <code class="docutils literal notranslate"><span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">simple_multi_condensed_phase_builder_task</span></code> to <code class="docutils literal notranslate"><span class="pre">false</span></code>, as on
+ALF main. ORCA ignores the cell, so use <code class="docutils literal notranslate"><span class="pre">false</span></code> whenever a teacher or a fine-tuned model
+must see the same structure that ORCA labels.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">seed</span></code></p></td>
+<td><p>Integer, 0 by default. With the molecule ID it seeds every random draw of the condensed-phase,
+atomic-system and CFG builders, so the same ID and seed always give the same structure.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Every solute in the chosen set is placed, even once the target density is reached, and
+an <code class="docutils literal notranslate"><span class="pre">early_stop_probability</span></code> can end only the solvent filling. A solute that can’t fit
+within <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code>, or can’t be placed within <code class="docutils literal notranslate"><span class="pre">max_patience</span></code> attempts, fails the
+build. The packing tasks don’t change the solute sets in their configuration.</p>
+</section>
+<section id="atomic-system-builders">
+<h2>Atomic-System Builders<a class="headerlink" href="#atomic-system-builders" title="Link to this heading"></a></h2>
+<p>These fields are used by <code class="docutils literal notranslate"><span class="pre">atomic_system_task</span></code> and related atomic box
+builders. A <code class="docutils literal notranslate"><span class="pre">seed</span></code> in the builder configuration and the molecule ID seed every draw.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">atom_charges</span></code></p></td>
+<td><p>Mapping from element symbol to formal charge used to choose a neutral
+composition.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">target_num_atoms</span></code></p></td>
+<td><p>Target system size. The final count may differ slightly so the system
+can remain neutral.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">min_distance</span></code></p></td>
+<td><p>Minimum atom-atom distance in Angstroms.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">box_length_range</span></code></p></td>
+<td><p>Range from which the cubic simulation-box length is sampled.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="reactive-builder">
+<h2>Reactive Builder<a class="headerlink" href="#reactive-builder" title="Link to this heading"></a></h2>
+<p>These fields are used by <code class="docutils literal notranslate"><span class="pre">load_reactive_task</span></code>.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">molecule_library_dir</span></code></p></td>
+<td><p>Directory containing reaction structure files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">r_files</span></code></p></td>
+<td><p>Reactant structure file or file pattern read by ASE.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ts_files</span></code></p></td>
+<td><p>Transition-state structure file or file pattern read by ASE.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">p_files</span></code></p></td>
+<td><p>Product structure file or file pattern read by ASE.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">N_reactions</span></code></p></td>
+<td><p>Number of reaction entries available in the files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rattle</span></code></p></td>
+<td><p>Whether to randomly displace the reactant, transition state and product: a boolean,
+or the string <code class="docutils literal notranslate"><span class="pre">&quot;true&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;false&quot;</span></code>. The default is <code class="docutils literal notranslate"><span class="pre">true</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="external-geometry-builder">
+<h2>External Geometry Builder<a class="headerlink" href="#external-geometry-builder" title="Link to this heading"></a></h2>
+<p>These fields are used by <code class="docutils literal notranslate"><span class="pre">external_geometry_builder_task</span></code>.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"sources"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"geometries/start.xyz"</span><span class="p">,</span><span class="w"> </span><span class="s2">"geometries/more.h5"</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"selection_mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"deterministic_hash"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"selection_seed"</span><span class="p">:</span><span class="w"> </span><span class="mi">7</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sources</span></code></p></td>
+<td><p>Required list of <code class="docutils literal notranslate"><span class="pre">.xyz</span></code>, <code class="docutils literal notranslate"><span class="pre">.extxyz</span></code>, <code class="docutils literal notranslate"><span class="pre">.h5</span></code>, or <code class="docutils literal notranslate"><span class="pre">.hdf5</span></code> files.
+Relative paths start from <code class="docutils literal notranslate"><span class="pre">master_directory</span></code>. HDF5 groups need
+<code class="docutils literal notranslate"><span class="pre">coordinates</span></code> shaped <code class="docutils literal notranslate"><span class="pre">[frames,</span> <span class="pre">atoms,</span> <span class="pre">3]</span></code> and <code class="docutils literal notranslate"><span class="pre">species</span></code>, and can also
+provide <code class="docutils literal notranslate"><span class="pre">cell</span></code> and <code class="docutils literal notranslate"><span class="pre">pbc</span></code>. A frame with a <code class="docutils literal notranslate"><span class="pre">cell</span></code> but no <code class="docutils literal notranslate"><span class="pre">pbc</span></code>, as in ALF’s
+own shards, is fully periodic, so give <code class="docutils literal notranslate"><span class="pre">pbc</span></code> for a slab whose vacuum axis isn’t periodic.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">selection_mode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;deterministic_hash&quot;</span></code> (default) picks a frame from the molecule ID and
+seed, and can pick the same frame more than once. <code class="docutils literal notranslate"><span class="pre">&quot;sequential&quot;</span></code> uses the
+trailing number in the molecule ID as the frame number, and fails once the
+sources run out of frames. <code class="docutils literal notranslate"><span class="pre">&quot;sequential_interleave&quot;</span></code> takes the sources’
+groups (each file, or each HDF5 group) in turn: number <em>n</em> is frame <em>n</em> // <em>G</em>
+of group <em>n</em> mod <em>G</em>, for <em>G</em> groups. Every group must hold the same number of
+frames.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">selection_seed</span></code></p></td>
+<td><p>Seed for <code class="docutils literal notranslate"><span class="pre">&quot;deterministic_hash&quot;</span></code>. The default is <code class="docutils literal notranslate"><span class="pre">0</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Molecule metadata records where each frame came from, including the source’s
+SHA-256. To return several structures from one task, set
+<code class="docutils literal notranslate"><span class="pre">maximum_builder_structures</span></code>.</p>
+<p>Each worker reads and hashes a source once, and reuses the result while the
+file’s size, modified time, and inode stay the same. Replacing or editing a
+source is noticed, and it’s read again. A task opens each HDF5 source once,
+however many molecules it builds.</p>
+<p>A frame can name its molecule with <code class="docutils literal notranslate"><span class="pre">molecule_id</span></code>: an <code class="docutils literal notranslate"><span class="pre">info</span></code> entry in an
+<code class="docutils literal notranslate"><span class="pre">.xyz</span></code> or <code class="docutils literal notranslate"><span class="pre">.extxyz</span></code> file, or a string dataset in an HDF5 group. The
+builder records it in the molecule’s metadata, and labeled shards keep it.</p>
+</section>
+<section id="molecular-collection-builder">
+<h2>Molecular Collection Builder<a class="headerlink" href="#molecular-collection-builder" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">alframework.builders.external_geometry_builder.molecular_collection_builder_task</span></code>, also
+importable as <code class="docutils literal notranslate"><span class="pre">alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task</span></code>,
+builds several molecules in one run from
+the external-geometry fields above, for mixed-molecule excited-state training.
+It sets <code class="docutils literal notranslate"><span class="pre">selection_mode</span></code> itself: the bootstrap uses <code class="docutils literal notranslate"><span class="pre">&quot;sequential_interleave&quot;</span></code>,
+so each molecule’s seed file contributes in turn, and later rounds use
+<code class="docutils literal notranslate"><span class="pre">&quot;deterministic_hash&quot;</span></code>. After the bootstrap it also samples from the run’s
+closed label shards, unless <code class="docutils literal notranslate"><span class="pre">replay_closed_shards</span></code> is <code class="docutils literal notranslate"><span class="pre">false</span></code>. Every frame
+must carry a <code class="docutils literal notranslate"><span class="pre">molecule_id</span></code>. <a class="reference internal" href="#builders-rdkit-collection"><span class="std std-ref">Preparing A SMILES Collection With RDKit</span></a> describes how
+to generate its seed files and configuration from SMILES.</p>
+</section>
+<section id="defect-crystal-builder">
+<h2>Defect Crystal Builder<a class="headerlink" href="#defect-crystal-builder" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">defect_cell_builder_task</span></code> reads these fields:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cfg_dir</span></code></p></td>
+<td><p>Directory containing <code class="docutils literal notranslate"><span class="pre">.cfg</span></code> structure files. Include the trailing <code class="docutils literal notranslate"><span class="pre">/</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">maxVac</span></code>, <code class="docutils literal notranslate"><span class="pre">maxInt</span></code>, <code class="docutils literal notranslate"><span class="pre">maxRep</span></code></p></td>
+<td><p>Most vacancies, interstitials, and replacements to apply. Each task picks a
+random count up to this value. The defaults are <code class="docutils literal notranslate"><span class="pre">0</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">typInt</span></code>, <code class="docutils literal notranslate"><span class="pre">typRep</span></code></p></td>
+<td><p>Lists of element types for interstitials and replacements.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rattle</span></code>, <code class="docutils literal notranslate"><span class="pre">cRattle</span></code></p></td>
+<td><p>Standard deviations of random atom displacements and random changes to the
+cell lengths, in Angstroms. The defaults are <code class="docutils literal notranslate"><span class="pre">0.0</span></code>. Atoms move with the cell, so
+a cell change keeps their fractional coordinates.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cScaleRange</span></code></p></td>
+<td><p>Range from which a cell scaling factor is drawn.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">maxAt</span></code></p></td>
+<td><p>The structure is repeated into a supercell with fewer than this many atoms.
+The default is <code class="docutils literal notranslate"><span class="pre">100</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Replacements choose distinct sites of the host element. Vacancies are then
+selected from the host sites remaining after replacement and removed together.
+A request for more replacements or vacancies than the available host sites
+raises an error; choose the maximum counts to fit the starting structure.</p>
+<p>The builder grows the supercell along randomly chosen axes until another repeat
+would reach <code class="docutils literal notranslate"><span class="pre">maxAt</span></code>, so cells of the same crystal can have different shapes.
+<code class="docutils literal notranslate"><span class="pre">cRattle</span></code> changes only the diagonal cell entries, and the interstitial search
+uses a grid along the Cartesian axes and places each interstitial at the grid
+point farthest from its nearest atom, so it suits orthogonal cells. Defects are drawn
+with Python’s global random state, and the builder records the drawn settings in
+the structure’s metadata but no seed.</p>
+</section>
+<section id="cfg-loader">
+<h2>CFG Loader<a class="headerlink" href="#cfg-loader" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">simple_cfg_loader_task</span></code> loads a <code class="docutils literal notranslate"><span class="pre">.cfg</span></code> file from <code class="docutils literal notranslate"><span class="pre">molecule_library_dir</span></code>, drawn with its
+shake from the molecule ID and <code class="docutils literal notranslate"><span class="pre">seed</span></code>.
+Its optional <code class="docutils literal notranslate"><span class="pre">periodic</span></code> setting overrides the file’s periodicity: leave it out to keep
+the file’s, or set it to <code class="docutils literal notranslate"><span class="pre">false</span></code> to label the structure as a molecule, as ORCA and
+Q-Chem do. The cell is kept either way. The ORCA examples that start from CFG seeds set
+<code class="docutils literal notranslate"><span class="pre">false</span></code>.</p>
+</section>
+<section id="batched-builders">
+<h2>Batched Builders<a class="headerlink" href="#batched-builders" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">maximum_builder_structures</span></code> belongs in the master configuration, not the
+builder configuration. It tells ALF how many candidate structures one builder
+task may return, and applies to builders that take <code class="docutils literal notranslate"><span class="pre">moleculeids</span></code>: each task
+gets that many IDs. A builder that takes one <code class="docutils literal notranslate"><span class="pre">moleculeid</span></code> always gets one. Use it with
+<code class="docutils literal notranslate"><span class="pre">simple_multi_condensed_phase_builder_task</span></code> or
+<code class="docutils literal notranslate"><span class="pre">external_geometry_builder_task</span></code>. See <a class="reference internal" href="batching.html"><span class="doc">Batching</span></a> for how builder width
+relates to sampler and QM batches.</p>
+</section>
+<section id="surface-builder">
+<h2>Surface Builder<a class="headerlink" href="#surface-builder" title="Link to this heading"></a></h2>
+<p>A slab is the pristine surface model. An adslab contains the slab and
+one or more adsorbates.</p>
+<p>Select <code class="docutils literal notranslate"><span class="pre">alframework.builders.surface_builder.surface_builder_task</span></code> in the master
+config. In the builder config, set <code class="docutils literal notranslate"><span class="pre">bulk_file</span></code> to a local ASE-readable
+file containing one ordered, fully periodic conventional cell. File paths
+start from <code class="docutils literal notranslate"><span class="pre">master_directory</span></code>. Specify either <code class="docutils literal notranslate"><span class="pre">miller_indices</span></code>, a
+list such as <code class="docutils literal notranslate"><span class="pre">[[1,</span> <span class="pre">0,</span> <span class="pre">0]]</span></code>, or <code class="docutils literal notranslate"><span class="pre">max_miller</span></code>, a positive integer.
+Both modes use the molecule ID and <code class="docutils literal notranslate"><span class="pre">seed</span></code> (default <code class="docutils literal notranslate"><span class="pre">0</span></code>) to select
+a candidate.</p>
+<p>This configuration cuts slabs on every low-index facet of the crystal in
+<code class="docutils literal notranslate"><span class="pre">bulk.extxyz</span></code> and binds the molecule in <code class="docutils literal notranslate"><span class="pre">adsorbate.xyz</span></code> through its first
+atom at a surface site. <code class="docutils literal notranslate"><span class="pre">examples/surface_adsorption</span></code> applies these settings
+to real materials.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"bulk_file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"bulk.extxyz"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"max_miller"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"adsorbates"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"adsorbate.xyz"</span><span class="p">,</span><span class="w"> </span><span class="nt">"anchor_indices"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"binding_sites"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<section id="facets-and-size">
+<h3>Facets And Size<a class="headerlink" href="#facets-and-size" title="Link to this heading"></a></h3>
+<p>Automatic enumeration considers primitive triples for which the largest
+absolute index is at most <code class="docutils literal notranslate"><span class="pre">max_miller</span></code>. The builder detects which
+lattice operations preserve the atomic geometry and element identities
+in the input crystal. It uses these to group equivalent planes.
+<code class="docutils literal notranslate"><span class="pre">symmetry_tolerance_A</span></code> defaults to 0.001 Å. Each surviving facet family, or each listed facet
+with <code class="docutils literal notranslate"><span class="pre">miller_indices</span></code>, is equally likely, then one of its valid cuts is selected. A family with no valid cut is reported
+and skipped. If no family survives, or any explicitly listed facet has
+no valid cut, the builder raises an error.</p>
+<p><code class="docutils literal notranslate"><span class="pre">min_slab_thickness_A</span></code> sets the minimum thickness of the substrate
+(default 10 Å). <code class="docutils literal notranslate"><span class="pre">min_a_A</span></code> and <code class="docutils literal notranslate"><span class="pre">min_b_A</span></code> default individually to
+<code class="docutils literal notranslate"><span class="pre">min_in_plane_A</span></code> (default 8 Å). Optional <code class="docutils literal notranslate"><span class="pre">max_a_A</span></code> and <code class="docutils literal notranslate"><span class="pre">max_b_A</span></code>
+bound the final vector lengths. By default the builder uses the smallest whole
+repeats that meet the minima. Optional <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code> caps the total atoms
+in the slab or adslab, including hydrogens. Omitting it leaves
+the atom count uncapped.</p>
+<p>Optional <code class="docutils literal notranslate"><span class="pre">target_a_A</span></code> and <code class="docutils literal notranslate"><span class="pre">target_b_A</span></code> select whole repeats
+closest to the requested lengths. The builder minimizes the sum of
+absolute length differences and prefers fewer atoms in a tie. Hard
+bounds and the total atom cap still apply. An axis without a target
+uses its smallest feasible repeat.</p>
+</section>
+<section id="starting-from-a-slab-file">
+<h3>Starting From A Slab File<a class="headerlink" href="#starting-from-a-slab-file" title="Link to this heading"></a></h3>
+<p>Use <code class="docutils literal notranslate"><span class="pre">slab_file</span></code> in place of <code class="docutils literal notranslate"><span class="pre">bulk_file</span></code> to build an adslab from a prepared slab.
+Supply one explicit Miller index and a right-handed periodic cell with
+<code class="docutils literal notranslate"><span class="pre">c</span></code> along +z. The file provides the lateral dimensions and termination,
+so the builder refuses the in-plane size options with it.
+For a slab that crosses the periodic <code class="docutils literal notranslate"><span class="pre">c</span></code> boundary, the builder uses a
+distinct vacuum gap to recover contiguous coordinates before measuring
+thickness, selecting the exposed face, or freezing substrate atoms.
+Supply contiguous coordinates if the input has no distinct vacuum gap.
+The builder checks the final atom cap and sets the vacuum after placement.
+It ignores constraints stored in the file, such as those left by a relaxation
+with fixed layers; fix atoms with <code class="docutils literal notranslate"><span class="pre">fixed_bottom_layers</span></code> or <code class="docutils literal notranslate"><span class="pre">fixed_bottom_depth_A</span></code>.
+Bulk-cutting and face-symmetry options apply to slabs generated from bulk.</p>
+</section>
+<section id="terminations">
+<h3>Terminations<a class="headerlink" href="#terminations" title="Link to this heading"></a></h3>
+<p>Set <code class="docutils literal notranslate"><span class="pre">allow_independent_terminations:</span> <span class="pre">true</span></code> to consider different
+cleavage gaps at the two faces. Each facet uses its thinnest valid
+cut at or above <code class="docutils literal notranslate"><span class="pre">min_slab_thickness_A</span></code>. Cuts must preserve bulk
+stoichiometry, protected neighbors, and any requested face symmetry.
+The builder records the lower and upper gaps as <code class="docutils literal notranslate"><span class="pre">termination_shift</span></code>
+and <code class="docutils literal notranslate"><span class="pre">upper_termination_shift</span></code> in fractional bulk-plane periods before
+orienting the selected face for adsorption. The upper gap includes
+the intervening repeats. The default is whole-repeat cleavage with
+matching gaps.</p>
+</section>
+<section id="cell-and-vacuum">
+<h3>Cell And Vacuum<a class="headerlink" href="#cell-and-vacuum" title="Link to this heading"></a></h3>
+<p>The slab normal and <code class="docutils literal notranslate"><span class="pre">c</span></code> point along Cartesian +z. <code class="docutils literal notranslate"><span class="pre">vacuum_A</span></code> is
+the total gap between periodic images of the finished structure
+(default 15 Å). The builder centers the finished geometry along z and
+keeps all three axes periodic. Set <code class="docutils literal notranslate"><span class="pre">cell_height_A</span></code> to use a common
+length for <code class="docutils literal notranslate"><span class="pre">c</span></code> across structures. In that mode <code class="docutils literal notranslate"><span class="pre">vacuum_A</span></code> is the minimum
+gap, and a structure that needs a taller cell raises an error.
+Set <code class="docutils literal notranslate"><span class="pre">face</span></code> to <code class="docutils literal notranslate"><span class="pre">top</span></code> (default),
+<code class="docutils literal notranslate"><span class="pre">bottom</span></code>, or <code class="docutils literal notranslate"><span class="pre">both</span></code> to sample either face. <code class="docutils literal notranslate"><span class="pre">surface_depth_A</span></code> is
+the depth of the exposed atom band measured from the highest slab atom
+(default 2 Å).
+Sample builder-generated slabs with a fixed cell (<code class="docutils literal notranslate"><span class="pre">end_dens:</span> <span class="pre">null</span></code>)
+to preserve the vacuum gap.</p>
+</section>
+<section id="fixed-atoms">
+<h3>Fixed Atoms<a class="headerlink" href="#fixed-atoms" title="Link to this heading"></a></h3>
+<p>Set <code class="docutils literal notranslate"><span class="pre">fixed_bottom_layers</span></code> to freeze that many substrate planes on the
+bottom of the oriented slab. Use <code class="docutils literal notranslate"><span class="pre">fixed_bottom_depth_A</span></code> to freeze the
+substrate atoms within that distance in Å of the lowest substrate atom.
+The depth cutoff uses the actual heights, including when a relaxed plane
+buckles. Both options default to zero. Set at most one to a nonzero value
+per material. <code class="docutils literal notranslate"><span class="pre">fixed_bottom_layers</span></code> must leave at least one plane
+mobile, and <code class="docutils literal notranslate"><span class="pre">fixed_bottom_depth_A</span></code> must leave the exposed atoms within
+<code class="docutils literal notranslate"><span class="pre">surface_depth_A</span></code> mobile. The builder
+attaches ASE <code class="docutils literal notranslate"><span class="pre">FixAtoms</span></code> and records <code class="docutils literal notranslate"><span class="pre">fixed_substrate_indices</span></code> in the
+structure metadata. Scalar ASE and batched ASE, TorchSim, and ALCHEMI
+honor the constraint. Set <code class="docutils literal notranslate"><span class="pre">end_dens:</span> <span class="pre">null</span></code> and
+<code class="docutils literal notranslate"><span class="pre">translate_to_center:</span> <span class="pre">false</span></code> to keep the cell and fixed positions.
+Static VASP labels retain forces on the fixed atoms.</p>
+</section>
+<section id="face-symmetry-and-protected-bonds">
+<h3>Face Symmetry And Protected Bonds<a class="headerlink" href="#face-symmetry-and-protected-bonds" title="Link to this heading"></a></h3>
+<p>Set <code class="docutils literal notranslate"><span class="pre">slab_symmetry</span></code> to <code class="docutils literal notranslate"><span class="pre">report</span></code> to record whether the top and
+bottom of the bare substrate are equivalent, or to <code class="docutils literal notranslate"><span class="pre">require</span></code> to
+discard cuts with inequivalent faces. The default <code class="docutils literal notranslate"><span class="pre">off</span></code> skips the
+check. The face swap must map every atom onto an atom of the same element
+with in-plane periodicity. Adsorption can still be on just one face.
+Neither symmetry feature requires spglib.</p>
+<p>Each <code class="docutils literal notranslate"><span class="pre">protected_bonds</span></code> entry is a pair of elements and a cutoff in
+Angstrom, such as <code class="docutils literal notranslate"><span class="pre">[&quot;C&quot;,</span> <span class="pre">&quot;N&quot;,</span> <span class="pre">1.7]</span></code>. For a crystal that contains molecular
+ions, set cutoffs for the ions’ internal bonds (for example, C–N in
+methylammonium). A cut is accepted
+only if these neighbors are preserved in the slab, including across the
+in-plane periodic boundaries.</p>
+</section>
+<section id="adsorbates">
+<h3>Adsorbates<a class="headerlink" href="#adsorbates" title="Link to this heading"></a></h3>
+<p>Leave <code class="docutils literal notranslate"><span class="pre">adsorbates</span></code> empty to generate slabs. Each entry specifies exactly
+one of <code class="docutils literal notranslate"><span class="pre">file</span></code> or <code class="docutils literal notranslate"><span class="pre">smiles</span></code>. The <code class="docutils literal notranslate"><span class="pre">topology</span></code> extra (RDKit) is
+required for SMILES and bond-aware MOL/SDF files. A SMILES entry generates
+a seeded conformer with hydrogens, which count toward <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code>.
+Set <code class="docutils literal notranslate"><span class="pre">relax_smiles:</span> <span class="pre">true</span></code> on a SMILES entry to minimize its embedded
+conformer with MMFF94 or UFF if MMFF94 parameters are unavailable.
+The builder records the force field and reports optimization failures.
+Coordinate files such as XYZ work with ASE alone. The builder rejects
+disconnected or overlapping geometries. Each entry must specify either
+<code class="docutils literal notranslate"><span class="pre">anchor_indices</span></code> or <code class="docutils literal notranslate"><span class="pre">anchor_elements</span></code>. Indices are zero-based, in
+file order or in RDKit input order before hydrogens are added. Element
+selectors such as <code class="docutils literal notranslate"><span class="pre">[&quot;N&quot;,</span> <span class="pre">&quot;O&quot;]</span></code> make every matching input atom eligible.
+For SMILES, hydrogens added during embedding are excluded from both
+selectors. By default, each draw chooses one entry and one of its eligible
+anchor atoms. An element selector with no matching atoms raises an error.</p>
+<p>To place a fixed composition, set a positive integer <code class="docutils literal notranslate"><span class="pre">count</span></code> on every
+adsorbate entry. For example, add these settings to a bulk or slab config
+to generate an adslab with three ligands per cell.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"max_atoms"</span><span class="p">:</span><span class="w"> </span><span class="mi">200</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"adsorbates"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"smiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CN"</span><span class="p">,</span><span class="w"> </span><span class="nt">"anchor_elements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"N"</span><span class="p">],</span><span class="w"> </span><span class="nt">"count"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"smiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CP"</span><span class="p">,</span><span class="w"> </span><span class="nt">"anchor_elements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"P"</span><span class="p">],</span><span class="w"> </span><span class="nt">"count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>To vary the composition across candidates, omit all entry counts and use
+<code class="docutils literal notranslate"><span class="pre">adsorbate_sampling</span></code>. For example, this draws one to four ligands per cell.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"max_atoms"</span><span class="p">:</span><span class="w"> </span><span class="mi">200</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"adsorbate_sampling"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"min_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"any"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"adsorbates"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"smiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CN"</span><span class="p">,</span><span class="w"> </span><span class="nt">"anchor_elements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"N"</span><span class="p">]},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"smiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CP"</span><span class="p">,</span><span class="w"> </span><span class="nt">"anchor_elements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"P"</span><span class="p">]}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The count is uniform over the inclusive range. <code class="docutils literal notranslate"><span class="pre">min_count</span></code> defaults to
+one and may be zero to include slabs. In <code class="docutils literal notranslate"><span class="pre">any</span></code> mode (the default),
+each molecule is drawn independently and uniformly from the list, so both
+repeats and mixtures can occur. In <code class="docutils literal notranslate"><span class="pre">same</span></code> mode, the builder draws one
+entry uniformly and repeats it for the sampled count. When <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code>
+is set for count-based placement, the builder reserves room for the fixed
+composition or for <code class="docutils literal notranslate"><span class="pre">max_count</span></code> copies of the largest entry. The default
+single-adsorbate placement reserves room for one copy of the largest entry.</p>
+</section>
+<section id="coverage-as-a-fraction-of-sites">
+<h3>Coverage As A Fraction Of Sites<a class="headerlink" href="#coverage-as-a-fraction-of-sites" title="Link to this heading"></a></h3>
+<p>To specify coverage as a fraction of available sites, use
+<code class="docutils literal notranslate"><span class="pre">adsorbate_sampling:</span> <span class="pre">{&quot;site_fraction&quot;:</span> <span class="pre">0.5}</span></code> for a fixed target or give
+two ordered bounds in the interval from 0 to 1. This example samples amine
+coverages between 25% and 75% of the atop sites of <code class="docutils literal notranslate"><span class="pre">X</span></code>, the element of the
+binding sites.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"adsorbate_sampling"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"site_fraction"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.25</span><span class="p">,</span><span class="w"> </span><span class="mf">0.75</span><span class="p">]},</span>
+<span class="w">  </span><span class="nt">"adsorbates"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"smiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CCCCN"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"anchor_elements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"N"</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"binding_sites"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"site_types"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"ontop"</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"surface_elements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"X"</span><span class="p">]</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Fractional coverage requires atop sites and a common <code class="docutils literal notranslate"><span class="pre">surface_elements</span></code>
+filter across the ligand pool. It is mutually exclusive with <code class="docutils literal notranslate"><span class="pre">count</span></code>,
+<code class="docutils literal notranslate"><span class="pre">min_count</span></code>, and <code class="docutils literal notranslate"><span class="pre">max_count</span></code>. The builder counts unique periodic
+atop sites on the selected face, draws a uniform target for ranged
+coverage, and rounds the resulting ligand count to the nearest integer
+with ties rounded up. The achieved fraction can fall outside the
+configured bounds after rounding. Zero ligands gives a pristine slab.
+A positive target with no eligible sites raises an error.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">site_fraction</span></code>, the builder selects the substrate first and checks
+the substrate plus the drawn ligands against <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code> before placement.
+If the total exceeds the cap, change the coverage, cell size, or cap.
+The <code class="docutils literal notranslate"><span class="pre">site_coverage</span></code> metadata records the requested fraction, any fraction
+range, the eligible site count, the requested and placed ligand counts,
+and the achieved fraction. For zero eligible sites, the achieved fraction
+is <code class="docutils literal notranslate"><span class="pre">null</span></code>.</p>
+</section>
+<section id="placement">
+<h3>Placement<a class="headerlink" href="#placement" title="Link to this heading"></a></h3>
+<p>Optional <code class="docutils literal notranslate"><span class="pre">surface_elements</span></code> restricts site finding within the exposed
+band. An adsorbate’s <code class="docutils literal notranslate"><span class="pre">mode</span></code> chooses how it is placed: <code class="docutils literal notranslate"><span class="pre">random</span></code> samples
+lateral points across the face. <code class="docutils literal notranslate"><span class="pre">binding_sites</span></code> samples geometric sites and accepts
+<code class="docutils literal notranslate"><span class="pre">site_types</span></code> to restrict placement to a subset of <code class="docutils literal notranslate"><span class="pre">ontop</span></code>, <code class="docutils literal notranslate"><span class="pre">bridge</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">hollow</span></code>. Bridge and hollow sites join only neighboring eligible
+atoms, which are within 1.2 times their summed covalent radii or both
+that close to one shared atom. With <code class="docutils literal notranslate"><span class="pre">surface_elements</span></code> set to the cation
+of a binary compound, for example, each bridge spans one cation–anion–cation
+step. Both modes vary rotation and tilt (up to
+<code class="docutils literal notranslate"><span class="pre">max_tilt_deg</span></code>, default 15 degrees) and use a clearance <code class="docutils literal notranslate"><span class="pre">gap_A</span></code>
+beyond covalent contact (default 0.1 Å). These are initial geometries for
+relaxation. The builder records the cut, face, and placement in
+<code class="docutils literal notranslate"><span class="pre">surface_builder</span></code> metadata and tags interior, exposed, and adsorbate
+atoms as 0, 1, and 2, respectively.</p>
+<p>Set <code class="docutils literal notranslate"><span class="pre">max_placement_attempts</span></code> to cap how many times the builder tries to
+place each molecule (default 24). For multi-adsorbate placement, <code class="docutils literal notranslate"><span class="pre">max_arrangement_attempts</span></code>
+caps the number of complete attempts starting from the pristine slab
+(default 8, including the first attempt). Each attempt keeps the same
+composition. Both limits are positive integers and can be overridden per
+material. Each pair of atoms on different molecules must be at least the
+sum of their covalent radii plus <code class="docutils literal notranslate"><span class="pre">inter_adsorbate_gap_A</span></code> (default 0.1 Å)
+apart, including across lateral periodic boundaries. Increase
+the lateral cell or reduce coverage if the requested packing fails.
+The <code class="docutils literal notranslate"><span class="pre">surface_builder.adsorbates</span></code> metadata list records the site, anchor,
+and global atom indices of each placed molecule. <code class="docutils literal notranslate"><span class="pre">surface_area_A2</span></code>
+gives the area of one face, and <code class="docutils literal notranslate"><span class="pre">coverage_molecules_per_nm2</span></code> gives the
+molecular count per unit area of that face.</p>
+<p><code class="docutils literal notranslate"><span class="pre">max_lateral_offset_A</span></code> samples a displacement within a disk around
+the chosen site. <code class="docutils literal notranslate"><span class="pre">max_additional_height_A</span></code> samples an upward
+displacement after establishing clash clearance. Both default to zero.
+When set, the placement metadata records the sampled <code class="docutils literal notranslate"><span class="pre">lateral_offset_A</span></code>
+and <code class="docutils literal notranslate"><span class="pre">additional_height_A</span></code>.</p>
+</section>
+<section id="charge">
+<h3>Charge<a class="headerlink" href="#charge" title="Link to this heading"></a></h3>
+<p>The builder checks declared net charge from <code class="docutils literal notranslate"><span class="pre">bulk_charge</span></code> on the
+material, <code class="docutils literal notranslate"><span class="pre">charge</span></code> on an adsorbate, file-level <code class="docutils literal notranslate"><span class="pre">charge</span></code> or
+<code class="docutils literal notranslate"><span class="pre">total_charge</span></code>, ASE initial charges when present, and RDKit formal charge.
+It rejects conflicts or a known nonzero charge. Where charge is absent,
+it assumes neutrality and records that assumption in <code class="docutils literal notranslate"><span class="pre">surface_builder</span></code>
+metadata. It does not assign oxidation states or spin.</p>
+</section>
+<section id="multiple-materials">
+<h3>Multiple Materials<a class="headerlink" href="#multiple-materials" title="Link to this heading"></a></h3>
+<p>Use a <code class="docutils literal notranslate"><span class="pre">materials</span></code> list to sample multiple materials. Each entry supplies
+<code class="docutils literal notranslate"><span class="pre">id</span></code> and either a <code class="docutils literal notranslate"><span class="pre">bulk_file</span></code> or a <code class="docutils literal notranslate"><span class="pre">slab_file</span></code>. The builder draws a
+material using its positive <code class="docutils literal notranslate"><span class="pre">weight</span></code>, which defaults to 1, then uses
+that material’s composition settings. Entries override shared settings.
+Use <code class="docutils literal notranslate"><span class="pre">adsorbate_sampling:</span> <span class="pre">null</span></code> to disable inherited sampling and an
+empty <code class="docutils literal notranslate"><span class="pre">adsorbates</span></code> list to generate slabs. If an entry selects its own
+Miller indices or maximum, it replaces shared facet selection.
+The builder validates every material pool. For an example, see
+<code class="docutils literal notranslate"><span class="pre">examples/surface_adsorption/builder_materials.json</span></code>.</p>
+</section>
+</section>
+<section id="quantum-dot-builder">
+<h2>Quantum Dot Builder<a class="headerlink" href="#quantum-dot-builder" title="Link to this heading"></a></h2>
+<p>Select <code class="docutils literal notranslate"><span class="pre">alframework.builders.quantum_dot_builder.quantum_dot_builder_task</span></code>.
+For an ordered periodic binary compound (for example, CdSe), set <code class="docutils literal notranslate"><span class="pre">bulk_file</span></code> and
+<code class="docutils literal notranslate"><span class="pre">radius_A</span></code>. The builder tries different cut centers and complete shells
+within that radius, selecting a connected, stoichiometric parent with at
+least <code class="docutils literal notranslate"><span class="pre">min_coordination</span></code> neighbors per atom (default 2). <code class="docutils literal notranslate"><span class="pre">radius_A</span></code> is
+an upper bound: the realized radius is that of the largest complete shell
+that passes, and <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code> can make it smaller. Use <code class="docutils literal notranslate"><span class="pre">min_radius_A</span></code> to
+require a minimum realized radius. Coordination counts unlike elements
+within <code class="docutils literal notranslate"><span class="pre">neighbor_cutoff_A</span></code>, which defaults to 1.2 times the shortest
+unlike-element distance in the bulk. For <code class="docutils literal notranslate"><span class="pre">dot_file</span></code>, supply contiguous
+coordinates and set <code class="docutils literal notranslate"><span class="pre">neighbor_cutoff_A</span></code> explicitly. A prepared
+core–shell dot keeps its original composition, and any source tags are
+stored separately from its new surface tags.</p>
+<section id="random-draws">
+<h3>Random Draws<a class="headerlink" href="#random-draws" title="Link to this heading"></a></h3>
+<p>Each builder ID draws its dot, vacancies and ligands from separate random
+streams seeded by <code class="docutils literal notranslate"><span class="pre">seed</span></code> (default 0) and the ID. Setting <code class="docutils literal notranslate"><span class="pre">decorate</span></code> to
+<code class="docutils literal notranslate"><span class="pre">false</span></code> with the same ID and seed gives the same dot and vacancies
+without ligands. Both draws reserve the same ligand capacity under
+<code class="docutils literal notranslate"><span class="pre">max_atoms</span></code>.</p>
+</section>
+<section id="sizes-and-materials">
+<h3>Sizes And Materials<a class="headerlink" href="#sizes-and-materials" title="Link to this heading"></a></h3>
+<p>The following example draws one of two dots, the second twice as likely, of
+either radius. <code class="docutils literal notranslate"><span class="pre">X</span></code> and <code class="docutils literal notranslate"><span class="pre">Y</span></code> stand for the cations of the two compounds. It
+removes zero to two surface cations and places one to four methylamines on
+cation ontop, bridge or hollow sites.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"radius_A"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="mi">12</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"min_radius_A"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"max_atoms"</span><span class="p">:</span><span class="w"> </span><span class="mi">250</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"materials"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"A"</span><span class="p">,</span><span class="w"> </span><span class="nt">"bulk_file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"A.extxyz"</span><span class="p">,</span>
+<span class="w">     </span><span class="nt">"vacancies"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"element"</span><span class="p">:</span><span class="w"> </span><span class="s2">"X"</span><span class="p">,</span><span class="w"> </span><span class="nt">"region"</span><span class="p">:</span><span class="w"> </span><span class="s2">"surface"</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">}]},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B"</span><span class="p">,</span><span class="w"> </span><span class="nt">"bulk_file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"B.extxyz"</span><span class="p">,</span><span class="w"> </span><span class="nt">"weight"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<span class="w">     </span><span class="nt">"vacancies"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"element"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Y"</span><span class="p">,</span><span class="w"> </span><span class="nt">"region"</span><span class="p">:</span><span class="w"> </span><span class="s2">"surface"</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">}]}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"adsorbate_sampling"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"min_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"adsorbates"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"smiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CN"</span><span class="p">,</span><span class="w"> </span><span class="nt">"anchor_elements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"N"</span><span class="p">],</span><span class="w"> </span><span class="nt">"surface_elements"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"X"</span><span class="p">,</span><span class="w"> </span><span class="s2">"Y"</span><span class="p">],</span>
+<span class="w">     </span><span class="nt">"site_types"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"ontop"</span><span class="p">,</span><span class="w"> </span><span class="s2">"bridge"</span><span class="p">,</span><span class="w"> </span><span class="s2">"hollow"</span><span class="p">]}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">radius_A</span></code> is one length or a list. Each ID draws one radius uniformly
+from the list, and the builder cuts each radius once. <code class="docutils literal notranslate"><span class="pre">materials</span></code> holds
+a pool of dots, each with a unique <code class="docutils literal notranslate"><span class="pre">id</span></code> and a positive <code class="docutils literal notranslate"><span class="pre">weight</span></code>
+(default 1). Each entry overrides the shared settings. An entry’s own
+<code class="docutils literal notranslate"><span class="pre">bulk_file</span></code> or <code class="docutils literal notranslate"><span class="pre">dot_file</span></code> replaces the shared source, and a
+<code class="docutils literal notranslate"><span class="pre">dot_file</span></code> entry ignores the shared radii. The builder cuts every
+material and radius at its first build, so an impossible one stops the
+run early. Metadata records the drawn <code class="docutils literal notranslate"><span class="pre">material_id</span></code> and <code class="docutils literal notranslate"><span class="pre">radius_A</span></code>.</p>
+</section>
+<section id="vacancies">
+<h3>Vacancies<a class="headerlink" href="#vacancies" title="Link to this heading"></a></h3>
+<p>Each vacancy entry names an <code class="docutils literal notranslate"><span class="pre">element</span></code> and a <code class="docutils literal notranslate"><span class="pre">region</span></code>, either
+<code class="docutils literal notranslate"><span class="pre">surface</span></code> or <code class="docutils literal notranslate"><span class="pre">interior</span></code>. <code class="docutils literal notranslate"><span class="pre">surface_depth_A</span></code> sets the thickness of the
+exterior band, measured from the parent’s convex hull (default 1 Å).
+<code class="docutils literal notranslate"><span class="pre">count</span></code> fixes the number of vacancies. <code class="docutils literal notranslate"><span class="pre">min_count</span></code> (default 0) and
+<code class="docutils literal notranslate"><span class="pre">max_count</span></code> give a range, drawn uniformly. Vacancies are drawn one at a
+time, and only at sites where every remaining atom keeps
+<code class="docutils literal notranslate"><span class="pre">min_coordination</span></code>. If too few such sites remain, or the vacancies would
+disconnect the dot, the build fails.</p>
+</section>
+<section id="ligands">
+<h3>Ligands<a class="headerlink" href="#ligands" title="Link to this heading"></a></h3>
+<p>Ligands use the surface builder’s input formats, anchors, <code class="docutils literal notranslate"><span class="pre">count</span></code> and
+<code class="docutils literal notranslate"><span class="pre">adsorbate_sampling</span></code> settings, and retry limits. By default each ligand
+binds atop one exposed atom (<code class="docutils literal notranslate"><span class="pre">mode:</span> <span class="pre">binding_sites</span></code> with
+<code class="docutils literal notranslate"><span class="pre">site_types:</span> <span class="pre">[&quot;ontop&quot;]</span></code>). Set <code class="docutils literal notranslate"><span class="pre">site_types</span></code> to any of <code class="docutils literal notranslate"><span class="pre">ontop</span></code>,
+<code class="docutils literal notranslate"><span class="pre">bridge</span></code> and <code class="docutils literal notranslate"><span class="pre">hollow</span></code>, or <code class="docutils literal notranslate"><span class="pre">mode:</span> <span class="pre">random</span></code> for points drawn uniformly
+by area. The eligible exposed atoms, optionally limited by
+<code class="docutils literal notranslate"><span class="pre">surface_elements</span></code>, are triangulated as seen from the dot’s center.
+Bridge and hollow sites join only neighboring atoms, which are bonded or
+share a bonded atom, so on a binary compound such as CdSe a cation bridge
+spans one cation–anion–cation step. Each
+binding site holds one ligand. A ligand is tilted by up to
+<code class="docutils literal notranslate"><span class="pre">max_tilt_deg</span></code> from the site’s outward normal, then lifted along that
+normal until it clears the dot. The <code class="docutils literal notranslate"><span class="pre">adsorbates</span></code> metadata records each
+ligand’s atoms, site type, <code class="docutils literal notranslate"><span class="pre">site_atom_indices</span></code> and outward normal.</p>
+<p>For fractional coverage, <code class="docutils literal notranslate"><span class="pre">site_fraction</span></code> counts eligible exposed
+atoms remaining after vacancies. It uses the same fixed or ranged
+targets, atom cap check, and <code class="docutils literal notranslate"><span class="pre">site_coverage</span></code> metadata as the slab builder.</p>
+</section>
+<section id="tags-cell-and-charge">
+<h3>Tags, Cell And Charge<a class="headerlink" href="#tags-cell-and-charge" title="Link to this heading"></a></h3>
+<p>Tags mark the regions: <code class="docutils literal notranslate"><span class="pre">0</span></code> for interior atoms, <code class="docutils literal notranslate"><span class="pre">1</span></code> for exposed atoms
+and <code class="docutils literal notranslate"><span class="pre">2</span></code> for ligand atoms. The dot is nonperiodic, with a total vacuum
+gap of <code class="docutils literal notranslate"><span class="pre">vacuum_A</span></code> along each axis (default 20 Å). Set <code class="docutils literal notranslate"><span class="pre">end_dens</span></code> to
+<code class="docutils literal notranslate"><span class="pre">null</span></code> for fixed-cell sampling. The multi-trajectory sampler’s <code class="docutils literal notranslate"><span class="pre">anomaly_check</span></code>
+identifies fragmentation and intact desorption per ligand.</p>
+<p><code class="docutils literal notranslate"><span class="pre">charge</span></code> is the electronic charge and defaults to zero. <code class="docutils literal notranslate"><span class="pre">mult</span></code> is
+optional, and the builder refuses a multiplicity that the dot’s electron
+count can’t have. Both go into the dot’s metadata, and, as for any
+structure with its own <code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">mult</span></code>, labelers use them ahead of
+their configured values. ORCA and Q-Chem take both. VASP takes the charge,
+sets <code class="docutils literal notranslate"><span class="pre">ISPIN</span></code> and <code class="docutils literal notranslate"><span class="pre">NUPDOWN</span></code> from a multiplicity other than 1, applies
+its default dipole correction for molecules in a box, makes a periodic copy
+and uses a Γ-only mesh. Since a dot needs only the Γ
+point, run the Γ-only VASP build (for example
+<code class="docutils literal notranslate"><span class="pre">&quot;QM_run_command&quot;:</span> <span class="pre">&quot;vasp_gam&quot;</span></code>), which is cheaper than the standard
+build. Without a <code class="docutils literal notranslate"><span class="pre">mult</span></code>, configure VASP spin in the QM settings. Don’t set
+<code class="docutils literal notranslate"><span class="pre">nelect</span></code> or the deprecated <code class="docutils literal notranslate"><span class="pre">net_charge</span></code>. GPU4PySCF excited-state labeling
+requires an even-electron singlet. ASE’s other calculators refuse a charged
+or open-shell dot, since they would ignore its state; other packages’
+calculators get both values in <code class="docutils literal notranslate"><span class="pre">atoms.info</span></code>. Use consistent electronic
+states across a training set or model the different charge states
+explicitly.</p>
+</section>
+</section>
+<section id="preparing-molecular-seeds-with-rdkit">
+<span id="builders-rdkit-seeds"></span><h2>Preparing Molecular Seeds With RDKit<a class="headerlink" href="#preparing-molecular-seeds-with-rdkit" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">rdkit_molecule_builder_task</span></code> doesn’t generate geometries during a run. You prepare
+them first on a CPU, which needs the <code class="docutils literal notranslate"><span class="pre">topology</span></code> extra:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework.builders.rdkit_molecules_builder<span class="w"> </span>--config<span class="w"> </span>seed_config.json<span class="w"> </span>--output-dir<span class="w"> </span>seeds
+</pre></div>
+</div>
+<p>Preparation embeds a large pool of geometries around your reference at increasing
+levels of distortion, screens them, and uses farthest-point sampling (FPS) to pick a
+varied subset. It runs no QM, dynamics, or force-field optimization, and it won’t
+overwrite an existing directory.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"smiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CC(=O)CC(C)=O"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"reference_geometry"</span><span class="p">:</span><span class="w"> </span><span class="s2">"keto.xyz"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"reference_charge"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"pool_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">50000</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"seed_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">5000</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 16.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">smiles</span></code>, <code class="docutils literal notranslate"><span class="pre">reference_geometry</span></code></p></td>
+<td><p>Required</p></td>
+<td><p>The molecule, and its explicit-hydrogen reference geometry. A relative path
+starts from the seed configuration file.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">reference_charge</span></code></p></td>
+<td><p>From the SMILES</p></td>
+<td><p>Molecular charge of the reference. It must match the SMILES formal charge.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pool_size</span></code>, <code class="docutils literal notranslate"><span class="pre">seed_size</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">50000</span></code>, <code class="docutils literal notranslate"><span class="pre">5000</span></code></p></td>
+<td><p>Geometries to accept into the pool, and how many to select from it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">seed</span></code>, <code class="docutils literal notranslate"><span class="pre">threads</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">42</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
+<td><p>Random seed and RDKit embedding threads.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">box_size_mult</span></code>, <code class="docutils literal notranslate"><span class="pre">max_embedding_rounds</span></code>, <code class="docutils literal notranslate"><span class="pre">polar_h</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">4.0</span></code>, <code class="docutils literal notranslate"><span class="pre">5</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+<td><p>Embedding box size, embedding attempts at each distortion level, and whether
+hydrogens on N, O, or S use the heavy-atom scales. Preparation fails if a level
+can’t fill its share of the pool.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond_scales</span></code>, <code class="docutils literal notranslate"><span class="pre">angle_scales</span></code>, <code class="docutils literal notranslate"><span class="pre">xh_bond_scales</span></code>, <code class="docutils literal notranslate"><span class="pre">xh_angle_scales</span></code>,
+<code class="docutils literal notranslate"><span class="pre">torsion_scales</span></code></p></td>
+<td><p>Six levels each</p></td>
+<td><p>How far each distortion level widens the bounds around the reference. All five
+lists must be the same length, one entry per level.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">geometry_screen</span></code></p></td>
+<td><p>See below</p></td>
+<td><p>Rejects bad pool geometries, using <code class="docutils literal notranslate"><span class="pre">bond_min_scale</span></code> (<code class="docutils literal notranslate"><span class="pre">0.85</span></code>),
+<code class="docutils literal notranslate"><span class="pre">bond_max_scale</span></code> (<code class="docutils literal notranslate"><span class="pre">1.5</span></code>), <code class="docutils literal notranslate"><span class="pre">nonbonded_min_scale</span></code> (<code class="docutils literal notranslate"><span class="pre">1.4</span></code>),
+<code class="docutils literal notranslate"><span class="pre">connectivity_scale</span></code> (<code class="docutils literal notranslate"><span class="pre">1.25</span></code>), and <code class="docutils literal notranslate"><span class="pre">min_distance_A</span></code> (<code class="docutils literal notranslate"><span class="pre">0.7</span></code>).</p></td>
+</tr>
+</tbody>
+</table>
+<p>The output directory holds <code class="docutils literal notranslate"><span class="pre">pool.h5</span></code>, <code class="docutils literal notranslate"><span class="pre">seed.h5</span></code>, a copy of the reference,
+<code class="docutils literal notranslate"><span class="pre">builder_config.json</span></code>, and <code class="docutils literal notranslate"><span class="pre">seed_manifest.json</span></code>. The last file records every setting
+and file fingerprint, and suggests the matching settings under <code class="docutils literal notranslate"><span class="pre">alf_configuration</span></code>.
+Add them to your run:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"builder_task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"builder_config_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"seeds/builder_config.json"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"bootstrap_set"</span><span class="p">:</span><span class="w"> </span><span class="mi">5000</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"finite_bootstrap"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Set <code class="docutils literal notranslate"><span class="pre">bootstrap_set</span></code> to <code class="docutils literal notranslate"><span class="pre">seed_size</span></code>. To replace seeds whose labels fail, set it lower
+and set <code class="docutils literal notranslate"><span class="pre">bootstrap_spares</span></code> to the rest of <code class="docutils literal notranslate"><span class="pre">seed_size</span></code>; see
+<a class="reference internal" href="configuration.html"><span class="doc">Configuration</span></a>. The builder config needs <code class="docutils literal notranslate"><span class="pre">seed_manifest_path</span></code>,
+pointing at <code class="docutils literal notranslate"><span class="pre">seed_manifest.json</span></code>, and can set <code class="docutils literal notranslate"><span class="pre">selection_seed</span></code> (default <code class="docutils literal notranslate"><span class="pre">42</span></code>). Seed directories
+prepared before the manifest had this name hold <code class="docutils literal notranslate"><span class="pre">provenance.json</span></code> instead; their own
+<code class="docutils literal notranslate"><span class="pre">builder_config.json</span></code> already points at it.</p>
+<p>The builder stops if the prepared files have changed. It labels <code class="docutils literal notranslate"><span class="pre">seed.h5</span></code> in order
+during the bootstrap. After that, it picks geometries from the stored label files,
+keeping only the geometry and atom identities. Its atoms carry the
+<code class="docutils literal notranslate"><span class="pre">topology_atom_ids</span></code> that the sampler’s <code class="docutils literal notranslate"><span class="pre">topology_check</span></code> needs; see
+<a class="reference internal" href="samplers.html#samplers-runtime-screens"><span class="std std-ref">Runtime Screens</span></a>.</p>
+</section>
+<section id="preparing-a-smiles-collection-with-rdkit">
+<span id="builders-rdkit-collection"></span><h2>Preparing A SMILES Collection With RDKit<a class="headerlink" href="#preparing-a-smiles-collection-with-rdkit" title="Link to this heading"></a></h2>
+<p>Prepare a collection of isolated molecules with the <code class="docutils literal notranslate"><span class="pre">topology</span></code> extra on CPU.
+The <code class="docutils literal notranslate"><span class="pre">molecules</span></code> field accepts either an inline list or a path to a JSON list
+relative to the config file. Each string is a training molecule. To reserve a
+whole molecule for evaluation, use a record with <code class="docutils literal notranslate"><span class="pre">split</span></code> set to <code class="docutils literal notranslate"><span class="pre">validation</span></code>
+or <code class="docutils literal notranslate"><span class="pre">holdout</span></code>. Supply connected, neutral, closed-shell SMILES. Canonically
+equivalent SMILES are rejected even if they occur in different splits.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"molecules"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"C=O"</span><span class="p">,</span><span class="w"> </span><span class="s2">"CCCCO"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="nt">"smiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CC=O"</span><span class="p">,</span><span class="w"> </span><span class="nt">"split"</span><span class="p">:</span><span class="w"> </span><span class="s2">"holdout"</span><span class="p">}],</span>
+<span class="w">  </span><span class="nt">"max_atoms"</span><span class="p">:</span><span class="w"> </span><span class="mi">40</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"max_conformers"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"pool_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">48</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"seed_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"bootstrap_per_molecule"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"seed"</span><span class="p">:</span><span class="w"> </span><span class="mi">42</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework.builders.rdkit_molecules_builder<span class="w"> </span>--config<span class="w"> </span>collection.json<span class="w"> </span>--output-dir<span class="w"> </span>run
+</pre></div>
+</div>
+<p>RDKit embeds up to <code class="docutils literal notranslate"><span class="pre">max_conformers</span></code> distinct reference conformers per
+molecule (default 1) and relaxes them with MMFF94 or UFF where supported.
+ALF uses the same screened distortion and FPS procedure as for a single
+molecule. It generates <code class="docutils literal notranslate"><span class="pre">pool_size</span></code> candidates per reference and selects
+<code class="docutils literal notranslate"><span class="pre">seed_size</span></code> total seeds per molecule from the conformer pools. A molecule
+can yield fewer distinct references than the requested maximum. The default
+pool and seed sizes are 48 and 12. For each distortion level, collection mode
+defaults to 20 embedding rounds and a nonbonded clearance of 1.25 times the
+sum of covalent radii. <code class="docutils literal notranslate"><span class="pre">bootstrap_per_molecule</span></code> defaults to 8 or
+<code class="docutils literal notranslate"><span class="pre">seed_size</span></code>, whichever is smaller. <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code> optionally caps the count
+including explicit hydrogens.</p>
+<p>In the generated directory, <code class="docutils literal notranslate"><span class="pre">builder_config.json</span></code> contains only training
+seeds. <code class="docutils literal notranslate"><span class="pre">panel_manifest.json</span></code> records seed and reference files for every split,
+file fingerprints, and the generated <code class="docutils literal notranslate"><span class="pre">alf_configuration</span></code>. Use the <code class="docutils literal notranslate"><span class="pre">master</span></code>
+and <code class="docutils literal notranslate"><span class="pre">sampler</span></code> entries as configuration fragments with your QM and ML settings.
+Run from the generated directory so the relative input paths resolve. The
+<code class="docutils literal notranslate"><span class="pre">rdkit_collection_builder_task</span></code> cycles through the training molecules in the
+listed order, taking one geometry per molecule on each bootstrap pass. Each
+training molecule supplies <code class="docutils literal notranslate"><span class="pre">bootstrap_per_molecule</span></code> initial candidates.
+The remaining seeds serve as spares for failed labels and can also be picked
+for later dynamics. Validation and holdout seeds are available for separate
+evaluation.</p>
+</section>
+<section id="nanotube-builder">
+<h2>Nanotube Builder<a class="headerlink" href="#nanotube-builder" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">nanotube_builder_task</span></code> rolls a 2D sheet into a tube. For chiral indices (n, m), the sheet vector
+C = n·a + m·b becomes the circumference, and the shortest sheet vector T perpendicular to C becomes the
+tube’s repeat along its axis. Each atom keeps its height above the sheet’s middle as a distance from the
+tube’s middle radius, so a sheet several atoms thick keeps its layers.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"sheet_file"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sheet.extxyz"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"chirality"</span><span class="p">:</span><span class="w"> </span><span class="p">[[</span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">6</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span><span class="w"> </span><span class="p">[</span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">]],</span>
+<span class="w">  </span><span class="nt">"length_A"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">10.0</span><span class="p">,</span><span class="w"> </span><span class="mf">20.0</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"periodic"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"vacuum_A"</span><span class="p">:</span><span class="w"> </span><span class="mf">12.0</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"seed"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The sheet is either <code class="docutils literal notranslate"><span class="pre">sheet_file</span></code>, an ASE-readable structure whose cell vectors a and b lie in the sheet,
+or a two-atom honeycomb given as <code class="docutils literal notranslate"><span class="pre">&quot;honeycomb&quot;:</span> <span class="pre">{&quot;elements&quot;:</span> <span class="pre">[&quot;X&quot;,</span> <span class="pre">&quot;Y&quot;],</span> <span class="pre">&quot;bond_A&quot;:</span> <span class="pre">1.4}</span></code>. Use the same
+element twice for a single-element sheet. Relative paths are read from <code class="docutils literal notranslate"><span class="pre">master_directory</span></code>. A sheet file
+needs vacuum along c; a layer that the file wraps across the c boundary is joined back together first.</p>
+<p>Each structure draws one chirality from <code class="docutils literal notranslate"><span class="pre">chirality</span></code> and a length from <code class="docutils literal notranslate"><span class="pre">length_A</span></code>, a number or a
+<code class="docutils literal notranslate"><span class="pre">[low,</span> <span class="pre">high]</span></code> range, and repeats T until the tube is at least that long. The same molecule ID and
+<code class="docutils literal notranslate"><span class="pre">seed</span></code> always give the same tube. <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code> refuses tubes larger than that, and <code class="docutils literal notranslate"><span class="pre">shake</span></code> (Å)
+displaces every atom by a Gaussian of that width.</p>
+<p>Rolling squeezes a sheet’s inner layers, so a tube can be too narrow for its sheet. The builder refuses a
+tube whose inner layer would reach the axis, and one with atoms closer than <code class="docutils literal notranslate"><span class="pre">min_dist_A</span></code>, by default
+three quarters of the sheet’s own closest distance between atoms. The error names the chirality; give a
+larger one.</p>
+<p><code class="docutils literal notranslate"><span class="pre">periodic</span></code> chooses between two kinds of tube:</p>
+<ul class="simple">
+<li><p><strong>Periodic</strong> (the default): the tube repeats along the cell’s c axis, with <code class="docutils literal notranslate"><span class="pre">vacuum_A</span></code> around it along
+a and b. <code class="docutils literal notranslate"><span class="pre">vacuum_axes</span></code> is <code class="docutils literal notranslate"><span class="pre">[&quot;a&quot;,</span> <span class="pre">&quot;b&quot;]</span></code>, so a labeler’s k-point spacing gives one point across the
+tube; see <a class="reference internal" href="qm_interfaces.html#qm-quantum-espresso"><span class="std std-ref">Quantum ESPRESSO</span></a>.</p></li>
+<li><p><strong>Finite</strong>: a tube of that length in vacuum in every direction, like a molecule. Edge atoms that the cut
+leaves with less than half their bonds are dropped, as they would dangle from the end; the tube’s
+metadata gives the count as <code class="docutils literal notranslate"><span class="pre">dropped_atoms</span></code>. <code class="docutils literal notranslate"><span class="pre">termination</span></code> caps the open ends:
+<code class="docutils literal notranslate"><span class="pre">{&quot;element&quot;:</span> <span class="pre">&quot;H&quot;,</span> <span class="pre">&quot;bond_A&quot;:</span> <span class="pre">1.09}</span></code> puts one atom along every bond the cut broke, at that distance from
+the atom that kept it. Without <code class="docutils literal notranslate"><span class="pre">termination</span></code>, the ends stay open. Bonds are found with ASE’s covalent
+radii times <code class="docutils literal notranslate"><span class="pre">bond_scale</span></code> (default 1.2).</p></li>
+</ul>
+<p>Samplers keep the cell of either kind fixed, so leave <code class="docutils literal notranslate"><span class="pre">end_dens</span></code> null.</p>
+</section>
+<section id="polymer-builder">
+<h2>Polymer Builder<a class="headerlink" href="#polymer-builder" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">polymer_builder_task</span></code> builds periodic boxes or finite clusters of polymer chains. It needs RDKit (the
+<code class="docutils literal notranslate"><span class="pre">topology</span></code> extra).</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"polymers"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"repeat_unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"[*]CC(C)[*]"</span><span class="p">,</span><span class="w"> </span><span class="nt">"repeats"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="mi">10</span><span class="p">]},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"repeat_unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"[*]OCC[*]"</span><span class="p">,</span><span class="w"> </span><span class="nt">"repeats"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="nt">"caps"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"[*]C"</span><span class="p">,</span><span class="w"> </span><span class="kc">null</span><span class="p">],</span><span class="w"> </span><span class="nt">"weight"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"units"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"[*]CC[*]"</span><span class="p">,</span><span class="w"> </span><span class="s2">"[*]CC(C)[*]"</span><span class="p">],</span><span class="w"> </span><span class="nt">"sequence"</span><span class="p">:</span><span class="w"> </span><span class="s2">"random"</span><span class="p">,</span><span class="w"> </span><span class="nt">"fractions"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.7</span><span class="p">,</span><span class="w"> </span><span class="mf">0.3</span><span class="p">],</span><span class="w"> </span><span class="nt">"repeats"</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"chains"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">6</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"density_g_cm3"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.4</span><span class="p">,</span><span class="w"> </span><span class="mf">0.5</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"min_dist_A"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.8</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"seed"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>A repeat unit is SMILES with two attachment points, <code class="docutils literal notranslate"><span class="pre">[*]</span></code>: the first is the head and the second the
+tail. A chain of N repeats joins each unit’s tail atom to the next unit’s head atom. <code class="docutils literal notranslate"><span class="pre">caps</span></code> gives the head
+and tail caps as SMILES with one <code class="docutils literal notranslate"><span class="pre">[*]</span></code>; <code class="docutils literal notranslate"><span class="pre">null</span></code>, the default, caps with hydrogen. ALF labels each box as
+neutral and closed-shell, so the builder refuses chains with a net formal charge or unpaired electrons;
+zwitterionic units are fine. Stereocenters that the
+SMILES leaves unspecified come out random, so chains are atactic unless the SMILES says otherwise.</p>
+<p>A copolymer lists its repeat units under <code class="docutils literal notranslate"><span class="pre">units</span></code> instead of <code class="docutils literal notranslate"><span class="pre">repeat_unit</span></code>, and <code class="docutils literal notranslate"><span class="pre">repeats</span></code> counts all the
+units in a chain. <code class="docutils literal notranslate"><span class="pre">sequence</span></code> arranges them:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code> (the default) draws each unit independently, by <code class="docutils literal notranslate"><span class="pre">fractions</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;alternating&quot;</span></code> uses the units in turn, in the listed order;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;block&quot;</span></code> makes one block of each unit, in the listed order, sized by <code class="docutils literal notranslate"><span class="pre">fractions</span></code>.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">fractions</span></code> gives each unit’s share, equal by default; alternating copolymers take none. Each chain’s
+metadata lists its <code class="docutils literal notranslate"><span class="pre">sequence</span></code>, as indices into <code class="docutils literal notranslate"><span class="pre">units</span></code>. Graft and branched polymers, networks, and boxes
+at melt density need a dedicated polymer builder; load their structures with a file-based builder.</p>
+<p>Each structure draws a number of chains from <code class="docutils literal notranslate"><span class="pre">chains</span></code>, and for each chain a polymer, by <code class="docutils literal notranslate"><span class="pre">weight</span></code>, and a
+length from <code class="docutils literal notranslate"><span class="pre">repeats</span></code>. RDKit embeds <code class="docutils literal notranslate"><span class="pre">conformers</span></code> (default 8) random conformations of each chain and
+relaxes them with MMFF, or UFF where MMFF lacks parameters (<code class="docutils literal notranslate"><span class="pre">&quot;relax&quot;:</span> <span class="pre">false</span></code> skips this). The chains are
+then packed into a cubic periodic box sized for a density drawn from <code class="docutils literal notranslate"><span class="pre">density_g_cm3</span></code>:</p>
+<ol class="arabic simple">
+<li><p>The chains start at random positions and orientations in a box eight times larger by volume.</p></li>
+<li><p>The box shrinks in steps of 5% in length. After each step, chains with atoms closer than <code class="docutils literal notranslate"><span class="pre">min_dist_A</span></code>
+to another chain, or to their own periodic image, are moved, rotated or swapped for another of their
+conformations until none are, for up to <code class="docutils literal notranslate"><span class="pre">sweeps</span></code> (default 200) rounds.</p></li>
+</ol>
+<p>The chains keep their shapes while they are packed, so they can’t interpenetrate as they do in a liquid,
+and packing works up to roughly half a typical polymer density. Build at such a density and compress the
+box during sampling with the sampler’s density schedule (<code class="docutils literal notranslate"><span class="pre">end_dens</span></code>; see <a class="reference internal" href="samplers.html"><span class="doc">Samplers</span></a>). When a box
+can’t reach its density, the error says how far it got. <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code> refuses larger boxes. The same
+molecule ID and <code class="docutils literal notranslate"><span class="pre">seed</span></code> always give the same box.</p>
+<p><code class="docutils literal notranslate"><span class="pre">periodic</span></code> chooses between two kinds of structure:</p>
+<ul class="simple">
+<li><p><strong>Periodic</strong> (the default): the box described above.</p></li>
+<li><p><strong>Finite</strong>: the chains form one molecule in vacuum. They are packed the same way, but only contacts
+between different chains count and nothing wraps across the box, so every chain stays whole; here
+<code class="docutils literal notranslate"><span class="pre">density_g_cm3</span></code> sets how tightly the chains are drawn together. The cluster is centered in a cell with
+<code class="docutils literal notranslate"><span class="pre">vacuum_A</span></code> (default 10 Å) between it and its periodic images, for labelers that need a cell, and
+<code class="docutils literal notranslate"><span class="pre">vacuum_axes</span></code> is <code class="docutils literal notranslate"><span class="pre">[&quot;a&quot;,</span> <span class="pre">&quot;b&quot;,</span> <span class="pre">&quot;c&quot;]</span></code>. With <code class="docutils literal notranslate"><span class="pre">&quot;chains&quot;:</span> <span class="pre">1</span></code> the structure is a single chain. Samplers
+keep the cell fixed, so leave <code class="docutils literal notranslate"><span class="pre">end_dens</span></code> null.</p></li>
+</ul>
+<section id="clusters-cut-from-a-box">
+<h3>Clusters Cut From A Box<a class="headerlink" href="#clusters-cut-from-a-box" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">cluster</span></code> cuts each structure out of a periodic box, as the OPoly26 dataset (Levine et al.,
+<a class="reference external" href="https://arxiv.org/abs/2512.23117">arXiv:2512.23117</a>) cuts its clusters from polymer cells. The builder
+packs the box as above, draws one repeat unit, and adds whole repeat units in order of their distance from
+it while the cluster stays within an atom budget. Each bond the cut breaks between two units gets a hydrogen
+on the kept side, along the old bond, at the two atoms’ covalent bond length. The result is one finite
+structure of chain pieces, centered with <code class="docutils literal notranslate"><span class="pre">vacuum_A</span></code> (default 10 Å) of vacuum between it and its images,
+with <code class="docutils literal notranslate"><span class="pre">vacuum_axes</span></code> <code class="docutils literal notranslate"><span class="pre">[&quot;a&quot;,</span> <span class="pre">&quot;b&quot;,</span> <span class="pre">&quot;c&quot;]</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"polymers"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"repeat_unit"</span><span class="p">:</span><span class="w"> </span><span class="s2">"[*]CC[*]"</span><span class="p">,</span><span class="w"> </span><span class="nt">"repeats"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">12</span><span class="p">]}],</span>
+<span class="w">  </span><span class="nt">"chains"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">20</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"density_g_cm3"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.45</span><span class="p">,</span><span class="w"> </span><span class="mf">0.5</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"sweeps"</span><span class="p">:</span><span class="w"> </span><span class="mi">600</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"cluster"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"atoms"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">150</span><span class="p">,</span><span class="w"> </span><span class="mi">200</span><span class="p">,</span><span class="w"> </span><span class="mi">300</span><span class="p">]}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">cluster.atoms</span></code> is the most atoms a cluster may have, caps included: one number, or a list from which each
+structure draws one (default <code class="docutils literal notranslate"><span class="pre">[150,</span> <span class="pre">200,</span> <span class="pre">300]</span></code>). A cluster stops growing before a unit that would reach
+past half the box, where it would meet units it already holds at a nearer image, so a box too small for the
+budget gives smaller clusters. For clusters of the full budget, give the box enough chains and repeats that
+it is wider than the largest cluster across; more chains need more <code class="docutils literal notranslate"><span class="pre">sweeps</span></code> to pack.
+<code class="docutils literal notranslate"><span class="pre">examples/structure_builders/polymer_cluster_builder.json</span></code> packs boxes wide enough for 300-atom clusters, and
+<code class="docutils literal notranslate"><span class="pre">examples/polymer_clusters</span></code> boxes for 500-atom clusters. Units must join by single bonds, so that one
+hydrogen restores each cut atom’s valence. The metadata records the cut under <code class="docutils literal notranslate"><span class="pre">polymer_builder.cluster</span></code>: the
+drawn unit, the units and caps kept, the budget, the box it came from, and <code class="docutils literal notranslate"><span class="pre">stopped_by</span></code>, which is <code class="docutils literal notranslate"><span class="pre">budget</span></code>
+or <code class="docutils literal notranslate"><span class="pre">box</span></code>.</p>
+<p>The clusters are cut from a box at the builder’s density, not from a melt compressed in MD. Sample them as
+finite structures: a well potential (<code class="docutils literal notranslate"><span class="pre">well_params</span></code> in <code class="docutils literal notranslate"><span class="pre">MLMD_calculator_options</span></code>) keeps the pieces
+together, <code class="docutils literal notranslate"><span class="pre">translate_to_center</span></code> keeps the cluster in place, and <code class="docutils literal notranslate"><span class="pre">end_dens</span></code> stays null. A molecular
+labeler, or a teacher model for molecules, labels them; see <a class="reference internal" href="qm_interfaces.html"><span class="doc">QM Interfaces</span></a>.
+<a class="reference internal" href="../examples/polymer_clusters.html"><span class="doc">Polymer Clusters</span></a> runs the whole loop on one machine with small clusters.</p>
+</section>
+</section>
+<section id="related-examples">
+<h2>Related Examples<a class="headerlink" href="#related-examples" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 42.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Example</p></th>
+<th class="head"><p>Builder task</p></th>
+<th class="head"><p>Notes</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">examples/simple_water</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_condensed_phase_builder_task</span></code></p></td>
+<td><p>Single condensed-phase water candidate per builder task.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">examples/simple_water_multi_builder</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_multi_condensed_phase_builder_task</span></code></p></td>
+<td><p>Up to five water clusters per builder task, feeding <a class="reference internal" href="../examples/simple_water.html#water-batched-dynamics"><span class="std std-ref">Batched Building And Dynamics</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">examples/molten_salt</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.atomic_system_task</span></code></p></td>
+<td><p>Charge-neutral random ionic atomic systems.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">examples/UO2</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_cfg_loader_task</span></code></p></td>
+<td><p>Loads pre-generated <code class="docutils literal notranslate"><span class="pre">.cfg</span></code> structures.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">examples/seeded_active_learning</span></code> and <code class="docutils literal notranslate"><span class="pre">examples/fine_tuning</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_cfg_loader_task</span></code></p></td>
+<td><p>Start from a seed structure and existing labels or models.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">examples/large_scale</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_multi_condensed_phase_builder_task</span></code></p></td>
+<td><p>Several condensed-phase candidates per builder task at scale.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">examples/carbonate_electrolyte</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.rdkit_condensed_phase_builder.rdkit_condensed_phase_builder_task</span></code></p></td>
+<td><p>Salt pairs and solvents from SMILES packed into periodic boxes, labeled with VASP or PySCF.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">examples/polymer_clusters</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.polymer_builder.polymer_builder_task</span></code></p></td>
+<td><p>Clusters of whole repeat units cut from packed polymer boxes, labeled with PySCF on one machine.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">examples/reactive_sampling</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.reactive_builder.load_reactive_task</span></code></p></td>
+<td><p>Loads reactant, transition-state, and product structures.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">examples/IL</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.simple_condensed_phase_builder_task</span></code></p></td>
+<td><p>Condensed-phase ionic-liquid style mixtures.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">examples/AcAc_excited_pyseqm</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task</span></code></p></td>
+<td><p>RDKit seeds for one molecule.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">examples/molecular_excited_states</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">prepare.py</span></code> builds the seed files and configuration for a SMILES panel.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">examples/CPP_excited_gpu4pyscf</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">custom_modules.ring_molecule_builder_task</span></code></p></td>
+<td><p>A builder of the example’s own that replays prepared ring-molecule seeds.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">examples/surface_adsorption</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.builders.surface_builder.surface_builder_task</span></code></p></td>
+<td><p>Slabs and adslabs from several bulk crystals, material pools, and size sweeps.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">examples/surface_training</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">custom_modules.surface_training_builder_task</span></code></p></td>
+<td><p>Wraps <code class="docutils literal notranslate"><span class="pre">surface_builder_task</span></code> to rattle the atoms; a pool of slabs with
+ligands and frozen bottom layers.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">examples/structure_builders</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">nanotube_builder_task</span></code> and <code class="docutils literal notranslate"><span class="pre">polymer_builder_task</span></code></p></td>
+<td><p>Starting configurations for periodic and finite nanotubes, polymer boxes and clusters cut from them,
+with a preview script.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="builder-api-links">
+<h2>Builder API Links<a class="headerlink" href="#builder-api-links" title="Link to this heading"></a></h2>
+<p>You can link from this guide directly to API pages:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.html"><span class="doc">Builders package API</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.builders.html"><span class="doc">Core builders module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.reactive_builder.html"><span class="doc">Reactive builder module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.external_geometry_builder.html"><span class="doc">External geometry module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.rdkit_molecules_builder.html"><span class="doc">RDKit molecule module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.defect_crystal_builder.html"><span class="doc">Defect crystal module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.surface_builder.html"><span class="doc">Surface builder module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.quantum_dot_builder.html"><span class="doc">Quantum dot builder module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.nanotube_builder.html"><span class="doc">Nanotube builder module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.polymer_builder.html"><span class="doc">Polymer builder module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.ligand_placement.html"><span class="doc">Adsorbate loading and placement module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.builders.rdkit_condensed_phase_builder.html"><span class="doc">RDKit condensed-phase module</span></a></p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="configuration.html" class="btn btn-neutral float-left" title="Configuration" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="samplers.html" class="btn btn-neutral float-right" title="Samplers" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

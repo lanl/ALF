@@ -1,0 +1,525 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.builders.ligand_placement module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.builders.moltensalt_builder module" href="alframework.builders.moltensalt_builder.html" />
+    <link rel="prev" title="alframework.builders.external_geometry_builder module" href="alframework.builders.external_geometry_builder.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.builders.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.builders.html">alframework.builders.builders module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.defect_crystal_builder.html">alframework.builders.defect_crystal_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.external_geometry_builder.html">alframework.builders.external_geometry_builder module</a></li>
+<li class="toctree-l7 current"><a class="current reference internal" href="#">alframework.builders.ligand_placement module</a><ul>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput</span></code></a><ul>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput.anchor_count"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.anchor_count</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput.atoms"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.atoms</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput.charge_sources"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.charge_sources</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput.force_field"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.force_field</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput.source"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.source</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput.source_kind"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.source_kind</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateSampling"><code class="docutils literal notranslate"><span class="pre">AdsorbateSampling</span></code></a><ul>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateSampling.max_count"><code class="docutils literal notranslate"><span class="pre">AdsorbateSampling.max_count</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateSampling.min_count"><code class="docutils literal notranslate"><span class="pre">AdsorbateSampling.min_count</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateSampling.mode"><code class="docutils literal notranslate"><span class="pre">AdsorbateSampling.mode</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.Geometry"><code class="docutils literal notranslate"><span class="pre">Geometry</span></code></a><ul>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Geometry.atoms"><code class="docutils literal notranslate"><span class="pre">Geometry.atoms</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Geometry.charges"><code class="docutils literal notranslate"><span class="pre">Geometry.charges</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement"><code class="docutils literal notranslate"><span class="pre">Placement</span></code></a><ul>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.additional_height"><code class="docutils literal notranslate"><span class="pre">Placement.additional_height</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.anchors"><code class="docutils literal notranslate"><span class="pre">Placement.anchors</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.gap"><code class="docutils literal notranslate"><span class="pre">Placement.gap</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.geometry"><code class="docutils literal notranslate"><span class="pre">Placement.geometry</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.lateral_offset"><code class="docutils literal notranslate"><span class="pre">Placement.lateral_offset</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.max_tilt"><code class="docutils literal notranslate"><span class="pre">Placement.max_tilt</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.mode"><code class="docutils literal notranslate"><span class="pre">Placement.mode</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.site_types"><code class="docutils literal notranslate"><span class="pre">Placement.site_types</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.Placement.surface_elements"><code class="docutils literal notranslate"><span class="pre">Placement.surface_elements</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.SiteFractionSampling"><code class="docutils literal notranslate"><span class="pre">SiteFractionSampling</span></code></a><ul>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.SiteFractionSampling.fraction"><code class="docutils literal notranslate"><span class="pre">SiteFractionSampling.fraction</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.builders.ligand_placement.SiteFractionSampling.mode"><code class="docutils literal notranslate"><span class="pre">SiteFractionSampling.mode</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.adsorbates_clash"><code class="docutils literal notranslate"><span class="pre">adsorbates_clash()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.charge_metadata"><code class="docutils literal notranslate"><span class="pre">charge_metadata()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.check_neutral"><code class="docutils literal notranslate"><span class="pre">check_neutral()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.checked_length"><code class="docutils literal notranslate"><span class="pre">checked_length()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.composition_settings"><code class="docutils literal notranslate"><span class="pre">composition_settings()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.draw_composition"><code class="docutils literal notranslate"><span class="pre">draw_composition()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.draw_site_composition"><code class="docutils literal notranslate"><span class="pre">draw_site_composition()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.eligible_surface_atoms"><code class="docutils literal notranslate"><span class="pre">eligible_surface_atoms()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.load_adsorbate"><code class="docutils literal notranslate"><span class="pre">load_adsorbate()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.oriented_adsorbate"><code class="docutils literal notranslate"><span class="pre">oriented_adsorbate()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.place_adsorbate"><code class="docutils literal notranslate"><span class="pre">place_adsorbate()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.positive_integer"><code class="docutils literal notranslate"><span class="pre">positive_integer()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.prepare_adsorbates"><code class="docutils literal notranslate"><span class="pre">prepare_adsorbates()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.prepare_placement"><code class="docutils literal notranslate"><span class="pre">prepare_placement()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.read_geometry"><code class="docutils literal notranslate"><span class="pre">read_geometry()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.reserved_adsorbate_atoms"><code class="docutils literal notranslate"><span class="pre">reserved_adsorbate_atoms()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.sample_adsorbate"><code class="docutils literal notranslate"><span class="pre">sample_adsorbate()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.ligand_placement.source_key"><code class="docutils literal notranslate"><span class="pre">source_key()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.moltensalt_builder.html">alframework.builders.moltensalt_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.nanotube_builder.html">alframework.builders.nanotube_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.polymer_builder.html">alframework.builders.polymer_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.quantum_dot_builder.html">alframework.builders.quantum_dot_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html">alframework.builders.rdkit_condensed_phase_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html">alframework.builders.rdkit_molecules_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.reactive_builder.html">alframework.builders.reactive_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rng.html">alframework.builders.rng module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.surface_builder.html">alframework.builders.surface_builder module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.builders.html">alframework.builders package</a></li>
+      <li class="breadcrumb-item active">alframework.builders.ligand_placement module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.builders.ligand_placement.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.builders.external_geometry_builder.html" class="btn btn-neutral float-left" title="alframework.builders.external_geometry_builder module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.builders.moltensalt_builder.html" class="btn btn-neutral float-right" title="alframework.builders.moltensalt_builder module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.builders.ligand_placement">
+<span id="alframework-builders-ligand-placement-module"></span><h1>alframework.builders.ligand_placement module<a class="headerlink" href="#module-alframework.builders.ligand_placement" title="Link to this heading"></a></h1>
+<p>Structure inputs and ligand placement shared by the surface and quantum dot builders.</p>
+<p><code class="docutils literal notranslate"><span class="pre">read_geometry</span></code> reads a bulk, slab or dot file with its charge declarations, and <code class="docutils literal notranslate"><span class="pre">check_neutral</span></code> checks them.
+An adsorbate entry names its geometry (<code class="docutils literal notranslate"><span class="pre">load_adsorbate</span></code> reads a file or embeds a SMILES string), its anchor atoms
+and where it may bind. <code class="docutils literal notranslate"><span class="pre">prepare_adsorbates</span></code> validates the entries and the composition settings,
+<code class="docutils literal notranslate"><span class="pre">draw_composition</span></code> picks the molecules for one structure, and <code class="docutils literal notranslate"><span class="pre">sample_adsorbate</span></code> orients one molecule over a
+site and lifts it along the surface normal until it clears the substrate.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateInput">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">AdsorbateInput</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source_kind</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">atoms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ase.atoms.Atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">anchor_count</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">charge_sources</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_field</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateInput" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateInput.anchor_count">
+<span class="sig-name descname"><span class="pre">anchor_count</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateInput.anchor_count" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateInput.atoms">
+<span class="sig-name descname"><span class="pre">atoms</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Atoms</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateInput.atoms" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateInput.charge_sources">
+<span class="sig-name descname"><span class="pre">charge_sources</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateInput.charge_sources" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateInput.force_field">
+<span class="sig-name descname"><span class="pre">force_field</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateInput.force_field" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateInput.source">
+<span class="sig-name descname"><span class="pre">source</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateInput.source" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateInput.source_kind">
+<span class="sig-name descname"><span class="pre">source_kind</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateInput.source_kind" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateSampling">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">AdsorbateSampling</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">min_count</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_count</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateSampling" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateSampling.max_count">
+<span class="sig-name descname"><span class="pre">max_count</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateSampling.max_count" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateSampling.min_count">
+<span class="sig-name descname"><span class="pre">min_count</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateSampling.min_count" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.AdsorbateSampling.mode">
+<span class="sig-name descname"><span class="pre">mode</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.AdsorbateSampling.mode" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Geometry">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Geometry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ase.atoms.Atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">charges</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.Geometry" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Geometry.atoms">
+<span class="sig-name descname"><span class="pre">atoms</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Atoms</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Geometry.atoms" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Geometry.charges">
+<span class="sig-name descname"><span class="pre">charges</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Geometry.charges" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">geometry</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput" title="alframework.builders.ligand_placement.AdsorbateInput"><span class="pre">alframework.builders.ligand_placement.AdsorbateInput</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">anchors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">site_types</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_tilt</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surface_elements</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lateral_offset</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">additional_height</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.additional_height">
+<span class="sig-name descname"><span class="pre">additional_height</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.additional_height" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.anchors">
+<span class="sig-name descname"><span class="pre">anchors</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.anchors" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.gap">
+<span class="sig-name descname"><span class="pre">gap</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.gap" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.geometry">
+<span class="sig-name descname"><span class="pre">geometry</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#alframework.builders.ligand_placement.AdsorbateInput" title="alframework.builders.ligand_placement.AdsorbateInput"><span class="pre">AdsorbateInput</span></a></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.geometry" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.lateral_offset">
+<span class="sig-name descname"><span class="pre">lateral_offset</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.lateral_offset" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.max_tilt">
+<span class="sig-name descname"><span class="pre">max_tilt</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.max_tilt" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.mode">
+<span class="sig-name descname"><span class="pre">mode</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.mode" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.site_types">
+<span class="sig-name descname"><span class="pre">site_types</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.site_types" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.Placement.surface_elements">
+<span class="sig-name descname"><span class="pre">surface_elements</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.Placement.surface_elements" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.SiteFractionSampling">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">SiteFractionSampling</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fraction</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.SiteFractionSampling" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.SiteFractionSampling.fraction">
+<span class="sig-name descname"><span class="pre">fraction</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#alframework.builders.ligand_placement.SiteFractionSampling.fraction" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.SiteFractionSampling.mode">
+<span class="sig-name descname"><span class="pre">mode</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></span><a class="headerlink" href="#alframework.builders.ligand_placement.SiteFractionSampling.mode" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.adsorbates_clash">
+<span class="sig-name descname"><span class="pre">adsorbates_clash</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">adsorbate</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">placed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(True,</span> <span class="pre">True,</span> <span class="pre">False)</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.adsorbates_clash" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.charge_metadata">
+<span class="sig-name descname"><span class="pre">charge_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sources</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.charge_metadata" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.check_neutral">
+<span class="sig-name descname"><span class="pre">check_neutral</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">charges</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.check_neutral" title="Link to this definition"></a></dt>
+<dd><p>Check all available charge declarations, returning their provenance.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.checked_length">
+<span class="sig-name descname"><span class="pre">checked_length</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">allow_zero</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.checked_length" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.composition_settings">
+<span class="sig-name descname"><span class="pre">composition_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entries</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampling</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.composition_settings" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.draw_composition">
+<span class="sig-name descname"><span class="pre">draw_composition</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">adsorbates</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampling</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rng</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.draw_composition" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.draw_site_composition">
+<span class="sig-name descname"><span class="pre">draw_site_composition</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">adsorbates</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampling</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eligible_sites</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">substrate_atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rng</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.draw_site_composition" title="Link to this definition"></a></dt>
+<dd><p>Resolve fractional coverage on the selected substrate before attempting to pack ligands.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.eligible_surface_atoms">
+<span class="sig-name descname"><span class="pre">eligible_surface_atoms</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">exposed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surface_elements</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.eligible_surface_atoms" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.load_adsorbate">
+<span class="sig-name descname"><span class="pre">load_adsorbate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.load_adsorbate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.oriented_adsorbate">
+<span class="sig-name descname"><span class="pre">oriented_adsorbate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">geometry</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">anchor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_tilt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rng</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.oriented_adsorbate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.place_adsorbate">
+<span class="sig-name descname"><span class="pre">place_adsorbate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">slab</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">adsorbate</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">site</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.place_adsorbate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.positive_integer">
+<span class="sig-name descname"><span class="pre">positive_integer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.positive_integer" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.prepare_adsorbates">
+<span class="sig-name descname"><span class="pre">prepare_adsorbates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">defaults</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.prepare_adsorbates" title="Link to this definition"></a></dt>
+<dd><p>The validated adsorbate placements and composition settings; <code class="docutils literal notranslate"><span class="pre">defaults</span></code> fills unset entry options.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.prepare_placement">
+<span class="sig-name descname"><span class="pre">prepare_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entry</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.prepare_placement" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.read_geometry">
+<span class="sig-name descname"><span class="pre">read_geometry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">preserve_tags</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.read_geometry" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.reserved_adsorbate_atoms">
+<span class="sig-name descname"><span class="pre">reserved_adsorbate_atoms</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">adsorbates</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampling</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.reserved_adsorbate_atoms" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.sample_adsorbate">
+<span class="sig-name descname"><span class="pre">sample_adsorbate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">slab</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entry</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">site</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rng</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">atom_start</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.sample_adsorbate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.ligand_placement.source_key">
+<span class="sig-name descname"><span class="pre">source_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filename</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_directory</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.ligand_placement.source_key" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.builders.external_geometry_builder.html" class="btn btn-neutral float-left" title="alframework.builders.external_geometry_builder module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.builders.moltensalt_builder.html" class="btn btn-neutral float-right" title="alframework.builders.moltensalt_builder module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

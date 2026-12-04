@@ -1,0 +1,322 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.samplers.mlmd_sampling module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.samplers.reactive_sampler module" href="alframework.samplers.reactive_sampler.html" />
+    <link rel="prev" title="alframework.samplers.local_novelty module" href="alframework.samplers.local_novelty.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a><ul class="current">
+<li class="toctree-l6"><a class="reference internal" href="alframework.samplers.html#subpackages">Subpackages</a></li>
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.samplers.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html">alframework.samplers.ASE_ensemble_constructor module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.acquisition.html">alframework.samplers.acquisition module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.adaptive_ntk.html">alframework.samplers.adaptive_ntk module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.batched_mlmd.html">alframework.samplers.batched_mlmd module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.local_novelty.html">alframework.samplers.local_novelty module</a></li>
+<li class="toctree-l7 current"><a class="current reference internal" href="#">alframework.samplers.mlmd_sampling module</a><ul>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.mlmd_sampling.mlmd_sampling"><code class="docutils literal notranslate"><span class="pre">mlmd_sampling()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task"><code class="docutils literal notranslate"><span class="pre">simple_mlmd_sampling_task()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.reactive_sampler.html">alframework.samplers.reactive_sampler module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.udd_sampling.html">alframework.samplers.udd_sampling module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.samplers.html">alframework.samplers package</a></li>
+      <li class="breadcrumb-item active">alframework.samplers.mlmd_sampling module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.samplers.mlmd_sampling.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.samplers.local_novelty.html" class="btn btn-neutral float-left" title="alframework.samplers.local_novelty module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.reactive_sampler.html" class="btn btn-neutral float-right" title="alframework.samplers.reactive_sampler module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.samplers.mlmd_sampling">
+<span id="alframework-samplers-mlmd-sampling-module"></span><h1>alframework.samplers.mlmd_sampling module<a class="headerlink" href="#module-alframework.samplers.mlmd_sampling" title="Link to this heading"></a></h1>
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.mlmd_sampling.mlmd_sampling">
+<span class="sig-name descname"><span class="pre">mlmd_sampling</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ase_calculator</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maxt</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">Ncheck</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Tamp</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Tper</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Tsrt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Tend</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Ramp</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Rper</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Rend</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">meta_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_potential_specific_code</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trajectory_interval</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">distcut</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_time</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">velocity_initialization</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'preserve'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial_velocity_temperature_K</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Escut</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Fscut</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">acquisition</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.mlmd_sampling.mlmd_sampling" title="Link to this definition"></a></dt>
+<dd><p>Uncertainty based MD sampling.</p>
+<p>The idea is that if the MD fails because the NNPs didn’t agree on the energies and forces, then this function
+returns an ase.Atoms object containing the failed configuration in order to properly evaluate its energy
+and forces using the QM code. The disagreement between the NNPs are quantified by the standard deviation of
+the energy and forces output by all NNs in the ensemble.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>molecule_object</strong> (<a class="reference internal" href="alframework.tools.molecules.html#alframework.tools.molecules.MoleculesObject" title="alframework.tools.molecules.MoleculesObject"><em>MoleculesObject</em></a>) – An object from the class MoleculesObject.</p></li>
+<li><p><strong>ase_calculator</strong> – An ase calculator.</p></li>
+<li><p><strong>dt</strong> (<em>float</em>) – Time step [fs].</p></li>
+<li><p><strong>maxt</strong> (<em>float</em>) – Total simulation time [ps].</p></li>
+<li><p><strong>Escut</strong> (<em>float</em>) – Maximum tolerated energy standard deviation before calling QM evaluation.</p></li>
+<li><p><strong>Fscut</strong> (<em>float</em>) – Maximum tolareted mean standard deviation of the forces before calling QM evaluation.</p></li>
+<li><p><strong>Ncheck</strong> (<em>int</em>) – Uncertainty evaluation is performed at each ‘Ncheck’ MD steps.</p></li>
+<li><p><strong>Tamp</strong> (<em>float</em>) – Amplitude of the temperature fluctuation.</p></li>
+<li><p><strong>Tper</strong> (<em>float</em>) – Period of the temperature fluctuation.</p></li>
+<li><p><strong>Tsrt</strong> (<em>float</em>) – Initial temperature.</p></li>
+<li><p><strong>Tend</strong> (<em>float</em>) – Final temperature.</p></li>
+<li><p><strong>Ramp</strong> (<em>float</em>) – Amplitude fo the density fluctuation.</p></li>
+<li><p><strong>Rper</strong> (<em>float</em>) – Period of the density fluctuation.</p></li>
+<li><p><strong>Rend</strong> (<em>float</em>) – Final density.</p></li>
+<li><p><strong>meta_dir</strong> (<em>str</em>) – Path of the directory containing the metadata.</p></li>
+<li><p><strong>use_potential_specific_code</strong> (<em>str</em>) – Determines whether to use a specific interatomic potential code.</p></li>
+<li><p><strong>trajectory_interval</strong> (<em>int</em>) – Write the trajectory at every ‘trajectory_interval’ steps.</p></li>
+<li><p><strong>distcut</strong> (<em>float</em>) – Minimum allowed distance between two atoms in [Angstrom]</p></li>
+<li><p><strong>min_time</strong> (<em>float</em>) – Minimum simulation time before checking for uncertanties in [ps]</p></li>
+<li><p><strong>velocity_initialization</strong> (<em>str</em>) – Preserve momenta (default), or draw thermal momenta only when missing.</p></li>
+<li><p><strong>random_seed</strong> – Optional seed for the independent initial-velocity draw; scalar Langevin keeps its legacy RNG.</p></li>
+<li><p><strong>initial_velocity_temperature_K</strong> (<em>float</em>) – Optional temperature for drawing momenta. Defaults to the
+initial thermostat target.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><dl class="simple">
+<dt>A MoleculesObject containing the results of the QM calculations. If the std deviation of</dt><dd><p>the energy or forces are above the established threshold, molecule_object.atoms will store
+the failed configuration, otherwise it will store None.</p>
+</dd>
+</dl>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(<a class="reference internal" href="alframework.tools.molecules.html#alframework.tools.molecules.MoleculesObject" title="alframework.tools.molecules.MoleculesObject">MoleculesObject</a>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task">
+<span class="sig-name descname"><span class="pre">simple_mlmd_sampling_task</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_model_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task" title="Link to this definition"></a></dt>
+<dd><p>A simple implementation of uncertanty based MD sampling.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>molecule_object</strong> (<a class="reference internal" href="alframework.tools.molecules.html#alframework.tools.molecules.MoleculesObject" title="alframework.tools.molecules.MoleculesObject"><em>MoleculesObject</em></a>) – An object from the class MoleculesObject.</p></li>
+<li><p><strong>sampler_config</strong> (<em>dict</em>) – A dictionary containing the following quantities specified in sampler_config.json:
+dt (float): MD time step in [fs]
+maxt (int): Total MD simulation time in [ps]
+Escut (float): Energy standard deviation threshold for capturing frame
+Fscut (float): Force standard deviation threshold for capturing frame
+Ncheck (int): Every ‘N’ steps perform uncertanty checking
+srt_temp (list): [min, max] for starting temperature
+end_temp (list): [min, max] for ending temperature
+amp_temp (list): [min, max] for temperature fluctuations
+per_temp (list): [min, max] for temperature fluctuation period in [ps]
+end_dens (list): [min, max] ending pressure range
+amp_dens (list): [min, max] pressure fluctuation range
+per_dens (list): [min, max] pressure amplitude range
+meta_dir (list): path to store sampling statistics.
+trajectory_frequency (float): Frequency of creating trajectory files of the MD simulation.
+trajectory_interval (int): Writes trajectory file each ‘trajectory_interval’ steps.</p></li>
+<li><p><strong>model_path</strong> (<em>str</em>) – Path to current ML model as specified in the master_config.json file.</p></li>
+<li><p><strong>current_model_id</strong> (<em>int</em>) – An integer that identifies the current ML model in ‘model_path’.</p></li>
+<li><p><strong>gpus_per_node</strong> (<em>int</em>) – Number of GPUs per node set by the master_config.json file.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><dl class="simple">
+<dt>A MoleculesObject containing the results of the QM calculations. If the std deviation of</dt><dd><p>the energy or forces are above the established threshold, molecule_object.atoms will store
+the failed configuration, otherwise it will store None.</p>
+</dd>
+</dl>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(<a class="reference internal" href="alframework.tools.molecules.html#alframework.tools.molecules.MoleculesObject" title="alframework.tools.molecules.MoleculesObject">MoleculesObject</a>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.samplers.local_novelty.html" class="btn btn-neutral float-left" title="alframework.samplers.local_novelty module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.reactive_sampler.html" class="btn btn-neutral float-right" title="alframework.samplers.reactive_sampler module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

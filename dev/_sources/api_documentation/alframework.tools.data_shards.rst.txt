@@ -1,0 +1,7 @@
+alframework.tools.data\_shards module
+=====================================
+
+.. automodule:: alframework.tools.data_shards
+   :members:
+   :show-inheritance:
+   :undoc-members:

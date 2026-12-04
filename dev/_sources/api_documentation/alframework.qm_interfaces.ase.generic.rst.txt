@@ -1,0 +1,7 @@
+alframework.qm\_interfaces.ase.generic module
+=============================================
+
+.. automodule:: alframework.qm_interfaces.ase.generic
+   :members:
+   :show-inheritance:
+   :undoc-members:

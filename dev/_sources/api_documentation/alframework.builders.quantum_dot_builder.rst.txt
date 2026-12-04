@@ -1,0 +1,7 @@
+alframework.builders.quantum\_dot\_builder module
+=================================================
+
+.. automodule:: alframework.builders.quantum_dot_builder
+   :members:
+   :show-inheritance:
+   :undoc-members:

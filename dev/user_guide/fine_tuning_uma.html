@@ -1,0 +1,407 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fine-Tuning UMA &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Parsl And HPC Execution" href="parsl.html" />
+    <link rel="prev" title="Fine-Tuning MACE" href="fine_tuning_mace.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#what-fine-tuning-means-in-alf">What Fine-Tuning Means In ALF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#pretrained-models-and-licenses">Pretrained Models And Licenses</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#how-a-round-works">How A Round Works</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#two-ways-to-start">Two Ways To Start</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#choosing-between-fine-tuning-and-a-student">Choosing Between Fine-Tuning And A Student</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#common-setup">Common Setup</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="fine_tuning.html#model-families">Model Families</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="fine_tuning_hippynn.html">Fine-Tuning HIPPYNN</a></li>
+<li class="toctree-l3"><a class="reference internal" href="fine_tuning_mace.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Fine-Tuning UMA</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#single-model-ntk-acquisition">Single-Model NTK Acquisition</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#reference-energies">Reference Energies</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#charge-and-spin">Charge And Spin</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#what-a-uma-round-writes">What A UMA Round Writes</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#example">Example</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#forgetting-and-checking-a-fine-tuned-model">Forgetting And Checking A Fine-Tuned Model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#the-lineage-record">The Lineage Record</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#running-across-nodes">Running Across Nodes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#restarts">Restarts</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fine_tuning.html#adding-a-model-family">Adding A Model Family</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+      <li class="breadcrumb-item active">Fine-Tuning UMA</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/fine_tuning_uma.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="fine_tuning_mace.html" class="btn btn-neutral float-left" title="Fine-Tuning MACE" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="parsl.html" class="btn btn-neutral float-right" title="Parsl And HPC Execution" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="fine-tuning-uma">
+<h1>Fine-Tuning UMA<a class="headerlink" href="#fine-tuning-uma" title="Link to this heading"></a></h1>
+<p>Install <code class="docutils literal notranslate"><span class="pre">fairchem-core</span></code> in the ML workers’ environment, and <code class="docutils literal notranslate"><span class="pre">fairchem-core</span></code> with ALF’s <code class="docutils literal notranslate"><span class="pre">torchsim</span></code>
+extra in the sampler workers’ environment. The source is a UMA checkpoint file; see
+<a class="reference internal" href="fine_tuning.html#fine-tuning-licenses"><span class="std std-ref">Pretrained Models And Licenses</span></a>. Compute nodes read the local file and never download.</p>
+<p>ALF runs fairchem’s own fine-tuning for each copy, writing fairchem’s training configuration itself,
+so you don’t need fairchem’s git repository. UMA fine-tunes one task at a time, and the task is the
+level of theory: labels must match it. A fine-tuned copy must be used with the task it was
+fine-tuned on.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 16.0%" />
+<col style="width: 84.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Task</p></th>
+<th class="head"><p>What it was trained on</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">omol</span></code></p></td>
+<td><p>Non-periodic molecules and clusters, at ωB97M-V/def2-TZVPD. Uses each structure’s total
+charge and spin multiplicity.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">omat</span></code></p></td>
+<td><p>Inorganic materials, at a PBE-level of theory.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">oc20</span></code>, <code class="docutils literal notranslate"><span class="pre">oc25</span></code></p></td>
+<td><p>Open Catalyst datasets, for catalysis.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">odac</span></code></p></td>
+<td><p>Metal-organic frameworks.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">omc</span></code></p></td>
+<td><p>Molecular crystals.</p></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"fine_tune"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"adapter"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.fine_tuning.uma.UmaFineTuner"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"foundation_model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"foundation/checkpoints/uma-s-1p2p1.pt"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"omol"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"n_models"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"E0s"</span><span class="p">:</span><span class="w"> </span><span class="s2">"average"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"epochs"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The sampler loads the copies for batched MD, with <code class="docutils literal notranslate"><span class="pre">mlmd_trajectories_task</span></code> as the
+<code class="docutils literal notranslate"><span class="pre">sampler_task</span></code>. Its <code class="docutils literal notranslate"><span class="pre">task</span></code> must be the one the copies were fine-tuned on:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="nt">"batched_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.fine_tuning.uma.load_uma_batched_ensemble"</span><span class="p">,</span>
+<span class="nt">"batched_calculator_options"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"omol"</span><span class="p">,</span><span class="w"> </span><span class="nt">"dtype"</span><span class="p">:</span><span class="w"> </span><span class="s2">"float32"</span><span class="p">,</span><span class="w"> </span><span class="nt">"charge"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"spin"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">},</span>
+<span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"batched"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"torchsim"</span><span class="p">}</span>
+</pre></div>
+</div>
+<p>As for the UMA teacher, fairchem-core 2.21 computes predictions in float32. <code class="docutils literal notranslate"><span class="pre">dtype</span></code> controls the
+copies’ input and output tensor precision; selecting <code class="docutils literal notranslate"><span class="pre">float64</span></code> does not increase prediction precision
+(see <a class="reference internal" href="teacher_student.html"><span class="doc">Teacher–Student Labeling (Distillation)</span></a>).</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">task</span></code></p></td>
+<td><p>Required: one of the tasks above.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">E0s</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">average</span></code> or <code class="docutils literal notranslate"><span class="pre">foundation</span></code>. See below.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">epochs</span></code>, <code class="docutils literal notranslate"><span class="pre">steps</span></code></p></td>
+<td><p>How long each copy trains. Set exactly one; the other is <code class="docutils literal notranslate"><span class="pre">null</span></code>. The default, 1 epoch, is
+fairchem’s. An early ALF round has few labels, so 1 epoch is only a few steps;
+<code class="docutils literal notranslate"><span class="pre">examples/uma_fine_tuning</span></code> raises it to 10.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">batch_size</span></code>, <code class="docutils literal notranslate"><span class="pre">lr</span></code>, <code class="docutils literal notranslate"><span class="pre">weight_decay</span></code>, <code class="docutils literal notranslate"><span class="pre">max_neighbors</span></code></p></td>
+<td><p>Defaults, from fairchem’s template: 2, 4e-4, 1e-3, and 300. fairchem suggests the largest batch
+that fits, as long as a round still takes many steps, and notes that <code class="docutils literal notranslate"><span class="pre">max_neighbors</span></code> 100 is
+usually enough when memory is short.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">valid_fraction</span></code></p></td>
+<td><p>The fraction of labels each copy keeps aside for validation, split with its own seed, so
+copies see different data. The default is 0.1, rounded to the nearest structure, as in
+<a class="reference internal" href="ml_interfaces.html"><span class="doc">ML Interfaces</span></a>; each copy keeps at least one structure aside, and a round needs at least
+2 labels.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_dataset</span></code>, <code class="docutils literal notranslate"><span class="pre">forces_dataset</span></code></p></td>
+<td><p>The HDF5 datasets read from each shard. Defaults: <code class="docutils literal notranslate"><span class="pre">energy</span></code> and <code class="docutils literal notranslate"><span class="pre">forces</span></code>, which must match
+<code class="docutils literal notranslate"><span class="pre">properties_list</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">keep_training_checkpoints</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code> by default: after training, fairchem’s resume checkpoints, which hold optimizer state
+and several copies of the weights, are removed, keeping the copy itself.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">freeze_backbone</span></code></p></td>
+<td><p>Train the energy and force head on a frozen backbone. The default is <code class="docutils literal notranslate"><span class="pre">false</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lora</span></code>, <code class="docutils literal notranslate"><span class="pre">lora_rank</span></code>, <code class="docutils literal notranslate"><span class="pre">lora_alpha</span></code></p></td>
+<td><p>Train the head and low-rank updates to the first two linear layers in each interaction block’s
+radial MLP. Defaults are <code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">4</span></code>, and <code class="docutils literal notranslate"><span class="pre">1.0</span></code>. The original backbone weights are held fixed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ntk</span></code></p></td>
+<td><p>Fit an NTK basis after fine-tuning with <code class="docutils literal notranslate"><span class="pre">freeze_backbone</span></code> or <code class="docutils literal notranslate"><span class="pre">lora</span></code>. <code class="docutils literal notranslate"><span class="pre">null</span></code> is the default.
+A supplied block can set <code class="docutils literal notranslate"><span class="pre">energy_scale</span></code> (eV), <code class="docutils literal notranslate"><span class="pre">force_scale</span></code> (eV/Å), <code class="docutils literal notranslate"><span class="pre">sketch_dim</span></code>, <code class="docutils literal notranslate"><span class="pre">seed</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">ridge_factor</span></code>. Defaults in the block are <code class="docutils literal notranslate"><span class="pre">0.05</span></code>, <code class="docutils literal notranslate"><span class="pre">0.1</span></code>, <code class="docutils literal notranslate"><span class="pre">64</span></code>, <code class="docutils literal notranslate"><span class="pre">0</span></code>, and <code class="docutils literal notranslate"><span class="pre">0.001</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<section id="single-model-ntk-acquisition">
+<h2>Single-Model NTK Acquisition<a class="headerlink" href="#single-model-ntk-acquisition" title="Link to this heading"></a></h2>
+<p>Use a conservative UMA-S checkpoint with any of its tasks. Set <code class="docutils literal notranslate"><span class="pre">fine_tune.n_models</span></code> to <code class="docutils literal notranslate"><span class="pre">1</span></code>, enable
+<code class="docutils literal notranslate"><span class="pre">freeze_backbone</span></code> or <code class="docutils literal notranslate"><span class="pre">lora</span></code>, and supply an <code class="docutils literal notranslate"><span class="pre">ntk</span></code> block. Choose the two observation scales from
+reference errors on validation data. With a frozen backbone, the basis covers the trainable head.
+With LoRA, it covers the factors and head used by the exported model’s EMA snapshot. The fit uses
+the same assigned device as training and only the frames in the recorded training split.</p>
+<p>Configure TorchSim with the prepared UMA loader and a named acquisition term. This fragment scores
+the exposed substrate and adsorbates of slabs from the surface builder, which tags them <code class="docutils literal notranslate"><span class="pre">1</span></code> and
+<code class="docutils literal notranslate"><span class="pre">2</span></code>, with an illustrative cutoff. <code class="docutils literal notranslate"><span class="pre">force_atoms</span></code> also takes zero-based <code class="docutils literal notranslate"><span class="pre">indices</span></code>.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"batched"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"torchsim"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"batching"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"batched_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.ntk.uma.load_uma_ntk"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"batched_calculator_options"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"force_score"</span><span class="p">:</span><span class="w"> </span><span class="s2">"selected"</span><span class="p">,</span><span class="w"> </span><span class="nt">"energy_score"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"acquisition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"force_atoms"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"tags"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">]},</span>
+<span class="w">    </span><span class="nt">"terms"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"site"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"uncertainty"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ntk_force_selected_max"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cutoff"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.15</span><span class="p">}},</span>
+<span class="w">    </span><span class="nt">"eligibility"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"site"</span><span class="p">],</span><span class="w"> </span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"largest"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The sampler uses one resident model for batched energies and forces. It scores uncertainty at
+acquisition checks. For projected whole-frame uncertainty, use <code class="docutils literal notranslate"><span class="pre">force_score:</span> <span class="pre">&quot;projected&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ntk_force_rms</span></code>. With <code class="docutils literal notranslate"><span class="pre">energy_score</span></code> enabled, <code class="docutils literal notranslate"><span class="pre">ntk_energy</span></code> is available as a second named term.
+See <a class="reference internal" href="acquisition.html"><span class="doc">Acquisition</span></a> for calibration and combining terms.</p>
+<p>The member’s task decides which structures it scores. An <code class="docutils literal notranslate"><span class="pre">omol</span></code> member scores nonperiodic
+molecules with at least two atoms, and its training frames must share one charge and spin
+multiplicity. The sampler inherits them from the basis unless you supply matching <code class="docutils literal notranslate"><span class="pre">charge</span></code> and
+<code class="docutils literal notranslate"><span class="pre">spin</span></code> values. Members of the other tasks score periodic cells as well as molecules, at charge 0
+and spin 0, and refuse <code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">spin</span></code> settings.</p>
+<p>Keep <code class="docutils literal notranslate"><span class="pre">training_split.json</span></code>, <code class="docutils literal notranslate"><span class="pre">ntk_basis.npz</span></code>, and the LoRA artifact, when present, with the
+checkpoint. For offline replay call <code class="docutils literal notranslate"><span class="pre">load_uma_ntk_estimator</span></code> with the individual member directory.</p>
+</section>
+<section id="reference-energies">
+<h2>Reference Energies<a class="headerlink" href="#reference-energies" title="Link to this heading"></a></h2>
+<p>UMA computes each energy as a per-element reference energy for each atom, plus what the network
+learns on top.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">average</span></code> refits the references to your labels by least squares, as fairchem’s own dataset
+script does. Use it when your labels come from a different level of theory than the task, such as
+ORCA labels on <code class="docutils literal notranslate"><span class="pre">omol</span></code>: absolute energies then differ by large per-element amounts, which the
+refit absorbs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">foundation</span></code> keeps the checkpoint’s own references for the task, and its energy scale. Use it
+when your labels share the task’s level of theory, or when they cover too few compositions for a
+refit to separate the elements; with only water, for example, hydrogen and oxygen always appear
+together.</p></li>
+</ul>
+</section>
+<section id="charge-and-spin">
+<h2>Charge And Spin<a class="headerlink" href="#charge-and-spin" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">omol</span></code> needs each structure’s total charge and spin multiplicity. When a structure’s metadata has
+<code class="docutils literal notranslate"><span class="pre">charge</span></code> or <code class="docutils literal notranslate"><span class="pre">mult</span></code>, as the teacher and some builders set them, ALF stores them in the shard as
+<code class="docutils literal notranslate"><span class="pre">total_charge</span></code> and <code class="docutils literal notranslate"><span class="pre">spin_multiplicity</span></code>, and fine-tuning reads them; structures without them are
+neutral singlets. The multi-trajectory sampler doesn’t pass charge or spin per structure, so the sampler’s
+<code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">spin</span></code> apply to every structure sampled in a run. They default to 0 and 1.</p>
+<p>The other tasks were pretrained at charge 0 and spin 0, and ALF samples them that way. Fine-tuning
+uses the same values for them, whatever the shard records, because UMA’s charge and spin embeddings
+feed every task.</p>
+</section>
+<section id="what-a-uma-round-writes">
+<h2>What A UMA Round Writes<a class="headerlink" href="#what-a-uma-round-writes" title="Link to this heading"></a></h2>
+<p>Each <code class="docutils literal notranslate"><span class="pre">models/model-NNNN/model-NN</span></code> holds <code class="docutils literal notranslate"><span class="pre">uma.pt</span></code>, the fine-tuned checkpoint, which sampling
+loads; <code class="docutils literal notranslate"><span class="pre">fine_tune.yaml</span></code>, the training configuration ALF wrote; <code class="docutils literal notranslate"><span class="pre">data/</span></code>, the copy’s training and
+validation sets; <code class="docutils literal notranslate"><span class="pre">train.log</span></code>; and fairchem’s logs under <code class="docutils literal notranslate"><span class="pre">runs/</span></code>.</p>
+<p>Each copy holds a full UMA model while sampling, so several copies of a large checkpoint need GPU
+memory to match.</p>
+<p>LoRA rounds export a standard merged <code class="docutils literal notranslate"><span class="pre">uma.pt</span></code> for Fairchem and <code class="docutils literal notranslate"><span class="pre">uma_lora.pt</span></code> containing the
+EMA factors and their base matrices. If resume checkpoints are kept, their unmerged training
+configuration also needs ALF. <code class="docutils literal notranslate"><span class="pre">ntk_fit.log</span></code> records the device, timing, and basis identity.</p>
+</section>
+<section id="example">
+<h2>Example<a class="headerlink" href="#example" title="Link to this heading"></a></h2>
+<p><a class="reference internal" href="../examples/uma_fine_tuning.html"><span class="doc">Fine-Tuning UMA</span></a> fine-tunes the <code class="docutils literal notranslate"><span class="pre">omol</span></code> task of <code class="docutils literal notranslate"><span class="pre">uma-s-1p2p1</span></code> on ORCA labels, with
+<code class="docutils literal notranslate"><span class="pre">E0s:</span> <span class="pre">&quot;average&quot;</span></code> and nonperiodic clusters; it explains both choices.</p>
+<p>See <a class="reference internal" href="fine_tuning.html"><span class="doc">Fine-Tuning Existing Models With ALF</span></a> for what fine-tuning means in ALF, the common setup, and the lineage record.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="fine_tuning_mace.html" class="btn btn-neutral float-left" title="Fine-Tuning MACE" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="parsl.html" class="btn btn-neutral float-right" title="Parsl And HPC Execution" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

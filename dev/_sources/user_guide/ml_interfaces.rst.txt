@@ -1,0 +1,358 @@
+ML Interfaces
+=============
+
+ML interfaces connect ALF's active-learning loop to machine-learned interatomic
+potential (MLIP) packages. They train or fine-tune models on ALF's HDF5 labels, and
+load the trained models for sampling, as ASE calculators or as batched evaluators
+for the TorchSim and ALCHEMI engines.
+
+Supported MLIP Packages
+-----------------------
+
+HIPPYNN models can be trained from scratch or fine-tuned. MACE and UMA models are
+fine-tuned from pretrained checkpoints.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - Package
+     - Associated training task
+   * - HIPPYNN
+     - ``alframework.ml_interfaces.hippynn.train_HIPPYNN_ensemble_task``
+   * - HIPPYNN, several electronic states
+     - ``alframework.ml_interfaces.hippynn.train_excited_state_HIPPYNN_ensemble_task``.
+       See :doc:`excited_states`.
+   * - HIPPYNN, across several nodes
+     - ``train_HIPPYNN_ensemble_multinode_task`` and
+       ``train_excited_state_HIPPYNN_ensemble_multinode_task``, in the same module. See
+       :ref:`ml-multinode-training`.
+   * - NeuroChem/ANI
+     - ``alframework.ml_interfaces.neurochem_interface.train_ANI_model_task``
+   * - Fine-tuning a pretrained HIPPYNN, MACE, or UMA model
+     - ``alframework.ml_interfaces.fine_tuning.fine_tune_ensemble_task``, or
+       ``fine_tune_ensemble_multinode_task`` across nodes. See :doc:`fine_tuning`.
+
+The sampler loads the trained models with one of these loaders:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 39 39
+
+   * - Model
+     - ``ase_calculator``
+     - ``batched_calculator``
+   * - HIPPYNN
+     - ``alframework.ml_interfaces.hippynn.HIPNN_ASE_load_ensemble``
+     - ``alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble``
+   * - HIPPYNN, several electronic states
+     - —
+     - ``alframework.ml_interfaces.hippynn.load_hippynn_excited_state_ensemble``; see
+       :doc:`excited_states`.
+   * - MACE fine-tuned by ALF
+     - —
+     - ``alframework.ml_interfaces.fine_tuning.mace.load_mace_batched_ensemble``
+   * - UMA fine-tuned by ALF
+     - —
+     - ``alframework.ml_interfaces.fine_tuning.uma.load_uma_batched_ensemble``
+   * - NeuroChem/ANI
+     - ``alframework.ml_interfaces.neurochem_interface.NeuroChemCalculator``
+     - —
+
+Loaders that score one model's uncertainty with a neural tangent kernel are listed in
+:doc:`uncertainty_sources`.
+
+.. note::
+
+   NeuroChem is a legacy path. ALF's automated tests run it against a stand-in for
+   its backend, and ``mlmd_trajectories_task`` doesn't support it.
+
+Training tasks run on ``alf_ML_executor``. The number of GPUs available to the
+task is passed from the master configuration through ``gpus_per_node``. The
+actual cluster resources are controlled by the Parsl configuration; see
+:doc:`parsl`.
+
+.. _ml-interface-extension-points:
+
+How ALF Uses ML Interfaces
+--------------------------
+
+ALF uses ML code through three configuration hooks.
+
+Training task
+   The ``ML_task`` field in ``master_config.json`` is an import string for a
+   Python function that trains or updates a model ensemble. ALF submits this
+   task through Parsl on the ``alf_ML_executor`` executor. The multi-node tasks
+   instead run one app per ensemble member on it; see :ref:`ml-multinode-training`.
+
+Sampler calculator
+   The ``ase_calculator`` field in sampler configuration files is an import
+   string for a function or class that loads trained models for ML-driven
+   sampling. For the default MLMD sampler, the loader usually returns a list of
+   ASE calculators that ALF wraps with
+   ``alframework.samplers.ASE_ensemble_constructor.MLMD_calculator``.
+
+Batched evaluator
+   The ``batched_calculator`` field in sampler configuration files is an import
+   string for a loader that evaluates every member on a whole batch of structures
+   at once, for the ``torchsim`` and ``alchemi`` engines. See :ref:`extending-models`
+   for what it returns.
+
+These hooks are separate. A new ML architecture can use ALF's standard training
+loop, its samplers, or both, as long as it follows the expected function signatures
+and calculator or evaluator behavior.
+
+.. _ml-interface-common-configuration:
+
+Common Configuration Fields
+---------------------------
+
+Master configuration
+   These fields connect ALF's active-learning loop to the ML task.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 30 70
+
+      * - Field
+        - Meaning
+      * - ``ML_task``
+        - Import string for the model-training task.
+      * - ``ML_config_path``
+        - JSON file containing backend-specific training options.
+      * - ``model_path``
+        - Output pattern for model directories, commonly
+          ``models/model-{:04d}``.
+      * - ``h5_path``
+        - Output pattern for ALF HDF5 training data, commonly
+          ``h5store/data-{:04d}.h5``.
+      * - ``gpus_per_node``
+        - Number of GPUs on each ML or sampler node. The two share this value, and a
+          GPU mask on the worker takes precedence over it.
+      * - ``retraining``
+        - ALF writes a new HDF5 batch and starts another ML training cycle once
+          ``after`` new converged labels are held, for example ``{"after": 500}``.
+          Failed and unconverged QM results do not count. See :ref:`batching-retraining`.
+
+Data and property expectations
+   The ML task reads ALF's HDF5 data. Dataset names in the ML configuration
+   must match the names written by ``properties_list`` and ALF's HDF5 storage.
+   Common keys are ``energy``, ``forces``, ``species``, and ``coordinates``.
+   Periodic, electrostatic, or multipole training may also require keys such as
+   ``cell``, ``charges``, ``dipole``, or ``quadrupole`` depending on the ML
+   backend. See :doc:`units` for how QM results are converted before they reach
+   the HDF5 training data.
+
+Waiting for shards
+   Before training, the HIPPYNN tasks wait until every shard ALF has stored
+   appears in ``h5_dir`` on the ML node. Those are the ``h5_path`` names
+   numbered below ``current_h5_id``. On shared filesystems, another node can
+   briefly see an out-of-date directory listing, and training would otherwise
+   leave out the newest shard without an error. After 120 s, training stops with
+   an error naming the missing shard. Other files in ``h5_dir``, such as seed
+   shards, are still used. Deleting a stored shard therefore stops
+   training rather than leaving it out.
+
+Training inventory
+   Once the shards are visible, the round fixes its list of ``.h5`` and ``.hdf5``
+   files in ``h5_dir``, in name order. Every member, every retry and the
+   ``training_shards`` entry of the ensemble's ``label_sources.json`` use that list,
+   so a shard that appears during the round is left for the next one. Fine-tuning
+   does the same.
+
+HIPPYNN Interface
+-----------------
+
+Use the HIPPYNN interface when the workflow should train HIPPYNN model
+ensembles during the ALF loop. A typical master configuration uses:
+
+.. code-block:: json
+
+   {
+     "ML_task": "alframework.ml_interfaces.hippynn.train_HIPPYNN_ensemble_task",
+     "ML_config_path": "hippynn_config.json"
+   }
+
+``train_HIPPYNN_ensemble_task`` trains each ground-state member in its own new process,
+one member at a time on each visible GPU (one at a time in all on CPU). A member whose
+process raises an error or dies is reported failed, and ALF doesn't promote an ensemble
+with a failed member. A ``device_string`` listing GPUs numbers them within the devices the
+scheduler made visible to the worker; ALF doesn't change those masks. The task's
+``h5_test_dir`` reaches every member, and an ``h5_test_dir`` in ``ML_config`` that differs
+from it is an error. ``remove_existing=True`` isn't supported for ensemble training: give
+each training a new model directory.
+
+The sampler usually loads the trained ensemble with:
+
+.. code-block:: json
+
+   {
+     "ase_calculator": "alframework.ml_interfaces.hippynn.HIPNN_ASE_load_ensemble",
+     "MLMD_calculator_options": {"well_params": null}
+   }
+
+Important HIPPYNN configuration fields include:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Field
+     - Meaning
+   * - ``n_models``
+     - Number of HIPPYNN models in the ensemble.
+   * - ``hipnn_order``
+     - The network: ``"scalar"`` (HIP-NN, the default), ``"vector"`` (HIP-NN-TS), ``"quadradic"``
+       (HIP-NN-TS with second-order tensors), or ``"hiphop"`` (HIP-HOP-NN, which also takes ``l_max``,
+       ``n_max`` and ``group_norm`` in ``network_params``; HIPPYNN marks it beta).
+   * - ``energy_key``, ``force_key``, ``coordinates_key``, ``species_key``
+     - HDF5 dataset names used for training.
+   * - ``network_params``
+     - HIPPYNN architecture settings, including ``possible_species``, feature
+       counts, distance cutoffs, layer counts, sensitivity type, and residual
+       options.
+   * - ``cell_key``
+     - HDF5 cell key for periodic training. Use ``null`` for nonperiodic data.
+   * - ``*_loss_weight``
+     - Relative weights for energy, force, regularization, and optional
+       physics terms.
+   * - ``valid_size``, ``test_size``
+     - Fractions of all the frames left after cleaning, held out for validation and testing;
+       training gets the rest, so ``0.1`` and ``0.1`` train on 80%. Each count is rounded to the
+       nearest frame, halves up, with at least one. With ``h5_test_dir``, ``test_size`` is unused.
+   * - ``learning_rate``
+     - Initial optimizer learning rate.
+   * - ``scheduler_options``
+     - Learning-rate scheduler settings such as maximum batch size, patience,
+       and decay factor.
+   * - ``controller_options``
+     - Training loop settings such as batch size, evaluation batch size,
+       maximum epochs, and termination patience. ``fraction_train_eval``, by default
+       0.1, is the share of the training split scored each epoch. Training on one GPU
+       or the CPU stops with an error when that share is no frames, as it is for fewer
+       than 10 training frames at the default; label more frames, or raise it.
+   * - ``device_string``
+     - Where members train. ``from_multiprocessing``, as in the examples, spreads them
+       over the visible GPUs. A comma-separated list of GPU numbers uses those GPUs,
+       counted within any mask the scheduler set, which ALF doesn't change. ``cpu``
+       trains on the CPU. Multi-node training accepts only ``from_multiprocessing``,
+       ``cuda``, or ``cpu``; see :ref:`ml-multinode-training`.
+   * - ``gpus_per_member``
+     - Optional, for the multi-node training tasks. How many GPUs each ensemble member
+       trains on. The default is ``1``. See :ref:`ml-multigpu-members`.
+   * - ``member_nodes``, ``member_launcher``
+     - Optional. Train each member on ``member_nodes`` nodes, sharing ``gpus_per_member``
+       evenly. ``member_launcher`` is the command, as a list of words, that starts one
+       process on each of them. See :ref:`ml-multigpu-members`.
+   * - ``remove_high_energy_*``, ``remove_high_forces_*``
+     - Optional filters for removing high-energy or high-force structures from
+       the training set.
+   * - ``record_ntk_training_split``
+     - Optional. ``true`` records each member's training rows, so that an NTK basis
+       can be prepared after training; see :ref:`prepared-ground-state-hippynn-force-ntk`.
+
+``HIPNN_ASE_load_ensemble(model_dir, device="cuda:0")`` loads each
+``model-*`` subdirectory under the current model directory and returns a list
+of ASE calculators. The generic MLMD sampler wraps that list with
+``MLMD_calculator`` to compute mean predictions and ensemble uncertainties.
+
+For the ``torchsim`` and ``alchemi`` dynamics engines, set ``batched_calculator`` in
+the sampler config instead:
+
+.. code-block:: json
+
+   {
+     "batched_calculator": "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble"
+   }
+
+``load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key="energy",
+force_key="forces")`` evaluates each ensemble member on a whole batch of structures
+at once. It needs two or more ``model-*`` members for a run that chooses frames by their spread, and one is
+enough for a run that uses only the model's own uncertainty (see :ref:`acquisition-own-uncertainty`). A
+checkpoint trained with a cell requires fully periodic systems. ``batched_calculator_options`` can set:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Option
+     - Meaning
+   * - ``energy_key``, ``force_key``
+     - The model's energy and force outputs (default ``"energy"`` and ``"forces"``).
+   * - ``hippynn_kernel``
+     - HIPPYNN's custom kernels, for the whole process. The default, ``"auto"``, is HIPPYNN's own
+       choice of the fastest one installed. On AMD GPUs that is Triton, which also needs far less
+       memory for large batches than ``"pytorch"``.
+   * - ``pair_skin``
+     - Fully periodic systems only. All members share one neighbor list, which is kept until an atom
+       has moved more than half of this distance (Angstrom, default ``1.0``) or the batch's atoms or
+       cells change. ``0`` rebuilds it at every evaluation. A larger skin rebuilds less often but
+       finds more pairs each time.
+   * - ``neighbor_backend``
+     - Fully periodic systems only. How that list is built, by one of ALF's batched neighbor searches; every
+       one finds the same pairs. (The sampler's and training's distance screens use ``"auto"``.)
+
+       - ``"ase"`` (default) or ``"vesin"``: one system at a time on the CPU. Vesin is usually faster; install it
+         with the ``vesin`` extra (:doc:`../getting_started/installation`).
+       - ``"torch_linked_cell"`` or ``"torch_n2"`` (all pairs within each system): TorchSim's, on the GPU,
+         on NVIDIA and AMD alike.
+       - ``"alchemiops"``: ALCHEMI's cell list, on NVIDIA GPUs.
+       - ``"auto"``: ``"alchemiops"`` when installed, else ``"torch_linked_cell"``; without TorchSim, ASE.
+
+       When atoms move enough to rebuild the list often, a search on the GPU, or Vesin, can be much faster
+       than ASE for a large batch. The default is ASE because Vesin's thread pool can hang a forked process
+       at exit, on systems that add exit hooks to every process.
+
+See :ref:`samplers-multi-trajectory`.
+
+Ensemble Size
+-------------
+
+To spread an ensemble over several nodes, or to train a member on several GPUs, see
+:ref:`ml-multinode-training`.
+
+More members cost more than training time:
+
+- More nodes make training faster, but not sampling. Every sampler task loads and evaluates every
+  member, so MLMD with 40 members takes about 5 times as long per step as with 8.
+- Every member reads all of the training data, so the load on shared storage grows with both the
+  ensemble and the dataset.
+- All members stay on the GPU during sampling, so check GPU memory before using a large ensemble.
+- Uncertainty cutoffs may need adjusting. ALF uses the population standard deviation, so the same
+  underlying spread reads about 14% higher with 40 members than with 4, and about 6% higher than with
+  8. Cutoffs chosen for a smaller ensemble trigger earlier with a larger one.
+
+Adding New ML Architectures
+---------------------------
+
+:ref:`extending-models` describes what a trainer and a model loader provide, with a
+template for each.
+
+ML Interface API Links
+----------------------
+
+You can link from this guide directly to API pages:
+
+* :doc:`ML interfaces package API <../api_documentation/alframework.ml_interfaces>`
+* :doc:`HIPPYNN interface module <../api_documentation/alframework.ml_interfaces.hippynn.interface>`
+* :doc:`NeuroChem interface module <../api_documentation/alframework.ml_interfaces.neurochem_interface>`
+* :doc:`Fine-tuning module <../api_documentation/alframework.ml_interfaces.fine_tuning>`, with its
+  :doc:`HIPPYNN <../api_documentation/alframework.ml_interfaces.fine_tuning.hippynn>`,
+  :doc:`MACE <../api_documentation/alframework.ml_interfaces.fine_tuning.mace>`, and
+  :doc:`UMA <../api_documentation/alframework.ml_interfaces.fine_tuning.uma>` adapters
+* :doc:`TorchSim ensemble module <../api_documentation/alframework.ml_interfaces.torchsim_ensemble>`
+* :doc:`Ensemble inference module <../api_documentation/alframework.ml_interfaces.ensemble_inference>`
+* :doc:`Uncertainty sources guide <uncertainty_sources>`
+* :doc:`MLMD sampler guide <samplers>`
+* :doc:`Parsl execution guide <parsl>`
+
+Related Examples
+----------------
+
+- HIPPYNN trained from scratch: :doc:`../examples/simple_water`, :doc:`../examples/periodic_water`,
+  :doc:`../examples/molten_salt`, and :doc:`../examples/reactive_sampling`.
+- HIPPYNN for several electronic states: :doc:`../examples/acac_excited_pyseqm` and
+  :doc:`../examples/cpp_excited_gpu4pyscf`.
+- Fine-tuning: :doc:`../examples/fine_tuning` (HIPPYNN), :doc:`../examples/mace_fine_tuning`, and
+  :doc:`../examples/uma_fine_tuning`.
+- NeuroChem/ANI: :doc:`../examples/uo2`.

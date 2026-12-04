@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.fine\_tuning.hippynn module
+======================================================
+
+.. automodule:: alframework.ml_interfaces.fine_tuning.hippynn
+   :members:
+   :show-inheritance:
+   :undoc-members:

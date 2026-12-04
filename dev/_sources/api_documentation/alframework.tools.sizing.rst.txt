@@ -1,0 +1,7 @@
+alframework.tools.sizing module
+===============================
+
+.. automodule:: alframework.tools.sizing
+   :members:
+   :show-inheritance:
+   :undoc-members:

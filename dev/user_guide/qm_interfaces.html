@@ -1,0 +1,1274 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QM Interfaces &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Monitoring A Run" href="monitoring.html" />
+    <link rel="prev" title="ML Interfaces" href="ml_interfaces.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">QM Interfaces</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#supported-qm-packages">Supported QM Packages</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-alf-uses-qm-interfaces">How ALF Uses QM Interfaces</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#common-configuration-fields">Common Configuration Fields</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#ase-calculators">ASE Calculators</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#profile-based-calculators">Profile-Based Calculators</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#orca-and-q-chem-through-ase">ORCA And Q-Chem Through ASE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#several-ase-calculations-on-one-geometry">Several ASE Calculations On One Geometry</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#vasp">VASP</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#legacy-helper">Legacy Helper</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#quantum-espresso">Quantum ESPRESSO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#pyscf-and-gpu4pyscf">PySCF And GPU4PySCF</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#outside-alf">Outside ALF</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#coupled-cluster-with-pyscf">Coupled Cluster With PySCF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#pyseqm">PySEQM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#foundation-model-teachers">Foundation-Model Teachers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#legacy-interfaces">Legacy Interfaces</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#orca-double-calculations">ORCA Double Calculations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#q-chem-task">Q-Chem Task</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#module-paths">Module Paths</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#adding-new-qm-engines">Adding New QM Engines</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#qm-interface-api-links">QM Interface API Links</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#related-examples">Related Examples</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">QM Interfaces</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/qm_interfaces.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="ml_interfaces.html" class="btn btn-neutral float-left" title="ML Interfaces" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="monitoring.html" class="btn btn-neutral float-right" title="Monitoring A Run" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="qm-interfaces">
+<h1>QM Interfaces<a class="headerlink" href="#qm-interfaces" title="Link to this heading"></a></h1>
+<p>QM interfaces connect ALF to electronic structure engines. They receive
+candidate structures from the sampler, run or parse a quantum-mechanical
+calculation, and return labeled data for storage in ALF’s HDF5 training sets.</p>
+<section id="supported-qm-packages">
+<h2>Supported QM Packages<a class="headerlink" href="#supported-qm-packages" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 72.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Package</p></th>
+<th class="head"><p>Associated interface</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference external" href="https://pyscf.org">PySCF</a> and <a class="reference external" href="https://github.com/pyscf/gpu4pyscf">GPU4PySCF</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyscf.pyscf_task</span></code>, on CPU or GPU, for molecules and periodic
+cells. The default for new examples, since both are free and pip-installable. See
+<a class="reference internal" href="#qm-interfaces-pyscf"><span class="std std-ref">PySCF And GPU4PySCF</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>PySCF, coupled cluster</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> with <code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyscf.coupled_cluster.CoupledClusterCalculator</span></code>,
+for MP2, CCSD and CCSD(T) energies and forces of molecules, with basis-set corrections; see
+<a class="reference internal" href="#qm-coupled-cluster"><span class="std std-ref">Coupled Cluster With PySCF</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference external" href="https://www.faccts.de/orca/">ORCA</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.ase.generic.ase_calculator_task</span></code> with ASE’s
+<code class="docutils literal notranslate"><span class="pre">ase.calculators.orca.ORCA</span></code>; see <a class="reference internal" href="#qm-ase-orca-qchem"><span class="std std-ref">ORCA And Q-Chem Through ASE</span></a>. To repeat a calculation and check that
+it agrees, see <a class="reference internal" href="#qm-ase-workflows"><span class="std std-ref">Several ASE Calculations On One Geometry</span></a>. The legacy tasks in <code class="docutils literal notranslate"><span class="pre">legacy.orca5_interface</span></code> remain for
+properties ASE doesn’t read, such as quadrupoles.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference external" href="https://vasp.at/">VASP</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task</span></code>; see <a class="reference internal" href="#vasp">VASP</a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference external" href="https://www.quantum-espresso.org/">Quantum ESPRESSO</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> with ASE’s <code class="docutils literal notranslate"><span class="pre">ase.calculators.espresso.Espresso</span></code>; see
+<a class="reference internal" href="#qm-quantum-espresso"><span class="std std-ref">Quantum ESPRESSO</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference external" href="https://www.q-chem.com/">Q-Chem</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.legacy.qchem_DFT_interface.qchem_dft_calculator_task</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> with ASE’s Q-Chem calculator for energies and forces; see
+<a class="reference internal" href="#qm-ase-orca-qchem"><span class="std std-ref">ORCA And Q-Chem Through ASE</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference external" href="https://github.com/lanl/PYSEQM">PySEQM</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyseqm_interface.pyseqm_task</span></code> for ground states.
+For excited states, see <a class="reference internal" href="excited_states.html"><span class="doc">Excited States</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference external" href="https://pyscf.org/user/gpu.html">GPU4PySCF</a>, excited states</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task</span></code>
+for excited states, or for ground-state DFT with <code class="docutils literal notranslate"><span class="pre">nroots:</span> <span class="pre">0</span></code>. See <a class="reference internal" href="excited_states.html"><span class="doc">Excited States</span></a> and
+<a class="reference internal" href="configuration.html#configuration-property-names"><span class="std std-ref">Property Names</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference external" href="https://docs.ase-lib.org/ase/calculators/calculators.html#supported-calculators">ASE-supported calculators</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.ase.generic.ase_calculator_task</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Foundation models, such as MACE and UMA</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.teacher_interface.teacher_batch_task</span></code> or <code class="docutils literal notranslate"><span class="pre">teacher_task</span></code>,
+to label with a model instead of QM. See <a class="reference internal" href="teacher_student.html#qm-teacher-labeling"><span class="std std-ref">Teacher–Student Labeling (Distillation)</span></a>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>When a QM engine already has a reliable ASE calculator, the generic ASE task is
+usually the easiest integration route. Write a small QM config that identifies
+the ASE calculator class, command, and calculator options, then let ASE handle
+input writing, execution, and result extraction.</p>
+</section>
+<section id="how-alf-uses-qm-interfaces">
+<span id="qm-interface-extension-points"></span><h2>How ALF Uses QM Interfaces<a class="headerlink" href="#how-alf-uses-qm-interfaces" title="Link to this heading"></a></h2>
+<p>ALF uses QM code through a small set of master-configuration hooks:</p>
+<dl class="simple">
+<dt>QM task</dt><dd><p>The <code class="docutils literal notranslate"><span class="pre">QM_task</span></code> field in <code class="docutils literal notranslate"><span class="pre">master_config.json</span></code> is an import string for the
+labeling task. ALF submits this task through Parsl on the
+<code class="docutils literal notranslate"><span class="pre">alf_QM_executor</span></code> executor.</p>
+</dd>
+<dt>QM configuration</dt><dd><p>The <code class="docutils literal notranslate"><span class="pre">QM_config_path</span></code> field points to an engine-specific JSON file. This
+file usually contains the executable command, method settings, CPU count,
+input blocks, and any engine-specific options.</p>
+</dd>
+<dt>Scratch directory</dt><dd><p>The <code class="docutils literal notranslate"><span class="pre">QM_scratch_dir</span></code> field controls where per-structure calculation
+directories are created. QM tasks typically create one subdirectory per
+<code class="docutils literal notranslate"><span class="pre">MoleculesObject</span></code> id.</p>
+</dd>
+<dt>Properties</dt><dd><p>The <code class="docutils literal notranslate"><span class="pre">properties_list</span></code> field defines which properties ALF requests and how
+those properties are written to HDF5. It also records whether each property
+is system-level or atom-level and includes the unit conversion used when
+storing data. See <a class="reference internal" href="units.html"><span class="doc">Units And Property Conversion</span></a> for how these multipliers are applied.</p>
+</dd>
+<dt>Batched labeling</dt><dd><p>A <code class="docutils literal notranslate"><span class="pre">batching</span></code> block in the QM config labels several structures in one task,
+either natively or by job packing. See <a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>.</p>
+</dd>
+</dl>
+</section>
+<section id="common-configuration-fields">
+<h2>Common Configuration Fields<a class="headerlink" href="#common-configuration-fields" title="Link to this heading"></a></h2>
+<dl>
+<dt>Master configuration</dt><dd><p>These fields connect the ALF active-learning loop to a QM engine.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">QM_task</span></code></p></td>
+<td><p>Import string for the labeling task.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">QM_config_path</span></code></p></td>
+<td><p>JSON file containing engine-specific QM settings.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">QM_scratch_dir</span></code></p></td>
+<td><p>Directory for per-structure QM input, output, and scratch files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">properties_list</span></code></p></td>
+<td><p>Requested properties, HDF5 dataset names, property scope, and unit
+conversion factors.</p></td>
+</tr>
+</tbody>
+</table>
+</dd>
+<dt>QM configuration</dt><dd><p>Exact fields differ by backend, but QM config files commonly include:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code></p></td>
+<td><p>Executable or launch command used by the QM task.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ncpu</span></code></p></td>
+<td><p>CPU count passed to engines or input writers when supported.</p></td>
+</tr>
+<tr class="row-even"><td><p>environment file</p></td>
+<td><p>Optional shell setup file, such as <code class="docutils literal notranslate"><span class="pre">orca_env_file</span></code> or
+<code class="docutils literal notranslate"><span class="pre">qchem_env_file</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>method/input blocks</p></td>
+<td><p>Engine-specific method, basis, SCF, memory, k-point, and property
+settings.</p></td>
+</tr>
+<tr class="row-even"><td><p>scratch/output paths</p></td>
+<td><p>Backend-specific controls for where input, output, and restart files
+are written.</p></td>
+</tr>
+</tbody>
+</table>
+</dd>
+</dl>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>ALF does not choose a universally appropriate QM method, basis set,
+pseudopotential, dispersion correction, or charge / spin state setting for a
+workflow. These choices should be made explicitly in the engine-specific QM
+configuration and checked against the intended chemistry. For ORCA and
+Q-Chem, the method, basis, and property requests come from the configured
+input/rem blocks. The legacy ORCA generator uses a neutral singlet; the
+legacy Q-Chem task uses the molecule’s <code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">mult</span></code> metadata,
+defaulting to 0 and 1, and so do ORCA and Q-Chem through ASE.</p>
+</div>
+<p>For HPC runs, the QM command and Parsl resource configuration must agree. For
+example, an MPI VASP command such as <code class="docutils literal notranslate"><span class="pre">srun</span> <span class="pre">-n</span> <span class="pre">128</span> <span class="pre">vasp_std</span></code> should be paired
+with an <code class="docutils literal notranslate"><span class="pre">alf_QM_executor</span></code> configuration that requests the matching nodes,
+tasks, walltime, modules, and launcher behavior. See <a class="reference internal" href="parsl.html"><span class="doc">Parsl And HPC Execution</span></a> for
+practical resource examples.</p>
+</section>
+<section id="ase-calculators">
+<span id="qm-ase-calculators"></span><h2>ASE Calculators<a class="headerlink" href="#ase-calculators" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> labels with any ASE calculator. What follows applies to every
+label made through ASE, including ORCA, Q-Chem, and VASP.</p>
+<p>Configure <code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> as the QM task and include an
+<code class="docutils literal notranslate"><span class="pre">ASE_calculator</span></code> import string in the QM config:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"QM_task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.qm_interfaces.ase.generic.ase_calculator_task"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"QM_config_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"my_qm_config.json"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"QM_scratch_dir"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qm_scratch/"</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ASE_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ase.calculators.mycode.MyCode"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"QM_run_command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mycode_executable"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"xc"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PBE"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"basis"</span><span class="p">:</span><span class="w"> </span><span class="s2">"def2-SVP"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Put the calculator’s options in <code class="docutils literal notranslate"><span class="pre">input</span></code>, or list them beside the ALF settings; a configuration can’t
+mix the two. <code class="docutils literal notranslate"><span class="pre">ASE_calculator</span></code>, <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code>, <code class="docutils literal notranslate"><span class="pre">batching</span></code>,
+<code class="docutils literal notranslate"><span class="pre">initial_magnetic_moments</span></code>, <code class="docutils literal notranslate"><span class="pre">remove_scratch_on_success</span></code>, <code class="docutils literal notranslate"><span class="pre">profile</span></code> and <code class="docutils literal notranslate"><span class="pre">kpoint_spacing_A_inv</span></code> are
+ALF settings, never calculator options, and ALF sets <code class="docutils literal notranslate"><span class="pre">atoms</span></code>, <code class="docutils literal notranslate"><span class="pre">directory</span></code> and <code class="docutils literal notranslate"><span class="pre">command</span></code> itself, so
+<code class="docutils literal notranslate"><span class="pre">input</span></code> can’t contain them. <code class="docutils literal notranslate"><span class="pre">label</span></code> may be a file name, without a directory.
+Calculators that run in ALF’s process, such as EMT, need no <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code>.</p>
+<p>ALF checks the configuration when the coordinator starts. For each label it then creates a fresh
+calculator in a fresh scratch directory (moving one left by an earlier attempt to <code class="docutils literal notranslate"><span class="pre">.previous-N</span></code>),
+calculates on a copy of the molecule’s geometry, and keeps only results from that calculation. A label
+fails, and the molecule returns unconverged, when:</p>
+<ul class="simple">
+<li><p>the calculator sets <code class="docutils literal notranslate"><span class="pre">converged</span></code> to anything but <code class="docutils literal notranslate"><span class="pre">True</span></code>;</p></li>
+<li><p>a requested property is missing, not numeric, the wrong shape, or not finite;</p></li>
+<li><p>the calculator moved the geometry.</p></li>
+</ul>
+<p>A failed label records what went wrong in <code class="docutils literal notranslate"><span class="pre">qm_error</span></code> and <code class="docutils literal notranslate"><span class="pre">qm_error_type</span></code>, and the step it happened
+at in <code class="docutils literal notranslate"><span class="pre">qm_failed_stage</span></code>. In a sequential batch the other structures keep their labels.</p>
+<p>A good label records its <code class="docutils literal notranslate"><span class="pre">label_source</span></code>: the task, the calculator, the ASE version, <code class="docutils literal notranslate"><span class="pre">input</span></code> and any
+<code class="docutils literal notranslate"><span class="pre">initial_magnetic_moments</span></code>, but not <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code>, which names a machine’s paths. Storage writes
+each distinct source onto the HDF5 shard, and training lists them in <code class="docutils literal notranslate"><span class="pre">label_sources.json</span></code> beside the
+ensemble, so a shard or a model says which method labeled it. <code class="docutils literal notranslate"><span class="pre">VASP_ase_calculator_task</span></code> records the
+same; see <a class="reference internal" href="teacher_student.html"><span class="doc">Teacher–Student Labeling (Distillation)</span></a> for how a teacher uses these sources.</p>
+<p>Scratch directories are kept by default. With <code class="docutils literal notranslate"><span class="pre">&quot;remove_scratch_on_success&quot;:</span> <span class="pre">true</span></code>, ALF deletes a
+molecule’s scratch directory once its label has passed every check, with any earlier attempts at it that
+were moved aside (<code class="docutils literal notranslate"><span class="pre">&lt;molecule&gt;.previous-N</span></code>); a failed label’s directory is always kept for inspection. Turn it on for production runs whose calculators leave large files, such as VASP’s
+<code class="docutils literal notranslate"><span class="pre">CHGCAR</span></code> and <code class="docutils literal notranslate"><span class="pre">WAVECAR</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">initial_magnetic_moments</span></code> gives a starting moment, in Bohr magnetons, for each element:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"initial_magnetic_moments"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"Fe"</span><span class="p">:</span><span class="w"> </span><span class="mf">2.2</span><span class="p">,</span><span class="w"> </span><span class="nt">"Co"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.6</span><span class="p">}}</span>
+</pre></div>
+</div>
+<p>ASE calculators take initial moments per atom, so a per-atom list such as VASP’s <code class="docutils literal notranslate"><span class="pre">magmom</span></code> fits only one
+structure size, while ALF labels structures of many sizes. ALF sets each atom’s moment from its element
+on the copy it calculates on, and elements left out start at zero. Calculators that read initial moments
+from the atoms, such as VASP, then use them. A configuration can’t give both this and <code class="docutils literal notranslate"><span class="pre">magmom</span></code> in
+<code class="docutils literal notranslate"><span class="pre">input</span></code>, and ORCA and Q-Chem refuse it: they take the spin state from the multiplicity.</p>
+<p>Property names in <code class="docutils literal notranslate"><span class="pre">properties_list</span></code> must be the calculator’s property names, such as <code class="docutils literal notranslate"><span class="pre">energy</span></code> and
+<code class="docutils literal notranslate"><span class="pre">forces</span></code>; the first entry of each property gives the HDF5 dataset to store it in.</p>
+<section id="profile-based-calculators">
+<span id="qm-ase-profiles"></span><h3>Profile-Based Calculators<a class="headerlink" href="#profile-based-calculators" title="Link to this heading"></a></h3>
+<p>Some ASE calculators, such as Quantum ESPRESSO, ABINIT, FHI-aims and Octopus, take a <em>profile</em>: the
+program’s command and the paths it needs, such as a pseudopotential directory. ALF builds the profile
+for each label from <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> and the options in <code class="docutils literal notranslate"><span class="pre">profile</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ASE_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ase.calculators.abinit.Abinit"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"QM_run_command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"abinit"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"pp_paths"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"/path/to/pseudopotentials"</span><span class="p">]},</span>
+<span class="w">  </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"ecut"</span><span class="p">:</span><span class="w"> </span><span class="mi">400</span><span class="p">,</span><span class="w"> </span><span class="nt">"kpts"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">]}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">profile</span></code> takes the options of the calculator’s profile class (<code class="docutils literal notranslate"><span class="pre">AbinitProfile</span></code> here) other than the
+command. ALF checks them when the coordinator starts. Like <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code>, they name a machine’s
+paths, so the label source leaves them out. ORCA takes its profile through ALF’s own ORCA settings
+instead (see <a class="reference internal" href="#qm-ase-orca-qchem"><span class="std std-ref">ORCA And Q-Chem Through ASE</span></a>), and Quantum ESPRESSO adds the settings in
+<a class="reference internal" href="#qm-quantum-espresso"><span class="std std-ref">Quantum ESPRESSO</span></a>.</p>
+</section>
+</section>
+<section id="orca-and-q-chem-through-ase">
+<span id="qm-ase-orca-qchem"></span><h2>ORCA And Q-Chem Through ASE<a class="headerlink" href="#orca-and-q-chem-through-ase" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> runs ORCA and Q-Chem with ASE’s own calculators, <code class="docutils literal notranslate"><span class="pre">ase.calculators.orca.ORCA</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ase.calculators.qchem.QChem</span></code>: ASE writes the input and reads the output. ALF adds checks of the
+configuration at startup and supplies each molecule’s charge and multiplicity. A subclass of either
+calculator is treated as any other ASE calculator. Both label nonperiodic molecules, as single points.</p>
+<dl>
+<dt>ORCA</dt><dd><p>This needs an ASE version that provides <code class="docutils literal notranslate"><span class="pre">OrcaProfile</span></code>. A configuration:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ASE_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ase.calculators.orca.ORCA"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"QM_run_command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/orca-or-wrapper"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"orcasimpleinput"</span><span class="p">:</span><span class="w"> </span><span class="s2">"EnGrad PBE def2-SVP TightSCF"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"orcablocks"</span><span class="p">:</span><span class="w"> </span><span class="s2">"%pal nprocs 4 end\n%maxcore 2000"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"charge"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"mult"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>ORCA labels <code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">free_energy</span></code>, <code class="docutils literal notranslate"><span class="pre">forces</span></code> and <code class="docutils literal notranslate"><span class="pre">dipole</span></code>. Forces need <code class="docutils literal notranslate"><span class="pre">EnGrad</span></code>, and a run that
+doesn’t end with ORCA’s normal-termination line fails. <code class="docutils literal notranslate"><span class="pre">orcasimpleinput</span></code> must name the method and basis,
+and can’t request an optimization, dynamics or a scan; coordinates come from the molecule, so
+<code class="docutils literal notranslate"><span class="pre">orcablocks</span></code> can’t contain a <code class="docutils literal notranslate"><span class="pre">coords</span></code> block. Set cores with <code class="docutils literal notranslate"><span class="pre">%pal</span></code> and match them to the QM
+executor’s resources.</p>
+<p><code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> is the ORCA executable, or a wrapper script that ends with
+<code class="docutils literal notranslate"><span class="pre">exec</span> <span class="pre">/path/to/orca</span> <span class="pre">&quot;$&#64;&quot;</span></code>; ASE adds the input file name and captures the output. It can’t contain
+<code class="docutils literal notranslate"><span class="pre">source</span></code>, redirection or ASE’s <code class="docutils literal notranslate"><span class="pre">PREFIX</span></code> placeholder, so load modules in the executor’s <code class="docutils literal notranslate"><span class="pre">worker_init</span></code>
+or in the wrapper. See <a class="reference external" href="https://docs.ase-lib.org/ase/calculators/orca.html">ASE’s ORCA documentation</a>.</p>
+</dd>
+<dt>Q-Chem</dt><dd><p>ASE’s Q-Chem calculator labels energies and forces:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ASE_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ase.calculators.qchem.QChem"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"QM_run_command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/qchem-wrapper PREFIX.inp PREFIX.out"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pbe"</span><span class="p">,</span><span class="w"> </span><span class="nt">"basis"</span><span class="p">:</span><span class="w"> </span><span class="s2">"def2-svp"</span><span class="p">,</span><span class="w"> </span><span class="nt">"nt"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> is the whole command, with ASE’s <code class="docutils literal notranslate"><span class="pre">PREFIX</span></code> placeholders and any launch flags; it is
+used as written. Without it, ASE builds its usual command from <code class="docutils literal notranslate"><span class="pre">np</span></code> and <code class="docutils literal notranslate"><span class="pre">nt</span></code>. This is not the
+command form of the legacy Q-Chem task, so its wrappers can’t be reused unchanged. <code class="docutils literal notranslate"><span class="pre">jobtype</span></code> may be
+<code class="docutils literal notranslate"><span class="pre">SP</span></code> or <code class="docutils literal notranslate"><span class="pre">FORCE</span></code>; leave it out and ASE chooses <code class="docutils literal notranslate"><span class="pre">FORCE</span></code> when forces are requested. Other <code class="docutils literal notranslate"><span class="pre">$rem</span></code>
+values follow ASE’s conventions, usually strings. For other Q-Chem blocks and properties, use the legacy
+task.</p>
+</dd>
+<dt>Charge, spin and units</dt><dd><p>ALF copies the molecule’s <code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">mult</span></code> metadata into the atoms given to the calculator; the
+configured <code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">mult</span></code> (<code class="docutils literal notranslate"><span class="pre">multiplicity</span></code> for Q-Chem) apply when a molecule has none, and
+otherwise 0 and 1. Both must be integers, and the multiplicity positive. The label’s metadata records
+the charge and multiplicity used, so the shard stores the same state as the calculation.</p>
+<p>Quantum ESPRESSO applies the charge and multiplicity too (see its section), and so does
+<code class="docutils literal notranslate"><span class="pre">VASP_ase_calculator_task</span></code>. ASE’s other calculators ignore <code class="docutils literal notranslate"><span class="pre">atoms.info</span></code>, so they refuse a structure
+with a charge other than 0 or a multiplicity other than 1, rather than label it in the wrong state.
+Calculators from other packages get both values in <code class="docutils literal notranslate"><span class="pre">atoms.info</span></code> and read them there, if at all.</p>
+<p>ASE gives energies in eV and forces in eV/Angstrom, so their multipliers in <code class="docutils literal notranslate"><span class="pre">properties_list</span></code> are
+<code class="docutils literal notranslate"><span class="pre">1.0</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"energy"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span><span class="w"> </span><span class="nt">"forces"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"forces"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]}</span>
+</pre></div>
+</div>
+<p>ORCA dipoles are in electron-Angstrom about the coordinate origin: ASE moves ORCA’s center-of-mass dipole
+there, which matters for charged molecules. The legacy ORCA task reports dipoles differently.</p>
+<p><strong>Changing a legacy ORCA run’s task to this one also changes its units.</strong> The legacy task’s Hartree and
+Hartree/Bohr multipliers would convert ASE’s results a second time: set them to <code class="docutils literal notranslate"><span class="pre">1.0</span></code>, drop properties
+ASE doesn’t read, and start in new output directories. For quadrupoles and Hirshfeld charges, keep the
+legacy task. <code class="docutils literal notranslate"><span class="pre">examples/simple_water</span></code> labels with this configuration.</p>
+</dd>
+<dt>PySCF and GPU4PySCF</dt><dd><p><code class="docutils literal notranslate"><span class="pre">pyscf_task</span></code> and <code class="docutils literal notranslate"><span class="pre">gpu4pyscf_excited_state_task</span></code> call their calculators directly, with their own state
+names, gaps, energy offsets, periodic stress and GPU checks; use them rather than <code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code>
+with <code class="docutils literal notranslate"><span class="pre">PySCFCalculator</span></code>.</p>
+</dd>
+</dl>
+<p>Before a production run, label one structure with <code class="docutils literal notranslate"><span class="pre">--test_qm</span></code> on the installation you’ll use, and check
+the method, state, units and properties against the program’s own output.</p>
+</section>
+<section id="several-ase-calculations-on-one-geometry">
+<span id="qm-ase-workflows"></span><h2>Several ASE Calculations On One Geometry<a class="headerlink" href="#several-ase-calculations-on-one-geometry" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.ase.workflow.ase_workflow_task</span></code> takes the same arguments as
+<code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> and runs a list of stages, each an ASE configuration as above with a <code class="docutils literal notranslate"><span class="pre">name</span></code>, in
+one QM worker. A Quantum ESPRESSO stage takes its <code class="docutils literal notranslate"><span class="pre">profile</span></code> and <code class="docutils literal notranslate"><span class="pre">kpoint_spacing_A_inv</span></code> as the single-step
+task does:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"result_mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"last"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"stages"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"guess"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ASE_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ase.calculators.orca.ORCA"</span><span class="p">,</span>
+<span class="w">     </span><span class="nt">"QM_run_command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/orca-or-wrapper"</span><span class="p">,</span>
+<span class="w">     </span><span class="nt">"properties"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">],</span>
+<span class="w">     </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"orcasimpleinput"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PBE def2-SVP TightSCF"</span><span class="p">}},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"target"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ASE_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ase.calculators.orca.ORCA"</span><span class="p">,</span>
+<span class="w">     </span><span class="nt">"QM_run_command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/orca-or-wrapper"</span><span class="p">,</span>
+<span class="w">     </span><span class="nt">"inputs_from_stages"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">       </span><span class="p">{</span><span class="nt">"stage"</span><span class="p">:</span><span class="w"> </span><span class="s2">"guess"</span><span class="p">,</span><span class="w"> </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"orca.gbw"</span><span class="p">,</span><span class="w"> </span><span class="nt">"destination"</span><span class="p">:</span><span class="w"> </span><span class="s2">"guess.gbw"</span><span class="p">}</span>
+<span class="w">     </span><span class="p">],</span>
+<span class="w">     </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"orcasimpleinput"</span><span class="p">:</span><span class="w"> </span><span class="s2">"EnGrad PBE def2-TZVP TightSCF MORead"</span><span class="p">,</span>
+<span class="w">               </span><span class="nt">"orcablocks"</span><span class="p">:</span><span class="w"> </span><span class="s2">"%moinp \"guess.gbw\""</span><span class="p">}}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Every stage runs on the original sampled geometry with a fresh calculator in
+<code class="docutils literal notranslate"><span class="pre">&lt;scratch&gt;/&lt;molecule&gt;/&lt;stage</span> <span class="pre">name&gt;</span></code>. Stage names must be unique and usable as directory names. ALF validates
+the workflow when the coordinator starts.</p>
+<p>In <code class="docutils literal notranslate"><span class="pre">last</span></code> mode, <code class="docutils literal notranslate"><span class="pre">inputs_from_stages</span></code> declares files to pass on from earlier successful stages of the same
+attempt. Give the source and destination as single filenames and use each destination once per receiving
+stage. ALF places nonempty regular files before constructing the receiving calculator. The last stage to read
+a file gets the file itself, moved without copying, so a large <code class="docutils literal notranslate"><span class="pre">WAVECAR</span></code> or <code class="docutils literal notranslate"><span class="pre">CHGCAR</span></code> isn’t duplicated;
+earlier readers get copies. Configure the receiving backend to read those files and check its output to
+confirm it did so. A missing or unreadable file fails the label at <code class="docutils literal notranslate"><span class="pre">&lt;stage&gt;:input_files</span></code>.</p>
+<p>Each stage may set its own <code class="docutils literal notranslate"><span class="pre">initial_magnetic_moments</span></code>. <code class="docutils literal notranslate"><span class="pre">remove_scratch_on_success</span></code> belongs to the
+workflow, beside <code class="docutils literal notranslate"><span class="pre">stages</span></code>, and removes the molecule’s whole directory, with every stage, after a good label.</p>
+<p>Every stage must succeed. Stages use the full <code class="docutils literal notranslate"><span class="pre">properties_list</span></code> by default. In <code class="docutils literal notranslate"><span class="pre">last</span></code> mode a preparatory
+stage may request a subset via <code class="docutils literal notranslate"><span class="pre">properties</span></code>. The final stage supplies the full training label.</p>
+<p><code class="docutils literal notranslate"><span class="pre">result_mode</span></code> picks the label:</p>
+<dl>
+<dt><code class="docutils literal notranslate"><span class="pre">last</span></code> (the default)</dt><dd><p>The final stage’s results. See <code class="docutils literal notranslate"><span class="pre">examples/staged_ase_qm</span></code> for one-structure recipes for ORCA orbital warm
+starts and VASP charge-density restarts.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">mean_if_agree</span></code></dt><dd><p>Two or more identical independent stages using the full property list. The label is their mean if every pair
+agrees within <code class="docutils literal notranslate"><span class="pre">agreement</span></code>, which gives the energy tolerance in eV and the force tolerance in
+eV/Angstrom:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"agreement"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"energy"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.027211386024367243</span><span class="p">,</span><span class="w"> </span><span class="nt">"forces"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.005142206709048065</span><span class="p">}}</span>
+</pre></div>
+</div>
+<p>These are 1e-3 Hartree and 1e-4 Hartree/Bohr, the legacy ORCA double calculation’s <code class="docutils literal notranslate"><span class="pre">Ediff</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Fdiff</span></code>. Every energy difference, and every force component’s, must be below its tolerance, and the
+repeats’ labels must have the same shapes. This catches a calculation that doesn’t reproduce; it can’t
+tell whether the electronic state is the right one. The ionic-liquid example uses it.</p>
+</dd>
+</dl>
+<p>A failed stage stops the workflow and leaves the molecule unconverged. <code class="docutils literal notranslate"><span class="pre">qm_failed_stage</span></code> names the stage and
+step, such as <code class="docutils literal notranslate"><span class="pre">target:calculation</span></code>, and <code class="docutils literal notranslate"><span class="pre">qm_workflow</span></code> records each stage that ran: its name, calculator,
+directory, convergence, declared inputs, and its electronic state or error. A retried structure’s directory,
+with all its stages, moves to <code class="docutils literal notranslate"><span class="pre">.previous-N</span></code>. Sequential QM batching applies to whole workflows.</p>
+<p>A good workflow label carries only what differs from label to label. Its <code class="docutils literal notranslate"><span class="pre">label_source</span></code> records the mode and
+each stage’s name, calculator, settings, properties and declared inputs, and for <code class="docutils literal notranslate"><span class="pre">mean_if_agree</span></code> the
+tolerances; it is the same for every label, so each shard stores it once. For <code class="docutils literal notranslate"><span class="pre">mean_if_agree</span></code>,
+<code class="docutils literal notranslate"><span class="pre">qm_agreement_max_deviation</span></code> gives the label’s largest energy and force differences between repeats. Stage
+directories follow from the stage names, <code class="docutils literal notranslate"><span class="pre">&lt;scratch&gt;/&lt;molecule&gt;/&lt;stage</span> <span class="pre">name&gt;</span></code>.</p>
+</section>
+<section id="vasp">
+<h2>VASP<a class="headerlink" href="#vasp" title="Link to this heading"></a></h2>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>New VASP configurations should use
+<code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task</span></code>.
+The older <code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.legacy.vaspase_interface.VASPGenerator</span></code> helper
+is deprecated and kept only for backward compatibility. For custom VASP-style
+workflows, prefer the generic <code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> whenever the engine can
+be represented as an ASE calculator.</p>
+</div>
+<p>Set the top-level VASP QM option <code class="docutils literal notranslate"><span class="pre">kpoint_spacing_A_inv</span></code> to the maximum
+reciprocal spacing in Å⁻¹. For each structure the task divides the
+reciprocal vector lengths (including 2π) by this spacing and rounds up.
+It writes a Γ-centered mesh. The cell must be periodic along all three axes.
+Structure metadata <code class="docutils literal notranslate"><span class="pre">vacuum_axes</span></code> can list any of <code class="docutils literal notranslate"><span class="pre">&quot;a&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;b&quot;</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">&quot;c&quot;</span></code> to use a single point along those cell directions. The surface builder
+sets <code class="docutils literal notranslate"><span class="pre">vacuum_axes</span></code> to <code class="docutils literal notranslate"><span class="pre">[&quot;c&quot;]</span></code>, so one run can label both bulk cells and slabs.
+The spacing is recorded in label provenance and the mesh is written to
+<code class="docutils literal notranslate"><span class="pre">KPOINTS</span></code> in the calculation directory.</p>
+<p>Use either <code class="docutils literal notranslate"><span class="pre">kpoint_spacing_A_inv</span></code>, a fixed <code class="docutils literal notranslate"><span class="pre">input.kpts</span></code>, or VASP’s
+<code class="docutils literal notranslate"><span class="pre">input.kspacing</span></code>. The ALF spacing option also requires you to omit
+per-structure <code class="docutils literal notranslate"><span class="pre">kpoints</span></code>. The older <code class="docutils literal notranslate"><span class="pre">slab_kspacing_A_inv</span></code> option always
+uses one point along <code class="docutils literal notranslate"><span class="pre">c</span></code> and requires <code class="docutils literal notranslate"><span class="pre">c</span></code> to be perpendicular to the slab plane.</p>
+<p>Set the top-level VASP QM option <code class="docutils literal notranslate"><span class="pre">slab_dipole_correction:</span> <span class="pre">true</span></code> to apply
+the dipole correction to neutral structures from the surface builder.
+The task sets <code class="docutils literal notranslate"><span class="pre">LDIPOL</span></code>, <code class="docutils literal notranslate"><span class="pre">IDIPOL=3</span></code>, and <code class="docutils literal notranslate"><span class="pre">DIPOL</span></code> for each slab, using
+the mass-weighted fractional position along <code class="docutils literal notranslate"><span class="pre">c</span></code> after unwrapping the
+slab through its vacuum gap. The default is off. When enabling it, leave
+these three INCAR tags and <code class="docutils literal notranslate"><span class="pre">NELECT</span></code> unset and use neutral electron counts.
+The policy is recorded in label provenance.</p>
+<p>Structures that are periodic in no direction, molecules and quantum dots in a
+box, are corrected for their periodic images by default. For each such structure the
+task sets <code class="docutils literal notranslate"><span class="pre">LDIPOL</span></code>, <code class="docutils literal notranslate"><span class="pre">IDIPOL=4</span></code> and <code class="docutils literal notranslate"><span class="pre">DIPOL</span></code> at the middle of the cell,
+and labels a copy with the structure’s center of mass moved there; energies
+and forces don’t depend on where the molecule sits, and the stored geometry
+is unchanged. The molecule must fit inside its cell around the middle, with
+vacuum on every side, and charged molecules are allowed. Periodic cells and
+slabs are left alone, so one run can label both, and the correction is
+recorded in the provenance of the labels it applied to. Set
+<code class="docutils literal notranslate"><span class="pre">molecule_dipole_correction:</span> <span class="pre">false</span></code> to turn it off. An <code class="docutils literal notranslate"><span class="pre">input</span></code> that sets
+its own <code class="docutils literal notranslate"><span class="pre">ldipol</span></code>, <code class="docutils literal notranslate"><span class="pre">idipol</span></code> or <code class="docutils literal notranslate"><span class="pre">dipol</span></code> turns it off too, and setting
+<code class="docutils literal notranslate"><span class="pre">molecule_dipole_correction:</span> <span class="pre">true</span></code> beside those tags is an error.</p>
+<p>Because the correction changes the labels, ALF records whether it was on in
+<code class="docutils literal notranslate"><span class="pre">alf_label_settings.json</span></code>, beside the label shards, and refuses to start a run
+whose setting differs from the record. Label shards from before the record, such
+as those from a run started with ALF main, which applied no correction, need the
+setting given explicitly: <code class="docutils literal notranslate"><span class="pre">false</span></code> keeps the new labels like the old ones, and
+<code class="docutils literal notranslate"><span class="pre">true</span></code> corrects them from now on.</p>
+<p>Molecules usually label better and more cheaply with a local-basis code,
+such as ORCA, Q-Chem or PySCF. Label them with VASP when
+they must match periodic data at the same level of theory, such as
+gas-phase references beside slabs.</p>
+<p>A structure whose metadata has its own <code class="docutils literal notranslate"><span class="pre">charge</span></code>, such as a dot from the
+quantum dot builder, is labeled with that charge ahead of a configured
+<code class="docutils literal notranslate"><span class="pre">input.charge</span></code>, as in ALF’s other labelers. Such a structure can’t also
+set <code class="docutils literal notranslate"><span class="pre">nelect</span></code> or the deprecated <code class="docutils literal notranslate"><span class="pre">net_charge</span></code>. A multiplicity other than
+1 in its metadata sets <code class="docutils literal notranslate"><span class="pre">ISPIN=2</span></code> and <code class="docutils literal notranslate"><span class="pre">NUPDOWN</span></code> to the number of
+unpaired electrons, and can’t be combined with <code class="docutils literal notranslate"><span class="pre">ispin:</span> <span class="pre">1</span></code> or another
+<code class="docutils literal notranslate"><span class="pre">nupdown</span></code>; a multiplicity of 1 leaves the configured spin settings alone. A quantum dot also needs a
+Γ-only mesh: leave <code class="docutils literal notranslate"><span class="pre">kpts</span></code> at <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code> or unset, and don’t set
+<code class="docutils literal notranslate"><span class="pre">kspacing</span></code>, the slab spacing or the slab dipole options.</p>
+<p>For VASP through the current ASE
+interface, INCAR-style settings come from <code class="docutils literal notranslate"><span class="pre">QM_config[&quot;input&quot;]</span></code> and ASE’s
+VASP calculator behavior. The deprecated legacy VASP helper is the exception
+with ALF compatibility defaults documented further below.</p>
+<p>With smearing, VASP’s forces are derivatives of the free energy (<code class="docutils literal notranslate"><span class="pre">TOTEN</span></code>),
+which ASE reports as <code class="docutils literal notranslate"><span class="pre">free_energy</span></code>; ASE’s <code class="docutils literal notranslate"><span class="pre">energy</span></code> is the σ→0
+extrapolation, which the forces don’t match. Train on the free energy: map
+<code class="docutils literal notranslate"><span class="pre">free_energy</span></code> to the <code class="docutils literal notranslate"><span class="pre">energy</span></code> dataset and keep ASE’s <code class="docutils literal notranslate"><span class="pre">energy</span></code> as
+<code class="docutils literal notranslate"><span class="pre">energyNonDiff</span></code> for reference, as the UO2, molten-salt and staged VASP
+examples do:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"energy"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energyNonDiff"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"free_energy"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"forces"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"forces"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<section id="legacy-helper">
+<h3>Legacy Helper<a class="headerlink" href="#legacy-helper" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.legacy.vaspase_interface.VASPGenerator</span></code> is deprecated
+and kept only for older imports. Do not start new configuration files from
+<code class="docutils literal notranslate"><span class="pre">vaspase_interface.py</span></code>. It is unsupported for new workflows. Existing
+users should migrate to
+<code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task</span></code>
+or the generic <code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> described above.</p>
+<p>The legacy helper also applies ALF-specific VASP defaults before merging
+user-provided <code class="docutils literal notranslate"><span class="pre">vasp_options</span></code>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>VASP setting</p></th>
+<th class="head"><p>Legacy default</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">xc</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;pbe&quot;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">prec</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;Accurate&quot;</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ncore</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1</span></code> unless <code class="docutils literal notranslate"><span class="pre">vasp_options[&quot;ncore&quot;]</span></code> is provided.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lreal</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;Auto&quot;</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nelm</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">120</span></code> unless <code class="docutils literal notranslate"><span class="pre">vasp_options[&quot;nelm&quot;]</span></code> is provided.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ivdw</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0</span></code> unless <code class="docutils literal notranslate"><span class="pre">vasp_options[&quot;ivdw&quot;]</span></code> is provided.</p></td>
+</tr>
+</tbody>
+</table>
+<p>These are compatibility defaults from the old helper, not universal
+recommendations for VASP calculations. In particular, users should be aware
+that the legacy path sets <code class="docutils literal notranslate"><span class="pre">LREAL</span> <span class="pre">=</span> <span class="pre">Auto</span></code> by default; review this setting
+when reproducing old calculations, comparing force labels, or migrating to
+the ASE calculator interface. The old helper also maps <code class="docutils literal notranslate"><span class="pre">vasp_options[&quot;kpoints&quot;]</span></code>
+to ASE’s <code class="docutils literal notranslate"><span class="pre">kpts</span></code> option and falls back to atomic-number magnetic moments
+unless <code class="docutils literal notranslate"><span class="pre">magmom</span></code> is provided.</p>
+</section>
+</section>
+<section id="quantum-espresso">
+<span id="qm-quantum-espresso"></span><h2>Quantum ESPRESSO<a class="headerlink" href="#quantum-espresso" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> labels with <code class="docutils literal notranslate"><span class="pre">pw.x</span></code> through ASE’s <code class="docutils literal notranslate"><span class="pre">Espresso</span></code> calculator:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ASE_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ase.calculators.espresso.Espresso"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"QM_run_command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mpirun -np 16 pw.x"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"pseudo_dir"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/pseudopotentials"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"kpoint_spacing_A_inv"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.25</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"input_data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"system"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"ecutwfc"</span><span class="p">:</span><span class="w"> </span><span class="mi">60</span><span class="p">,</span><span class="w"> </span><span class="nt">"ecutrho"</span><span class="p">:</span><span class="w"> </span><span class="mi">480</span><span class="p">,</span><span class="w"> </span><span class="nt">"occupations"</span><span class="p">:</span><span class="w"> </span><span class="s2">"smearing"</span><span class="p">,</span><span class="w"> </span><span class="nt">"degauss"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.01</span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"electrons"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"conv_thr"</span><span class="p">:</span><span class="w"> </span><span class="mf">1e-8</span><span class="p">}</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"pseudopotentials"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"X"</span><span class="p">:</span><span class="w"> </span><span class="s2">"X.UPF"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Y"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Y.UPF"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">pw.x</span></code> settings go in <code class="docutils literal notranslate"><span class="pre">input_data</span></code>, by namelist section, and <code class="docutils literal notranslate"><span class="pre">pseudopotentials</span></code> names a file in
+<code class="docutils literal notranslate"><span class="pre">pseudo_dir</span></code> for each element. ALF labels single points, so <code class="docutils literal notranslate"><span class="pre">calculation</span></code> must be <code class="docutils literal notranslate"><span class="pre">scf</span></code> or unset.
+For each structure, ALF adds:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">tprnfor</span></code> when <code class="docutils literal notranslate"><span class="pre">properties_list</span></code> asks for forces, and <code class="docutils literal notranslate"><span class="pre">tstress</span></code> when it asks for stress;</p></li>
+<li><p>a Γ-centered mesh from <code class="docutils literal notranslate"><span class="pre">kpoint_spacing_A_inv</span></code>, as for VASP: one point along each axis the builder
+lists in <code class="docutils literal notranslate"><span class="pre">vacuum_axes</span></code>, and enough along the others to meet the spacing;</p></li>
+<li><p>the structure’s own <code class="docutils literal notranslate"><span class="pre">charge</span></code> and multiplicity, when the builder gives them, as <code class="docutils literal notranslate"><span class="pre">tot_charge</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">nspin:</span> <span class="pre">2</span></code> with <code class="docutils literal notranslate"><span class="pre">tot_magnetization</span></code>. <code class="docutils literal notranslate"><span class="pre">input_data</span></code> can’t set these to other values.</p></li>
+</ul>
+<p>A structure that is periodic in no direction is a molecule in a box: <code class="docutils literal notranslate"><span class="pre">pw.x</span></code> is still periodic, so its
+cell must hold enough vacuum, and ALF uses the Γ point alone. Without <code class="docutils literal notranslate"><span class="pre">kpoint_spacing_A_inv</span></code>, give
+<code class="docutils literal notranslate"><span class="pre">kpts</span></code> in <code class="docutils literal notranslate"><span class="pre">input</span></code>, or leave it out for the Γ point.</p>
+<p><code class="docutils literal notranslate"><span class="pre">pw.x</span></code> treats a charged molecule in a box as a periodic array of charges in a neutralizing background,
+and a polar one as interacting with its images. To label isolated molecules, set <code class="docutils literal notranslate"><span class="pre">assume_isolated</span></code> in
+<code class="docutils literal notranslate"><span class="pre">input_data</span></code>’s <code class="docutils literal notranslate"><span class="pre">system</span></code> section, for example <code class="docutils literal notranslate"><span class="pre">&quot;assume_isolated&quot;:</span> <span class="pre">&quot;mt&quot;</span></code> (Martyna–Tuckerman), which
+needs a box at least twice the molecule’s extent in every direction. ALF leaves this setting to you,
+since it applies to every structure the configuration labels.</p>
+<p>ASE reads the total energy <code class="docutils literal notranslate"><span class="pre">pw.x</span></code> prints, which with smearing is the free energy the forces are
+derivatives of, as both <code class="docutils literal notranslate"><span class="pre">energy</span></code> and <code class="docutils literal notranslate"><span class="pre">free_energy</span></code>, in eV. Store it as <code class="docutils literal notranslate"><span class="pre">energy</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"properties_list"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"energy"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"forces"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"forces"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">examples/periodic_water/master_config_espresso.json</span></code> runs the periodic water example with
+<code class="docutils literal notranslate"><span class="pre">qm_config_espresso.json</span></code>; set the pseudopotential directory and files for your library.</p>
+</section>
+<section id="pyscf-and-gpu4pyscf">
+<span id="qm-interfaces-pyscf"></span><h2>PySCF And GPU4PySCF<a class="headerlink" href="#pyscf-and-gpu4pyscf" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">pyscf_task</span></code> runs DFT with PySCF on the CPU or GPU4PySCF on a GPU, one structure per task. It labels
+molecules and periodic cells; ALF picks which from each structure’s <code class="docutils literal notranslate"><span class="pre">pbc</span></code>. The same calculation is
+available outside ALF as an ASE calculator; see <a class="reference internal" href="#outside-alf">Outside ALF</a>.</p>
+<p>Install PySCF with ALF’s <code class="docutils literal notranslate"><span class="pre">pyscf</span></code> extra, <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;alf[pyscf]&quot;</span></code>; the <code class="docutils literal notranslate"><span class="pre">full</span></code> extra includes it too.
+For the GPU, install GPU4PySCF and a CuPy build matching the QM workers’ CUDA, for example
+<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;alf[gpu4pyscf]&quot;</span></code> for CUDA 12, with a CUDA 12 toolkit’s libraries on the workers’
+library path (see <a class="reference internal" href="../getting_started/installation.html#gpu4pyscf-cuda-libraries"><span class="std std-ref">the installation note</span></a>). Each GPU QM worker must see
+exactly one GPU; see <a class="reference internal" href="parsl.html#parsl-gpu4pyscf-workers"><span class="std std-ref">GPU4PySCF Workers</span></a>. GPU4PySCF runs on NVIDIA GPUs only: its kernels
+are written for CUDA, and AMD support is an open request upstream (<a class="reference external" href="https://github.com/pyscf/gpu4pyscf/issues/215">gpu4pyscf#215</a>). On AMD GPUs, use PySCF on the CPU or another QM
+code.</p>
+<p><strong>Properties.</strong> <code class="docutils literal notranslate"><span class="pre">pyscf_task</span></code> uses state names; see <a class="reference internal" href="configuration.html#configuration-property-names"><span class="std std-ref">Property Names</span></a>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 76.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Key</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">E0</span></code>, <code class="docutils literal notranslate"><span class="pre">F0</span></code></p></td>
+<td><p>Ground-state energy (eV) and forces (eV/Å), for molecules and periodic cells. Store them as
+<code class="docutils literal notranslate"><span class="pre">energy</span></code> and <code class="docutils literal notranslate"><span class="pre">forces</span></code> for ground-state training and fine-tuning.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">E1</span></code>, <code class="docutils literal notranslate"><span class="pre">F1</span></code>, … and <code class="docutils literal notranslate"><span class="pre">dE01</span></code>, …</p></td>
+<td><p>TDA excited states and gaps, for singlet molecules, with <code class="docutils literal notranslate"><span class="pre">nroots</span></code> excited states. See
+<a class="reference internal" href="excited_states.html"><span class="doc">Excited States</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stress</span></code></p></td>
+<td><p>Periodic stress in eV/Å³, in ASE’s order and sign, <code class="docutils literal notranslate"><span class="pre">(1/V)</span> <span class="pre">dE/dε</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>For ground-state labels:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="nt">"properties_list"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"E0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span><span class="w"> </span><span class="nt">"F0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"forces"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]}</span>
+</pre></div>
+</div>
+<p><strong>Settings,</strong> in the QM configuration:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 26.0%" />
+<col style="width: 20.0%" />
+<col style="width: 54.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">backend</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cpu</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cpu</span></code> for PySCF, <code class="docutils literal notranslate"><span class="pre">gpu</span></code> for GPU4PySCF.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">xc</span></code>, <code class="docutils literal notranslate"><span class="pre">basis</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pbe</span></code>, <code class="docutils literal notranslate"><span class="pre">def2-svp</span></code></p></td>
+<td><p>Functional and, for molecules, basis set.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">charge</span></code>, <code class="docutils literal notranslate"><span class="pre">multiplicity</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
+<td><p>Used when a structure’s metadata has no <code class="docutils literal notranslate"><span class="pre">charge</span></code> or <code class="docutils literal notranslate"><span class="pre">mult</span></code>. Open shells use UKS. Periodic cells
+must be neutral.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">density_fit</span></code>, <code class="docutils literal notranslate"><span class="pre">auxbasis</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+<td><p>Density fitting for molecules.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nroots</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0</span></code></p></td>
+<td><p>Number of TDA excited states, for molecules. <code class="docutils literal notranslate"><span class="pre">0</span></code> labels the ground state only.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_conv_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">scf_max_cycle</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1e-10</span></code>, <code class="docutils literal notranslate"><span class="pre">100</span></code></p></td>
+<td><p>SCF convergence. <code class="docutils literal notranslate"><span class="pre">1e-8</span></code> is usually enough for periodic cells.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">num_threads</span></code>, <code class="docutils literal notranslate"><span class="pre">max_memory_mb</span></code>, <code class="docutils literal notranslate"><span class="pre">verbosity</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">null</span></code>, <code class="docutils literal notranslate"><span class="pre">0</span></code></p></td>
+<td><p>CPU threads, memory, and PySCF’s output level.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">periodic</span></code></p></td>
+<td><p>see below</p></td>
+<td><p>Settings for periodic cells.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The <code class="docutils literal notranslate"><span class="pre">periodic</span></code> block:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+<col style="width: 56.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">basis</span></code>, <code class="docutils literal notranslate"><span class="pre">pseudo</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gth-dzvp</span></code>, <code class="docutils literal notranslate"><span class="pre">gth-pbe</span></code></p></td>
+<td><p>Basis and pseudopotentials for periodic cells.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kpts</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code></p></td>
+<td><p>k-point mesh. <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code> is the Γ point.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">df</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">multigrid</span></code></p></td>
+<td><p>How the Coulomb and exchange-correlation terms are computed: <code class="docutils literal notranslate"><span class="pre">multigrid</span></code> (Γ point only, fast,
+no stress on the CPU), <code class="docutils literal notranslate"><span class="pre">fftdf</span></code> (k-points and stress), or <code class="docutils literal notranslate"><span class="pre">gdf</span></code> (GPU only).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ke_cutoff</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+<td><p>Kinetic-energy cutoff in Hartree, for <code class="docutils literal notranslate"><span class="pre">fftdf</span></code>; PySCF chooses one if unset.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">smearing_eV</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+<td><p>Fermi smearing width. The energy is then the free energy <code class="docutils literal notranslate"><span class="pre">E</span> <span class="pre">-</span> <span class="pre">σS</span></code>, whose gradient the forces
+are. Useful for metals, or when the SCF won’t converge.</p></td>
+</tr>
+</tbody>
+</table>
+<p>What each backend gives. The GPU column follows GPU4PySCF 1.9’s release notes:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 30.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Calculation</p></th>
+<th class="head"><p>CPU (PySCF)</p></th>
+<th class="head"><p>GPU (GPU4PySCF)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Molecule, ground state, forces</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+</tr>
+<tr class="row-odd"><td><p>Molecule, excited states, forces</p></td>
+<td><p>Yes, with <code class="docutils literal notranslate"><span class="pre">density_fit:</span> <span class="pre">false</span></code></p></td>
+<td><p>Yes</p></td>
+</tr>
+<tr class="row-even"><td><p>Periodic, forces at Γ</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">multigrid</span></code> or <code class="docutils literal notranslate"><span class="pre">fftdf</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">multigrid</span></code>, <code class="docutils literal notranslate"><span class="pre">fftdf</span></code>, or <code class="docutils literal notranslate"><span class="pre">gdf</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Periodic, forces with k-points</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fftdf</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fftdf</span></code> or <code class="docutils literal notranslate"><span class="pre">gdf</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Periodic, stress</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fftdf</span></code></p></td>
+<td><p>Yes</p></td>
+</tr>
+<tr class="row-odd"><td><p>Periodic, excited states</p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+</tr>
+</tbody>
+</table>
+<p>For nonadiabatic couplings, optical properties, or implicit solvent, use <code class="docutils literal notranslate"><span class="pre">gpu4pyscf_excited_state_task</span></code>;
+see <a class="reference internal" href="excited_states.html"><span class="doc">Excited States</span></a>.</p>
+<p>A structure whose SCF or gradient fails is marked unconverged, with <code class="docutils literal notranslate"><span class="pre">qm_error</span></code> and <code class="docutils literal notranslate"><span class="pre">qm_failed_stage</span></code> in
+its metadata, and isn’t stored. Randomly packed structures with close contacts can have small gaps and fail
+to converge. Prefer builder settings that keep atoms apart, such as a larger <code class="docutils literal notranslate"><span class="pre">min_dist</span></code> and a smaller
+<code class="docutils literal notranslate"><span class="pre">shake</span></code>, to smearing.</p>
+<section id="outside-alf">
+<h3>Outside ALF<a class="headerlink" href="#outside-alf" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyscf.calculator.PySCFCalculator</span></code> takes the same settings as keyword
+arguments, and works anywhere ASE does:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">ase</span><span class="w"> </span><span class="kn">import</span> <span class="n">units</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">read</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase.md.verlet</span><span class="w"> </span><span class="kn">import</span> <span class="n">VelocityVerlet</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">alframework.qm_interfaces.pyscf.calculator</span><span class="w"> </span><span class="kn">import</span> <span class="n">PySCFCalculator</span>
+
+<span class="n">atoms</span> <span class="o">=</span> <span class="n">read</span><span class="p">(</span><span class="s2">"water_box.xyz"</span><span class="p">)</span>  <span class="c1"># A periodic cell</span>
+<span class="n">atoms</span><span class="o">.</span><span class="n">calc</span> <span class="o">=</span> <span class="n">PySCFCalculator</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="s2">"gpu"</span><span class="p">,</span> <span class="n">xc</span><span class="o">=</span><span class="s2">"pbe"</span><span class="p">,</span> <span class="n">periodic</span><span class="o">=</span><span class="p">{</span><span class="s2">"df"</span><span class="p">:</span> <span class="s2">"fftdf"</span><span class="p">})</span>
+<span class="n">atoms</span><span class="o">.</span><span class="n">get_stress</span><span class="p">()</span>
+<span class="n">VelocityVerlet</span><span class="p">(</span><span class="n">atoms</span><span class="p">,</span> <span class="n">timestep</span><span class="o">=</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">units</span><span class="o">.</span><span class="n">fs</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Besides <code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">forces</span></code>, and <code class="docutils literal notranslate"><span class="pre">stress</span></code>, it gives <code class="docutils literal notranslate"><span class="pre">state_energies</span></code> and <code class="docutils literal notranslate"><span class="pre">state_forces</span></code> for
+excited states, through <code class="docutils literal notranslate"><span class="pre">calc.get_property</span></code>. <code class="docutils literal notranslate"><span class="pre">calc.metadata</span></code> records the method, timings, and
+versions. PySCF’s own ASE calculator, <code class="docutils literal notranslate"><span class="pre">pyscf.pbc.tools.pyscf_ase.PySCF</span></code>, needs a ready-made PySCF
+method instead, and scales stress by one factor of the Bohr radius where three are needed.</p>
+</section>
+</section>
+<section id="coupled-cluster-with-pyscf">
+<span id="qm-coupled-cluster"></span><h2>Coupled Cluster With PySCF<a class="headerlink" href="#coupled-cluster-with-pyscf" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> labels molecules with coupled cluster energies and analytic forces through
+<code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyscf.coupled_cluster.CoupledClusterCalculator</span></code>. Each label is a composite: a base
+term, such as CCSD(T) in a double-zeta basis, plus basis-set corrections. A correction is a cheaper method’s
+energy in a larger basis set minus its energy in a smaller one, and the forces combine the same way.
+<code class="docutils literal notranslate"><span class="pre">examples/reactive_sampling/qm_config_uccsdt.json</span></code> gives the UCCSD(T)/QZ* composite of Allen et al.,
+<a class="reference external" href="https://doi.org/10.1021/acs.jctc.6c00247">J. Chem. Theory Comput. 2026, 22, 7286</a>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ASE_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.qm_interfaces.pyscf.coupled_cluster.CoupledClusterCalculator"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"input"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ccsd(t)"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"basis"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cc-pvdz"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"corrections"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">      </span><span class="p">{</span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ccsd"</span><span class="p">,</span><span class="w"> </span><span class="nt">"basis"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cc-pvtz"</span><span class="p">,</span><span class="w"> </span><span class="nt">"from_basis"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cc-pvdz"</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_force_eV_A"</span><span class="p">:</span><span class="w"> </span><span class="mf">5.0</span><span class="p">},</span>
+<span class="w">      </span><span class="p">{</span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mp2"</span><span class="p">,</span><span class="w"> </span><span class="nt">"basis"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cc-pvqz"</span><span class="p">,</span><span class="w"> </span><span class="nt">"from_basis"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cc-pvtz"</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_force_eV_A"</span><span class="p">:</span><span class="w"> </span><span class="mf">1.0</span><span class="p">}</span>
+<span class="w">    </span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"num_threads"</span><span class="p">:</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"max_memory_mb"</span><span class="p">:</span><span class="w"> </span><span class="mi">200000</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>That is, E = E(CCSD(T)/DZ) + [E(CCSD/TZ) − E(CCSD/DZ)] + [E(MP2/QZ) − E(MP2/TZ)], and likewise for the forces.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">method</span></code>, <code class="docutils literal notranslate"><span class="pre">basis</span></code></p></td>
+<td><p>The base term: <code class="docutils literal notranslate"><span class="pre">&quot;mp2&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;ccsd&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;ccsd(t)&quot;</span></code> (default), and a PySCF basis set name
+(default <code class="docutils literal notranslate"><span class="pre">&quot;cc-pvdz&quot;</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">corrections</span></code></p></td>
+<td><p>A list of <code class="docutils literal notranslate"><span class="pre">{&quot;method&quot;,</span> <span class="pre">&quot;basis&quot;,</span> <span class="pre">&quot;from_basis&quot;}</span></code>, each adding the method’s energy and forces in
+<code class="docutils literal notranslate"><span class="pre">basis</span></code> minus those in <code class="docutils literal notranslate"><span class="pre">from_basis</span></code>. <code class="docutils literal notranslate"><span class="pre">max_force_eV_A</span></code> refuses a structure whose correction has a
+larger force component.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reference</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;unrestricted&quot;</span></code> (default), for any multiplicity, or <code class="docutils literal notranslate"><span class="pre">&quot;restricted&quot;</span></code>, for singlets only.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">frozen_core</span></code></p></td>
+<td><p>Freeze the core orbitals in every correlated term (default <code class="docutils literal notranslate"><span class="pre">true</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stability_max_follow</span></code></p></td>
+<td><p>How many times to follow a Hartree–Fock instability before giving up (default 10).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">max_spin_contamination_difference</span></code></p></td>
+<td><p>The largest difference in ⟨S²⟩ allowed between the basis sets (default 0.1); <code class="docutils literal notranslate"><span class="pre">null</span></code> turns the
+check off.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">restricted_check</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enabled</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>), <code class="docutils literal notranslate"><span class="pre">energy_window_eV</span></code> (0.1) and <code class="docutils literal notranslate"><span class="pre">max_force_difference_eV_A</span></code> (1.0); see
+below.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">charge</span></code>, <code class="docutils literal notranslate"><span class="pre">multiplicity</span></code></p></td>
+<td><p>Used when a structure’s metadata has no <code class="docutils literal notranslate"><span class="pre">charge</span></code> or <code class="docutils literal notranslate"><span class="pre">mult</span></code> (defaults 0 and 1).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scf_conv_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">scf_max_cycle</span></code>, <code class="docutils literal notranslate"><span class="pre">cc_conv_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">cc_conv_tol_normt</span></code>, <code class="docutils literal notranslate"><span class="pre">cc_max_cycle</span></code>,
+<code class="docutils literal notranslate"><span class="pre">lambda_conv_tol</span></code></p></td>
+<td><p>Convergence settings for the Hartree–Fock, amplitude and lambda equations.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">num_threads</span></code>, <code class="docutils literal notranslate"><span class="pre">max_memory_mb</span></code>, <code class="docutils literal notranslate"><span class="pre">verbosity</span></code></p></td>
+<td><p>PySCF’s threads and memory, and its log level.</p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Reference.</strong> Bond breaking and radicals need an unrestricted Hartree–Fock reference that breaks spin symmetry
+where one exists. The labeler finds it by stability analysis and following:</p>
+<ul class="simple">
+<li><p>A singlet starts from restricted Hartree–Fock and moves to an unrestricted solution along any instability
+toward one.</p></li>
+<li><p>Internal instabilities of the unrestricted solution are then followed until it is stable.</p></li>
+<li><p>In each larger basis set, the labeler also starts from the base basis set’s solution and keeps the lower of
+the stable solutions, so the basis sets describe the same state.</p></li>
+</ul>
+<p>Each basis set’s ⟨S²⟩ goes into the label’s metadata.</p>
+<p><strong>Filters.</strong> Near a Coulson–Fischer point, where the unrestricted solution appears, the energy is continuous
+but its derivative isn’t, so forces there are unreliable, and the point can fall at slightly different
+geometries in different basis sets. A structure is refused, and left unconverged with the reason in
+<code class="docutils literal notranslate"><span class="pre">qm_error</span></code>, when:</p>
+<ul class="simple">
+<li><p>its ⟨S²⟩ differs between basis sets by more than <code class="docutils literal notranslate"><span class="pre">max_spin_contamination_difference</span></code>;</p></li>
+<li><p>a correction’s force has a component larger than its <code class="docutils literal notranslate"><span class="pre">max_force_eV_A</span></code>;</p></li>
+<li><p>it is a singlet whose unrestricted reference broke spin symmetry, the restricted composite is lower or within
+<code class="docutils literal notranslate"><span class="pre">energy_window_eV</span></code> of it, and the two composites’ forces differ by more than
+<code class="docutils literal notranslate"><span class="pre">max_force_difference_eV_A</span></code>. Without forces, every such structure is refused.</p></li>
+</ul>
+<p>The restricted check reruns the whole composite on restricted references, so it doubles the cost of
+broken-symmetry singlets only.</p>
+<p><strong>Cost.</strong> Each method and basis set pair runs once, and CCSD and CCSD(T) in the same basis set share their
+amplitudes. The gradients are PySCF’s analytic MP2, CCSD and CCSD(T) gradients, which check their lambda
+equations’ convergence. They run on the CPU: GPU4PySCF has MP2 and CCSD energies but no coupled cluster or MP2
+gradients. Correlated gradients in large basis sets need much memory, and PySCF writes its larger
+intermediates to the molecule’s scratch directory. Give each label a whole node, and set <code class="docutils literal notranslate"><span class="pre">num_threads</span></code> and
+<code class="docutils literal notranslate"><span class="pre">max_memory_mb</span></code> to match. PySCF’s threads come from OpenMP, so check that the workers’ PySCF build has it.</p>
+<p><strong>Results.</strong> <code class="docutils literal notranslate"><span class="pre">energy</span></code> and <code class="docutils literal notranslate"><span class="pre">forces</span></code> are in eV and eV/Å:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"properties_list"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"energy"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"forces"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"forces"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The label’s metadata lists each term’s energy as <code class="docutils literal notranslate"><span class="pre">cc_terms</span></code>, and each basis set’s ⟨S²⟩, followed
+instabilities and frozen orbitals as <code class="docutils literal notranslate"><span class="pre">cc_references</span></code>. It also records the restricted check’s result as
+<code class="docutils literal notranslate"><span class="pre">cc_restricted_check</span></code>.</p>
+<p>Coupled cluster labels are usually made for a selected subset of structures, to fine-tune a model trained on DFT;
+see the coupled cluster section of <a class="reference internal" href="../examples/reactive_sampling.html"><span class="doc">Reactive Sampling</span></a>.</p>
+</section>
+<section id="pyseqm">
+<h2>PySEQM<a class="headerlink" href="#pyseqm" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">pyseqm_task</span></code> evaluates a batch of molecules in one call, and handles atom
+sorting and padding internally. It has no single-structure form, so the QM config
+must select <code class="docutils literal notranslate"><span class="pre">&quot;mode&quot;:</span> <span class="pre">&quot;native&quot;</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"AM1"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"scf_eps"</span><span class="p">:</span><span class="w"> </span><span class="mf">1e-8</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"device"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cuda"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"batching"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"native"</span><span class="p">,</span><span class="w"> </span><span class="nt">"batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">64</span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">method</span></code></p></td>
+<td><p>Semiempirical method. The default is <code class="docutils literal notranslate"><span class="pre">AM1</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_eps</span></code>, <code class="docutils literal notranslate"><span class="pre">scf_converger</span></code></p></td>
+<td><p>SCF settings. The defaults are <code class="docutils literal notranslate"><span class="pre">1e-8</span></code> and <code class="docutils literal notranslate"><span class="pre">[2]</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pyseqm_parameters</span></code></p></td>
+<td><p>Optional extra PySEQM parameters, applied on top of these fields.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">device</span></code></p></td>
+<td><p>Torch device. The default is <code class="docutils literal notranslate"><span class="pre">cpu</span></code>. For GPU labeling, place
+<code class="docutils literal notranslate"><span class="pre">alf_QM_executor</span></code> on GPU nodes.</p></td>
+</tr>
+</tbody>
+</table>
+<p>PySEQM reports energies in eV and forces in eV/Angstrom. It doesn’t support
+periodic systems, and a molecule’s <code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">mult</span></code> come from its metadata.
+A batch holding an open-shell molecule (<code class="docutils literal notranslate"><span class="pre">mult</span></code> other than 1) runs unrestricted,
+with PySEQM’s <code class="docutils literal notranslate"><span class="pre">UHF</span></code>, unless <code class="docutils literal notranslate"><span class="pre">pyseqm_parameters</span></code> sets <code class="docutils literal notranslate"><span class="pre">UHF</span></code> itself; without it
+PySEQM ignores <code class="docutils literal notranslate"><span class="pre">mult</span></code>. A molecule whose SCF doesn’t converge, or that can’t be
+labeled at all, such as a periodic one, is marked unconverged, and the rest of the
+batch is kept.</p>
+</section>
+<section id="foundation-model-teachers">
+<h2>Foundation-Model Teachers<a class="headerlink" href="#foundation-model-teachers" title="Link to this heading"></a></h2>
+<p>A foundation model such as MACE or UMA can label structures in place of QM, so that a smaller
+HIPPYNN student learns from it. Its settings, safeguards, and a walkthrough are in
+<a class="reference internal" href="teacher_student.html"><span class="doc">Teacher–Student Labeling (Distillation)</span></a>.</p>
+</section>
+<section id="legacy-interfaces">
+<h2>Legacy Interfaces<a class="headerlink" href="#legacy-interfaces" title="Link to this heading"></a></h2>
+<p>These tasks write their programs’ input and parse the output themselves. Prefer the ASE
+tasks above for new runs; use these for properties ASE doesn’t read.</p>
+<section id="orca-double-calculations">
+<h3>ORCA Double Calculations<a class="headerlink" href="#orca-double-calculations" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">orca_double_calculator_task</span></code> runs the same ORCA calculation twice and stores
+the mean. A structure counts as converged only if both runs converge and agree
+within the <code class="docutils literal notranslate"><span class="pre">Ediff</span></code> and <code class="docutils literal notranslate"><span class="pre">Fdiff</span></code> values in the QM config. The workflow task’s
+<code class="docutils literal notranslate"><span class="pre">mean_if_agree</span></code> does the same through ASE; see <a class="reference internal" href="#qm-ase-workflows"><span class="std std-ref">Several ASE Calculations On One Geometry</span></a>.</p>
+</section>
+<section id="q-chem-task">
+<h3>Q-Chem Task<a class="headerlink" href="#q-chem-task" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">qchem_dft_calculator_task</span></code> runs <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> with the scratch directory as its
+last argument, from <code class="docutils literal notranslate"><span class="pre">&lt;scratch&gt;/&lt;prefix&gt;/</span></code> beside <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;.in</span></code>; the command must
+print Q-Chem’s output. <code class="docutils literal notranslate"><span class="pre">qchem_env_file</span></code>, if set, is sourced with Bash first. A command
+or environment that fails, or output missing a requested property or holding a nonfinite
+value, gives an unconverged label with the reason in <code class="docutils literal notranslate"><span class="pre">error</span></code>. With <code class="docutils literal notranslate"><span class="pre">store_path</span></code> set,
+the output and error streams are kept there.</p>
+</section>
+</section>
+<section id="module-paths">
+<span id="qm-interfaces-layout"></span><h2>Module Paths<a class="headerlink" href="#module-paths" title="Link to this heading"></a></h2>
+<p>The paths below start with <code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces</span></code>.</p>
+<dl>
+<dt><code class="docutils literal notranslate"><span class="pre">ase.generic</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code>, which labels with any ASE calculator.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">ase.orca</span></code>, <code class="docutils literal notranslate"><span class="pre">ase.qchem</span></code></dt><dd><p>The checks and settings <code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> adds for ASE’s own ORCA and Q-Chem calculators. See
+<a class="reference internal" href="#qm-ase-orca-qchem"><span class="std std-ref">ORCA And Q-Chem Through ASE</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">ase.workflow</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">ase_workflow_task</span></code>, which runs several ASE calculations on one geometry. See <a class="reference internal" href="#qm-ase-workflows"><span class="std std-ref">Several ASE Calculations On One Geometry</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">ase.vasp</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">VASP_ase_calculator_task</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">legacy</span></code></dt><dd><p>The older ORCA, Q-Chem and VASP interfaces, which write their programs’ input and parse the output
+themselves: <code class="docutils literal notranslate"><span class="pre">legacy.orca5_interface</span></code>, <code class="docutils literal notranslate"><span class="pre">legacy.qchem_DFT_interface</span></code> and <code class="docutils literal notranslate"><span class="pre">legacy.vaspase_interface</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">pyscf</span></code>, <code class="docutils literal notranslate"><span class="pre">pyseqm_interface</span></code>, <code class="docutils literal notranslate"><span class="pre">teacher_interface</span></code></dt><dd><p>PySCF and GPU4PySCF, PySEQM, and foundation-model teachers. <code class="docutils literal notranslate"><span class="pre">pyscf.coupled_cluster</span></code> holds the coupled
+cluster calculator; see <a class="reference internal" href="#qm-coupled-cluster"><span class="std std-ref">Coupled Cluster With PySCF</span></a>.</p>
+</dd>
+<dt>Moved modules</dt><dd><p>These modules moved into <code class="docutils literal notranslate"><span class="pre">ase</span></code> and <code class="docutils literal notranslate"><span class="pre">legacy</span></code>. Their old paths still work, in configurations, imports
+and pickled objects, with a <code class="docutils literal notranslate"><span class="pre">FutureWarning</span></code> naming the new path; update configurations to the new
+paths. The tasks and classes keep their names.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 50.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Old path</p></th>
+<th class="head"><p>New path</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ase_calculator_interface.ase_calculator_task</span></code>, <code class="docutils literal notranslate"><span class="pre">.fresh_scratch_directory</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ase.generic</span></code>, with the same names</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ase_calculator_interface.VASP_ase_calculator_task</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ase.vasp.VASP_ase_calculator_task</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">orca5_interface</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">legacy.orca5_interface</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">qchem_DFT_interface</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">legacy.qchem_DFT_interface</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">vaspase_interface</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">legacy.vaspase_interface</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>A moved task behaves exactly as it did at its old path. Changing a legacy ORCA task to <code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> with ASE’s
+ORCA calculator is a different interface, with different units; see <a class="reference internal" href="#qm-ase-orca-qchem"><span class="std std-ref">ORCA And Q-Chem Through ASE</span></a>.</p>
+</dd>
+</dl>
+</section>
+<section id="adding-new-qm-engines">
+<span id="qm-interface-new-engine-template"></span><h2>Adding New QM Engines<a class="headerlink" href="#adding-new-qm-engines" title="Link to this heading"></a></h2>
+<p><a class="reference internal" href="extending.html"><span class="doc">Extending ALF</span></a> lists what a labeler is given and returns, and
+<code class="docutils literal notranslate"><span class="pre">alframework.testing.check_labeler_task</span></code> checks one in your own tests.</p>
+<p>An engine that ASE supports needs no code of your own; see <a class="reference internal" href="#ase-calculators">ASE Calculators</a>. For an
+engine without an ASE calculator, write a labeler task; see <a class="reference internal" href="extending.html#extending-labelers"><span class="std std-ref">Labelers</span></a>.</p>
+</section>
+<section id="qm-interface-api-links">
+<h2>QM Interface API Links<a class="headerlink" href="#qm-interface-api-links" title="Link to this heading"></a></h2>
+<p>You can link from this guide directly to API pages:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.html"><span class="doc">QM interfaces package API</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.ase.generic.html"><span class="doc">ASE calculator interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.ase.orca.html"><span class="doc">ORCA through ASE</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.ase.qchem.html"><span class="doc">Q-Chem through ASE</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.ase.workflow.html"><span class="doc">ASE workflow task</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.ase.vasp.html"><span class="doc">VASP ASE task</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.legacy.orca5_interface.html"><span class="doc">ORCA interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.legacy.qchem_DFT_interface.html"><span class="doc">QChem interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.pyseqm_interface.html"><span class="doc">PySEQM interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.pyscf.html"><span class="doc">PySCF interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.pyscf.calculator.html"><span class="doc">PySCF ASE calculator</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.pyscf.gpu4pyscf.html"><span class="doc">GPU4PySCF interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.legacy.vaspase_interface.html"><span class="doc">Legacy VASP interface module</span></a></p></li>
+<li><p><a class="reference internal" href="parsl.html"><span class="doc">Parsl execution guide</span></a></p></li>
+</ul>
+</section>
+<section id="related-examples">
+<h2>Related Examples<a class="headerlink" href="#related-examples" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>ORCA through ASE: <a class="reference internal" href="../examples/simple_water.html"><span class="doc">Simple Water</span></a>, <a class="reference internal" href="../examples/reactive_sampling.html"><span class="doc">Reactive Sampling</span></a>,
+<a class="reference internal" href="../examples/seeded_active_learning.html"><span class="doc">Seeded Active Learning</span></a>, <a class="reference internal" href="../examples/fine_tuning.html"><span class="doc">Fine-Tuning A Pretrained HIPPYNN Ensemble</span></a>,
+<a class="reference internal" href="../examples/mace_fine_tuning.html"><span class="doc">Fine-Tuning MACE</span></a>, and <a class="reference internal" href="../examples/uma_fine_tuning.html"><span class="doc">Fine-Tuning UMA</span></a>. <a class="reference internal" href="../examples/il.html"><span class="doc">Ionic Liquids</span></a>
+repeats each ORCA calculation with <code class="docutils literal notranslate"><span class="pre">ase_workflow_task</span></code>.</p></li>
+<li><p>VASP: <a class="reference internal" href="../examples/molten_salt.html"><span class="doc">Molten Salts</span></a> and <a class="reference internal" href="../examples/surface_training.html"><span class="doc">Train On CO/Cu(111) With UMA Or HIPPYNN</span></a> use
+<code class="docutils literal notranslate"><span class="pre">VASP_ase_calculator_task</span></code>, and <a class="reference internal" href="../examples/uo2.html"><span class="doc">Periodic Solids (UO2)</span></a> a VASP task of its own.</p></li>
+<li><p>PySCF: <a class="reference internal" href="../examples/periodic_water.html"><span class="doc">Periodic Water With PySCF</span></a>, and <code class="docutils literal notranslate"><span class="pre">simple_water</span></code>’s PySCF configuration.</p></li>
+<li><p>PySEQM: <a class="reference internal" href="../examples/acac_excited_pyseqm.html"><span class="doc">Excited-State Acetylacetone With PySEQM</span></a>.</p></li>
+<li><p>GPU4PySCF: <a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html"><span class="doc">Excited-State Cycloparaphenylene With GPU4PySCF</span></a>.</p></li>
+<li><p>A foundation-model teacher: <a class="reference internal" href="../examples/large_scale.html"><span class="doc">Running On Many Nodes</span></a>.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="ml_interfaces.html" class="btn btn-neutral float-left" title="ML Interfaces" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="monitoring.html" class="btn btn-neutral float-right" title="Monitoring A Run" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

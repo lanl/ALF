@@ -1,0 +1,539 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uncertainty Sources &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="ML Interfaces" href="ml_interfaces.html" />
+    <link rel="prev" title="Acquisition" href="acquisition.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acquisition.html">Acquisition</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Uncertainty Sources</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#a-model-s-own-uncertainty">A Model’s Own Uncertainty</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#local-environment-novelty">Local Environment Novelty</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#neural-tangent-kernel">Neural Tangent Kernel</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#prepared-ground-state-hippynn-force-ntk">Prepared Ground-State HIPPYNN Force NTK</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#uncertainty-source-api-links">Uncertainty Source API Links</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Uncertainty Sources</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/uncertainty_sources.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="acquisition.html" class="btn btn-neutral float-left" title="Acquisition" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="ml_interfaces.html" class="btn btn-neutral float-right" title="ML Interfaces" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="uncertainty-sources">
+<h1>Uncertainty Sources<a class="headerlink" href="#uncertainty-sources" title="Link to this heading"></a></h1>
+<p>By default, acquisition reads the ensemble’s spread: how much the members’ energies
+and forces disagree. A run can also label frames by other measures of uncertainty,
+and each enters acquisition as a named term with its own cutoff (see
+<a class="reference internal" href="acquisition.html#acquisition-named-terms"><span class="std std-ref">Named Terms</span></a>). This page describes those sources: uncertainty a
+model reports itself, local-environment novelty, and the neural tangent kernel
+(NTK) of one model.</p>
+<section id="a-model-s-own-uncertainty">
+<span id="acquisition-own-uncertainty"></span><h2>A Model’s Own Uncertainty<a class="headerlink" href="#a-model-s-own-uncertainty" title="Link to this heading"></a></h2>
+<p>An ensemble’s spread is one measure of uncertainty. A model can also report
+uncertainty of its own, as one number per structure: from MC dropout, an evidential
+or mean-variance head, last-layer, Laplace or Gaussian-process variance, a neural
+tangent kernel, a distance in its latent space to the training data, or a committee
+of different architectures.</p>
+<p><strong>What the model reports.</strong> A batched evaluator (<code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code>) adds
+<code class="docutils literal notranslate"><span class="pre">&quot;uncertainty&quot;</span></code> to what <code class="docutils literal notranslate"><span class="pre">predict</span></code> returns: one dict of named numbers per structure.
+From <code class="docutils literal notranslate"><span class="pre">evaluate</span></code>, which the packed engines call, it sets <code class="docutils literal notranslate"><span class="pre">last_uncertainty</span></code> to the
+same list. An ASE calculator (<code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code>) puts the dict in
+<code class="docutils literal notranslate"><span class="pre">results[&quot;alf_uncertainty&quot;]</span></code>; an ensemble of calculators averages what its members
+report. Each value is one number per structure, so reduce per-atom values first, for
+example to their maximum. See <a class="reference internal" href="../api_documentation/alframework.ml_interfaces.ensemble_inference.html#module-alframework.ml_interfaces.ensemble_inference" title="alframework.ml_interfaces.ensemble_inference"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.ml_interfaces.ensemble_inference</span></code></a>.</p>
+<p><strong>Atom scores.</strong> For diagnostics, the calculator can also report
+<code class="docutils literal notranslate"><span class="pre">results[&quot;alf_atomic_uncertainty&quot;]</span></code>, a mapping from score name to a finite,
+nonnegative array with one value per atom in input order. A batched evaluator
+uses <code class="docutils literal notranslate"><span class="pre">&quot;atomic_uncertainty&quot;</span></code> from <code class="docutils literal notranslate"><span class="pre">predict</span></code> or <code class="docutils literal notranslate"><span class="pre">last_atomic_uncertainty</span></code>
+after <code class="docutils literal notranslate"><span class="pre">evaluate</span></code>, as a list of mappings in structure order. Supply arrays
+on the host and use an empty mapping for any structure with no atom scores.
+ASE ensembles average each named array over the members that report it.</p>
+<p>Packed providers with expensive scoring can instead define
+<code class="docutils literal notranslate"><span class="pre">observe_uncertainty(numbers,</span> <span class="pre">positions,</span> <span class="pre">cell,</span> <span class="pre">pbc)</span></code>. ALF calls it with the
+current device tensors of one structure at an acquisition check. Return a
+mapping with optional <code class="docutils literal notranslate"><span class="pre">uncertainty</span></code> and <code class="docutils literal notranslate"><span class="pre">atomic_uncertainty</span></code> mappings for
+that structure. Use distinct names for any scores also returned from
+<code class="docutils literal notranslate"><span class="pre">evaluate</span></code>.</p>
+<p>To score the active structures together, a packed evaluator can instead implement
+<code class="docutils literal notranslate"><span class="pre">observe_uncertainty_batch(numbers,</span> <span class="pre">positions,</span> <span class="pre">cells,</span> <span class="pre">pbc,</span> <span class="pre">counts,</span> <span class="pre">energies,</span> <span class="pre">forces)</span></code>.
+The inputs use the same packed geometry as <code class="docutils literal notranslate"><span class="pre">evaluate</span></code>, with unbiased energies
+and forces on the engine device. Return one observation mapping per structure in
+the same order. This hook takes precedence if both observation hooks are present.</p>
+<p>A provider can expose multiple scores, for example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="bp">self</span><span class="o">.</span><span class="n">results</span><span class="p">[</span><span class="s2">"alf_atomic_uncertainty"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"force_spread"</span><span class="p">:</span> <span class="n">force_spread_by_atom</span><span class="p">,</span>
+    <span class="s2">"embedding_distance"</span><span class="p">:</span> <span class="n">embedding_distance_by_atom</span><span class="p">,</span>
+<span class="p">}</span>
+<span class="bp">self</span><span class="o">.</span><span class="n">results</span><span class="p">[</span><span class="s2">"alf_uncertainty"</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"force_spread_max"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">force_spread_by_atom</span><span class="p">)),</span>
+    <span class="s2">"embedding_distance_max"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">embedding_distance_by_atom</span><span class="p">)),</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Configure each scalar reduction you want to use as an acquisition term.
+For ground-state MLMD, selected frames carry the score arrays under
+<code class="docutils literal notranslate"><span class="pre">atomic_uncertainty</span></code> in their sampling metadata. With cohort selection, each
+retained candidate carries its own arrays and the selected frame inherits them.
+Enable the sampling metadata writer to keep these records on disk.</p>
+<p>Try the <a class="reference download internal" download="" href="../_downloads/3d951e9cc5f2e5bdf449be610d899281/replay.py"><code class="xref download docutils literal notranslate"><span class="pre">two-source</span> <span class="pre">CPU</span> <span class="pre">replay</span></code></a>
+from the repository root. The two score sources trigger independently on
+synthetic structures.</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span>.
+python<span class="w"> </span>examples/atom_resolved_uncertainty/replay.py
+</pre></div>
+</div>
+<p>To use these values, name them as acquisition terms; see <a class="reference internal" href="acquisition.html#acquisition-named-terms"><span class="std std-ref">Named Terms</span></a>.</p>
+</section>
+<section id="local-environment-novelty">
+<h2>Local Environment Novelty<a class="headerlink" href="#local-environment-novelty" title="Link to this heading"></a></h2>
+<p>Local novelty compares each atom’s element-resolved radial descriptor with
+reference environments of the same element. It reports the nearest distance
+as <code class="docutils literal notranslate"><span class="pre">local_novelty</span></code> for each atom and <code class="docutils literal notranslate"><span class="pre">local_novelty_max</span></code> for the frame.
+It needs geometry and an ASE-readable reference file containing structures from
+the potential’s training data. Include every element the model will sample.
+The score is dimensionless and describes radial novelty. Choose a cutoff using
+held-out QM force errors for the potential in use.</p>
+<p>For TorchSim or ALCHEMI, wrap any single-member packed potential with the
+loader below. It uses TorchSim’s device neighbor search and scores only at
+acquisition checks. The example uses a HIPPYNN loader for the underlying
+potential. Preserve any options for that loader under <code class="docutils literal notranslate"><span class="pre">base_options</span></code>.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"batched_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.samplers.local_novelty.load_local_novelty_batched"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"batched_calculator_options"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"base_loader"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"reference_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/path/to/training-reference.xyz"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"cutoff"</span><span class="p">:</span><span class="w"> </span><span class="mf">5.0</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"radial_bins"</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"acquisition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"terms"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"novel"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"uncertainty"</span><span class="p">:</span><span class="w"> </span><span class="s2">"local_novelty_max"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cutoff"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.2</span><span class="p">}},</span>
+<span class="w">    </span><span class="nt">"eligibility"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"novel"</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"largest"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">batched_calculator_options.cutoff</span></code> is the descriptor radius in Å, and the
+acquisition cutoff of 0.2 is illustrative. Packed periodic cells must have three
+linearly independent cell vectors. Reference comparisons run in blocks to bound
+temporary GPU memory. Start with a representative reference subset, since scoring
+time and reference storage grow with the number of reference environments.</p>
+<p>For ASE, a custom <code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code> loader can return a list with one
+<code class="docutils literal notranslate"><span class="pre">LocalNoveltyCalculator(base_calculator,</span> <span class="pre">novelty)</span></code>. Build <code class="docutils literal notranslate"><span class="pre">novelty</span></code> with
+<code class="docutils literal notranslate"><span class="pre">LocalEnvironmentNovelty(reference_structures,</span> <span class="pre">device=device)</span></code> from
+<code class="docutils literal notranslate"><span class="pre">alframework.samplers.local_novelty</span></code>. The ASE wrapper uses the same radial
+descriptor and nearest-reference scoring with ASE’s neighbor search.</p>
+</section>
+<section id="neural-tangent-kernel">
+<h2>Neural Tangent Kernel<a class="headerlink" href="#neural-tangent-kernel" title="Link to this heading"></a></h2>
+<p>These loaders give a ready NTK for a model trained or fine-tuned by ALF. Use one as
+the sampler’s <code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 44.0%" />
+<col style="width: 34.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code></p></th>
+<th class="head"><p>Setup</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>HIPPYNN, ground state</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk</span></code></p></td>
+<td><p>Prepare a basis after training; see <a class="reference internal" href="#prepared-ground-state-hippynn-force-ntk"><span class="std std-ref">Prepared Ground-State HIPPYNN Force NTK</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>HIPPYNN, excited states</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.ntk.load_hippynn_excited_state_ntk</span></code></p></td>
+<td><p>Fits on first load; see <a class="reference internal" href="excited_states.html"><span class="doc">Excited States</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p>MACE fine-tuned by ALF</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.ntk.mace.load_mace_ntk</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fine_tune.ntk</span></code>; see <a class="reference internal" href="fine_tuning_mace.html"><span class="doc">Fine-Tuning MACE</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>UMA fine-tuned by ALF</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.ntk.uma.load_uma_ntk</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fine_tune.ntk</span></code>; see <a class="reference internal" href="fine_tuning_uma.html"><span class="doc">Fine-Tuning UMA</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p>Any other model</p></td>
+<td><p>A loader of your own</p></td>
+<td><p>Fit an estimator with an adapter, as described below.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The optional <code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.ntk</span></code> package estimates the uncertainty of one frozen
+potential. It linearizes the model in its weights and fits a posterior on the training geometries. The
+score of any quantity that is linear in the energies is its posterior standard deviation. Those
+quantities are energies, forces, Hessian-vector products, and energy gaps. Adapters connect models:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.ntk</span></code> takes HIPPYNN graphs, molecular or periodic (with a
+<code class="docutils literal notranslate"><span class="pre">CellNode</span></code> input), with one <code class="docutils literal notranslate"><span class="pre">[batch,</span> <span class="pre">1]</span></code> energy output per state.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.ntk.mace</span></code> takes MACE models, molecular or periodic. It needs
+<code class="docutils literal notranslate"><span class="pre">mace-torch</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.ntk.uma</span></code> takes UMA models fine-tuned by ALF, molecular or periodic. It
+needs <code class="docutils literal notranslate"><span class="pre">fairchem-core</span></code>.</p></li>
+</ul>
+<p>The posterior covers the model’s trainable parameters. For a model fine-tuned with frozen layers or LoRA,
+the frozen parameters stay out, and the training geometries are the fine-tuning data. The MACE adapter
+also takes <code class="docutils literal notranslate"><span class="pre">parameters=&quot;all&quot;</span></code>, or a function of each parameter’s name.</p>
+<p>In your <code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code> loader, load the model and the geometries that supplied its training labels,
+fit one estimator, and return a list containing its calculator:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">alframework.ml_interfaces.hippynn.ntk</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">EnergyForceNTK</span><span class="p">,</span> <span class="n">NTKASECalculator</span><span class="p">,</span> <span class="n">NTKPackedEvaluator</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">estimator</span> <span class="o">=</span> <span class="n">EnergyForceNTK</span><span class="p">(</span><span class="n">energy_graph</span><span class="p">,</span> <span class="n">training_atoms</span><span class="p">,</span>
+                           <span class="n">energy_scale</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">force_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">,</span>
+                           <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">)</span>
+<span class="n">calculators</span> <span class="o">=</span> <span class="p">[</span><span class="n">NTKASECalculator</span><span class="p">(</span><span class="n">estimator</span><span class="p">,</span> <span class="n">hessian_probes</span><span class="o">=</span><span class="mi">4</span><span class="p">)]</span>
+</pre></div>
+</div>
+<p>For a MACE copy fine-tuned by ALF, <code class="docutils literal notranslate"><span class="pre">fine_tune.ntk</span></code> fits the basis for you; see
+<a class="reference internal" href="fine_tuning_mace.html"><span class="doc">Fine-Tuning MACE</span></a>. For another MACE model, use
+<code class="docutils literal notranslate"><span class="pre">NTKEstimator(MACENTKAdapter.from_checkpoint(path,</span> <span class="pre">device=device),</span> <span class="pre">training_atoms,</span> <span class="pre">...)</span></code>
+from <code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.ntk</span></code>. Each training geometry adds the rows its loss supervised, each
+divided by its scale. The scales are an energy scale in eV and an optional force scale in eV/Å. An
+optional <code class="docutils literal notranslate"><span class="pre">hessian_scale</span></code> in eV/Å² applies to geometries trained on Hessians:
+<code class="docutils literal notranslate"><span class="pre">atoms.info[&quot;hessian_probes&quot;]</span></code> (<code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">N,</span> <span class="pre">3]</span></code>) holds the fixed probes of Projected Hessian Learning,
+and <code class="docutils literal notranslate"><span class="pre">atoms.info[&quot;hessian&quot;]</span></code> marks a stored full Hessian. Use the model’s validation RMSE of each
+quantity as its scale.</p>
+<p>Fit a new estimator after retraining the model. Pass the <code class="docutils literal notranslate"><span class="pre">device</span></code> argument supplied by ALF to the loader.
+The estimator defaults to float64 on CPU and float32 on GPU. Use <code class="docutils literal notranslate"><span class="pre">dtype=torch.float64</span></code> to request
+double precision on CUDA or ROCm; MPS uses float32. HIPPYNN scoring switches to plain-PyTorch
+message-passing kernels and then restores the active ones, so MD forces can keep using Triton.
+Recalibrate cutoffs for the deployed model and precision.</p>
+<p>For TorchSim or ALCHEMI, return <code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator(estimator)</span></code> from a <code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code>
+loader. It computes ordinary batched energies and forces at each step, and NTK scores only at
+acquisition checks. The graph and sketch use the estimator’s precision; the engines keep their
+integration precision. Use TorchSim for ROCm, TorchSim or ALCHEMI for NVIDIA CUDA, and ASE for Apple MPS.</p>
+<p>The calculator and the packed evaluator take the scores to compute:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 25.0%" />
+<col style="width: 45.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Option</p></th>
+<th class="head"><p>Reports</p></th>
+<th class="head"><p>Meaning and cost</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>always</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ntk_energy</span></code></p></td>
+<td><p>Energy standard deviation in eV. Periodic cells also report <code class="docutils literal notranslate"><span class="pre">ntk_energy_per_atom</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">forces=True</span></code> (default)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ntk_force_max</span></code>, <code class="docutils literal notranslate"><span class="pre">ntk_force_rms</span></code>, <code class="docutils literal notranslate"><span class="pre">ntk_force</span></code> (per atom)</p></td>
+<td><p>Exact scores from every force component’s row: 3N rows.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">force_probes=k</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ntk_force_rms</span></code></p></td>
+<td><p>The RMS force-component uncertainty from k random projections wᵀF, using E‖δF‖² = E[(wᵀδF)²]: k rows.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hessian_probes=k</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ntk_hessian</span></code></p></td>
+<td><p>The RMS Hessian-element uncertainty in eV/Å² from k projections uᵀHv with independent Gaussian u
+and v, using E[(uᵀδHv)²] = ‖δH‖_F²: k rows. The full Hessian is never formed.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hvp_probes=k</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ntk_hvp</span></code> (per atom)</p></td>
+<td><p>The per-atom Hessian uncertainty from k Hessian-vector products: 3N rows per probe.</p></td>
+</tr>
+</tbody>
+</table>
+<p>A model with several states adds the state name to each score (<code class="docutils literal notranslate"><span class="pre">ntk_energy_E1</span></code>, <code class="docutils literal notranslate"><span class="pre">ntk_hessian_E1</span></code>).
+It reports adjacent gaps by default. To score specific pairs, give <code class="docutils literal notranslate"><span class="pre">gap_pairs</span></code> to <code class="docutils literal notranslate"><span class="pre">predict</span></code> or in
+<code class="docutils literal notranslate"><span class="pre">batched_calculator_options.scores</span></code>. For example, <code class="docutils literal notranslate"><span class="pre">{&quot;gap_pairs&quot;:</span> <span class="pre">[[1,</span> <span class="pre">2],</span> <span class="pre">[1,</span> <span class="pre">3]],</span> <span class="pre">&quot;forces&quot;:</span> <span class="pre">false}</span></code>
+reports <code class="docutils literal notranslate"><span class="pre">ntk_dE12</span></code> and <code class="docutils literal notranslate"><span class="pre">ntk_dE13</span></code> for a four-state model. The <code class="docutils literal notranslate"><span class="pre">ntk_near_crossing_E1</span></code> flag still uses
+adjacent gaps. It is 1.0 when a predicted gap
+next to that state is below <code class="docutils literal notranslate"><span class="pre">crossing_gap_eV</span></code>, an option of the calculator and evaluator (default
+0.1 eV). Adiabatic energies are not smooth where states cross. Their Hessians and Hessian scores grow
+like 1/gap there, so don’t use per-state Hessian scores inside that window. The gap scores stay
+meaningful through a crossing.</p>
+<p><code class="docutils literal notranslate"><span class="pre">predict(atoms,</span> <span class="pre">**options)</span></code> returns the same scores as tensors, and
+<code class="docutils literal notranslate"><span class="pre">predict_energy_forces(atoms)</span></code> returns the force-component scores. For example, configure a force
+trigger with <code class="docutils literal notranslate"><span class="pre">&quot;terms&quot;:</span> <span class="pre">{&quot;force_ntk&quot;:</span> <span class="pre">{&quot;uncertainty&quot;:</span> <span class="pre">&quot;ntk_force_max&quot;,</span> <span class="pre">&quot;cutoff&quot;:</span> <span class="pre">0.2}}</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;eligibility&quot;:</span> <span class="pre">[&quot;force_ntk&quot;]</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;strategy&quot;:</span> <span class="pre">&quot;largest&quot;</span></code> inside <code class="docutils literal notranslate"><span class="pre">acquisition</span></code>. The cutoff is
+illustrative. Choose thresholds using independent reference energies, forces, or Hessians, and check them
+on held-out structures.</p>
+<p>Rows come from forward-mode differentiation (<code class="docutils literal notranslate"><span class="pre">torch.func</span></code>), which costs about one evaluation per sketch
+dimension whatever the atom count, or from batched reverse mode, which costs about one backward pass per
+row. HIPPYNN uses forward mode when it has many rows to compute. MACE uses reverse mode, because MACE’s
+forward pass can’t run inside <code class="docutils literal notranslate"><span class="pre">torch.func</span></code>.</p>
+<p>The <a class="reference download internal" download="" href="../_downloads/bd3674b74bb398a70a25b86b0268b6db/ntk_replay.py"><code class="xref download docutils literal notranslate"><span class="pre">NTK</span> <span class="pre">replay</span> <span class="pre">example</span></code></a>
+generates an analytic bond dataset in memory, trains HIP-NN from scratch, and
+compares standalone scores with ALF replay on six held-out structures. It
+also runs two short trajectories and checks the saved atom scores at the
+selected geometries. Run these checks from the repository root after
+installing PyTorch and HIPPYNN.</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>examples/atom_resolved_uncertainty/ntk_replay.py
+<span class="nv">PYTORCH_ENABLE_MPS_FALLBACK</span><span class="o">=</span><span class="m">0</span><span class="w"> </span>python<span class="w"> </span>examples/atom_resolved_uncertainty/ntk_replay.py<span class="w"> </span>--device<span class="w"> </span>mps
+</pre></div>
+</div>
+<p>For a native GPU run on Linux, use a PyTorch build for the target
+hardware and install ALF’s <code class="docutils literal notranslate"><span class="pre">torchsim</span></code> extra, plus <code class="docutils literal notranslate"><span class="pre">alchemi</span></code> for NVIDIA
+ALCHEMI checks. PyTorch uses the device spelling <code class="docutils literal notranslate"><span class="pre">cuda</span></code> for both CUDA and
+ROCm. Run the first two commands on NVIDIA and AMD, and the third on NVIDIA.</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span><span class="nv">ALF_TEST_NTK_DEVICE</span><span class="o">=</span>cuda:0<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/test_ntk.py<span class="w"> </span>-k<span class="w"> </span>hippynn
+python<span class="w"> </span>examples/atom_resolved_uncertainty/ntk_replay.py<span class="w"> </span>--device<span class="w"> </span>cuda:0<span class="w"> </span>--engine<span class="w"> </span>torchsim
+python<span class="w"> </span>examples/atom_resolved_uncertainty/ntk_replay.py<span class="w"> </span>--device<span class="w"> </span>cuda:0<span class="w"> </span>--engine<span class="w"> </span>alchemi
+</pre></div>
+</div>
+<section id="prepared-ground-state-hippynn-force-ntk">
+<span id="id1"></span><h3>Prepared Ground-State HIPPYNN Force NTK<a class="headerlink" href="#prepared-ground-state-hippynn-force-ntk" title="Link to this heading"></a></h3>
+<p>For packed ground-state HIPPYNN, set <code class="docutils literal notranslate"><span class="pre">record_ntk_training_split</span></code> to <code class="docutils literal notranslate"><span class="pre">true</span></code> in
+the ML configuration before training. Each member records its training rows
+after filtering and splitting. Prepare the basis once after training, using
+energy and force scales in eV and eV/Å chosen from validation data. The numbers
+below are illustrative.</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework.ml_interfaces.hippynn.ntk_basis<span class="w"> </span>prepare<span class="w"> </span>models/model-0000<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--member<span class="w"> </span><span class="m">0</span><span class="w"> </span>--device<span class="w"> </span>cuda:0<span class="w"> </span>--energy-scale<span class="w"> </span><span class="m">0</span>.05<span class="w"> </span>--force-scale<span class="w"> </span><span class="m">0</span>.10
+</pre></div>
+</div>
+<p>Preparation writes <code class="docutils literal notranslate"><span class="pre">ntk_basis.npz</span></code> beside that member’s checkpoint and
+<code class="docutils literal notranslate"><span class="pre">ntk_training_split.json</span></code>. Keep both files with the checkpoint. The
+default device is CPU, sketch width is 64, and seed is 0. Use the target GPU when
+preparing a basis in GPU precision. If the training shards moved, specify their
+paths in manifest order with <code class="docutils literal notranslate"><span class="pre">--shards</span></code> and keep any backing parts alongside
+them in their original relative layout. Use <code class="docutils literal notranslate"><span class="pre">--basis-file</span></code> to prepare a separate
+artifact for different fit settings.</p>
+<p>Configure the sampler with an illustrative cutoff for the projected score.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"batched"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"torchsim"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"batching"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"batched_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"batched_calculator_options"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"member"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"force_score"</span><span class="p">:</span><span class="w"> </span><span class="s2">"projected"</span><span class="p">,</span><span class="w"> </span><span class="nt">"force_probes"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"acquisition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"terms"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"force_ntk"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"uncertainty"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ntk_force_rms"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cutoff"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.05</span><span class="p">}},</span>
+<span class="w">    </span><span class="nt">"eligibility"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"force_ntk"</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"largest"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The same loader works with ALCHEMI. One chosen member evaluates the physical
+energies and forces during packed MD. At acquisition checks, <code class="docutils literal notranslate"><span class="pre">projected</span></code> uses
+eight force probes by default and reports only frame-level RMS uncertainty. For
+exact atom scores, set <code class="docutils literal notranslate"><span class="pre">force_score</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;exact&quot;</span></code> and use <code class="docutils literal notranslate"><span class="pre">ntk_force_max</span></code>
+as the acquisition signal. Both modes use the same basis. Replay can load that
+basis directly with <code class="docutils literal notranslate"><span class="pre">load_hippynn_ground_state_ntk_estimator</span></code> from the same
+module. Loading verifies the checkpoint and split without reopening label shards
+or fitting in a worker. Prepare a basis for each new checkpoint before sampling.
+To compare derivative performance on the same basis, set <code class="docutils literal notranslate"><span class="pre">ntk_engine</span></code> in
+<code class="docutils literal notranslate"><span class="pre">batched_calculator_options</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;reverse&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;forward&quot;</span></code>. The default
+<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> chooses the differentiation backend from the number of requested rows.</p>
+<p>To combine exact selected-atom forces and total-energy uncertainty, use the
+same prepared basis and change the calculator options and acquisition block.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"batched_calculator_options"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"member"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"force_score"</span><span class="p">:</span><span class="w"> </span><span class="s2">"selected"</span><span class="p">,</span><span class="w"> </span><span class="nt">"energy_score"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"acquisition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"force_atoms"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"indices"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">12</span><span class="p">,</span><span class="w"> </span><span class="mi">47</span><span class="p">]},</span>
+<span class="w">    </span><span class="nt">"terms"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"site_force"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"uncertainty"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ntk_force_selected_max"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cutoff"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.20</span><span class="p">},</span>
+<span class="w">      </span><span class="nt">"total_energy"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"uncertainty"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ntk_energy"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cutoff"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.10</span><span class="p">}</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"eligibility"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"site_force"</span><span class="p">,</span><span class="w"> </span><span class="s2">"total_energy"</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"largest"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>At each check for this example, two selected atoms and the total energy need
+seven sensitivity rows. Either term can trigger labeling. The energy cutoff
+is in eV, and periodic frames also report <code class="docutils literal notranslate"><span class="pre">ntk_energy_per_atom</span></code> when energy
+scoring is enabled. Use <code class="docutils literal notranslate"><span class="pre">energy_score</span></code> with projected or exact force modes as
+well. It defaults to false. Projected Hessian scoring is available through the
+general NTK evaluator above.</p>
+</section>
+</section>
+<section id="uncertainty-source-api-links">
+<h2>Uncertainty Source API Links<a class="headerlink" href="#uncertainty-source-api-links" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.ntk.html"><span class="doc">NTK package</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.ntk.mace.html"><span class="doc">MACE NTK module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.ntk.uma.html"><span class="doc">UMA NTK module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.hippynn.ntk.html"><span class="doc">HIPPYNN NTK module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.hippynn.ntk_basis.html"><span class="doc">Prepared HIPPYNN NTK basis module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.samplers.local_novelty.html"><span class="doc">Local novelty module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.ensemble_inference.html"><span class="doc">Ensemble inference module</span></a></p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="acquisition.html" class="btn btn-neutral float-left" title="Acquisition" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="ml_interfaces.html" class="btn btn-neutral float-right" title="ML Interfaces" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

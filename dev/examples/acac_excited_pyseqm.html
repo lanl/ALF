@@ -1,0 +1,429 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Excited-State Acetylacetone With PySEQM &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Excited-State Cycloparaphenylene With GPU4PySCF" href="cpp_excited_gpu4pyscf.html" />
+    <link rel="prev" title="Train On CO/Cu(111) With UMA Or HIPPYNN" href="surface_training.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Excited-State Acetylacetone With PySEQM</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#before-you-run">Before You Run</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#prepare-a-run">Prepare A Run</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#configure-parsl">Configure Parsl</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#run-the-example">Run The Example</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#settings-to-know">Settings To Know</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#expected-outputs">Expected Outputs</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Excited-State Acetylacetone With PySEQM</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/examples/acac_excited_pyseqm.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="surface_training.html" class="btn btn-neutral float-left" title="Train On CO/Cu(111) With UMA Or HIPPYNN" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="cpp_excited_gpu4pyscf.html" class="btn btn-neutral float-right" title="Excited-State Cycloparaphenylene With GPU4PySCF" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="excited-state-acetylacetone-with-pyseqm">
+<h1>Excited-State Acetylacetone With PySEQM<a class="headerlink" href="#excited-state-acetylacetone-with-pyseqm" title="Link to this heading"></a></h1>
+<p>This example runs active learning over the four lowest singlet states (S0-S3) of
+keto acetylacetone (AcAc), a 15-atom molecule. It is the smallest complete
+excited-state workflow in ALF, so start here before moving to larger molecules. The
+pieces are explained in <a class="reference internal" href="../user_guide/excited_states.html"><span class="doc">Excited States</span></a>.</p>
+<p>The files needed to run the example are located in
+<code class="docutils literal notranslate"><span class="pre">examples/AcAc_excited_pyseqm</span></code>.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 76.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Stage</p></th>
+<th class="head"><p>What this example uses</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Initial geometries</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">rdkit_molecule_builder_task</span></code>, replaying seeds prepared with RDKit.</p></td>
+</tr>
+<tr class="row-odd"><td><p>QM labels</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pyseqm_excited_state_batch_task</span></code>: AM1 with CIS, in native batches of 4.</p></td>
+</tr>
+<tr class="row-even"><td><p>Training</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">train_excited_state_HIPPYNN_ensemble_task</span></code>: a four-member ensemble with one
+head per state.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Sampling</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">mlmd_trajectories_task</span></code> on the ALCHEMI engine in batches of 50, cycling
+through S0-S3.</p></td>
+</tr>
+<tr class="row-even"><td><p>Acquisition</p></td>
+<td><p>Summed ranking with <code class="docutils literal notranslate"><span class="pre">cohort_top_k</span></code>, keeping a separate cohort for each state.</p></td>
+</tr>
+</tbody>
+</table>
+<section id="before-you-run">
+<h2>Before You Run<a class="headerlink" href="#before-you-run" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Install HIPPYNN, RDKit, and ALCHEMI (<code class="docutils literal notranslate"><span class="pre">.[full,topology,alchemi]</span></code>) and PySEQM; see
+<a class="reference internal" href="../getting_started/installation.html"><span class="doc">Installation</span></a>. Preparation only needs RDKit.</p></li>
+<li><p>The configuration runs training, sampling, and QM labeling on NVIDIA GPUs, and its
+Parsl template requests four GPUs per node. Edit the files if your layout differs.</p></li>
+</ul>
+</section>
+<section id="prepare-a-run">
+<h2>Prepare A Run<a class="headerlink" href="#prepare-a-run" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">prepare.py</span></code> copies the example into a new directory, so the tracked files stay
+unchanged. It runs on a CPU and submits nothing.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>examples/AcAc_excited_pyseqm
+python<span class="w"> </span>prepare.py<span class="w"> </span>--output-dir<span class="w"> </span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">/acac_run"</span><span class="w"> </span>--generate-seeds
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 20.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Option</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--output-dir</span></code></p></td>
+<td><p>Required</p></td>
+<td><p>The new run directory. An existing directory is never overwritten.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--generate-seeds</span></code></p></td>
+<td><p>Off</p></td>
+<td><p>Prepare the RDKit seeds now. Without it, you need to prepare <code class="docutils literal notranslate"><span class="pre">seeds/</span></code> yourself
+before running.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--pool-size</span></code>, <code class="docutils literal notranslate"><span class="pre">--seed-size</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">50000</span></code>, <code class="docutils literal notranslate"><span class="pre">5000</span></code></p></td>
+<td><p>Geometries in the pool, and how many become seeds. <code class="docutils literal notranslate"><span class="pre">bootstrap_set</span></code> is set to
+the seed size.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--model</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">hiphop145</span></code></p></td>
+<td><p>Network size: <code class="docutils literal notranslate"><span class="pre">hiphop145</span></code>, <code class="docutils literal notranslate"><span class="pre">hiphop64</span></code>, or <code class="docutils literal notranslate"><span class="pre">hipnn64</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>For a quick trial, use something like <code class="docutils literal notranslate"><span class="pre">--pool-size</span> <span class="pre">300</span> <span class="pre">--seed-size</span> <span class="pre">30</span></code>.</p>
+<p>The seeds go in <code class="docutils literal notranslate"><span class="pre">seeds/</span></code>. The sampler’s <code class="docutils literal notranslate"><span class="pre">topology_check</span></code> reads
+<code class="docutils literal notranslate"><span class="pre">seeds/reference.xyz</span></code>, so a run needs that directory even with your own seeds. See
+<a class="reference internal" href="../user_guide/builders.html#builders-rdkit-seeds"><span class="std std-ref">Preparing Molecular Seeds With RDKit</span></a> for how they are made.</p>
+<p><code class="docutils literal notranslate"><span class="pre">prepare.py</span></code> always uses <code class="docutils literal notranslate"><span class="pre">seed_keto.json</span></code>. The <code class="docutils literal notranslate"><span class="pre">seed_enol.json</span></code> and <code class="docutils literal notranslate"><span class="pre">enol.xyz</span></code>
+files prepare the enol form the same way, with
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">alframework.builders.rdkit_molecules_builder</span></code>.</p>
+</section>
+<section id="configure-parsl">
+<h2>Configure Parsl<a class="headerlink" href="#configure-parsl" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">parsl_configs.py</span></code> is a Slurm template that reads its settings from the environment.
+Importing it submits no jobs. Set these before starting ALF:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Variable</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ALF_PARTITION</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_ACCOUNT</span></code></p></td>
+<td><p>Slurm partition and account. <code class="docutils literal notranslate"><span class="pre">ALF_QM_PARTITION</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_ML_PARTITION</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">ALF_SAMPLER_PARTITION</span></code> override the partition for one role.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ALF_QM_PYTHON</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_ML_PYTHON</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_SAMPLER_PYTHON</span></code></p></td>
+<td><p>Python interpreter for each role, for when they use separate environments.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ALF_QM_WORKER_INIT</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_ML_WORKER_INIT</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_SAMPLER_WORKER_INIT</span></code></p></td>
+<td><p>Shell commands run when workers start, such as loading CUDA modules.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ALF_QM_WALLTIME</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_ML_WALLTIME</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_SAMPLER_WALLTIME</span></code></p></td>
+<td><p>Allocation time limits. The defaults are 30 minutes for QM and sampling, and
+one hour for training.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ALF_QM_RESOURCE_OPTIONS</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_ML_RESOURCE_OPTIONS</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ALF_SAMPLER_RESOURCE_OPTIONS</span></code></p></td>
+<td><p>Scheduler options. The default is <code class="docutils literal notranslate"><span class="pre">#SBATCH</span> <span class="pre">--gres=gpu:4</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ALF_SOURCE</span></code></p></td>
+<td><p>Optional ALF checkout to use instead of the installed package.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ALF_ENV_TARBALL</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_QM_ENV_TARBALL</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_ML_ENV_TARBALL</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ALF_SAMPLER_ENV_TARBALL</span></code></p></td>
+<td><p>Optional archive of the Python environment, unpacked once on each node; the role variables
+override it for one role. <code class="docutils literal notranslate"><span class="pre">ALF_ENV_PYTHON</span></code> is its interpreter inside the archive, by default
+<code class="docutils literal notranslate"><span class="pre">bin/python</span></code>. See <a class="reference internal" href="../user_guide/running_at_scale.html"><span class="doc">Running At Scale</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ALF_NODE_LOCAL_CACHES</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_NODE_LOCAL_DIR</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_CUPY_CACHE_DIR</span></code></p></td>
+<td><p>Optional. <code class="docutils literal notranslate"><span class="pre">ALF_NODE_LOCAL_CACHES=1</span></code> moves package caches to node-local storage and turns off
+HDF5 file locking. See <a class="reference internal" href="../user_guide/running_at_scale.html"><span class="doc">Running At Scale</span></a>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>See <a class="reference internal" href="../user_guide/parsl.html"><span class="doc">Parsl And HPC Execution</span></a> for how executors are laid out.</p>
+</section>
+<section id="run-the-example">
+<h2>Run The Example<a class="headerlink" href="#run-the-example" title="Link to this heading"></a></h2>
+<p>From the prepared directory:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json
+</pre></div>
+</div>
+<p>ALF labels all the seeds, then trains the first ensemble. After that, it samples from
+each state, labels the selected frames, and retrains. <code class="docutils literal notranslate"><span class="pre">finite_bootstrap</span></code> is on and
+there are no spare seeds, so if a seed’s label fails, the first ensemble trains on the
+labels that converged. To replace failed labels instead, lower <code class="docutils literal notranslate"><span class="pre">bootstrap_set</span></code> below
+the seed size and set <code class="docutils literal notranslate"><span class="pre">bootstrap_spares</span></code> to the difference; see
+<a class="reference internal" href="../user_guide/configuration.html"><span class="doc">Configuration</span></a>. Look for failed labels in the logs and metadata.</p>
+</section>
+<section id="settings-to-know">
+<h2>Settings To Know<a class="headerlink" href="#settings-to-know" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 66.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p>In this example</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">state_selection</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">batch_cycle</span></code> over states 0-3. Each batch of trajectories stays on one state.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">selection</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cohort_size</span></code> 50 and <code class="docutils literal notranslate"><span class="pre">k</span></code> 500, with a separate cohort for each state. With
+<code class="docutils literal notranslate"><span class="pre">trajectory_policy</span></code> set to <code class="docutils literal notranslate"><span class="pre">continue</span></code>, a trajectory can add several frames.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">topology_check</span></code></p></td>
+<td><p>Ends trajectories that break the keto form’s bonds. See
+<a class="reference internal" href="../user_guide/samplers.html#samplers-runtime-screens"><span class="std std-ref">Runtime Screens</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">max_force_cutoff</span></code></p></td>
+<td><p>16 eV/Angstrom on the unbiased forces of any state.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">screen_audit_dir</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sampling/screen_audit</span></code>. Look here to see which trajectories were rejected.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_offset_eV</span></code></p></td>
+<td><p>-1391.45 eV, subtracted from every state energy in <code class="docutils literal notranslate"><span class="pre">QM_config.json</span></code>. Set it
+for your own molecule.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">batching</span></code></p></td>
+<td><p>QM labels are solved in native batches of 4 and released after 60 seconds if a
+batch hasn’t filled. See <a class="reference internal" href="../user_guide/batching.html"><span class="doc">Batching</span></a>.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="expected-outputs">
+<h2>Expected Outputs<a class="headerlink" href="#expected-outputs" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Path</p></th>
+<th class="head"><p>Purpose</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">status.json</span></code></p></td>
+<td><p>Restart state, including current HDF5 and model ids.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">seeds/</span></code></p></td>
+<td><p>The geometry pool, selected seeds, reference, and seed manifest.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5store/data-*.h5</span></code></p></td>
+<td><p>Labeled batches.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">models/model-*</span></code></p></td>
+<td><p>Trained four-member ensembles.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sampling/screen_audit/</span></code></p></td>
+<td><p>Initial, last valid, and rejected frames from the runtime screens.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The example’s settings are a starting point. A run shows that the workflow operates on
+your machine, not that the trained potential is accurate, so check the model against
+reference data before relying on it.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="surface_training.html" class="btn btn-neutral float-left" title="Train On CO/Cu(111) With UMA Or HIPPYNN" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="cpp_excited_gpu4pyscf.html" class="btn btn-neutral float-right" title="Excited-State Cycloparaphenylene With GPU4PySCF" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

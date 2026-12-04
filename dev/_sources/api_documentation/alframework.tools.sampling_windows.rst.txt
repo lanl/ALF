@@ -1,0 +1,7 @@
+alframework.tools.sampling\_windows module
+==========================================
+
+.. automodule:: alframework.tools.sampling_windows
+   :members:
+   :show-inheritance:
+   :undoc-members:

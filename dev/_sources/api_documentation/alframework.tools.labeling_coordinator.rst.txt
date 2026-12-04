@@ -1,0 +1,7 @@
+alframework.tools.labeling\_coordinator module
+==============================================
+
+.. automodule:: alframework.tools.labeling_coordinator
+   :members:
+   :show-inheritance:
+   :undoc-members:

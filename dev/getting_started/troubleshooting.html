@@ -1,0 +1,322 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Troubleshooting &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Configuration" href="../user_guide/configuration.html" />
+    <link rel="prev" title="Adapting ALF To Your System" href="your_own_system.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Troubleshooting</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#where-to-look">Where To Look</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#configuration">Configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#jobs-and-workers">Jobs And Workers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#labeling">Labeling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#training">Training</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#sampling">Sampling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#restarts">Restarts</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Troubleshooting</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/getting_started/troubleshooting.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="your_own_system.html" class="btn btn-neutral float-left" title="Adapting ALF To Your System" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../user_guide/configuration.html" class="btn btn-neutral float-right" title="Configuration" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="troubleshooting">
+<h1>Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this heading"></a></h1>
+<p>Common problems when setting up and running ALF, grouped by stage. Most of them show up first in
+one of the stage checks, which is why <a class="reference internal" href="your_own_system.html"><span class="doc">Adapting ALF To Your System</span></a> runs those checks one stage at a time.</p>
+<section id="where-to-look">
+<h2>Where To Look<a class="headerlink" href="#where-to-look" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>The coordinator’s output.</strong> Each pass prints every stage’s task counts. A task that fails on a
+worker is counted as failed, and the coordinator prints <code class="docutils literal notranslate"><span class="pre">Task</span> <span class="pre">failed</span></code> with the worker’s
+traceback.</p></li>
+<li><p><strong>The status file.</strong> <code class="docutils literal notranslate"><span class="pre">lifetime_failed_QM_structures</span></code>, <code class="docutils literal notranslate"><span class="pre">lifetime_failed_sampler_tasks</span></code> and the
+other <code class="docutils literal notranslate"><span class="pre">lifetime_failed_*</span></code> counters show which stage is failing. See
+<a class="reference internal" href="../user_guide/monitoring.html"><span class="doc">Monitoring A Run</span></a>.</p></li>
+<li><p><strong>Parsl’s logs</strong>, under <code class="docutils literal notranslate"><span class="pre">runinfo/</span></code> in the run directory, for jobs that don’t start or workers
+that don’t connect.</p></li>
+<li><p><strong>The stage checks</strong>, which run one task in the foreground and stop with its error. See
+<a class="reference internal" href="../user_guide/configuration.html#stage-test-commands"><span class="std std-ref">Stage Test Commands</span></a>.</p></li>
+</ul>
+</section>
+<section id="configuration">
+<h2>Configuration<a class="headerlink" href="#configuration" title="Link to this heading"></a></h2>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">requires</span> <span class="pre">unconfigured</span> <span class="pre">Parsl</span> <span class="pre">executors</span> <span class="pre">[...]</span></code></dt><dd><p>The Parsl configuration has no executor with a label a task needs, such as
+<code class="docutils literal notranslate"><span class="pre">alf_QM_executor</span></code>. Add it, or check that <code class="docutils literal notranslate"><span class="pre">parsl_configuration</span></code> names the configuration you
+edited. See <a class="reference internal" href="../user_guide/parsl.html"><span class="doc">Parsl And HPC Execution</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">master</span> <span class="pre">configuration's</span> <span class="pre">...</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">name</span> <span class="pre">a</span> <span class="pre">file.</span></code></dt><dd><p>A <code class="docutils literal notranslate"><span class="pre">*_config_path</span></code> setting points to a missing file. Relative paths are resolved from
+<code class="docutils literal notranslate"><span class="pre">master_directory</span></code>, which in the examples is the directory you run in; see
+<a class="reference internal" href="../user_guide/configuration.html"><span class="doc">Configuration</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">Required</span> <span class="pre">input</span> <span class="pre">parameter</span> <span class="pre">...</span> <span class="pre">not</span> <span class="pre">defined</span> <span class="pre">in</span> <span class="pre">any</span> <span class="pre">space.</span></code></dt><dd><p>A task needs a setting that none of the configuration files gives. Add it to the stage’s
+configuration file.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">Nothing</span> <span class="pre">in</span> <span class="pre">ALF</span> <span class="pre">or</span> <span class="pre">the</span> <span class="pre">configured</span> <span class="pre">tasks</span> <span class="pre">reads</span> <span class="pre">these</span> <span class="pre">keys</span> <span class="pre">...</span></code></dt><dd><p>A warning from <code class="docutils literal notranslate"><span class="pre">--check_config</span></code>: the setting has no effect, often because of a typo. The
+message suggests the closest known name.</p>
+</dd>
+</dl>
+</section>
+<section id="jobs-and-workers">
+<h2>Jobs And Workers<a class="headerlink" href="#jobs-and-workers" title="Link to this heading"></a></h2>
+<dl class="simple">
+<dt>Jobs never start</dt><dd><p>Check <code class="docutils literal notranslate"><span class="pre">squeue</span></code> for the blocks Parsl submitted and the reason they’re pending. A wrong
+partition, account or <code class="docutils literal notranslate"><span class="pre">#SBATCH</span></code> line is rejected at submission; Parsl’s log under
+<code class="docutils literal notranslate"><span class="pre">runinfo/</span></code> shows the scheduler’s message.</p>
+</dd>
+<dt>Jobs start, but tasks never run</dt><dd><p>The workers can’t start or can’t reach the coordinator. Check that <code class="docutils literal notranslate"><span class="pre">worker_init</span></code> activates an
+environment with ALF installed on the compute nodes, and look at the worker logs under
+<code class="docutils literal notranslate"><span class="pre">runinfo/</span></code>. If the compute nodes reach the login node through a particular network interface,
+set the executor’s address accordingly (see <a class="reference internal" href="../user_guide/parsl.html"><span class="doc">Parsl And HPC Execution</span></a>).</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">Parsl</span> <span class="pre">permanently</span> <span class="pre">stopped</span> <span class="pre">&lt;executor&gt;,</span> <span class="pre">so</span> <span class="pre">ALF</span> <span class="pre">is</span> <span class="pre">stopping.</span></code></dt><dd><p>Parsl gave up on an executor, usually after its jobs failed to start several times. Fix the
+cause that Parsl reports with the message, then restart.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">Another</span> <span class="pre">ALF</span> <span class="pre">coordinator</span> <span class="pre">is</span> <span class="pre">using</span> <span class="pre">this</span> <span class="pre">run:</span> <span class="pre">...</span></code></dt><dd><p>A coordinator, or a stage check, is already running in this directory. The message names the
+process. Stop it, or use another directory.</p>
+</dd>
+</dl>
+</section>
+<section id="labeling">
+<h2>Labeling<a class="headerlink" href="#labeling" title="Link to this heading"></a></h2>
+<dl class="simple">
+<dt>Labels fail</dt><dd><p><code class="docutils literal notranslate"><span class="pre">lifetime_failed_QM_structures</span></code> grows. Run <code class="docutils literal notranslate"><span class="pre">--test_qm</span></code>, which prints the stage where
+labeling failed and the reason. With the ASE calculator task, each structure’s scratch
+directory keeps the program’s input and output for inspection.</p>
+</dd>
+<dt>Many structures fail to converge</dt><dd><p>The starting structures are probably strained, with atoms too close together. Look at them
+with <code class="docutils literal notranslate"><span class="pre">--test_builder</span></code>, then raise the builder’s minimum distance or lower its density before
+changing the QM settings.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">Finite</span> <span class="pre">bootstrap:</span> <span class="pre">no</span> <span class="pre">seed</span> <span class="pre">gave</span> <span class="pre">a</span> <span class="pre">converged</span> <span class="pre">label</span> <span class="pre">...</span></code></dt><dd><p>Every bootstrap structure failed. Fix labeling with <code class="docutils literal notranslate"><span class="pre">--test_qm</span></code> first.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">ORCA</span> <span class="pre">needs</span> <span class="pre">QM_run_command</span> <span class="pre">naming</span> <span class="pre">the</span> <span class="pre">ORCA</span> <span class="pre">executable</span> <span class="pre">or</span> <span class="pre">a</span> <span class="pre">wrapper.</span></code></dt><dd><p>Set <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> in the QM configuration. The command must work on the compute nodes.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">ORCA</span> <span class="pre">and</span> <span class="pre">Q-Chem</span> <span class="pre">tasks</span> <span class="pre">label</span> <span class="pre">nonperiodic</span> <span class="pre">molecules</span> <span class="pre">only.</span></code></dt><dd><p>The builder made periodic structures. Use a nonperiodic builder setting, or a periodic QM code.</p>
+</dd>
+<dt>Energies or forces have the wrong scale</dt><dd><p>Check the multipliers in <code class="docutils literal notranslate"><span class="pre">properties_list</span></code>: ALF’s models and samplers expect eV and eV/Å.
+See <a class="reference internal" href="../user_guide/units.html"><span class="doc">Units And Property Conversion</span></a>.</p>
+</dd>
+</dl>
+</section>
+<section id="training">
+<h2>Training<a class="headerlink" href="#training" title="Link to this heading"></a></h2>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">Bootstrap</span> <span class="pre">network</span> <span class="pre">failed</span> <span class="pre">to</span> <span class="pre">train</span></code></dt><dd><p>The first training failed. The traceback above the message, and the <code class="docutils literal notranslate"><span class="pre">training_log.txt</span></code> files
+in the model directory, give the reason. Run <code class="docutils literal notranslate"><span class="pre">--test_ml</span></code> to retry training on its own.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">possible_species</span> <span class="pre">is</span> <span class="pre">missing</span> <span class="pre">atomic</span> <span class="pre">numbers</span> <span class="pre">present</span> <span class="pre">in</span> <span class="pre">HDF5</span></code></dt><dd><p>The labels contain an element the model doesn’t list. Add its atomic number to
+<code class="docutils literal notranslate"><span class="pre">possible_species</span></code>.</p>
+</dd>
+<dt>Training runs out of memory</dt><dd><p>Lower the batch size or the network size, or train on a GPU with more memory. See
+<a class="reference internal" href="../user_guide/gpu_sizing.html"><span class="doc">Sizing GPU Use</span></a>.</p>
+</dd>
+</dl>
+</section>
+<section id="sampling">
+<h2>Sampling<a class="headerlink" href="#sampling" title="Link to this heading"></a></h2>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">Need</span> <span class="pre">to</span> <span class="pre">train</span> <span class="pre">model</span> <span class="pre">before</span> <span class="pre">testing</span> <span class="pre">sampling</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">--test_sampler</span></code> needs a trained model. Run the bootstrap first.</p>
+</dd>
+<dt>No frames are selected</dt><dd><p>Trajectories finish without passing a cutoff. The models are confident everywhere the sampler
+goes, or the cutoffs are too high. Compare the recorded uncertainty with the cutoffs (see
+<a class="reference internal" href="how_active_learning_works.html"><span class="doc">How Active Learning Works</span></a>), lengthen trajectories with <code class="docutils literal notranslate"><span class="pre">maxt</span></code>, or raise the
+temperature range.</p>
+</dd>
+<dt>Every trajectory is selected at once</dt><dd><p>The cutoffs are low compared with the models’ uncertainty, which is common in the first rounds.
+If it continues after several rounds, raise them.</p>
+</dd>
+<dt>Many trajectories are rejected</dt><dd><p>Atoms came closer than <code class="docutils literal notranslate"><span class="pre">distcut</span></code>, or a runtime screen stopped the trajectory. Lower the
+temperature or the time step, or check the starting structures. See
+<a class="reference internal" href="../user_guide/samplers.html#samplers-runtime-screens"><span class="std std-ref">Runtime Screens</span></a>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">Molecule</span> <span class="pre">contains</span> <span class="pre">elements</span> <span class="pre">absent</span> <span class="pre">from</span> <span class="pre">training</span></code></dt><dd><p>A starting structure has an element the model wasn’t trained on. Add it to the bootstrap.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">Sampling</span> <span class="pre">slabs,</span> <span class="pre">nanotubes,</span> <span class="pre">quantum</span> <span class="pre">dots</span> <span class="pre">or</span> <span class="pre">structures</span> <span class="pre">with</span> <span class="pre">FixAtoms</span> <span class="pre">requires</span> <span class="pre">a</span> <span class="pre">fixed</span> <span class="pre">cell.</span></code></dt><dd><p>Set <code class="docutils literal notranslate"><span class="pre">end_dens</span></code> to <code class="docutils literal notranslate"><span class="pre">null</span></code> in the sampler configuration, so the cell isn’t rescaled.</p>
+</dd>
+</dl>
+</section>
+<section id="restarts">
+<h2>Restarts<a class="headerlink" href="#restarts" title="Link to this heading"></a></h2>
+<dl class="simple">
+<dt>The run restarts from an unexpected point</dt><dd><p>ALF prints each correction it makes to the status file, starting with <code class="docutils literal notranslate"><span class="pre">Restart:</span></code>. To start
+over instead, use a new directory, or archive the status file and the output directories. See
+<a class="reference internal" href="../user_guide/configuration.html#configuration-restarts"><span class="std std-ref">Restarting After A Crash</span></a>.</p>
+</dd>
+</dl>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="your_own_system.html" class="btn btn-neutral float-left" title="Adapting ALF To Your System" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../user_guide/configuration.html" class="btn btn-neutral float-right" title="Configuration" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

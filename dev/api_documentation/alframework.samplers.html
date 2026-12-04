@@ -1,0 +1,460 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.samplers package &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.samplers.engines package" href="alframework.samplers.engines.html" />
+    <link rel="prev" title="alframework.qm_interfaces.teacher_interface module" href="alframework.qm_interfaces.teacher_interface.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5 current"><a class="current reference internal" href="#">alframework.samplers package</a><ul>
+<li class="toctree-l6"><a class="reference internal" href="#subpackages">Subpackages</a><ul>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.engines.html">alframework.samplers.engines package</a></li>
+</ul>
+</li>
+<li class="toctree-l6"><a class="reference internal" href="#submodules">Submodules</a><ul>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html">alframework.samplers.ASE_ensemble_constructor module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.acquisition.html">alframework.samplers.acquisition module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.adaptive_ntk.html">alframework.samplers.adaptive_ntk module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.batched_mlmd.html">alframework.samplers.batched_mlmd module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.local_novelty.html">alframework.samplers.local_novelty module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.mlmd_sampling.html">alframework.samplers.mlmd_sampling module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.reactive_sampler.html">alframework.samplers.reactive_sampler module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.udd_sampling.html">alframework.samplers.udd_sampling module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+      <li class="breadcrumb-item active">alframework.samplers package</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.samplers.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.qm_interfaces.teacher_interface.html" class="btn btn-neutral float-left" title="alframework.qm_interfaces.teacher_interface module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.engines.html" class="btn btn-neutral float-right" title="alframework.samplers.engines package" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.samplers">
+<span id="alframework-samplers-package"></span><h1>alframework.samplers package<a class="headerlink" href="#module-alframework.samplers" title="Link to this heading"></a></h1>
+<p>Sampler tasks.</p>
+<p>The dynamics engines live in <code class="docutils literal notranslate"><span class="pre">engines</span></code>, and helpers shared with other parts of ALF in <code class="docutils literal notranslate"><span class="pre">alframework.tools</span></code>.</p>
+<section id="subpackages">
+<h2>Subpackages<a class="headerlink" href="#subpackages" title="Link to this heading"></a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.engines.html">alframework.samplers.engines package</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.engines.html#submodules">Submodules</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.engines.alchemi.html">alframework.samplers.engines.alchemi module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.alchemi.html#alframework.samplers.engines.alchemi.AlchemiEngine"><code class="docutils literal notranslate"><span class="pre">AlchemiEngine</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.alchemi.html#alframework.samplers.engines.alchemi.AlchemiEngine.engine_name"><code class="docutils literal notranslate"><span class="pre">AlchemiEngine.engine_name</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.alchemi.html#alframework.samplers.engines.alchemi.require_alchemi"><code class="docutils literal notranslate"><span class="pre">require_alchemi()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.engines.ase.html">alframework.samplers.engines.ase module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine"><code class="docutils literal notranslate"><span class="pre">ASEEngine</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.accepts_batched_calculator"><code class="docutils literal notranslate"><span class="pre">ASEEngine.accepts_batched_calculator</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.atoms"><code class="docutils literal notranslate"><span class="pre">ASEEngine.atoms()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.attach_trajectory"><code class="docutils literal notranslate"><span class="pre">ASEEngine.attach_trajectory()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.finish"><code class="docutils literal notranslate"><span class="pre">ASEEngine.finish()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.observe"><code class="docutils literal notranslate"><span class="pre">ASEEngine.observe()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.observe_physical"><code class="docutils literal notranslate"><span class="pre">ASEEngine.observe_physical()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.scale_cell"><code class="docutils literal notranslate"><span class="pre">ASEEngine.scale_cell()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.set_gap_seeking"><code class="docutils literal notranslate"><span class="pre">ASEEngine.set_gap_seeking()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.set_temperature"><code class="docutils literal notranslate"><span class="pre">ASEEngine.set_temperature()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.snapshot"><code class="docutils literal notranslate"><span class="pre">ASEEngine.snapshot()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine.step"><code class="docutils literal notranslate"><span class="pre">ASEEngine.step()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.engines.biases.html">alframework.samplers.engines.biases module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.biases.html#alframework.samplers.engines.biases.calculator_options"><code class="docutils literal notranslate"><span class="pre">calculator_options()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.biases.html#alframework.samplers.engines.biases.udd_coefficients"><code class="docutils literal notranslate"><span class="pre">udd_coefficients()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.biases.html#alframework.samplers.engines.biases.well_atom_energies_forces"><code class="docutils literal notranslate"><span class="pre">well_atom_energies_forces()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.engines.factory.html">alframework.samplers.engines.factory module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.factory.html#alframework.samplers.engines.factory.engine_class"><code class="docutils literal notranslate"><span class="pre">engine_class()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.factory.html#alframework.samplers.engines.factory.make_engine"><code class="docutils literal notranslate"><span class="pre">make_engine()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.engines.lammps.html">alframework.samplers.engines.lammps module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine"><code class="docutils literal notranslate"><span class="pre">LammpsEngine</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.accepts_batched_calculator"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.accepts_batched_calculator</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.atoms"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.atoms()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.attach_directory"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.attach_directory()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.attach_trajectory"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.attach_trajectory()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.close"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.close()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.finish"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.finish()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.load_models"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.load_models()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.observe"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.observe()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.observe_physical"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.observe_physical()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.scale_cell"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.scale_cell()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.set_force_atom_indices"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.set_force_atom_indices()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.set_temperature"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.set_temperature()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.snapshot"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.snapshot()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.step"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.step()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.validate_settings"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.validate_settings()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEngine.worker_module"><code class="docutils literal notranslate"><span class="pre">LammpsEngine.worker_module</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.atom_properties"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.atom_properties</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.commands"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.commands</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.directory"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.directory</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.from_directory"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.from_directory()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.kokkos"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.kokkos</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.members"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.members</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.mliap_member"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.mliap_member</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.n_models"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.n_models</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.observer"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.observer</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.LammpsEnsemble.threads"><code class="docutils literal notranslate"><span class="pre">LammpsEnsemble.threads</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.ase_velocities"><code class="docutils literal notranslate"><span class="pre">ase_velocities()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.lammps_settings"><code class="docutils literal notranslate"><span class="pre">lammps_settings()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.langevin_damping_ps"><code class="docutils literal notranslate"><span class="pre">langevin_damping_ps()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.metal_timestep"><code class="docutils literal notranslate"><span class="pre">metal_timestep()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.lammps.html#alframework.samplers.engines.lammps.metal_velocities"><code class="docutils literal notranslate"><span class="pre">metal_velocities()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.engines.packed.html">alframework.samplers.engines.packed module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.ASECalculatorBatch"><code class="docutils literal notranslate"><span class="pre">ASECalculatorBatch</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.ASECalculatorBatch.evaluate"><code class="docutils literal notranslate"><span class="pre">ASECalculatorBatch.evaluate()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.accepts_batched_calculator"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.accepts_batched_calculator</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.atoms"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.atoms()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.attach_trajectory"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.attach_trajectory()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.engine_name"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.engine_name</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.finish"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.finish()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.observe"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.observe()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.observe_physical"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.observe_physical()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.scale_cell"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.scale_cell()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.set_force_atom_indices"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.set_force_atom_indices()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.set_gap_seeking"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.set_gap_seeking()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.set_temperature"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.set_temperature()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.snapshot"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.snapshot()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.state_class"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.state_class</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.step"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.step()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedMLMDEngine.synchronize"><code class="docutils literal notranslate"><span class="pre">PackedMLMDEngine.synchronize()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState"><code class="docutils literal notranslate"><span class="pre">PackedState</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.atomic_numbers"><code class="docutils literal notranslate"><span class="pre">PackedState.atomic_numbers</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.cell"><code class="docutils literal notranslate"><span class="pre">PackedState.cell</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.energy"><code class="docutils literal notranslate"><span class="pre">PackedState.energy</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.forces"><code class="docutils literal notranslate"><span class="pre">PackedState.forces</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.masses"><code class="docutils literal notranslate"><span class="pre">PackedState.masses</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.momenta"><code class="docutils literal notranslate"><span class="pre">PackedState.momenta</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.pbc"><code class="docutils literal notranslate"><span class="pre">PackedState.pbc</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.positions"><code class="docutils literal notranslate"><span class="pre">PackedState.positions</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.packed.html#alframework.samplers.engines.packed.PackedState.system_idx"><code class="docutils literal notranslate"><span class="pre">PackedState.system_idx</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.engines.torchsim.html">alframework.samplers.engines.torchsim module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.torchsim.html#alframework.samplers.engines.torchsim.TorchSimEngine"><code class="docutils literal notranslate"><span class="pre">TorchSimEngine</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.engines.torchsim.html#alframework.samplers.engines.torchsim.TorchSimEngine.engine_name"><code class="docutils literal notranslate"><span class="pre">TorchSimEngine.engine_name</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.samplers.engines.torchsim.html#alframework.samplers.engines.torchsim.require_torchsim"><code class="docutils literal notranslate"><span class="pre">require_torchsim()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+<section id="submodules">
+<h2>Submodules<a class="headerlink" href="#submodules" title="Link to this heading"></a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html">alframework.samplers.ASE_ensemble_constructor module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html#alframework.samplers.ASE_ensemble_constructor.MLMD_calculator"><code class="docutils literal notranslate"><span class="pre">MLMD_calculator</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html#alframework.samplers.ASE_ensemble_constructor.MLMD_calculator.calculate"><code class="docutils literal notranslate"><span class="pre">MLMD_calculator.calculate()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html#alframework.samplers.ASE_ensemble_constructor.Well_Potential"><code class="docutils literal notranslate"><span class="pre">Well_Potential</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html#alframework.samplers.ASE_ensemble_constructor.Well_Potential.calculate"><code class="docutils literal notranslate"><span class="pre">Well_Potential.calculate()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.acquisition.html">alframework.samplers.acquisition module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.acquisition_settings"><code class="docutils literal notranslate"><span class="pre">acquisition_settings()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.assess_frame"><code class="docutils literal notranslate"><span class="pre">assess_frame()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.candidate_key"><code class="docutils literal notranslate"><span class="pre">candidate_key()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.cohort_selection"><code class="docutils literal notranslate"><span class="pre">cohort_selection()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.custom_terms"><code class="docutils literal notranslate"><span class="pre">custom_terms()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.fps_select"><code class="docutils literal notranslate"><span class="pre">fps_select()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.frame_id"><code class="docutils literal notranslate"><span class="pre">frame_id()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.member_count"><code class="docutils literal notranslate"><span class="pre">member_count()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.ranking_key"><code class="docutils literal notranslate"><span class="pre">ranking_key()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.ranking_score"><code class="docutils literal notranslate"><span class="pre">ranking_score()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.require_members"><code class="docutils literal notranslate"><span class="pre">require_members()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.resolve_force_atom_indices"><code class="docutils literal notranslate"><span class="pre">resolve_force_atom_indices()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.score_term"><code class="docutils literal notranslate"><span class="pre">score_term()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.select_candidates"><code class="docutils literal notranslate"><span class="pre">select_candidates()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.selected_force_diagnostics"><code class="docutils literal notranslate"><span class="pre">selected_force_diagnostics()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.term_signal_and_cutoff"><code class="docutils literal notranslate"><span class="pre">term_signal_and_cutoff()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.top_k"><code class="docutils literal notranslate"><span class="pre">top_k()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.uncertainty_flags"><code class="docutils literal notranslate"><span class="pre">uncertainty_flags()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.used_terms"><code class="docutils literal notranslate"><span class="pre">used_terms()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.uses_spread"><code class="docutils literal notranslate"><span class="pre">uses_spread()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.acquisition.html#alframework.samplers.acquisition.worker_retention_limit"><code class="docutils literal notranslate"><span class="pre">worker_retention_limit()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.adaptive_ntk.html">alframework.samplers.adaptive_ntk module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.adaptive_ntk.html#alframework.samplers.adaptive_ntk.energy_ntk_row"><code class="docutils literal notranslate"><span class="pre">energy_ntk_row()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.adaptive_ntk.html#alframework.samplers.adaptive_ntk.initial_energy_score"><code class="docutils literal notranslate"><span class="pre">initial_energy_score()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.adaptive_ntk.html#alframework.samplers.adaptive_ntk.select_ntk_candidates"><code class="docutils literal notranslate"><span class="pre">select_ntk_candidates()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.batched_mlmd.html">alframework.samplers.batched_mlmd module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.draw_schedule"><code class="docutils literal notranslate"><span class="pre">draw_schedule()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.metadata_settings"><code class="docutils literal notranslate"><span class="pre">metadata_settings()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.mlmd_trajectories_task"><code class="docutils literal notranslate"><span class="pre">mlmd_trajectories_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.returned_metadata"><code class="docutils literal notranslate"><span class="pre">returned_metadata()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.returned_momenta"><code class="docutils literal notranslate"><span class="pre">returned_momenta()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.run_mlmd_trajectories"><code class="docutils literal notranslate"><span class="pre">run_mlmd_trajectories()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.sample_trajectories"><code class="docutils literal notranslate"><span class="pre">sample_trajectories()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.task_meta_dir"><code class="docutils literal notranslate"><span class="pre">task_meta_dir()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.trajectory_rng"><code class="docutils literal notranslate"><span class="pre">trajectory_rng()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.trajectory_seed"><code class="docutils literal notranslate"><span class="pre">trajectory_seed()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.batched_mlmd.html#alframework.samplers.batched_mlmd.worker_ensemble"><code class="docutils literal notranslate"><span class="pre">worker_ensemble()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.local_novelty.html">alframework.samplers.local_novelty module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalEnvironmentNovelty"><code class="docutils literal notranslate"><span class="pre">LocalEnvironmentNovelty</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalEnvironmentNovelty.score_atoms"><code class="docutils literal notranslate"><span class="pre">LocalEnvironmentNovelty.score_atoms()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalEnvironmentNovelty.score_batch"><code class="docutils literal notranslate"><span class="pre">LocalEnvironmentNovelty.score_batch()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalNoveltyCalculator"><code class="docutils literal notranslate"><span class="pre">LocalNoveltyCalculator</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalNoveltyCalculator.calculate"><code class="docutils literal notranslate"><span class="pre">LocalNoveltyCalculator.calculate()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalNoveltyEvaluator"><code class="docutils literal notranslate"><span class="pre">LocalNoveltyEvaluator</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalNoveltyEvaluator.last_atomic_uncertainty"><code class="docutils literal notranslate"><span class="pre">LocalNoveltyEvaluator.last_atomic_uncertainty</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalNoveltyEvaluator.last_uncertainty"><code class="docutils literal notranslate"><span class="pre">LocalNoveltyEvaluator.last_uncertainty</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalNoveltyEvaluator.n_models"><code class="docutils literal notranslate"><span class="pre">LocalNoveltyEvaluator.n_models</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.LocalNoveltyEvaluator.observe_uncertainty_batch"><code class="docutils literal notranslate"><span class="pre">LocalNoveltyEvaluator.observe_uncertainty_batch()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.local_novelty.html#alframework.samplers.local_novelty.load_local_novelty_batched"><code class="docutils literal notranslate"><span class="pre">load_local_novelty_batched()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.mlmd_sampling.html">alframework.samplers.mlmd_sampling module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.mlmd_sampling.html#alframework.samplers.mlmd_sampling.mlmd_sampling"><code class="docutils literal notranslate"><span class="pre">mlmd_sampling()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.mlmd_sampling.html#alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task"><code class="docutils literal notranslate"><span class="pre">simple_mlmd_sampling_task()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.reactive_sampler.html">alframework.samplers.reactive_sampler module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.reactive_sampler.html#alframework.samplers.reactive_sampler.dimer_sampler"><code class="docutils literal notranslate"><span class="pre">dimer_sampler()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.reactive_sampler.html#alframework.samplers.reactive_sampler.neb_sampler"><code class="docutils literal notranslate"><span class="pre">neb_sampler()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.reactive_sampler.html#alframework.samplers.reactive_sampler.reactive_sampling"><code class="docutils literal notranslate"><span class="pre">reactive_sampling()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.samplers.udd_sampling.html">alframework.samplers.udd_sampling module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.samplers.udd_sampling.html#alframework.samplers.udd_sampling.simple_udd_sampling_task"><code class="docutils literal notranslate"><span class="pre">simple_udd_sampling_task()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.qm_interfaces.teacher_interface.html" class="btn btn-neutral float-left" title="alframework.qm_interfaces.teacher_interface module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.engines.html" class="btn btn-neutral float-right" title="alframework.samplers.engines package" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

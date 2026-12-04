@@ -23,7 +23,8 @@ from torch.func import functional_call
 from hippynn import custom_kernels
 from hippynn.graphs import inputs as hippynn_inputs
 
-from alframework.ml_interfaces.ntk.adapter import NTKAdapter, resolve_device_dtype, select_parameters
+from alframework.ml_interfaces.ntk.adapter import (NTKAdapter, resolve_device_dtype, select_parameters,
+                                                  update_state_digest)
 from alframework.ml_interfaces.ntk.estimator import (GroundStateNTKPackedEvaluator, NTKASECalculator,
                                                      NTKEstimator, NTKPackedEvaluator,
                                                      read_basis_metadata)
@@ -74,10 +75,7 @@ def _graph_digest(graph):
         digest.update(repr((name, type(module).__module__, type(module).__qualname__)).encode())
     for name, parameter in graph.named_parameters():
         digest.update(repr((name, parameter.requires_grad)).encode())
-    for name, value in graph.state_dict().items():
-        array = value.detach().cpu().contiguous().numpy()
-        digest.update(repr((name, array.shape, array.dtype.str)).encode())
-        digest.update(array.tobytes())
+    update_state_digest(digest, graph.state_dict())
     return digest.hexdigest()
 
 

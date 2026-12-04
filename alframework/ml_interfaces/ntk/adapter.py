@@ -149,6 +149,38 @@ class NTKAdapter:
         return torch.stack(energies, dim=1), torch.cat(forces, dim=1)
 
 
+def update_state_digest(digest, state):
+    """Add a module's ``state_dict`` to ``digest``, a ``hashlib`` hash.
+
+    Tensors add their name, shape, dtype and bytes. Other entries, such as the extra state a module returns from
+    ``get_extra_state`` (HIPPYNN's vector and quadratic interaction layers keep ``cusp_reg`` there), add their name and
+    a canonical form of their value, so that they still change the digest.
+    """
+    for name, value in state.items():
+        if torch.is_tensor(value):
+            array = value.detach().cpu().contiguous().numpy()
+            digest.update(repr((name, array.shape, array.dtype.str)).encode())
+            digest.update(array.tobytes())
+        else:
+            digest.update(repr((name, _canonical_state(value, name))).encode())
+
+
+def _canonical_state(value, name):
+    """A deterministic form of a non-tensor state entry, or a TypeError for one without such a form."""
+    if value is None or isinstance(value, (bool, int, float, str, bytes)):
+        return value
+    if torch.is_tensor(value) or isinstance(value, np.ndarray):
+        array = value.detach().cpu().numpy() if torch.is_tensor(value) else value
+        return ('array', array.shape, array.dtype.str, np.ascontiguousarray(array).tobytes())
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, dict):
+        return ('dict', tuple(sorted((repr(key), _canonical_state(item, name)) for key, item in value.items())))
+    if isinstance(value, (list, tuple)):
+        return (type(value).__name__, tuple(_canonical_state(item, name) for item in value))
+    raise TypeError(f'Cannot hash state entry {name!r} of type {type(value).__name__} for the NTK digest.')
+
+
 def select_parameters(module, selection="trainable"):
     """Choose the parameters the NTK posterior covers, and set ``requires_grad`` to match.
 

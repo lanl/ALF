@@ -411,9 +411,48 @@ def periodic_graph():
         return GraphModule((species, positions, cell), (energy,)).double().eval()
 
 
-@pytest.fixture(params=["Hipnn", "HipHopnn"])
+# HipnnVec and HipnnQuad keep extra state (cusp_reg) in their state_dict, beside the tensors.
+@pytest.fixture(params=["Hipnn", "HipnnVec", "HipnnQuad", "HipHopnn"])
 def graph(request, hippynn_ntk):
     return molecular_graph(request.param)
+
+
+def test_hippynn_ntk_digest_includes_extra_state(hippynn_ntk, graph):
+    before = hippynn_ntk._graph_digest(graph)
+    assert hippynn_ntk._graph_digest(copy.deepcopy(graph)) == before
+    layers = [module for module in graph.modules() if hasattr(module, "get_extra_state")
+              and type(module).get_extra_state is not torch.nn.Module.get_extra_state]
+    for layer in layers:
+        layer.set_extra_state({key: float(value) + 0.5 for key, value in layer.get_extra_state().items()})
+    if layers:
+        assert hippynn_ntk._graph_digest(graph) != before
+
+
+def test_ntk_state_digest_keeps_tensor_hashes_and_refuses_unhashable_entries():
+    import hashlib
+
+    from alframework.ml_interfaces.ntk.adapter import update_state_digest
+
+    state = {"weight": torch.arange(6.0).reshape(2, 3), "count": torch.tensor([3])}
+    # Tensors hash as before, so saved NTK bases of models without extra state still match.
+    expected = hashlib.sha256()
+    for name, value in state.items():
+        array = value.numpy()
+        expected.update(repr((name, array.shape, array.dtype.str)).encode())
+        expected.update(array.tobytes())
+    digest = hashlib.sha256()
+    update_state_digest(digest, state)
+    assert digest.hexdigest() == expected.hexdigest()
+
+    def hashed(extra):
+        digest = hashlib.sha256()
+        update_state_digest(digest, {**state, "layer._extra_state": extra})
+        return digest.hexdigest()
+
+    assert hashed({"cusp_reg": 0.5, "b": 1}) == hashed({"b": 1, "cusp_reg": 0.5})
+    assert hashed({"cusp_reg": 0.5}) != hashed({"cusp_reg": 0.25}) != expected.hexdigest()
+    with pytest.raises(TypeError, match="layer._extra_state"):
+        hashed({"cusp_reg": object()})
 
 
 @pytest.fixture

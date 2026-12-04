@@ -1111,7 +1111,24 @@ def train_HIPPYNN_ensemble_task(ML_config,h5_dir,model_path,current_training_id,
 
 
 
-def HIPNN_ASE_calculator(HIPNN_model_directory,energy_key='energy',device="cuda:0"):
+def trained_energy_key(model):
+    """The db_name of a member's system energy, as ALF's trainer named it.
+
+    The trainer names the energy by ``energy_key`` (``"energy"`` by default) and adds ``<energy_key>peratom``, so a
+    member trained with another key has exactly one output with that per-atom sibling.
+    """
+    names = [node.db_name for node in model.nodes_to_compute if node.db_name]
+    if 'energy' in names:
+        return 'energy'
+    candidates = sorted({name for name in names if f'{name}peratom' in names})
+    if len(candidates) != 1:
+        raise ValueError(f"Can't tell which output of this HIPPYNN model is its energy (outputs: {names}); "
+                         f"pass energy_key.")
+    return candidates[0]
+
+
+def HIPNN_ASE_calculator(HIPNN_model_directory,energy_key=None,device="cuda:0"):
+    """HIPPYNN's ASE calculator for one member. ``energy_key`` defaults to the key the member was trained with."""
     from alframework.ml_interfaces.hippynn.compat import checkpoints
     load_checkpoint = checkpoints().load_checkpoint
     from hippynn.interfaces.ase_interface import HippynnCalculator
@@ -1121,7 +1138,7 @@ def HIPNN_ASE_calculator(HIPNN_model_directory,energy_key='energy',device="cuda:
                              os.path.join(member_directory, 'best_checkpoint.pt'), map_location="cpu")
 
     model = bundle["training_modules"].model
-    energy_node = node_from_name(model, energy_key)
+    energy_node = node_from_name(model, energy_key or trained_energy_key(model))
     calc = HippynnCalculator(energy_node, en_unit=units.eV)
     calc.to(torch.float32)
     calc.to(torch.device(device))
@@ -1163,7 +1180,7 @@ def HIPNN_ASE_load_ensemble(HIPNN_ensemble_directory,device="cuda:0"):
 # memory for batches than the pytorch kernels).
 # ---------------------------------------------------------------------------------------------
 
-def load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key="energy", force_key="forces",
+def load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key=None, force_key="forces",
                                   hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="ase"):
     """Load a HIPPYNN ensemble for batched evaluation (``batched_calculator`` loader).
 
@@ -1174,6 +1191,9 @@ def load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key="
     on the CPU, or TorchSim's ``"torch_linked_cell"`` or ``"torch_n2"`` on the device, ``"alchemiops"`` on NVIDIA
     GPUs, or ``"auto"`` for the fastest on-device one installed. Every one finds the same pairs. ASE avoids a
     Vesin thread-pool teardown/fork interaction seen with a site's XALT exit hook on an HPC system.
+
+    ``energy_key`` defaults to the key each member was trained with. Forces come from the output named
+    ``force_key``, or, for a member without one, from the gradient of its energy.
     """
     return HippynnBatchedEnsemble(model_directory, device=device, energy_key=energy_key, force_key=force_key,
                                   hippynn_kernel=hippynn_kernel, pair_skin=pair_skin, neighbor_backend=neighbor_backend)
@@ -1195,6 +1215,18 @@ def _target(model, key):
     if len(matches) != 1:
         raise ValueError(f"HIPPYNN checkpoint must have exactly one output with db_name {key!r}.")
     return matches[0]
+
+
+def _forces(model, energy, key):
+    """The member's force output named ``key``, or the negative gradient of ``energy`` if it has none."""
+    if any(node.db_name == key for node in model.nodes_to_compute):
+        return _target(model, key)
+    from hippynn.graphs import find_unique_relative
+    from hippynn.graphs.nodes import physics
+    from hippynn.graphs.nodes.inputs import PositionsNode
+
+    positions = find_unique_relative(energy, PositionsNode)
+    return physics.GradientNode("alf_forces", (energy, positions), sign=-1)
 
 
 # Graph inputs that carry externally found pairs, by name.
@@ -1242,7 +1274,8 @@ def _member_graph(model, energy_key, force_key, periodic):
     from hippynn.graphs.nodes.pairs import PairFilter
     from hippynn.graphs.nodes.tags import AtomIndexer, PairIndexer
 
-    outputs = [_target(model, energy_key), _target(model, force_key)]
+    energy = _target(model, energy_key or trained_energy_key(model))
+    outputs = [energy, _forces(model, energy, force_key)]
     trained_cell = any(isinstance(node, CellNode) for node in model.input_nodes)
     if trained_cell and not periodic:
         raise ValueError("This HIPPYNN checkpoint was trained with a cell and requires fully periodic systems.")
@@ -1329,7 +1362,7 @@ class HippynnBatchedEnsemble:
     neighbors are built once per batch rebuild and shared by all members (see ``VerletPairs``).
     """
 
-    def __init__(self, model_directory, device="cuda:0", energy_key="energy", force_key="forces",
+    def __init__(self, model_directory, device="cuda:0", energy_key=None, force_key="forces",
                  hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="ase", *, _member=None):
         import torch
         import hippynn

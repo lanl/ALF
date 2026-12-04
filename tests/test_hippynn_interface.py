@@ -158,6 +158,35 @@ def test_ground_state_training_reads_any_energy_key(tmp_path):
     member = train_tiny_member(tmp_path, energy_key="total_energy", epochs=1)
     assert "Training complete" in (member / "training_log.txt").read_text()
 
+    # The samplers' loaders find the energy by the key the member was trained with.
+    import torch
+    from ase.build import molecule
+
+    water = molecule("H2O")
+    [calculator] = ml.HIPNN_ASE_load_ensemble(str(tmp_path), device="cpu")
+    water.calc = calculator
+    inputs = (torch.as_tensor(water.numbers), torch.as_tensor(water.positions, dtype=torch.float32), torch.zeros(1, 3, 3),
+              torch.zeros(3, dtype=torch.bool), [len(water)])
+    batched = ml.load_hippynn_batched_ensemble(str(tmp_path), device="cpu")
+    energies, forces = batched.evaluate(*inputs)
+    assert float(energies[0, 0]) == pytest.approx(water.get_potential_energy(), abs=1e-4)
+    np.testing.assert_allclose(forces[0].numpy(), water.get_forces(), atol=1e-4)
+    # A member without the named force output gets the gradient of its energy.
+    _, gradient = ml.load_hippynn_batched_ensemble(str(tmp_path), device="cpu", force_key="no_forces").evaluate(*inputs)
+    np.testing.assert_allclose(gradient.numpy(), forces.numpy(), atol=1e-5)
+
+
+def test_trained_energy_key_refuses_a_model_it_cant_read():
+
+    def model(*names):
+        return SimpleNamespace(nodes_to_compute=[SimpleNamespace(db_name=name) for name in names])
+
+    assert ml.trained_energy_key(model("energy", "energyperatom", "forces")) == "energy"
+    assert ml.trained_energy_key(model("E", "Eperatom", "forces")) == "E"
+    for unreadable in (model("forces"), model("a", "aperatom", "b", "bperatom")):
+        with pytest.raises(ValueError, match="Can't tell which output"):
+            ml.trained_energy_key(unreadable)
+
 
 def test_ground_state_training_refuses_an_unknown_hipnn_order(tmp_path):
     pytest.importorskip("hippynn")

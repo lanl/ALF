@@ -158,6 +158,30 @@ Other backends are installed separately:
   matching that runtime such as ``cutensor-cu13``, with the wheel's ``cutensor/lib``
   directory on the worker's ``LD_LIBRARY_PATH``. Without it, GPU4PySCF falls back to
   CuPy contractions, which use much more GPU memory.
+* **LAMMPS:** the ``lammps`` dynamics engine needs LAMMPS's Python module, built as a shared library
+  with the ``ML-IAP``, ``ML-SNAP`` and ``PYTHON`` packages and Python ML-IAP, against the Python that the
+  sampler workers use, and the model package's ML-IAP interface: HIPPYNN's ``MLIAPInterface`` or MACE's
+  ``LAMMPS_MLIAP_MACE``. On Linux, the conda-forge ``lammps`` package includes Python ML-IAP for the CPU.
+  To build LAMMPS from source in the active environment:
+
+  .. code-block:: bash
+
+     python -m pip install cython numpy setuptools
+     cmake -S lammps/cmake -B lammps-build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+         -DBUILD_MPI=OFF -DPKG_ML-IAP=ON -DPKG_ML-SNAP=ON -DPKG_PYTHON=ON -DMLIAP_ENABLE_PYTHON=ON \
+         -DPython_EXECUTABLE="$(command -v python)"
+     cmake --build lammps-build --parallel
+     cmake --build lammps-build --target install-python
+
+  For the methods of :ref:`samplers-lammps`, add the packages they come from, such as
+  ``-DPKG_COLVARS=ON`` for ``fix colvars`` or ``-DPKG_PLUMED=ON -DDOWNLOAD_PLUMED=ON`` for ``fix plumed``;
+  conda-forge's package includes both. ALF runs LAMMPS on one process per trajectory, so MPI is optional.
+  KOKKOS (``-DPKG_KOKKOS=ON``) is needed on GPUs, and on the CPU for MACE models with more than one
+  interaction layer. KOKKOS's back end is chosen at build time: for the CPU, add
+  ``-DPKG_KOKKOS=ON -DKokkos_ENABLE_OPENMP=ON`` (or ``-DKokkos_ENABLE_SERIAL=ON``) to a separate
+  build. For NVIDIA GPUs, also install CuPy
+  for your CUDA version, and add ``-DPKG_KOKKOS=ON -DKokkos_ENABLE_CUDA=ON`` and the KOKKOS
+  architecture flag of your GPU, such as ``-DKokkos_ARCH_AMPERE80=ON``.
 * **ORCA, VASP, and Q-Chem:** install the executables yourself. These and other
   ASE-supported QM engines can also require environment variables,
   pseudopotential paths, and license or module setup.

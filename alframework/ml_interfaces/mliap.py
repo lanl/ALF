@@ -1,0 +1,213 @@
+"""Ensembles of LAMMPS ML-IAP Unified models.
+
+LAMMPS's ``pair_style mliap unified`` runs one Python model, an ``MLIAPUnified`` object, which reads the neighbor
+pairs from LAMMPS's ``MLIAPData`` and writes back atom energies, the total energy and pair forces. Model packages
+provide such objects, for example HIPPYNN's ``MLIAPInterface`` and MACE's ``LAMMPS_MLIAP_MACE``.
+
+:class:`MLIAPEnsemble` is an ``MLIAPUnified`` object over several of them. Each member computes on a stand-in for the
+LAMMPS data that passes on what it reads, including KOKKOS ghost exchanges, and keeps what it writes. The ensemble
+then writes the member mean to LAMMPS, so LAMMPS propagates the ensemble's mean energy and forces. It also keeps
+per-atom outputs: ``atom_energy_std``, the spread of the members' atom energies, for any members, and the mean and
+spread (``<name>_std``) of any per-atom values the members report in their ``atom_property_values``.
+"""
+
+import numpy as np
+
+try:
+    from lammps.mliap.mliap_unified_abc import MLIAPUnified
+except (ImportError, OSError):  # Without LAMMPS's Python ML-IAP the class still imports, e.g. for documentation.
+    MLIAPUnified = object
+
+PAIR_FORCE_WRITERS = ('update_pair_forces', 'update_pair_forces_cpu', 'update_pair_forces_gpu')
+
+
+def uses_kokkos(data):
+    """Whether ``data`` comes from LAMMPS's KOKKOS ML-IAP coupling, as the model packages tell."""
+    return 'kokkos' in type(data).__module__.lower()
+
+
+class _MemberWrites:
+    """A stand-in for LAMMPS's ``MLIAPData``: reads go to the real data, writes are kept."""
+
+    def __init__(self, data):
+        object.__setattr__(self, '_data', data)
+        object.__setattr__(self, 'written', {})
+
+    def __getattr__(self, name):
+        if name == 'eatoms':
+            # The KOKKOS couplings write atom energies through a tensor view of eatoms.
+            import torch
+            buffer = torch.zeros_like(torch.as_tensor(self._data.eatoms))
+            self.written['eatoms'] = buffer
+            return buffer
+        return getattr(self._data, name)
+
+    def __setattr__(self, name, value):
+        if name in ('eatoms', 'energy'):
+            self.written[name] = value
+        else:
+            setattr(self._data, name, value)
+
+    def _pair_forces(self, method, fij):
+        self.written['pair_forces'] = (method, fij)
+
+
+_STAND_IN_CLASSES = {}
+
+
+def _stand_in(data):
+    """A stand-in for ``data`` whose class has the same module and pair-force methods, so that the members detect
+    the KOKKOS coupling and choose their write path as they would with ``data`` itself."""
+    kind = type(data)
+    if kind not in _STAND_IN_CLASSES:
+        methods = {name: (lambda self, fij, _name=name: self._pair_forces(_name, fij))
+                   for name in PAIR_FORCE_WRITERS if hasattr(data, name)}
+        stand_in = type('MLIAPDataStandIn', (_MemberWrites,), methods)
+        stand_in.__module__ = kind.__module__
+        _STAND_IN_CLASSES[kind] = stand_in
+    return _STAND_IN_CLASSES[kind](data)
+
+
+def _pair_force_sum(shape, pair_i, pair_j, fij):
+    """The per-atom forces from pair forces, as LAMMPS applies them: ``+fij`` on i, ``-fij`` on j."""
+    forces = np.zeros(shape)
+    np.add.at(forces, pair_i, fij)
+    np.add.at(forces, pair_j, -fij)
+    return forces
+
+
+def _apply_pair_forces(data, fij, applies_ghost_pairs):
+    """Write pair forces through LAMMPS's CPU ``update_pair_forces``, including pairs centered on ghost atoms.
+
+    With ghost neighbors (``EXISTS 1``), the pairs include ghost atoms' own neighbors, so that models with several
+    message-passing layers can compute the features of ghost atoms; the local energy then depends on those pairs too.
+    Whether LAMMPS applies them depends on its version: releases from November 2023 do, and since July 2026
+    (22Jul2025 update 5 and 30Sep2026) LAMMPS skips them again. So the first call that has such pairs compares LAMMPS's
+    change to the forces against both, and ALF adds them only if LAMMPS skipped them. With ``newton on``, LAMMPS sums
+    forces on ghost atoms into their owners, and its global virial (F dot r) includes them.
+
+    Args:
+        applies_ghost_pairs: What an earlier call found (True or False), or None if it hasn't been seen yet.
+
+    Returns:
+        The updated ``applies_ghost_pairs``.
+    """
+    pair_i = getattr(data, 'pair_i', None)
+    ghost = None if pair_i is None or len(pair_i) == 0 else np.asarray(pair_i) >= data.nlocal
+    if ghost is None or not ghost.any():
+        data.update_pair_forces(fij)
+        return applies_ghost_pairs
+    pair_i, pair_j = np.asarray(pair_i), np.asarray(data.pair_j)
+    shape = np.shape(data.f)
+    ghost_forces = _pair_force_sum(shape, pair_i[ghost], pair_j[ghost], fij[ghost])
+    if applies_ghost_pairs is None:
+        before = np.array(data.f, copy=True)
+        data.update_pair_forces(fij)
+        change = np.asarray(data.f) - before
+        local_forces = _pair_force_sum(shape, pair_i[~ghost], pair_j[~ghost], fij[~ghost])
+        tolerance = 1e-9 * max(1.0, float(np.abs(fij).max()))
+        if np.abs(ghost_forces).max() > 100 * tolerance:  # Otherwise both agree; decide on a later call.
+            if np.allclose(change, local_forces, rtol=0, atol=tolerance):
+                applies_ghost_pairs = False
+            elif np.allclose(change, local_forces + ghost_forces, rtol=0, atol=tolerance):
+                applies_ghost_pairs = True
+            else:
+                raise RuntimeError("LAMMPS's update_pair_forces changed the forces in an unexpected way.")
+    else:
+        data.update_pair_forces(fij)
+    if applies_ghost_pairs is False:
+        forces = data.f
+        forces += ghost_forces
+    return applies_ghost_pairs
+
+
+def _tensor(value):
+    import torch
+    return torch.as_tensor(np.asarray(value) if not isinstance(value, torch.Tensor) else value).detach().double()
+
+
+class MLIAPEnsemble(MLIAPUnified):
+    """An ``MLIAPUnified`` object that gives LAMMPS the mean of several members.
+
+    Members must have the same ``element_types`` and ``rcutfac``. ``atom_property_values`` and
+    ``atom_property_callback(values, data)`` work as in HIPPYNN's ``MLIAPInterface``.
+    """
+
+    def __init__(self, members):
+        super().__init__()
+        members = list(members)
+        if not members:
+            raise ValueError('An ML-IAP ensemble needs at least one member.')
+        elements = [list(member.element_types) for member in members]
+        cutoffs = [float(member.rcutfac) for member in members]
+        if any(types != elements[0] for types in elements):
+            raise ValueError(f'ML-IAP members have different element_types: {elements}.')
+        if any(cutoff != cutoffs[0] for cutoff in cutoffs):
+            raise ValueError(f'ML-IAP members have different cutoffs (rcutfac): {cutoffs}.')
+        self.members = members
+        self.element_types = elements[0]
+        self.rcutfac = cutoffs[0]
+        self.ndescriptors = 1
+        self.nparams = sum(int(getattr(member, 'nparams', 0)) for member in members)
+        self.atom_property_values = {}
+        self.atom_property_callback = None
+        self._applies_ghost_pairs = None  # Whether LAMMPS's CPU update_pair_forces applies ghost-centered pairs.
+
+    @property
+    def ghost_neighbor_cutoff(self):
+        """The halo that ghost atoms need when LAMMPS finds their neighbors, or None if a member doesn't say."""
+        cutoffs = [getattr(member, 'ghost_neighbor_cutoff', None) for member in self.members]
+        return None if None in cutoffs else max(float(cutoff) for cutoff in cutoffs)
+
+    def compute_descriptors(self, data):
+        pass
+
+    def compute_gradients(self, data):
+        pass
+
+    def compute_forces(self, data):
+        import torch
+
+        writes = []
+        for member in self.members:
+            stand_in = _stand_in(data)
+            member.compute_forces(stand_in)
+            writes.append(stand_in.written)
+        if not any(writes):  # No local atoms: the members wrote nothing.
+            return
+        energy = float(np.mean([float(written['energy']) for written in writes]))
+        atom_energies = torch.stack([_tensor(written['eatoms']).reshape(-1) for written in writes])
+        kokkos = uses_kokkos(data)
+        if kokkos:
+            torch.as_tensor(data.eatoms).copy_(atom_energies.mean(0))
+        else:
+            data.eatoms = np.ascontiguousarray(atom_energies.mean(0).cpu().numpy())
+        data.energy = energy
+        pair_forces = [written.get('pair_forces') for written in writes]
+        if pair_forces[0] is not None:
+            method = pair_forces[0][0]
+            mean = torch.stack([_tensor(fij) for _, fij in pair_forces]).mean(0)
+            if method == 'update_pair_forces':
+                fij = np.ascontiguousarray(mean.cpu().numpy())
+                self._applies_ghost_pairs = _apply_pair_forces(data, fij, self._applies_ghost_pairs)
+            else:
+                getattr(data, method)(mean.to(torch.as_tensor(pair_forces[0][1]).device))
+        self._keep_atom_properties(atom_energies, data)
+
+    def _keep_atom_properties(self, atom_energies, data):
+        import torch
+
+        values = {'atom_energy_std': atom_energies.std(0, unbiased=False)}
+        reported = [getattr(member, 'atom_property_values', None) or {} for member in self.members]
+        for name in reported[0]:
+            columns = []
+            for member in reported:
+                value = _tensor(member[name])
+                # Flatten only the channel dimensions, including when there are zero local atoms.
+                columns.append(value[:, None] if value.ndim == 1 else value.flatten(start_dim=1))
+            stacked = torch.stack(columns)
+            values[name] = stacked.mean(0)
+            values[f'{name}_std'] = stacked.std(0, unbiased=False)
+        self.atom_property_values = values
+        if self.atom_property_callback is not None:
+            self.atom_property_callback(values, data)

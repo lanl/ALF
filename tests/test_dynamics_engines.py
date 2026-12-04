@@ -1,11 +1,13 @@
-"""Packed dynamics engines: TorchSim and ALCHEMI.
+"""Dynamics engines: the packed TorchSim and ALCHEMI engines, and LAMMPS.
 
-Each test runs once per engine, shown in its test ID, and skips engines that aren't installed.
-Physics is checked against ASE and MLMD_calculator. The whole file needs torch. Set
-ALF_TEST_ENGINE_DEVICE to run on a GPU.
+Each packed-engine test runs once per engine, shown in its test ID, and skips engines that aren't
+installed. Physics is checked against ASE and MLMD_calculator. The LAMMPS tests need LAMMPS with
+Python ML-IAP and a HIPPYNN with MLIAPEnsembleInterface, and skip without them. The whole file needs
+torch. Set ALF_TEST_ENGINE_DEVICE to run on a GPU.
 """
 
 import copy
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -26,7 +28,8 @@ from alframework.ml_interfaces.hippynn.interface import HIPNN_ASE_load_ensemble,
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator  # noqa: E402
 from alframework.samplers.batched_mlmd import sample_trajectories  # noqa: E402
 from alframework.tools.molecules import MoleculesObject  # noqa: E402
-from tests.helpers.engines import DEVICE, Tether, engine_class, without_net_force  # noqa: E402
+from tests.helpers.engines import (  # noqa: E402
+    DEVICE, Tether, engine_class, require_lammps, require_lammps_kokkos_cpu, without_net_force)
 from tests.helpers.fakes import (
     QuadraticStateEnsemble,
     QuadraticStateMember,
@@ -889,3 +892,488 @@ def test_a_scaled_system_that_turns_non_finite_fails_alone(engine_name):
     engine.observe(1)
     failures = engine.step([0, 1], 1)
     assert set(failures) == {0} and isinstance(failures[0], FloatingPointError)
+
+
+def _lammps_water(periodic):
+    # Oxygen first, unlike the members' possible_species, and in a periodic cell one O-H pair across the boundary.
+    return Atoms("OH2", positions=[[0.25, 0, 0], [7.30 if periodic else 1.20, 0, 0], [0.25, 0.96, 0]],
+                 cell=[8, 8, 8], pbc=periodic)
+
+
+def _worker_settings(**settings):
+    from alframework.samplers.engines.lammps import DEFAULT_MLIAP_MEMBER, DEFAULT_OBSERVER
+
+    defaults = dict(dt=0.5, temperature=0.0, seed=4321, friction=0.0, gpu=DEVICE != "cpu", kokkos=DEVICE != "cpu",
+                    run_dir=".", trajectory_dir=".", commands=[], atom_properties=[],
+                    mliap_member=DEFAULT_MLIAP_MEMBER, observer=dict(DEFAULT_OBSERVER))
+    return dict(defaults, **settings)
+
+
+@pytest.fixture(scope="module")
+def lammps_library():
+    """The LAMMPS libraries this module ran in-process. KOKKOS and MPI are finalized once, after the last test:
+    they can't start again in the same process. ``lammps.finalize()`` would also end the Python interpreter."""
+    require_lammps()
+    libraries = []
+    yield libraries
+    if libraries:
+        libraries[-1].lammps_kokkos_finalize()
+        libraries[-1].lammps_mpi_finalize()
+
+
+@pytest.mark.parametrize("periodic", [False, True], ids=["molecular", "periodic"])
+def test_lammps_mean_matches_hippynn_ase_ensemble(periodic, lammps_library, request):
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    ensemble = request.getfixturevalue("trained_periodic_ensemble" if periodic else "trained_ensemble")
+    atoms = _lammps_water(periodic)
+    worker = Worker()
+    try:
+        worker.initialize(atoms, LammpsEnsemble.from_directory(ensemble).members, _worker_settings())
+        reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(ensemble), device=DEVICE)).predict([atoms])
+        assert worker.lmp.get_thermo("pe") == pytest.approx(reference["energies"].mean(), abs=1e-4)
+        np.testing.assert_allclose(worker._gather("f"), reference["forces"][0].mean(axis=0), atol=1e-4)
+        positions, velocities = worker.advance(2)
+        assert np.isfinite(positions).all() and np.isfinite(velocities).all()
+    finally:
+        if worker.lmp is not None:
+            worker.lmp.close()
+            lammps_library.append(worker.lmp.lib)
+
+
+@pytest.mark.slow
+def test_lammps_meets_the_engine_contract(trained_ensemble):
+    from alframework.samplers.engines.lammps import LammpsEngine
+    from alframework.testing import check_engine
+
+    require_lammps()
+    built = check_engine("lammps", [_lammps_water(False)], LammpsEngine.load_models(trained_ensemble, "cpu"), steps=3)
+    assert built._process is None, "finish ends the LAMMPS child process"
+
+
+@pytest.mark.slow
+def test_lammps_sampled_frame_reaches_the_labeler(trained_ensemble, monkeypatch, tmp_path):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    from parsl.app.errors import RemoteExceptionWrapper
+
+    from alframework.samplers.batched_mlmd import mlmd_trajectories_task
+    from alframework.tools.sampled_frames import label_sampled_frames
+
+    require_lammps()
+    config = dict(driver={"engine": "lammps"}, device=DEVICE, dt=0.1, maxt=0.0002, Ncheck=1, Escut=1.0, Fscut=1.0,
+                  distcut=0.5, min_time=0.0, random_seed=42, srt_temp=[300.0, 300.0], end_temp=[250.0, 250.0],
+                  amp_temp=[0.0, 0.0], per_temp=[1.0, 1.0], amp_dens=None, per_dens=None, end_dens=None,
+                  acquisition={"selection": {"mode": "final_frame"}})
+
+    def label(molecule_objects):
+        for molecule in molecule_objects:
+            molecule.update_metadata({"labeler_ran": True})
+        return molecule_objects
+
+    labeler = ModuleType("lammps_test_labeler")
+    labeler.task = SimpleNamespace(func=label)
+    monkeypatch.setitem(sys.modules, labeler.__name__, labeler)
+    frames = mlmd_trajectories_task.func([MoleculesObject(_lammps_water(False), "selected")], config,
+                                         str(trained_ensemble), 0, frame_spool=(tmp_path, "lammps-test"))
+    if isinstance(frames, RemoteExceptionWrapper):
+        frames.reraise()
+    (result,) = label_sampled_frames(frames, "lammps_test_labeler.task", {})
+    assert result.get_metadata()["labeler_ran"]
+    assert result.get_atoms().get_chemical_symbols() == ["O", "H", "H"]
+
+
+@pytest.fixture(scope="module")
+def electrostatics_ensemble(tmp_path_factory):
+    """One member trained by ALF's trainer with electrostatics: predicted charges and their screened Coulomb energy."""
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    return train_tiny_member(tmp_path_factory.mktemp("electrostatics") / "ensemble", electrostatics=True).parent
+
+
+# Plain LAMMPS and KOKKOS with a CPU back end, which multi-layer MACE members need on CPUs.
+CPU_COUPLINGS = [pytest.param(False, id="plain"), pytest.param(True, id="kokkos-cpu")]
+
+
+def _require_coupling(kokkos):
+    if kokkos:
+        if DEVICE != "cpu":
+            pytest.skip("KOKKOS on the CPU runs with ALF_TEST_ENGINE_DEVICE=cpu")
+        require_lammps_kokkos_cpu()
+
+
+def _initialized_worker(ensemble, lammps_library, kokkos=False, **settings):
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    worker = Worker()
+    try:
+        worker.initialize(_lammps_water(False), LammpsEnsemble.from_directory(ensemble).members,
+                          _worker_settings(gpu=False, kokkos=kokkos, **settings))
+    except BaseException:
+        _close_worker(worker, lammps_library)
+        raise
+    return worker
+
+
+def _close_worker(worker, lammps_library):
+    if worker.lmp is not None:
+        worker.lmp.close()
+        lammps_library.append(worker.lmp.lib)
+
+
+def test_lammps_loads_an_electrostatics_model(electrostatics_ensemble, lammps_library):
+    worker = _initialized_worker(electrostatics_ensemble, lammps_library)
+    try:
+        reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(electrostatics_ensemble), device="cpu")).predict(
+            [_lammps_water(False)])
+        assert worker.lmp.get_thermo("pe") == pytest.approx(reference["energies"].mean(), abs=1e-4)
+        np.testing.assert_allclose(worker._gather("f"), reference["forces"][0].mean(axis=0), atol=1e-4)
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+@pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
+def test_lammps_writes_model_charges_into_q(electrostatics_ensemble, lammps_library, kokkos):
+    import inspect
+
+    import torch
+    from hippynn.graphs import Predictor
+    from hippynn.interfaces.lammps_interface import MLIAPInterface
+
+    if "atom_properties" not in inspect.signature(MLIAPInterface.__init__).parameters:
+        pytest.skip("this HIPPYNN's MLIAPInterface takes no atom_properties")
+
+    from alframework.ml_interfaces.hippynn.interface import load_hippynn_checkpoint_model
+
+    _require_coupling(kokkos)
+    field = "efield/kk" if kokkos else "efield"  # The KOKKOS fix reads KOKKOS's own copy of q.
+    worker = _initialized_worker(
+        electrostatics_ensemble, lammps_library, kokkos=kokkos, commands=[f"fix alf_test_field all {field} 0 0 0.1"],
+        atom_properties=[("q", "charges", "mean", None), ("d_energy_std", "atom_energies", "std", None)])
+    try:
+        water = _lammps_water(False)
+        predictor = Predictor.from_graph(load_hippynn_checkpoint_model(electrostatics_ensemble / "model-00"))
+        charges = predictor(species=torch.tensor(water.numbers[None]),
+                            coordinates=torch.tensor(water.positions[None], dtype=torch.float32))["charges"]
+        charges = charges.detach().numpy().reshape(-1)
+        np.testing.assert_allclose(worker.lmp.numpy.extract_atom("q")[:3], charges, atol=1e-6)
+        np.testing.assert_array_equal(worker.lmp.numpy.extract_atom("d_energy_std")[:3], 0.0)  # One member.
+        # The field's force on each atom is its model charge times the field (V/Angstrom, so eV/Angstrom).
+        model_forces = worker.evaluator.predict([water])["forces"][0].mean(axis=0)
+        np.testing.assert_allclose(worker._gather("f") - model_forces, np.outer(charges, [0, 0, 0.1]), atol=1e-5)
+        positions, velocities = worker.advance(2)  # fix efield acts on the model charges.
+        assert np.isfinite(positions).all() and np.isfinite(velocities).all()
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+@pytest.mark.slow
+def test_lammps_runs_colvars_metadynamics(trained_ensemble, tmp_path, monkeypatch):
+    require_lammps()
+    from lammps import lammps
+
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    instance = lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
+    has_colvars = instance.has_style("fix", "colvars")
+    instance.close()
+    if not has_colvars:
+        pytest.skip("this LAMMPS library has no COLVARS package")
+    (tmp_path / "colvars.inp").write_text(
+        "colvarsTrajFrequency 1\n"
+        "colvar {\n  name oh\n  distance {\n    group1 { atomNumbers 1 }\n    group2 { atomNumbers 2 }\n  }\n}\n"
+        "metadynamics {\n  colvars oh\n  hillWeight 0.01\n  hillWidth 1.0\n  newHillFrequency 2\n}\n")
+    monkeypatch.chdir(tmp_path)  # alf_run_dir
+    config = {"lammps": {"commands": ["fix meta all colvars ${alf_run_dir}/colvars.inp output meta seed ${alf_seed}"]}}
+    engine = LammpsEngine([_lammps_water(False)], LammpsEngine.load_models(trained_ensemble, "cpu", config), 0.5,
+                          [300.0], [np.random.RandomState(0)])
+    engine.attach_directory(0, tmp_path / "dynamics-water")
+    try:
+        assert engine.step([0], 10) == {}
+    finally:
+        engine.close()
+    trajectory = (tmp_path / "dynamics-water" / "meta.colvars.traj").read_text().split("\n")
+    steps = [int(line.split()[0]) for line in trajectory if line.strip() and not line.startswith("#")]
+    assert steps == list(range(11)), "colvars continues across ALF's chunks of the run"
+    assert (tmp_path / "dynamics-water" / "log.lammps").is_file()
+
+
+def _random_mace_ensemble(directory, num_interactions):
+    """Two small random MACE members for water."""
+    pytest.importorskip("mace")
+    import torch
+    from e3nn import o3
+    from mace import modules
+
+    for seed in (0, 1):
+        with torch.random.fork_rng():
+            torch.manual_seed(seed)
+            block = modules.interaction_classes["RealAgnosticResidualInteractionBlock"]
+            model = modules.ScaleShiftMACE(
+                r_max=3.0, num_bessel=4, num_polynomial_cutoff=5, max_ell=1, interaction_cls=block,
+                interaction_cls_first=block, num_interactions=num_interactions, num_elements=2, hidden_irreps=o3.Irreps("4x0e + 4x1o"),
+                MLP_irreps=o3.Irreps("4x0e"), gate=torch.nn.functional.silu, atomic_energies=np.zeros(2),
+                avg_num_neighbors=2.0, atomic_numbers=[1, 8], correlation=2, radial_type="bessel",
+                atomic_inter_scale=1.0, atomic_inter_shift=0.0,
+            ).double().eval()
+        member = directory / f"model-{seed:02d}"
+        member.mkdir(parents=True)
+        torch.save(model, member / "mace.model")
+    return directory
+
+
+@pytest.fixture(scope="module")
+def mace_ensemble(tmp_path_factory):
+    """One interaction layer, so LAMMPS needs no KOKKOS."""
+    return _random_mace_ensemble(tmp_path_factory.mktemp("mace") / "ensemble", num_interactions=1)
+
+
+@pytest.mark.slow
+def test_lammps_runs_a_mace_ensemble(mace_ensemble):
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    require_lammps()
+    pytest.importorskip("torch_sim")
+    config = {"lammps": {"mliap_member": "alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member"},
+              "batched_calculator": "alframework.ml_interfaces.fine_tuning.mace.load_mace_batched_ensemble",
+              "batched_calculator_options": {"dtype": "float64"}}
+    engine = LammpsEngine([_lammps_water(False)], LammpsEngine.load_models(mace_ensemble, "cpu", config), 0.5,
+                          [300.0], [np.random.RandomState(0)], device="cpu")
+    try:
+        # Starting LAMMPS checks its energy and forces against the observation evaluator's member mean.
+        assert engine.step([0], 5) == {}
+        observation = engine.observe(0)
+    finally:
+        engine.close()
+    assert observation["prediction"]["energies"].shape == (2, 1)
+    assert np.isfinite(engine.atoms(0).positions).all()
+
+
+@pytest.mark.slow
+def test_lammps_runs_a_two_layer_mace_ensemble_with_kokkos_on_the_cpu(tmp_path):
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    _require_coupling(True)
+    pytest.importorskip("torch_sim")
+    # Two interaction layers in a periodic cell: LAMMPS's KOKKOS coupling exchanges the ghost atoms' features.
+    ensemble = _random_mace_ensemble(tmp_path / "ensemble", num_interactions=2)
+    config = {"lammps": {"mliap_member": "alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member",
+                         "kokkos": True,
+                         "atom_properties": {"d_energy_std": {"output": "atom_energies", "reduce": "std"}},
+                         "commands": ["dump spread all custom 1 ${alf_trajectory_dir}/spread.dump id d_energy_std"]},
+              "batched_calculator": "alframework.ml_interfaces.fine_tuning.mace.load_mace_batched_ensemble",
+              "batched_calculator_options": {"dtype": "float64"}}
+    engine = LammpsEngine([_lammps_water(True)], LammpsEngine.load_models(ensemble, "cpu", config), 0.5,
+                          [300.0], [np.random.RandomState(0)], device="cpu")
+    engine.attach_directory(0, tmp_path / "dynamics-water")
+    try:
+        # Starting LAMMPS checks its energy and forces against the observation evaluator's member mean.
+        assert engine.step([0], 3) == {}
+    finally:
+        engine.close()
+    lines = (tmp_path / "dynamics-water" / "spread.dump").read_text().splitlines()
+    spread = np.array([line.split()[1] for index, line in enumerate(lines)
+                       if index >= 9 and not line.startswith("ITEM") and len(line.split()) == 2], dtype=float)
+    assert len(spread) >= 3 and np.isfinite(spread).all() and (spread >= 0).all() and spread.any()
+
+
+class _ScoredBatchedEvaluator:
+    """A batched evaluator with an NTK-style ``observe_uncertainty_batch`` that needs selected force atoms."""
+
+    n_models = 2
+    requires_force_atom_indices = True
+
+    def __init__(self):
+        self.calls = []
+
+    def evaluate(self, numbers, positions, cells, pbc, counts):
+        import torch
+        return torch.zeros(2, 1, dtype=torch.float64), torch.zeros(2, len(numbers), 3, dtype=torch.float64)
+
+    def observe_uncertainty_batch(self, numbers, positions, cells, pbc, counts, energies, forces, *,
+                                  force_atom_indices=None):
+        self.calls.append((list(counts), tuple(energies.shape), force_atom_indices))
+        return [{"uncertainty": {"ntk_energy": 0.5}}]
+
+
+class _ScoredEvaluator:
+    """An evaluator with ``predict`` and a per-structure ``observe_uncertainty``."""
+
+    def predict(self, atoms_list):
+        return {"energies": np.zeros((2, 1)), "forces": [np.zeros((2, len(atoms_list[0]), 3))]}
+
+    def observe_uncertainty(self, numbers, positions, cell, pbc):
+        return {"uncertainty": {"ntk_energy": 0.25}}
+
+
+def test_lammps_observations_include_the_evaluators_uncertainty_scores():
+    from alframework.samplers.engines._lammps_worker import BatchedObserver, add_uncertainty
+
+    water = _lammps_water(False)
+    batched = BatchedObserver(_ScoredBatchedEvaluator())
+    prediction = batched.predict([water])
+    add_uncertainty(prediction, batched, water, force_atom_indices=[1])
+    assert prediction["uncertainty"] == [{"ntk_energy": 0.5}]
+    assert batched.evaluator.calls == [([3], (2, 1), [[1]])]
+    with pytest.raises(ValueError, match="force_atoms"):
+        add_uncertainty(batched.predict([water]), batched, water)
+
+    evaluator = _ScoredEvaluator()
+    prediction = evaluator.predict([water])
+    add_uncertainty(prediction, evaluator, water)
+    assert prediction["uncertainty"] == [{"ntk_energy": 0.25}]
+
+
+def test_lammps_fails_a_trajectory_whose_periodic_box_changes(trained_periodic_ensemble, lammps_library):
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    worker = Worker()
+    try:
+        # A variable hides the fix style from lammps.commands' checks; the box check still sees the change.
+        worker.initialize(_lammps_water(True), LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
+                          _worker_settings(commands=["variable style string deform",
+                                                     "fix grow all ${style} 1 x scale 1.01"]))
+        with pytest.raises(RuntimeError, match="changed the periodic box"):
+            worker.advance(2)
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+def test_lammps_refuses_an_evaluator_that_disagrees(trained_ensemble, lammps_library):
+    with pytest.raises(ValueError, match="LAMMPS and the observation evaluator disagree"):
+        _initialized_worker(trained_ensemble, lammps_library,
+                            observer={"ase_calculator": "tests.helpers.fakes.load_spring_ensemble"})
+
+
+@pytest.fixture
+def atom_output_members(tmp_path, monkeypatch):
+    """Random periodic HIPPYNN graphs with scalar and four-channel atom outputs."""
+    import inspect
+
+    import torch
+    from hippynn.graphs import GraphModule, inputs, networks, targets
+    from hippynn.interfaces.lammps_interface import MLIAPInterface
+
+    from alframework.ml_interfaces.hippynn import interface
+
+    if "atom_properties" not in inspect.signature(MLIAPInterface.__init__).parameters:
+        pytest.skip("this HIPPYNN's MLIAPInterface takes no atom_properties")
+
+    def graph(seed):
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(seed)
+            species = inputs.SpeciesNode(db_name="species")
+            positions = inputs.PositionsNode(db_name="coordinates")
+            cell = inputs.CellNode(db_name="cell")
+            network = networks.Hipnn("network", (species, positions, cell), periodic=True, module_kwargs=dict(
+                possible_species=[0, 1, 8], n_features=4, n_sensitivities=4, n_interaction_layers=2,
+                n_atom_layers=1, dist_soft_min=0.4, dist_soft_max=2.0, dist_hard_max=3.0,
+                sensitivity_type="inverse", resnet=True))
+            energy = targets.HEnergyNode("E", network).system_energy
+            energy.db_name = "energy"
+            charges = targets.HChargeNode("Q", network).atom_charges
+            charges.db_name = "charges"
+            scores = network.feature_nodes[-1]
+            scores.db_name = "scores"
+            return GraphModule([species, positions, cell], [energy, charges, scores])
+
+    members = [tmp_path / f"model-{seed:02d}" for seed in (0, 1)]
+    for member in members:
+        member.mkdir()
+    monkeypatch.setattr(interface, "load_hippynn_checkpoint_model", lambda member: graph(int(Path(member).name[-2:])))
+    return members, [graph(seed).to(DEVICE) for seed in (0, 1)]
+
+
+def _read_atom_output_dump(path):
+    lines = path.read_text().splitlines()
+    return [
+        (int(lines[index - 7]), np.array([line.split() for line in lines[index + 1:index + 4]], dtype=float))
+        for index, line in enumerate(lines) if line.startswith("ITEM: ATOMS")
+    ]
+
+
+@pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
+def test_lammps_dumps_atom_output_arrays_by_id(atom_output_members, lammps_library, tmp_path, kokkos):
+    import torch
+
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    members, graphs = atom_output_members
+    atoms = _lammps_water(True)
+    dump = tmp_path / "scores.lammpstrj"
+    fields = {
+        "d2_scores": {"output": "scores", "columns": 4},
+        "d2_spread": {"output": "scores", "columns": 4, "reduce": "std"},
+        "d2_scalar": {"output": "charges", "columns": 1},
+    }
+    if DEVICE == "cpu":
+        fields["d_charge"] = "charges"
+    columns = " ".join(f"{name}[{i}]" for name in ("d2_scores", "d2_spread") for i in range(1, 5))
+    columns += " d2_scalar[1] v_label"
+    if DEVICE == "cpu":
+        columns += " d_charge"
+    _require_coupling(kokkos)
+    coupling = {"kokkos": True} if kokkos else {}
+    models = LammpsEngine.load_models(members[0].parent, DEVICE, {"lammps": {"atom_properties": fields, **coupling}})
+    engine = LammpsEngine([atoms], models, 0.5, [0.0], [np.random.RandomState(0)], device=DEVICE, friction=0)
+    engine.close()
+    worker = Worker()
+    try:
+        worker.initialize(atoms, models.members, _worker_settings(atom_properties=models.atom_properties, **coupling))
+        lmp = worker.lmp
+        lmp.commands_list([
+            "atom_modify sort 0 1.0",
+            'variable label atom "1+(d2_scores[2]>d2_scores[1])"',
+            f"dump outputs all custom 1 {dump} id x y z {columns}",
+            "dump_modify outputs sort id format float %.12g",
+            "run 0",
+        ])
+        initial_order = lmp.numpy.extract_atom("id")[:len(atoms)].copy()
+        # Exchange the x bins of the hydrogens to require a change in storage order.
+        lmp.commands_list([
+            "group low id 3", "displace_atoms low move 6.4 0 0 units box",
+            "group high id 2", "displace_atoms high move -6.1 0.2 0 units box",
+            "atom_modify sort 1 1.0", "neigh_modify every 1 delay 0 check no",
+            "run 2", "undump outputs",
+        ])
+        final_order = lmp.numpy.extract_atom("id")[:len(atoms)].copy()
+        assert not np.array_equal(initial_order, final_order), (initial_order, final_order)
+        frames = _read_atom_output_dump(dump)
+        assert {step for step, frame in frames} >= {0, 2}
+        for _, frame in frames:
+            np.testing.assert_array_equal(frame[:, 0], [1, 2, 3])
+            numbers = torch.tensor(atoms.numbers[None], device=DEVICE)
+            positions = torch.tensor(frame[None, :, 1:4], device=DEVICE, dtype=torch.float32)
+            cell = torch.tensor(atoms.cell.array[None], device=DEVICE, dtype=torch.float32)
+            predictions = [graph(numbers, positions, cell) for graph in graphs]
+            scores = torch.stack([result[2] for result in predictions]).detach().cpu().numpy()
+            np.testing.assert_allclose(frame[:, 4:8], scores.mean(0), atol=1e-5)
+            np.testing.assert_allclose(frame[:, 8:12], scores.std(0), atol=1e-5)
+            charges = torch.stack([result[1] for result in predictions]).detach().cpu().numpy().mean(0).ravel()
+            np.testing.assert_allclose(frame[:, 12], charges, atol=1e-5)
+            predicted_labels = 1 + (scores.mean(0)[:, 1] > scores.mean(0)[:, 0])
+            np.testing.assert_array_equal(frame[:, 13], predicted_labels)
+            if DEVICE == "cpu":
+                np.testing.assert_allclose(frame[:, 14], charges, atol=1e-5)
+        assert not np.allclose(frames[0][1][:, 4:8], frames[-1][1][:, 4:8])
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+def test_lammps_reports_atom_output_width_mismatches(atom_output_members, lammps_library):
+    members, _ = atom_output_members
+    from alframework.samplers.engines._lammps_worker import Worker
+
+    worker = Worker()
+    try:
+        with pytest.raises(ValueError, match="d2_scores.*scores.*needs 3.*returned 4"):
+            worker.initialize(_lammps_water(True), members, _worker_settings(
+                atom_properties=[("d2_scores", "scores", "mean", 3)]))
+    finally:
+        _close_worker(worker, lammps_library)

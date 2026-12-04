@@ -106,3 +106,56 @@ jobs:
 
       - name: Run pytest
         run: python -m pytest
+
+  # The lammps dynamics engine with HIPPYNN and MACE members. conda-forge's Linux CPU builds of LAMMPS
+  # include Python ML-IAP, so this job installs LAMMPS with micromamba.
+  lammps:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python and LAMMPS
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: alf-lammps
+          create-args: >-
+            python=3.12
+            lammps=2025.07.22=cpu_py312*nompi*
+          condarc: |
+            channels:
+              - conda-forge
+            channel_priority: strict
+
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install ".[tests,full,torchsim,teacher-mace]" "hippynn[full]"
+          python -m pip check
+
+      # The LAMMPS tests skip without LAMMPS, so without this check a broken install would look like a
+      # passing job.
+      - name: Confirm LAMMPS is usable
+        run: |
+          python - <<'EOF'
+          import lammps.mliap
+          import torch_sim
+          # lammps.mliap imports without its loaders when this Python can't run LAMMPS's Python ML-IAP.
+          assert hasattr(lammps.mliap, 'activate_mliappy'), 'LAMMPS Python ML-IAP is unusable here'
+          from lammps import lammps
+          from hippynn.interfaces.lammps_interface import MLIAPInterface
+          from mace.calculators.lammps_mliap_mace import LAMMPS_MLIAP_MACE
+
+          instance = lammps(cmdargs=['-log', 'none', '-screen', 'none', '-nocite'])
+          assert instance.has_style('pair', 'mliap'), 'This LAMMPS library has no mliap pair style.'
+          assert instance.has_style('fix', 'colvars'), 'This LAMMPS library has no COLVARS package.'
+          instance.close()
+          EOF
+
+      - name: Run pytest
+        run: python -m pytest -k "lammps or mliap"

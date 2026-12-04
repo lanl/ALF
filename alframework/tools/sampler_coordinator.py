@@ -42,7 +42,7 @@ from alframework.tools.trajectory_summary import TrajectorySummary
 from alframework.tools.velocities import velocity_initialization_settings
 
 STRATEGIES = ("single", "batched")
-ENGINES = ("ase", "torchsim", "alchemi")
+ENGINES = ("ase", "torchsim", "alchemi", "lammps")
 BATCHED_ENGINES = ("torchsim", "alchemi")
 # Read once at startup. Cutoffs set what a cohort's scores mean, so they stay fixed only in cohort mode.
 FIXED_SETTINGS = ("driver", "batching", "acquisition", "model_mode", "state_selection", "gap_uncertainty",
@@ -141,15 +141,18 @@ def driver_settings(sampler_config):
     engine = block.get("engine", "ase")
     if strategy not in STRATEGIES:
         raise ValueError(f"driver.strategy must be one of {STRATEGIES}; received {strategy!r}.")
-    if engine in ENGINES:
-        accepts_batched = engine in BATCHED_ENGINES
-    elif isinstance(engine, str) and "." in engine:
-        # An engine of your own, by import path; see alframework.samplers.engines.factory.
-        from alframework.samplers.engines.factory import engine_class
-        accepts_batched = getattr(engine_class(engine), "accepts_batched_calculator", False)
-    else:
+    if engine not in ENGINES and not (isinstance(engine, str) and "." in engine):
         raise ValueError(f"driver.engine must be one of {ENGINES} or the import path of an engine class; "
                          f"received {engine!r}.")
+    if sampler_config.get("lammps") is not None and engine != "lammps":
+        raise ValueError(f"The sampler's lammps settings need driver.engine 'lammps'; received {engine!r}.")
+    # A built-in engine or one of your own, by import path; see alframework.samplers.engines.factory.
+    from alframework.samplers.engines.factory import engine_class
+    found = engine_class(engine)
+    accepts_batched = engine in BATCHED_ENGINES or getattr(found, "accepts_batched_calculator", False)
+    validate = getattr(found, "validate_settings", None)
+    if validate is not None:
+        validate(sampler_config, strategy)
     states = state_settings(sampler_config)
     if sampler_config.get("batched_calculator") is not None and not accepts_batched and states is None:
         raise ValueError(f"batched_calculator needs an engine that evaluates batches ('torchsim', 'alchemi', or a "

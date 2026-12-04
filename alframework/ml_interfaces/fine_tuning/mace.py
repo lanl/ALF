@@ -285,3 +285,24 @@ class MaceBatchedEnsemble(TorchSimBatchedEnsemble):
 def load_mace_batched_ensemble(model_directory, device='cuda:0', dtype='float32'):
     """Load fine-tuned MACE copies for batched sampling (``batched_calculator`` loader)."""
     return MaceBatchedEnsemble(model_directory, device=device, dtype=dtype)
+
+
+def mace_mliap_member(member_directory, device='cpu', outputs=()):
+    """MACE's ML-IAP Unified model for one fine-tuned copy, for ``driver.engine: lammps`` (``lammps.mliap_member``).
+
+    MACE places the model on the device of LAMMPS's KOKKOS data, or on the CPU without KOKKOS. A model with more
+    than one interaction layer needs LAMMPS's KOKKOS coupling, which exchanges the features of ghost atoms.
+    """
+    if outputs:
+        raise ValueError(f'MACE members report no per-atom outputs {list(outputs)}; only the atom energies\' spread '
+                         f'(atom_energies with reduce "std") is available.')
+    import torch
+    from mace.calculators.lammps_mliap_mace import LAMMPS_MLIAP_MACE
+
+    model = torch.load(Path(member_directory) / f'{MODEL_NAME}.model', map_location='cpu', weights_only=False)
+    member = LAMMPS_MLIAP_MACE(model)
+    config = getattr(member, 'config', None)
+    if str(device) == 'cpu' and hasattr(config, 'allow_cpu'):
+        # Under KOKKOS, MACE expects a GPU unless told otherwise (MACE_ALLOW_CPU); ALF's device says the CPU.
+        config.allow_cpu = True
+    return member

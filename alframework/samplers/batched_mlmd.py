@@ -53,7 +53,7 @@ from alframework.samplers.acquisition import (acquisition_settings, assess_frame
 # Keep the old paths importable, including for previously pickled calculators.
 from alframework.samplers.engines.ase import (ASEEngine, OBSERVED_PROPERTIES, _PredictedMember,
                                              _StateMeanCalculator, has_fixed_atoms)
-from alframework.samplers.engines.factory import make_engine
+from alframework.samplers.engines.factory import BUILT_IN_ENGINES, engine_class as named_engine_class, make_engine
 from alframework.samplers.mlmd_sampling import NONPERIODIC_DENSITY
 from alframework.tools.gap_seeking import adjacent_pairs, gap_seeking_settings, select_trigger
 from alframework.tools.geometry import minimum_distance
@@ -776,10 +776,13 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         engine = engine_class(*engine_args, **friction_options)
     interval = sampler_config.get('trajectory_interval')
     meta_dir = sampler_config.get('meta_dir')
-    for index, molecule in enumerate(molecule_objects):
-        if trajectory_files[index] and interval is not None and meta_dir is not None:
-            engine.attach_trajectory(index, meta_dir + "/metadata-" + molecule.get_moleculeid() + '.traj', interval)
     try:
+        attach_directory = getattr(engine, 'attach_directory', None)
+        for index, molecule in enumerate(molecule_objects):
+            if callable(attach_directory) and meta_dir is not None:
+                attach_directory(index, os.path.join(meta_dir, 'dynamics-' + molecule.get_moleculeid()))
+            if trajectory_files[index] and interval is not None and meta_dir is not None:
+                engine.attach_trajectory(index, meta_dir + "/metadata-" + molecule.get_moleculeid() + '.traj', interval)
         run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, seeds,
                               topology=topology, surface_checks=surface_checks, screen_audit=audit, bundle_dir=bundle_dir)
         entered = molecule_objects[0].get_metadata()['sampling_entered_dynamics_width']
@@ -787,6 +790,9 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
             molecule.update_metadata(dict(sampling_entered_dynamics_width=entered))
         return original_molecules
     finally:
+        close = getattr(engine, 'close', None)
+        if callable(close):
+            close()
         if audit is not None:audit.write()
 
 
@@ -811,12 +817,22 @@ def mlmd_trajectories_task(molecule_objects, sampler_config, model_path, current
     if sampler_config.get('use_potential_specific_code') is not None:
         raise ValueError("mlmd_trajectories_task does not support use_potential_specific_code; "
                          "use simple_mlmd_sampling_task.")
-    device = use_device(sampling_device(sampler_config, gpus_per_node))
+    device = sampling_device(sampler_config, gpus_per_node)
+    # sample_trajectories validates the driver settings; only the engine's optional model loader is needed here.
+    engine = (sampler_config.get('driver') or {}).get('engine', 'ase')
+    named = isinstance(engine, str) and (engine in BUILT_IN_ENGINES or '.' in engine)
+    load_models = getattr(named_engine_class(engine), 'load_models', None) if named else None
+    if load_models is not None:
+        # The engine loads its own models, such as in a subprocess; this process keeps its device untouched.
+        models = load_models(model_path.format(current_model_id), device, sampler_config)
+    else:
+        use_device(device)
     if state_settings(sampler_config) is not None:
         for molecule in molecule_objects:
             molecule.update_metadata(dict(sampling_task_width=len(molecule_objects),
                                            sampling_engine=driver_settings(sampler_config)['engine']))
-    models = worker_ensemble(sampler_config, model_path.format(current_model_id) + '/', device)
+    if load_models is None:
+        models = worker_ensemble(sampler_config, model_path.format(current_model_id) + '/', device)
     results = sample_trajectories(list(molecule_objects), models, sampler_config, device=device)
     if frame_spool is not None:
         from alframework.tools.sampled_frames import stage_sampled_frames

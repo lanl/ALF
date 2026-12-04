@@ -90,8 +90,9 @@ TINY_NETWORK = dict(possible_species=[0, 1, 8], n_features=4, n_sensitivities=4,
                     n_atom_layers=1, dist_soft_min=0.4, dist_soft_max=2.0, dist_hard_max=3.0)
 
 
-def write_water_shard(directory, frames=16, excited=False):
-    """Write ``directory/data.h5``: perturbed waters with quadratic energies, or two states when ``excited``."""
+def write_water_shard(directory, frames=16, excited=False, charges=False):
+    """Write ``directory/data.h5``: perturbed waters with quadratic energies, or two states when ``excited``, and
+    per-atom ``charges`` when ``charges``."""
     import h5py
     import numpy as np
 
@@ -113,15 +114,21 @@ def write_water_shard(directory, frames=16, excited=False):
         else:
             group["energy"] = energies
             group["forces"] = -2 * coordinates
+        if charges:
+            group["charges"] = np.tile([-0.8, 0.4, 0.4], (frames, 1)) + rng.normal(0.0, 0.01, (frames, 3))
 
 
-def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_eval=1.0, energy_key="energy"):
-    """Train one tiny water member through ALF's ground-state trainer, on CPU, and return its directory."""
+def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_eval=1.0, energy_key="energy",
+                      electrostatics=False):
+    """Train one tiny water member through ALF's ground-state trainer, on CPU, and return its directory.
+
+    With ``electrostatics``, the member also predicts charges (``charges``) and adds their screened Coulomb energy.
+    """
     from alframework.ml_interfaces.hippynn import interface as ml
 
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    write_water_shard(directory / "data")
+    write_water_shard(directory / "data", charges=electrostatics)
     if energy_key != "energy":
         import h5py
         with h5py.File(directory / "data" / "data.h5", "a") as handle:
@@ -134,5 +141,8 @@ def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_
                          # HIPPYNN scores 10% of the training split each epoch, which is nothing at this size.
                          controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=epochs,
                                                  termination_patience=10, fraction_train_eval=fraction_train_eval),
-                         scheduler_options=dict(max_batch_size=8, patience=5, factor=0.5), device_string="cpu")
+                         scheduler_options=dict(max_batch_size=8, patience=5, factor=0.5), device_string="cpu",
+                         **(dict(electrostatics_flag=True, charges_key="charges",
+                                 aca_params=dict(r_coulomb_cut=4.0, coulomb_const=14.399645, screening_type=None))
+                            if electrostatics else {}))
     return member

@@ -1129,23 +1129,32 @@ def trained_energy_key(model):
     return candidates[0]
 
 
-def HIPNN_ASE_calculator(HIPNN_model_directory,energy_key=None,device="cuda:0"):
-    """HIPPYNN's ASE calculator for one member. ``energy_key`` defaults to the key the member was trained with."""
+def load_hippynn_checkpoint_model(member_directory):
+    """The trained graph of one ``model-*`` member, from its ``best_checkpoint.pt``, on the CPU."""
     from alframework.ml_interfaces.hippynn.compat import checkpoints
     load_checkpoint = checkpoints().load_checkpoint
-    from hippynn.interfaces.ase_interface import HippynnCalculator
-    import torch
-    member_directory = os.path.abspath(HIPNN_model_directory)
+    member_directory = os.path.abspath(member_directory)
     bundle = load_checkpoint(os.path.join(member_directory, 'experiment_structure.pt'),
                              os.path.join(member_directory, 'best_checkpoint.pt'), map_location="cpu")
+    return bundle["training_modules"].model
 
-    model = bundle["training_modules"].model
-    energy_node = node_from_name(model, energy_key or trained_energy_key(model))
+
+def hippynn_ase_calculator(energy_node, device):
+    """HIPPYNN's ASE calculator for ``energy_node``, in eV and float32, on ``device``."""
+    from hippynn.interfaces.ase_interface import HippynnCalculator
+    import torch
     calc = HippynnCalculator(energy_node, en_unit=units.eV)
     calc.to(torch.float32)
     calc.to(torch.device(device))
-    return(calc)
-    
+    return calc
+
+
+def HIPNN_ASE_calculator(HIPNN_model_directory,energy_key=None,device="cuda:0"):
+    """HIPPYNN's ASE calculator for one member. ``energy_key`` defaults to the key the member was trained with."""
+    model = load_hippynn_checkpoint_model(HIPNN_model_directory)
+    return hippynn_ase_calculator(node_from_name(model, energy_key or trained_energy_key(model)), device)
+
+
 def HIPNN_ASE_load_ensemble(HIPNN_ensemble_directory,device="cuda:0"):
     model_list = []
     # Sorted, so member order is deterministic and matches the batched loader.

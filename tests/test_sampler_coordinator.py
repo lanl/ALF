@@ -179,11 +179,33 @@ def test_driver_settings_are_validated():
     assert driver_settings({"driver": {"engine": "alchemi"}, "batched_calculator": "x.y"})["engine"] == "alchemi"
     with pytest.raises(ValueError, match="batched_calculator needs an engine that evaluates batches"):
         driver_settings({"batched_calculator": "x.y"})
-    with pytest.raises(ValueError, match="driver.engine"):
-        driver_settings({"driver": {"engine": "lammps"}})
+    lammps = {"driver": {"engine": "lammps"}}
+    assert driver_settings(lammps)["engine"] == "lammps"
+    assert driver_settings(dict(lammps, batched_calculator="x.y"))["engine"] == "lammps"  # Observations may batch.
+    with pytest.raises(ValueError, match="driver.strategy must be 'single'"):
+        driver_settings(dict(lammps, batching={"batch_size": 2}))
+    with pytest.raises(ValueError, match="can't set udd_bias_weight"):
+        driver_settings(dict(lammps, MLMD_calculator_options={"well_params": None, "udd_bias_weight": 0.1}))
     with pytest.raises(ValueError, match="Unknown driver"):
         driver_settings({"driver": {"stratgy": "single"}})
 
+
+
+@pytest.mark.parametrize("lammps, message", [
+    ({"comands": []}, "Unknown lammps settings"),
+    ({"atom_properties": {"charges": "charges"}}, "targets are 'q', 'd_<name>' or 'd2_<name>'"),
+    ({"atom_properties": {"d2_scores": {"output": "scores", "columns": True}}}, "positive integer columns"),
+    ({"atom_properties": {"d2_scores": "scores"}}, "positive integer columns"),
+    ({"atom_properties": {"d_scores": "scores", "d2_scores": {"output": "scores", "columns": 4}}}, "repeats"),
+    ({"atom_properties": {"q": {"output": "charges", "columns": 1}}}, "scalar per atom"),
+    ({"atom_properties": {"d_e": "atom_energies"}}, "compute pe/atom"),
+    ({"atom_properties": {"q": {"output": "charges", "reduce": "max"}}}, "reduce must be"),
+])
+def test_lammps_refuses_unknown_settings(lammps, message):
+    with pytest.raises(ValueError, match=message):
+        driver_settings({"driver": {"engine": "lammps"}, "lammps": lammps})
+    with pytest.raises(ValueError, match="need driver.engine 'lammps'"):
+        driver_settings({"lammps": {"commands": []}})
 
 def test_legacy_sampler_rejects_batching_settings():
     coordinator = SamplerCoordinator(simple_mlmd_sampling_task, "mlmd", {"dt": 0.5})

@@ -225,7 +225,7 @@ Select it in ``master_config.json``, then add its settings to the sampler config
        ``"single"``.
    * - ``driver.engine``
      - Chooses how trajectories advance. Use ``"ase"`` (default), ``"torchsim"``,
-       or ``"alchemi"``, or the import path of an engine class of your own, such as
+       ``"alchemi"``, ``"lammps"``, or the import path of an engine class of your own, such as
        ``"my_package.engines.MyEngine"`` (see :mod:`alframework.samplers.engines.factory`
        for what the class provides). See below.
    * - ``batched_calculator``
@@ -248,7 +248,7 @@ Select it in ``master_config.json``, then add its settings to the sampler config
      - As in `ML Calculator`_. ``udd_bias_weight`` here turns on
        `Uncertainty-Driven Dynamics`_.
    * - ``friction_per_fs``
-     - Optional. Langevin friction per femtosecond, for all three engines. It must
+     - Optional. Langevin friction per femtosecond. It must
        be zero or more. Without it, the engines use a friction of ``0.02`` in ASE
        units, about ``0.002`` per femtosecond.
    * - ``topology_check``, ``anomaly_check``, ``max_force_cutoff``, ``screen_audit_dir``
@@ -256,7 +256,7 @@ Select it in ``master_config.json``, then add its settings to the sampler config
        :ref:`samplers-runtime-screens`.
 
 Dynamics engines
-   All three engines use the same checks, schedules, stopping rules, and
+   The engines use the same checks, schedules, stopping rules, and
    acquisition. They differ in how trajectories are advanced:
 
    .. list-table::
@@ -279,6 +279,15 @@ Dynamics engines
         - All trajectories in one packed state, using ALCHEMI kernels.
         - CPU and NVIDIA. For ROCm, use TorchSim.
         - ``alchemi`` extra, Python 3.11+. Versions 0.2.0 and 0.3.0 are supported.
+      * - ``lammps``
+        - One trajectory per task in LAMMPS, which propagates the members' mean through ML-IAP.
+        - CPU, or one NVIDIA GPU through KOKKOS.
+        - LAMMPS with Python ML-IAP; see :doc:`../getting_started/installation`.
+
+   The ``lammps`` engine runs one trajectory per task in LAMMPS, through LAMMPS's ML-IAP Unified pair style,
+   and adds LAMMPS's own sampling methods, such as metadynamics and applied fields, and per-atom model outputs
+   inside LAMMPS. Select it with ``"driver": {"strategy": "single", "engine": "lammps"}``.
+   :doc:`samplers_lammps` describes how it works, what it supports, and how to configure it.
 
    The ``torchsim`` and ``alchemi`` engines must be installed in the sampler worker
    environment; see :doc:`../getting_started/installation`. They support ASE's
@@ -287,7 +296,7 @@ Dynamics engines
    ``well_params``, ``udd_bias_weight``, ``udd_bias_eps``, and ``debug_print``.
 
    The ``ase`` engine and ``simple_mlmd_sampling_task`` integrate with ASE's ``Langevin``; ``torchsim`` and
-   ``alchemi`` with a BAOAB splitting (Leimkuhler and Matthews, 2013). All of them sample the same canonical
+   ``alchemi`` with a BAOAB splitting (Leimkuhler and Matthews, 2013). Those engines sample the same canonical
    distribution for the mobile degrees of freedom. Unconstrained systems use ``FixCom`` during dynamics
    and their recorded ``kinetic_temperature_K`` counts 3N-3 degrees of freedom. With ``FixAtoms``, fixed
    atoms stay at their original positions and every mobile atom contributes three degrees of freedom.
@@ -796,7 +805,14 @@ paths still import and emit a warning with the new path.
 * :doc:`TorchSim engine module <../api_documentation/alframework.samplers.engines.torchsim>`
 * :doc:`ALCHEMI engine module <../api_documentation/alframework.samplers.engines.alchemi>`
 * :doc:`Shared packed engine module <../api_documentation/alframework.samplers.engines.packed>`
+* :doc:`LAMMPS engine module <../api_documentation/alframework.samplers.engines.lammps>`
+* :doc:`ML-IAP ensemble module <../api_documentation/alframework.ml_interfaces.mliap>`
 * :doc:`Velocity initialization module <../api_documentation/alframework.tools.velocities>`
 * :doc:`Geometry module <../api_documentation/alframework.tools.geometry>`
 * :doc:`Reactive sampler module <../api_documentation/alframework.samplers.reactive_sampler>`
 * :doc:`ASE ensemble calculator module <../api_documentation/alframework.samplers.ASE_ensemble_constructor>`
+
+.. toctree::
+   :maxdepth: 1
+
+   samplers_lammps

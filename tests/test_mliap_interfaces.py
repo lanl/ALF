@@ -1,0 +1,149 @@
+"""MLIAPEnsemble: the ensemble of ML-IAP Unified models that the LAMMPS engine gives LAMMPS.
+
+Stand-in members write known numbers through the two write paths the model packages use (assigning ``eatoms`` on the
+CPU, or copying into a tensor view of it under KOKKOS) into a stand-in for LAMMPS's ``MLIAPData``, so these tests need
+neither LAMMPS nor a model package.
+"""
+
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from alframework.ml_interfaces.mliap import MLIAPEnsemble  # noqa: E402
+
+
+class CPUData:
+    """What LAMMPS's CPU ML-IAP coupling gives a model: write-only eatoms and update_pair_forces."""
+
+    def __init__(self):
+        self.ntotal = self.nlocal = 2
+        self.npairs = 2
+        self.f = np.zeros((2, 3))
+        self.written = {}
+
+    def __setattr__(self, name, value):
+        if name in ("eatoms", "energy"):
+            self.__dict__.setdefault("written", {})[name] = value
+        else:
+            object.__setattr__(self, name, value)
+
+    def update_pair_forces(self, fij):
+        self.written["pair_forces"] = np.array(fij)
+
+
+class KokkosData:
+    """What the KOKKOS coupling gives: a tensor view of eatoms, update_pair_forces_cpu, and ghost exchanges."""
+
+    def __init__(self):
+        self.ntotal = self.nlocal = 2
+        self.npairs = 2
+        self.eatoms = torch.zeros(2, dtype=torch.float64)
+        self.energy = None
+        self.exchanged = 0
+        self.written = {}
+
+    def update_pair_forces_cpu(self, fij):
+        self.written["pair_forces"] = fij.clone()
+
+    def forward_exchange(self, *args):
+        self.exchanged += 1
+
+
+KokkosData.__module__ = "mliap_unified_couple_kokkos"
+
+
+class Member:
+    """Writes the given atom energies and pair forces, choosing its write path as the model packages do."""
+
+    element_types = ["H", "O"]
+    rcutfac = 2.0
+    nparams = 3
+
+    def __init__(self, atom_energies, pair_forces, charges=None):
+        self.atom_energies = np.array(atom_energies, dtype=float)
+        self.pair_forces = np.array(pair_forces, dtype=float)
+        self.atom_property_values = {} if charges is None else {"charges": torch.tensor(charges)[:, None]}
+        self.saw_kokkos = None
+
+    def compute_forces(self, data):
+        self.saw_kokkos = "kokkos" in data.__class__.__module__.lower()
+        if hasattr(data, "forward_exchange"):
+            data.forward_exchange()
+        if self.saw_kokkos:
+            torch.as_tensor(data.eatoms).copy_(torch.tensor(self.atom_energies))
+            data.energy = float(self.atom_energies.sum())
+            data.update_pair_forces_cpu(torch.tensor(self.pair_forces))
+        else:
+            data.eatoms = self.atom_energies
+            data.energy = float(self.atom_energies.sum())
+            data.update_pair_forces(self.pair_forces)
+
+
+def members():
+    return [Member([1.0, 2.0], [[1.0, 0, 0], [0, 1.0, 0]], charges=[0.5, -0.5]),
+            Member([3.0, 6.0], [[3.0, 0, 0], [0, 3.0, 0]], charges=[0.7, -0.7])]
+
+
+@pytest.mark.parametrize("data", [CPUData, KokkosData], ids=["cpu", "kokkos"])
+def test_mliap_ensemble_gives_lammps_the_member_mean(data):
+    data = data()
+    ensemble, received = MLIAPEnsemble(members()), []
+    ensemble.atom_property_callback = lambda values, written_to: received.append(written_to)
+    ensemble.compute_forces(data)
+    eatoms = data.eatoms if isinstance(data, KokkosData) else data.written["eatoms"]
+    np.testing.assert_allclose(np.asarray(eatoms), [2.0, 4.0])
+    energy = data.energy if isinstance(data, KokkosData) else data.written["energy"]
+    assert energy == pytest.approx(6.0)
+    np.testing.assert_allclose(np.asarray(data.written["pair_forces"]), [[2.0, 0, 0], [0, 2.0, 0]])
+    values = {name: value.numpy().reshape(-1) for name, value in ensemble.atom_property_values.items()}
+    np.testing.assert_allclose(values["atom_energy_std"], [1.0, 2.0])
+    np.testing.assert_allclose(values["charges"], [0.6, -0.6])
+    np.testing.assert_allclose(values["charges_std"], [0.1, 0.1])
+    assert received == [data]
+    assert all(member.saw_kokkos == isinstance(data, KokkosData) for member in ensemble.members)
+    if isinstance(data, KokkosData):
+        assert data.exchanged == 2, "each member's ghost exchange reaches LAMMPS"
+
+
+class GhostNeighborData(CPUData):
+    """CPU data with ghost neighbors: atom 2 is a ghost, and the second pair is centered on it.
+
+    ``update_pair_forces`` applies pairs as LAMMPS releases do: all of them (November 2023 to early 2026), or only
+    those centered on local atoms (22Jul2025 update 5 and 30Sep2026 onward).
+    """
+
+    def __init__(self, applies_ghost_pairs):
+        super().__init__()
+        self.ntotal = 3
+        self.f = np.zeros((3, 3))
+        self.pair_i = np.array([0, 2], dtype=np.int32)
+        self.pair_j = np.array([1, 0], dtype=np.int32)
+        self.applies_ghost_pairs = applies_ghost_pairs
+
+    def update_pair_forces(self, fij):
+        super().update_pair_forces(fij)
+        for (i, j), force in zip(zip(self.pair_i, self.pair_j), np.asarray(fij)):
+            if i < self.nlocal or self.applies_ghost_pairs:
+                self.f[i] += force
+                self.f[j] -= force
+
+
+@pytest.mark.parametrize("applies_ghost_pairs", [False, True], ids=["lammps-skips", "lammps-applies"])
+def test_mliap_ensemble_applies_pairs_centered_on_ghost_atoms_once(applies_ghost_pairs):
+    data = GhostNeighborData(applies_ghost_pairs)
+    ensemble = MLIAPEnsemble(members())
+    for step in (1, 2):  # The first call detects LAMMPS's behaviour; the second relies on it.
+        ensemble.compute_forces(data)
+        np.testing.assert_allclose(data.written["pair_forces"], [[2.0, 0, 0], [0, 2.0, 0]])
+        # Pair (0, 1) gives +2x on 0 and -2x on 1; pair (2, 0) gives +2y on ghost 2 and -2y on 0, each once.
+        np.testing.assert_allclose(data.f, step * np.array([[2.0, -2.0, 0], [-2.0, 0, 0], [0, 2.0, 0]]))
+    assert ensemble._applies_ghost_pairs is applies_ghost_pairs
+
+
+@pytest.mark.parametrize("change, message", [("element_types", "element_types"), ("rcutfac", "cutoffs")])
+def test_mliap_ensemble_refuses_members_that_disagree(change, message):
+    first, second = members()
+    setattr(second, change, ["O", "H"] if change == "element_types" else 2.5)
+    with pytest.raises(ValueError, match=message):
+        MLIAPEnsemble([first, second])

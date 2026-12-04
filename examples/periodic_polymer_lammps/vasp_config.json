@@ -1,0 +1,23 @@
+{
+  "QM_run_command": "vasp_gam",
+  "input": {
+    "kpts": [1, 1, 1],
+    "gamma": true,
+    "xc": "PBE",
+    "ivdw": 12,
+    "encut": 500,
+    "prec": "Accurate",
+    "ediff": 1e-06,
+    "nelm": 200,
+    "ismear": 0,
+    "sigma": 0.05,
+    "ispin": 1,
+    "isym": 0,
+    "nsw": 0,
+    "ibrion": -1,
+    "lreal": "Auto",
+    "lasph": true,
+    "lwave": false,
+    "lcharg": false
+  }
+}

@@ -34,6 +34,7 @@ FAMILIES = (
     "uma_fine_tuning",
     "surface_training",
     "periodic_water",
+    "periodic_polymer_lammps",
     "polymer_clusters",
     "carbonate_electrolyte",
     "molten_salt",
@@ -249,6 +250,45 @@ def test_polymer_cluster_example_builds_clusters_its_well_holds():
         assert not atoms.pbc.any() and molecule.metadata["vacuum_axes"] == ["a", "b", "c"]
         assert len(atoms) <= record["budget"] <= max(builder["cluster"]["atoms"])
         assert np.linalg.norm(atoms.positions - atoms.get_center_of_mass(), axis=1).max() < radius
+
+
+def test_periodic_polymer_lammps_example_dumps_the_energy_spread():
+    from alframework.samplers.engines.lammps import lammps_settings
+
+    folder = ROOT / "examples" / "periodic_polymer_lammps"
+    gpu, cpu = (read(folder / read(folder / master)["sampler_config_path"])
+                for master in ("master_config.json", "master_config_cpu.json"))
+    for sampler in (gpu, cpu):
+        driver = driver_settings(sampler)
+        assert driver["strategy"] == "single" and driver["engine"] == "lammps"
+    # GPUs take per-atom arrays; the CPU takes a vector. Each dump writes its own property.
+    assert lammps_settings(gpu)["atom_properties"] == [("d2_energy_std", "atom_energies", "std", 1)]
+    assert lammps_settings(cpu)["atom_properties"] == [("d_energy_std", "atom_energies", "std", None)]
+    assert gpu["lammps"]["commands"][0].endswith(" d2_energy_std[1]")
+    assert cpu["lammps"]["commands"][0].endswith(" d_energy_std")
+    # Otherwise the two sampler configs are the same.
+    for sampler in (gpu, cpu):
+        for key in ("device", "ase_calculator", "batched_calculator", "lammps", "meta_dir"):
+            sampler.pop(key, None)
+    assert gpu == cpu
+
+
+def test_periodic_polymer_lammps_example_builds_boxes_lammps_accepts():
+    pytest.importorskip("rdkit")
+    import numpy as np
+
+    from alframework.builders.polymer_builder import build_polymer_box
+    from alframework.samplers.engines.lammps import LammpsEngine, LammpsEnsemble
+
+    folder = ROOT / "examples" / "periodic_polymer_lammps"
+    builder = read(folder / read(folder / "master_config.json")["builder_config_path"])
+    for index in range(2):
+        atoms = build_polymer_box(f"mol-boot-{index:010d}", builder).atoms
+        cell = atoms.cell.array
+        assert atoms.pbc.all() and np.allclose(cell, np.diag(np.diag(cell)))
+        assert set(atoms.get_chemical_symbols()) <= {"H", "C", "O"}
+        # The engine checks the cell when it is built, before LAMMPS starts.
+        LammpsEngine([atoms], LammpsEnsemble(()), 0.5, [300.0], [np.random.RandomState(0)]).close()
 
 
 @pytest.mark.parametrize("master", ["master_config.json", "master_config_cpu.json"])

@@ -784,6 +784,10 @@ Related Examples
    * - ``examples/periodic_water``, ``examples/seeded_active_learning``, and ``examples/fine_tuning``
      - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
      - One trajectory per task with HIPPYNN models.
+   * - ``examples/periodic_polymer_lammps``
+     - ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``
+     - LAMMPS dynamics of periodic polymer boxes, dumping each atom's energy spread. See
+       :doc:`samplers_lammps`.
    * - ``examples/reactive_sampling``
      - ``alframework.samplers.reactive_sampler.reactive_sampling``
      - NEB/dimer-style reaction-pathway sampling.

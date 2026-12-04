@@ -1,0 +1,46 @@
+{
+  "device": "cpu",
+  "ase_calculator": "alframework.ml_interfaces.hippynn.HIPNN_ASE_load_ensemble",
+  "driver": {
+    "strategy": "single",
+    "engine": "lammps"
+  },
+  "translate_to_center": false,
+  "dt": 0.5,
+  "maxt": 20.0,
+  "Ncheck": 100,
+  "Escut": 1.5,
+  "Fscut": 0.25,
+  "distcut": 0.7,
+  "srt_temp": [
+    300.0,
+    400.0
+  ],
+  "end_temp": [
+    300.0,
+    400.0
+  ],
+  "amp_temp": [
+    0.0,
+    0.0
+  ],
+  "per_temp": [
+    1.0,
+    1.0
+  ],
+  "amp_dens": null,
+  "per_dens": null,
+  "end_dens": null,
+  "lammps": {
+    "atom_properties": {
+      "d_energy_std": {
+        "output": "atom_energies",
+        "reduce": "std"
+      }
+    },
+    "commands": [
+      "dump spread all custom 100 energy_spread.lammpstrj id type x y z d_energy_std"
+    ]
+  },
+  "meta_dir": "sampling_cpu/"
+}

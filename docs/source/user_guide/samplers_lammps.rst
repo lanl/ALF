@@ -279,9 +279,11 @@ Troubleshooting
 ``A LAMMPS command changed the periodic box``
    A command changed the cell during the dynamics, which the engine doesn't support.
 
-API
----
+Related Example And API
+-----------------------
 
+* :doc:`../examples/periodic_polymer_lammps`: periodic polymer boxes with VASP labels, on CPUs or GPUs, dumping
+  each atom's energy spread.
 * :doc:`LAMMPS engine module <../api_documentation/alframework.samplers.engines.lammps>`
 * :doc:`ML-IAP ensemble module <../api_documentation/alframework.ml_interfaces.mliap>`
 * :doc:`HIPPYNN ML-IAP members <../api_documentation/alframework.ml_interfaces.hippynn.mliap>`

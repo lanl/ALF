@@ -21,7 +21,7 @@ from alframework.ml_interfaces.ntk import (NTKASECalculator, NTKEstimator, NTKPa
                                            compute_rows)
 from alframework.ml_interfaces.ntk import estimator as estimator_module
 from alframework.ml_interfaces.ntk.adapter import NTKAdapter, gaussian_probes
-from alframework.samplers.adaptive_ntk import initial_energy_score
+from alframework.samplers.adaptive_ntk import initial_score, select_ntk_candidates
 from alframework.samplers.engines.packed import PackedMLMDEngine
 from alframework.testing import check_evaluator
 from tests.helpers.engines import require_engine
@@ -919,16 +919,17 @@ def test_hippynn_energy_ntk_basis_round_trips(hippynn_ntk, graph, atoms, device,
     cpu = hippynn_ntk.EnergyNTK(graph, [atoms, stretched], **ENERGY_OPTIONS)
     with torch.inference_mode():
         fitted = hippynn_ntk.EnergyNTK(graph, [atoms, stretched], **ENERGY_OPTIONS, device=device)
-        original = fitted.candidate_features(stretched.numbers, stretched.positions, stretched.pbc)
+        original = fitted.candidate_rows(stretched.numbers, stretched.positions, stretched.pbc)
     path = tmp_path / "energy_ntk.npz"
     fitted.save_basis(path)
     restored = hippynn_ntk.EnergyNTK.from_basis(graph, path, device=device)
-    observed = restored.candidate_features(stretched.numbers, stretched.positions, stretched.pbc)
-    reference = cpu.candidate_features(stretched.numbers, stretched.positions, stretched.pbc)
+    observed = restored.candidate_rows(stretched.numbers, stretched.positions, stretched.pbc)
+    reference = cpu.candidate_rows(stretched.numbers, stretched.positions, stretched.pbc)
     assert restored.basis_id == observed["basis_id"] == fitted.basis_id
-    np.testing.assert_allclose(observed["row"], original["row"], rtol=3e-5, atol=1e-6)
-    assert initial_energy_score({"energy_ntk": observed}) == pytest.approx(
-        initial_energy_score({"energy_ntk": reference}), rel=3e-3, abs=5e-5)
+    assert set(observed) == {"basis_id", "ridge", "n_atoms", "energy"}
+    np.testing.assert_allclose(observed["energy"]["rows"], original["energy"]["rows"], rtol=3e-5, atol=1e-6)
+    assert initial_score({"ntk_rows": observed}) == pytest.approx(
+        initial_score({"ntk_rows": reference}), rel=3e-3, abs=5e-5)
 
 
 def test_hippynn_energy_ntk_never_differentiates_coordinates(hippynn_ntk, graph, atoms, monkeypatch):
@@ -943,7 +944,7 @@ def test_hippynn_energy_ntk_never_differentiates_coordinates(hippynn_ntk, graph,
     stretched = water(1.13)
     with torch.inference_mode():
         fitted = hippynn_ntk.EnergyNTK(graph, [atoms, stretched], **ENERGY_OPTIONS)
-        fitted.candidate_features(stretched.numbers, stretched.positions, stretched.pbc)
+        fitted.candidate_rows(stretched.numbers, stretched.positions, stretched.pbc)
     assert requests and not any(request.needs_derivatives for request in requests)
 
 
@@ -977,10 +978,140 @@ def test_hippynn_ntk_packed_energy_selection_reports_force_diagnostics(hippynn_n
         observation = evaluator.observe_uncertainty(
             torch.tensor(atoms.numbers), torch.tensor(atoms.positions), None, torch.tensor(atoms.pbc))
     reference = forces.predict_energy_forces(atoms)
-    assert observation["energy_ntk"]["basis_id"] == energy.basis_id
-    assert observation["uncertainty"]["ntk_energy"] ** 2 == pytest.approx(initial_energy_score(observation))
+    assert observation["ntk_rows"]["basis_id"] == energy.basis_id
+    assert observation["uncertainty"]["ntk_energy"] ** 2 == pytest.approx(initial_score(observation))
     assert observation["uncertainty"]["ntk_force_max"] == pytest.approx(float(reference["max_force_uncertainty_score"]))
     np.testing.assert_allclose(observation["atomic_uncertainty"]["ntk_force"], reference["force_uncertainty_score"])
+
+
+def _assert_same_observation(observed, reference):
+    assert observed.keys() == reference.keys()
+    for field, values in reference.items():
+        assert observed[field].keys() == values.keys()
+        for name, value in values.items():
+            np.testing.assert_allclose(observed[field][name], value, rtol=1e-10, atol=1e-14)
+
+
+@pytest.mark.parametrize("force_score", ["projected", "exact", "selected"])
+def test_ground_state_ntk_pick_rows_come_from_the_force_scores_derivative_pass(hippynn_ntk, graph, atoms,
+                                                                               force_score, monkeypatch):
+    from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator
+
+    basis = hippynn_ntk.EnergyForceNTK(graph, [atoms, water(1.13)], energy_scale=0.2, force_scale=0.8, sketch_dim=16)
+    options = {"force_atom_indices": (0, 2)} if force_score == "selected" else {}
+    inputs = (torch.tensor(atoms.numbers), torch.tensor(atoms.positions), None, torch.tensor(atoms.pbc))
+    plain = GroundStateNTKPackedEvaluator(basis, force_score=force_score, energy_score=True)
+    picking = GroundStateNTKPackedEvaluator(basis, force_score=force_score, energy_score=True, pick_force_probes=5)
+    picking.enable_ntk_rows()
+    calls, compute = [], estimator_module.compute_rows
+    monkeypatch.setattr(estimator_module, "compute_rows", lambda *a, **k: calls.append(a[2]) or compute(*a, **k))
+    with torch.inference_mode():
+        reference = plain.observe_uncertainty(*inputs, **options)
+        calls.clear()
+        observed = picking.observe_uncertainty(*inputs, **options)
+    assert len(calls) == 1 and "ntk_rows" not in reference
+    payload = observed.pop("ntk_rows")
+    _assert_same_observation(observed, reference)
+    expected = basis.candidate_rows(atoms.numbers, atoms.positions, atoms.pbc, force_probes=5)
+    assert payload["basis_id"] == basis.basis_id and payload["n_atoms"] == len(atoms)
+    assert payload["energy"]["scale"] == 0.2 and payload["forces"]["scale"] == pytest.approx(0.8 * np.sqrt(5))
+    for kind in ("energy", "forces"):
+        np.testing.assert_allclose(payload[kind]["rows"], expected[kind]["rows"], rtol=1e-10, atol=1e-14)
+
+
+def _pool(basis, frames, **options):
+    return [{"trajectory_id": "replay", "step": index,
+             "ntk_rows": basis.candidate_rows(frame.numbers, frame.positions, frame.pbc, **options)}
+            for index, frame in enumerate(frames)]
+
+
+def test_an_adaptive_energy_pick_adds_what_refitting_with_its_frame_adds(hippynn_ntk, graph, atoms):
+    """With a fixed ridge, the second pick's score equals its score in a basis refit with the first frame."""
+    adapter = hippynn_ntk.HippynnNTKAdapter(graph)
+    options = dict(energy_scale=0.3, ridge=0.2, sketch_dim=16, seed=3)
+    basis = NTKEstimator(adapter, [atoms], **options)
+    frames = [water(1.13), water(0.9), water(1.3)]
+    first, second = select_ntk_candidates(_pool(basis, frames), 2)
+    refit = NTKEstimator(adapter, [atoms, frames[first["step"]]], **options)
+    other = frames[second["step"]]
+    expected = initial_score({"ntk_rows": refit.candidate_rows(other.numbers, other.positions, other.pbc)})
+    assert second["adaptive_ntk"]["selection_score"] == pytest.approx(expected, rel=1e-8)
+
+
+def test_force_pick_rows_estimate_what_refitting_with_the_frame_adds(hippynn_ntk, graph, atoms):
+    """Many force projections, each scaled by force_scale·√k, recover the exact force rows' information."""
+    adapter = hippynn_ntk.HippynnNTKAdapter(graph)
+    options = dict(energy_scale=0.3, force_scale=0.5, ridge=0.2, sketch_dim=16, seed=3)
+    basis = NTKEstimator(adapter, [atoms], **options)
+    picked, other = water(1.13), water(0.9)
+    with torch.inference_mode():
+        rows = basis.candidate_rows(picked.numbers, picked.positions, picked.pbc, force_probes=4000)
+        query = basis.candidate_rows(other.numbers, other.positions, other.pbc, force_probes=1)
+    scaled = np.concatenate([rows[kind]["rows"] / rows[kind]["scale"] for kind in ("energy", "forces")])
+    energy = query["energy"]["rows"][0]
+    estimated = basis.ridge * energy @ np.linalg.solve(np.eye(len(energy)) + scaled.T @ scaled, energy)
+    refit = NTKEstimator(adapter, [atoms, picked], **options)
+    expected = initial_score({"ntk_rows": refit.candidate_rows(other.numbers, other.positions, other.pbc,
+                                                               force_probes=1)})
+    before = initial_score({"ntk_rows": query})
+    assert abs(estimated - expected) < 0.05 * (before - expected)
+
+
+def test_energy_only_selection_does_not_depend_on_the_energy_scale(hippynn_ntk, graph, atoms):
+    """The ridge is relative to the training rows, and picks are scaled like them, so the scale cancels."""
+    adapter = hippynn_ntk.HippynnNTKAdapter(graph)
+    frames = [water(stretch) for stretch in (0.85, 0.95, 1.1, 1.2, 1.35)]
+    picks = []
+    for scale in (1.0, 0.05):
+        basis = NTKEstimator(adapter, [atoms, water(1.05)], energy_scale=scale, sketch_dim=16, seed=3)
+        picks.append(select_ntk_candidates(_pool(basis, frames), 4))
+    assert [row["step"] for row in picks[0]] == [row["step"] for row in picks[1]]
+    np.testing.assert_allclose([row["adaptive_ntk"]["selection_score"] for row in picks[0]],
+                               [row["adaptive_ntk"]["selection_score"] for row in picks[1]], rtol=1e-6)
+
+
+@pytest.mark.parametrize("score", ["energy", "information_gain"])
+def test_adaptive_cohort_with_a_force_basis_matches_offline_selection(hippynn_ntk, score):
+    """Two TorchSim workers with a force-fitted basis retain energy and force pick rows; the coordinator selects
+    from them exactly as offline selection does on the same candidates."""
+    require_engine("torchsim")
+    from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator
+    from alframework.samplers.batched_mlmd import mlmd_trajectories_task, sample_trajectories
+    from alframework.tools.molecules import MoleculesObject
+    from alframework.tools.sampler_coordinator import SamplerCoordinator
+
+    basis = hippynn_ntk.EnergyForceNTK(molecular_graph("Hipnn"), [water(), water(1.1)], energy_scale=0.05,
+                                       force_scale=0.1, sketch_dim=32)
+    config = {
+        "driver": {"engine": "torchsim"}, "dt": 0.25, "maxt": 0.003, "Ncheck": 2, "distcut": 0.3,
+        "random_seed": 7, "metadata_files": "none",
+        "srt_temp": [300.0, 300.0], "end_temp": [300.0, 300.0], "amp_temp": [0.0, 0.0],
+        "per_temp": [1.0, 1.0], "amp_dens": None, "per_dens": None, "end_dens": None,
+        "acquisition": {
+            "terms": {"check": {"uncertainty": "ntk_force_rms", "cutoff": 1e-12}},
+            "eligibility": ["check"], "strategy": "largest", "trajectory_policy": "continue",
+            "selection": {"mode": "cohort_top_k", "selector": "adaptive_ntk", "ntk_score": score,
+                          "cohort_size": 2, "k": 3, "max_candidates_per_trajectory": 3},
+        },
+    }
+    molecules = [MoleculesObject(water(stretch), f"mol-0000-{index:010d}")
+                 for index, stretch in enumerate((0.98, 1.04))]
+    coordinator = SamplerCoordinator(mlmd_trajectories_task, "batched", config)
+    for item in molecules:
+        coordinator.pool.admit(item, 0)
+    results = [sample_trajectories([item], GroundStateNTKPackedEvaluator(basis, pick_force_probes=4), config,
+                                   device="cpu")[0] for item in molecules]
+    pool = []
+    for result in results:
+        metadata = result.get_metadata()
+        assert metadata["trajectory_outcome"] == "eligible", metadata.get("sampling_error", metadata)
+        pool.extend(metadata["acquisition_candidates"])
+    assert pool and all(candidate["ntk_rows"]["forces"]["rows"].shape == (4, 32) for candidate in pool)
+    chosen = coordinator.harvest(results)
+    expected = select_ntk_candidates(pool, 3, score=score)
+    assert [frame.get_metadata()["frame_id"] for frame in chosen] == [row["frame_id"] for row in expected]
+    record = chosen[0].get_metadata()["adaptive_ntk"]
+    assert record["pick_rows"] == {"energy": 1, "forces": 4} and record["score"] == score
 
 
 def test_hippynn_ntk_engines_agree_through_lora(hippynn_ntk, graph):
@@ -1092,7 +1223,7 @@ def test_mace_ntk_refuses_species_the_model_lacks(mace_model):
 
 # A copy laid out as the MACE fine-tuner writes one with fine_tune.ntk, scored against MACE's calculator.
 
-def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None):
+def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None, rows=None):
     from ase.io import write
 
     from alframework.ml_interfaces.fine_tuning.mace import NTK_DEFAULTS
@@ -1101,7 +1232,10 @@ def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None):
     directory.mkdir(parents=True)
     torch.save(model, directory / "mace.model")
     write(str(directory / "ntk_train.xyz"), frames, format="extxyz")
-    split = {"version": 1, "seed": 0, "ntk": {**NTK_DEFAULTS, "sketch_dim": 8, "parameters": parameters},
+    ntk = {**NTK_DEFAULTS, "sketch_dim": 8, "parameters": parameters}
+    if rows is not None:
+        ntk.update(rows=rows, force_scale=NTK_DEFAULTS["force_scale"] if "forces" in rows else None)
+    split = {"version": 1, "seed": 0, "ntk": ntk,
              "freeze": freeze, "lora": False, "replay": False,
              "train": {"file": "ntk_train.xyz", "sha256": cached_sha256(directory / "ntk_train.xyz"),
                        "frames": [{"row": index} for index in range(len(frames))]}}
@@ -1129,6 +1263,27 @@ def test_mace_ntk_copy_predicts_like_maces_calculator(mace_model, tmp_path, peri
     np.testing.assert_allclose(forces[0].numpy(), atoms.get_forces(), atol=1e-6)
     observed = evaluator.observe_uncertainty(*inputs[:4])
     assert np.isfinite(observed["uncertainty"]["ntk_force_max"]) and observed["uncertainty"]["ntk_force_max"] > 0
+
+
+@pytest.mark.parametrize("rows", [["energy"], ["energy", "forces"]])
+def test_mace_ntk_loader_reports_pick_rows_of_its_basis_kinds(mace_model, tmp_path, rows):
+    from alframework.ml_interfaces.ntk.mace import load_mace_ntk, prepare_mace_ntk
+
+    fitted = prepare_mace_ntk(mace_copy(tmp_path / "model-00", mace_model, [water(0.95), water(1.05)], rows=rows))
+    assert fitted.energy_only == (rows == ["energy"])
+    evaluator = load_mace_ntk(tmp_path, device="cpu", pick_force_probes=3)
+    assert evaluator.ntk_pick_kinds == tuple(rows)
+    atoms = water(1.1)
+    inputs = (torch.tensor(atoms.numbers), torch.tensor(atoms.positions), None, torch.tensor(atoms.pbc))
+    assert "ntk_rows" not in evaluator.observe_uncertainty(*inputs)
+    evaluator.enable_ntk_rows()
+    observed = evaluator.observe_uncertainty(*inputs)
+    payload = observed["ntk_rows"]
+    assert payload["basis_id"] == fitted.basis_id
+    assert set(payload) - {"basis_id", "ridge", "n_atoms"} == set(rows)
+    assert np.isfinite(observed["uncertainty"]["ntk_force_rms"])
+    if "forces" in rows:
+        assert payload["forces"]["rows"].shape == (3, 8)
 
 
 def test_mace_ntk_covers_the_readouts_or_what_freeze_left_trainable(mace_model, tmp_path):
@@ -1297,6 +1452,25 @@ def test_uma_ntk_rows_match_parameter_finite_differences(uma_models, task):
         torch.testing.assert_close(rows[key][0, ..., 0].double(), ((a - b) / 2e-2).double(), atol=5e-5, rtol=1e-2)
 
 
+@pytest.mark.parametrize('task', ['omol', 'oc25'])
+def test_uma_ntk_energy_only_basis_reports_energy_pick_rows(tmp_path, task):
+    """fine_tune.ntk.rows ["energy"] fits the AdaptNTK basis; the loader's picks then carry energy rows only."""
+    pytest.importorskip('fairchem.core')
+    from alframework.ml_interfaces.ntk.uma import load_uma_ntk, prepare_uma_ntk
+    from tests.helpers.uma import tiny_uma_member
+
+    build = UMA_STRUCTURES[task]
+    frames = [water(stretch) for stretch in (0.95, 1.05)] if task == 'omol' else [build(i) for i in range(2)]
+    fitted = prepare_uma_ntk(tiny_uma_member(tmp_path / 'model-00', task, frames,
+                                             ntk={'rows': ['energy'], 'force_scale': None}), device='cpu')
+    assert fitted.energy_only
+    evaluator = load_uma_ntk(tmp_path, device='cpu')
+    evaluator.enable_ntk_rows()
+    observed = evaluator.observe_uncertainty(*uma_inputs(build(7))[:4])
+    assert set(observed['ntk_rows']) == {'basis_id', 'ridge', 'n_atoms', 'energy'}
+    assert np.isfinite(observed['uncertainty']['ntk_force_rms'])
+
+
 def test_uma_ntk_scores_selected_atoms_on_periodic_slabs(uma_models):
     from alframework.ml_interfaces.ntk.uma import load_uma_ntk
 
@@ -1336,8 +1510,18 @@ def test_a_posterior_copy_has_its_own_information_matrix(copy_of):
     torch.testing.assert_close(original.information, before)
 
 
-def test_only_an_energy_only_evaluator_of_one_state_reports_the_energy_ntk_row():
-    """adaptive_ntk refuses an evaluator that does not report ``energy_ntk``; the ground-state loaders fit on forces."""
+def test_ground_state_ntk_reports_pick_rows_of_each_basis_kind(hippynn_ntk, graph, atoms):
+    """A basis's picks add its own row kinds. A basis with Hessian rows has none: adaptive selection takes bases of
+    energy rows, or energy and force rows."""
     from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator
 
-    assert GroundStateNTKPackedEvaluator.reports_energy_ntk is False
+    hessian = atoms.copy()
+    hessian.info["hessian"] = np.zeros((9, 9))
+    bases = {"energy": NTKEstimator(hippynn_ntk.HippynnNTKAdapter(graph), [atoms], sketch_dim=8),
+             "forces": hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8, sketch_dim=8),
+             "hessian": hippynn_ntk.EnergyForceNTK(graph, [hessian], energy_scale=0.2, force_scale=0.8,
+                                                   hessian_scale=0.5, sketch_dim=8)}
+    kinds = {name: GroundStateNTKPackedEvaluator(basis).ntk_pick_kinds for name, basis in bases.items()}
+    assert kinds == {"energy": ("energy",), "forces": ("energy", "forces"), "hessian": ()}
+    with pytest.raises(ValueError, match="energy rows, or energy and force rows"):
+        GroundStateNTKPackedEvaluator(bases["hessian"]).enable_ntk_rows()

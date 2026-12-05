@@ -23,8 +23,8 @@ An evaluator may have one member: the spread is then 0, and only its own uncerta
 Packed evaluators may provide ``observe_uncertainty(numbers, positions, cell, pbc)``, called with the
 current tensors of one structure at acquisition checks. It returns a mapping with optional
 ``uncertainty`` and ``atomic_uncertainty`` mappings for that structure. Names can be added to the
-ones reported by ``evaluate``. An optional ``energy_ntk`` payload carries a whitened energy
-gradient row, basis ID, and ridge for adaptive cohort selection.
+ones reported by ``evaluate``. An optional ``ntk_rows`` payload carries the whitened rows, basis ID,
+and ridge an adaptive cohort selection adds for the structure.
 
 Alternatively, ``observe_uncertainty_batch(numbers, positions, cells, pbc, counts,
 energies, forces)`` receives the packed geometry and unbiased member predictions
@@ -177,11 +177,11 @@ def batched_uncertainty_observations(evaluator, numbers, positions, cells, pbc, 
 def merge_uncertainty_observations(prediction, observations, counts):
     """Merge observations from either packed hook with scores from ordinary inference."""
     reported = {"uncertainty": [], "atomic_uncertainty": [], "selected_force_uncertainty": []}
-    energy_ntk = []
+    ntk_rows = []
     for index, (observation, count) in enumerate(zip(observations, counts)):
         if not isinstance(observation, Mapping):
             raise ValueError("Each uncertainty observation must be a mapping of score fields.")
-        energy_ntk.append(observation.get("energy_ntk"))
+        ntk_rows.append(observation.get("ntk_rows"))
         for field, rows in reported.items():
             values = observation.get(field, {})
             if not isinstance(values, Mapping):
@@ -197,8 +197,8 @@ def merge_uncertainty_observations(prediction, observations, counts):
     for field, rows in reported.items():
         if any(rows):
             prediction[field] = rows
-    if any(row is not None for row in energy_ntk):
-        prediction["energy_ntk"] = energy_ntk
+    if any(row is not None for row in ntk_rows):
+        prediction["ntk_rows"] = ntk_rows
 
 
 def ensemble_statistics(prediction):

@@ -90,8 +90,11 @@ copies' input and output tensor precision; selecting ``float64`` does not increa
        radial MLP. Defaults are ``false``, ``4``, and ``1.0``. The original backbone weights are held fixed.
    * - ``ntk``
      - Fit an NTK basis after fine-tuning with ``freeze_backbone`` or ``lora``. ``null`` is the default.
-       A supplied block can set ``energy_scale`` (eV), ``force_scale`` (eV/Å), ``sketch_dim``, ``seed``,
-       and ``ridge_factor``. Defaults in the block are ``0.05``, ``0.1``, ``64``, ``0``, and ``0.001``.
+       A supplied block can set ``rows``, ``energy_scale`` (eV), ``force_scale`` (eV/Å), ``sketch_dim``,
+       ``seed``, and ``ridge_factor``. Defaults in the block are ``["energy", "forces"]``, ``0.05``,
+       ``0.1``, ``64``, ``0``, and ``0.001``. ``rows`` chooses what each training frame adds to the basis:
+       ``["energy", "forces"]`` (default) or ``["energy"]``, whose ``force_scale`` is unused; see
+       :ref:`adaptive-ntk-selection`.
 
 Single-Model NTK Acquisition
 ----------------------------

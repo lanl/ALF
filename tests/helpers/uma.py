@@ -44,7 +44,7 @@ def labeled(atoms):
     return atoms
 
 
-def tiny_uma_member(directory, task, frames, *, sketch_dim=16, seed=0):
+def tiny_uma_member(directory, task, frames, *, sketch_dim=16, seed=0, ntk=None):
     """Write ``directory`` as a head-only NTK fine-tune of ``task`` trained on ``frames``, with no basis yet.
 
     Pass the result to ``prepare_uma_ntk`` to fit the basis, as the fine-tuner does after training.
@@ -76,7 +76,7 @@ def tiny_uma_member(directory, task, frames, *, sketch_dim=16, seed=0):
     entry = {"file": relative, "sha256": cached_sha256(directory / relative),
              "frames": [atoms.info["alf_frame"] for atoms in frames]}
     split = {"version": 1, "seed": seed, "task": task, "lora": False, "train": entry, "valid": dict(entry, frames=[]),
-             "ntk": {**NTK_DEFAULTS, "sketch_dim": sketch_dim}}
+             "ntk": {**NTK_DEFAULTS, "sketch_dim": sketch_dim, **(ntk or {})}}
     if task == "omol":
         split.update(charge=0, spin=1)
     (directory / SPLIT_FILE).write_text(json.dumps(split))

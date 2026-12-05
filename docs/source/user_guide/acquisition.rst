@@ -295,8 +295,11 @@ to the most uncertain frames rather than to whichever frames triggered first:
        ``k`` frames and the cap can reduce that limit.
    * - ``selection.selector``
      - Optional. ``"top_k"`` (default) uses fixed scores. ``"fps"`` uses geometry
-       to diversify the batch. ``"adaptive_ntk"`` updates the remaining energy
-       NTK scores after each choice.
+       to diversify the batch. ``"adaptive_ntk"`` updates the remaining NTK
+       scores after each choice.
+   * - ``selection.ntk_score``
+     - Optional, for ``adaptive_ntk``. ``"energy"`` (default), ``"forces"``,
+       or ``"information_gain"``; see :ref:`adaptive-ntk-selection`.
    * - ``selection.group_by_selected_state``
      - Optional. ``true`` keeps a separate cohort for each selected state, so each
        state gets its own ``k`` frames rather than competing with the others. It
@@ -353,19 +356,103 @@ Each trajectory keeps that many of its highest-scoring frames for the pool, so a
 larger value gives the selector more to choose from and uses more memory. ALF
 stops with an error if a cohort's frames mix compositions or are periodic.
 
-Adaptive Energy NTK Selection
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. _adaptive-ntk-selection:
 
-The ``adaptive_ntk`` selector uses energy gradients with respect to model
-parameters, as in the `AdaptNTK acquisition method
-<https://arxiv.org/html/2609.00488v1#S4.SS2>`_. The first choice has the highest
-initial energy score. After each choice, the coordinator updates the precision
-matrix with that geometry's feature row and recomputes the scores of the remaining
-candidates. Similar rows can drop in rank when they carry information already
-represented by a selected frame. Selection runs before any of the cohort's QM
+Adaptive NTK Selection
+~~~~~~~~~~~~~~~~~~~~~~
+
+The ``adaptive_ntk`` selector chooses a cohort's batch one frame at a time from
+gradients of the model with respect to its parameters, as in the `AdaptNTK
+acquisition method <https://arxiv.org/html/2609.00488v1#S4.SS2>`_. The first
+choice has the highest initial score. Each choice then adds the chosen frame's
+rows to the basis's information matrix, as its label would in a refit, and the
+remaining scores are recomputed. Frames that carry information a chosen frame
+already supplies drop in rank. Selection runs before any of the cohort's QM
 labels are available.
 
-For each finished HIPPYNN checkpoint, fit and save a basis using the exact
+Each choice adds the same kinds of rows as the basis, each divided by its
+observation scale, as the training frames were:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Basis
+     - Rows each choice adds
+   * - Energy rows
+     - The frame's energy row. This is the AdaptNTK method. Fit it with
+       ``fine_tune.ntk.rows`` set to ``["energy"]``.
+   * - Energy and force rows
+     - The energy row and ``pick_force_probes`` Gaussian projections of the
+       force rows, which together estimate the frame's force information. This
+       is the ``fine_tune.ntk`` default. Adding force rows to each choice extends
+       AdaptNTK, which uses energy rows only.
+
+The model can train on forces either way. An energy basis matches the published
+method. A basis with force rows matches what the model trained on and what each
+label adds, and its force scores reflect the force labels. Compare the two with
+replays before relying on either. `Force-aware NTK acquisition
+<https://arxiv.org/abs/2605.13788>`_ has also been built from normalized
+per-structure force features with a separate diversity step. Here, force rows
+instead enter the same posterior as the energy rows, weighted by their
+observation scales.
+
+``selection.ntk_score`` sets how candidates are ranked:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - ``ntk_score``
+     - Score
+   * - ``"energy"``
+     - Default. The energy posterior variance, in eV².
+   * - ``"forces"``
+     - The mean posterior variance of one force component, from the force
+       projections, in eV²/Å². It requires a basis with force rows.
+   * - ``"information_gain"``
+     - The log-determinant of the information that all of the frame's rows would
+       add, in nats.
+
+Each choice uses up to as many dimensions of the basis's random sketch of the
+parameters as it adds rows: 1, plus ``pick_force_probes`` for a basis with
+force rows. Once a cohort's choices fill
+the sketch, the remaining scores no longer separate candidates. AdaptNTK used a
+sketch width of 512 and found widths from 128 to 2048 similar. For adaptive
+selection, set ``fine_tune.ntk.sketch_dim`` to at least 128, and well above ``k``
+times the rows each choice adds.
+
+The fine-tuned loaders ``load_mace_ntk`` and ``load_uma_ntk`` and the prepared
+``load_hippynn_ground_state_ntk`` work as the sampler's ``batched_calculator``.
+Set ``pick_force_probes`` (default 8) in ``batched_calculator_options``. ALF asks
+the evaluator for each frame's rows only when the selector is ``adaptive_ntk``,
+and computes them in the same derivative pass as the force score. For example,
+a fine-tuned MACE copy can screen frames on the projected force score and then
+choose the batch adaptively. The cutoff is illustrative:
+
+.. code-block:: json
+
+   {
+     "driver": {"engine": "torchsim"},
+     "batched_calculator": "alframework.ml_interfaces.ntk.mace.load_mace_ntk",
+     "batched_calculator_options": {"force_score": "projected", "pick_force_probes": 8},
+     "acquisition": {
+       "terms": {"check": {"uncertainty": "ntk_force_rms", "cutoff": 0.05}},
+       "eligibility": ["check"],
+       "strategy": "largest",
+       "trajectory_policy": "continue",
+       "selection": {
+         "mode": "cohort_top_k",
+         "selector": "adaptive_ntk",
+         "ntk_score": "information_gain",
+         "cohort_size": 50,
+         "k": 16,
+         "max_candidates_per_trajectory": 8
+       }
+     }
+   }
+
+For another HIPPYNN checkpoint, fit and save an energy basis using the exact
 geometries used to train that checkpoint:
 
 .. code-block:: python
@@ -379,48 +466,27 @@ geometries used to train that checkpoint:
 Publish the checkpoint and its basis together to the ALF workers. In the
 ``batched_calculator`` loader, load the same energy graph, then return
 ``NTKPackedEvaluator(EnergyNTK.from_basis(energy_graph, basis_path, device=device))``.
-The loader checks the model and sketch against the saved basis. A cohort uses
-one immutable basis. The selector needs this energy-only basis: the bundled
-ground-state loaders (``load_mace_ntk``, ``load_uma_ntk`` and
-``load_hippynn_ground_state_ntk``) fit theirs on forces, so ALF refuses them for
-``adaptive_ntk`` at startup. The basis stores the precision used for scoring, so fit
-in the precision you intend to deploy. The graph contract and precision
-defaults are those of the NTK estimator in :doc:`uncertainty_sources`. To retain per-atom force diagnostics, also
-pass an ``EnergyForceNTK`` for the same checkpoint, device, and dtype as
-``force_diagnostics`` to the evaluator.
+The loader checks the model and sketch against the saved basis. To retain
+per-atom force diagnostics, also pass an ``EnergyForceNTK`` for the same
+checkpoint, device, and dtype as ``force_diagnostics`` to the evaluator. The
+basis stores the precision used for scoring, so fit in the precision you intend
+to deploy. The graph contract and precision defaults are those of the NTK
+estimator in :doc:`uncertainty_sources`.
 
-Use a ground-state packed sampler with TorchSim (CUDA or ROCm) or ALCHEMI
-(NVIDIA CUDA). For example, if your loader is ``load_adaptive_ntk`` in
-``my_project.models``:
+A cohort uses one immutable basis. Use a ground-state packed sampler with
+TorchSim (CUDA or ROCm) or ALCHEMI (NVIDIA CUDA). ALF first applies the
+configured eligibility checks. Workers keep up to the explicit cap per
+trajectory, ranked by the initial score. The coordinator fills the budget from
+the retained pool. A higher cap gives it more alternatives and uses more memory.
+Each selected frame's sampling metadata includes ``cohort_candidates_pruned`` and
+an ``adaptive_ntk`` record with the basis ID, the score name, the rows each
+choice added, the initial score, the score at selection, and the zero-based
+selection order. The scalar signal ``ntk_energy`` is the square root of the
+initial energy score, in eV.
 
-.. code-block:: json
-
-   {
-     "driver": {"engine": "torchsim"},
-     "batched_calculator": "my_project.models.load_adaptive_ntk",
-     "acquisition": {
-       "terms": {"check": {"uncertainty": "ntk_energy", "cutoff": 0.2}},
-       "eligibility": ["check"],
-       "strategy": "largest",
-       "trajectory_policy": "continue",
-       "selection": {
-         "mode": "cohort_top_k",
-         "selector": "adaptive_ntk",
-         "cohort_size": 50,
-         "k": 16,
-         "max_candidates_per_trajectory": 8
-       }
-     }
-   }
-
-The cutoff is illustrative. ALF first applies the configured eligibility checks.
-Workers keep up to the explicit cap per trajectory, ranked by initial energy
-NTK score. The coordinator fills the budget from the retained pool. A higher
-cap gives it more alternatives and uses more memory. Each selected frame's
-sampling metadata includes ``cohort_candidates_pruned`` and an ``adaptive_ntk``
-record with the basis ID, initial score, score at selection, and zero-based
-selection order. These two scores are variances in eV². The scalar signal
-``ntk_energy`` is their initial square root in eV.
+A choice's rows are scaled like the training rows, so with an energy basis the
+energy scale cancels and the choices don't depend on it. The ridge must stay
+relative to the training rows, which is the default ``ridge_factor``.
 
 The :download:`adaptive NTK replay example <../../../examples/atom_resolved_uncertainty/adaptive_ntk_replay.py>`
 fits a scratch-trained HIP-NN model and compares fixed top-k with adaptive

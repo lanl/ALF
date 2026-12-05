@@ -117,14 +117,9 @@ class MaceFineTuner:
             raise ValueError(f'fine_tune.mace_options may not set {clash}; ALF sets them from fine_tune settings.')
         ntk = settings['ntk']
         if ntk is not None:
-            if not isinstance(ntk, dict) or set(ntk) - set(NTK_DEFAULTS):
-                raise ValueError(f'fine_tune.ntk takes settings from {sorted(NTK_DEFAULTS)}.')
-            ntk = {**NTK_DEFAULTS, **ntk}
-            for key in ('energy_scale', 'force_scale', 'ridge_factor'):
-                _positive(ntk, key, float)
-            _positive(ntk, 'sketch_dim', int)
-            if isinstance(ntk['seed'], bool) or not isinstance(ntk['seed'], int) or ntk['seed'] < 0:
-                raise ValueError('fine_tune.ntk.seed must be a nonnegative integer.')
+            from alframework.ml_interfaces.fine_tuning import ntk_settings
+
+            ntk = ntk_settings(ntk, NTK_DEFAULTS)
             if ntk['parameters'] not in NTK_PARAMETERS:
                 raise ValueError(f'fine_tune.ntk.parameters must be one of {NTK_PARAMETERS}.')
             if settings['lora'] and ntk['parameters'] == 'trainable':

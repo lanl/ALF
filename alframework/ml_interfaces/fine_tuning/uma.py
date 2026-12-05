@@ -75,18 +75,9 @@ class UmaFineTuner:
         if ntk is not None:
             if not settings['freeze_backbone'] and not settings['lora']:
                 raise ValueError('UMA NTK requires freeze_backbone or lora.')
-            if not isinstance(ntk, dict) or set(ntk) - set(NTK_DEFAULTS):
-                raise ValueError(f'fine_tune.ntk takes settings from {sorted(NTK_DEFAULTS)}.')
-            ntk = {**NTK_DEFAULTS, **ntk}
-            for key in ('energy_scale', 'force_scale', 'ridge_factor'):
-                value = ntk[key]
-                if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
-                    raise ValueError(f'fine_tune.ntk.{key} must be positive and finite.')
-            if type(ntk['sketch_dim']) is not int or ntk['sketch_dim'] < 1:
-                raise ValueError('fine_tune.ntk.sketch_dim must be a positive integer.')
-            if type(ntk['seed']) is not int or ntk['seed'] < 0:
-                raise ValueError('fine_tune.ntk.seed must be a nonnegative integer.')
-            settings['ntk'] = ntk
+            from alframework.ml_interfaces.fine_tuning import ntk_settings
+
+            settings['ntk'] = ntk_settings(ntk, NTK_DEFAULTS)
         self.settings = settings
 
     def validate(self, master_config):

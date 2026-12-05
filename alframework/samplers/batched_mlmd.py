@@ -341,9 +341,10 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                             entry['temps'][-1] if entry['temps'] else schedule['Tsrt'], diagnostics=diagnostics,
                             force_atom_array=force_atom_array)
                         if adaptive_ntk:
-                            from alframework.samplers.adaptive_ntk import energy_ntk_row
-                            basis, ridge, row = energy_ntk_row(prediction.get('energy_ntk', [None])[0])
-                            candidate['energy_ntk'] = {'basis_id': basis, 'ridge': ridge, 'row': row.copy()}
+                            from alframework.samplers.adaptive_ntk import PAYLOAD, ntk_rows
+                            payload = prediction.get(PAYLOAD, [None])[0]
+                            ntk_rows(payload)
+                            candidate[PAYLOAD] = copy.deepcopy(payload)
                         entry['candidates'].append(candidate)
                         before = len(entry['candidates'])
                         entry['candidates'] = _prune(entry['candidates'], settings['selection'])
@@ -518,8 +519,9 @@ def _prune(candidates, selection):
     """Keep a trajectory's best frames within the selector's retention limit."""
     limit = worker_retention_limit(selection)
     if selection.get('selector') == 'adaptive_ntk':
-        from alframework.samplers.adaptive_ntk import initial_energy_score
-        return sorted(candidates, key=lambda c: (-initial_energy_score(c), c['trajectory_id'], c['step']))[:limit]
+        from alframework.samplers.adaptive_ntk import initial_score
+        score = selection.get('ntk_score', 'energy')
+        return sorted(candidates, key=lambda c: (-initial_score(c, score), c['trajectory_id'], c['step']))[:limit]
     return top_k(candidates, limit)
 
 
@@ -637,12 +639,19 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         has_observations = any(callable(getattr(models, hook, None))
                                for hook in ('observe_uncertainty_batch', 'observe_uncertainty'))
         if not has_observations or states is not None or (driver['engine'] == 'ase' and engine_class is None):
-            raise ValueError("Adaptive NTK needs a ground-state packed evaluator that reports energy_ntk rows.")
-        if not getattr(models, 'reports_energy_ntk', True):
-            raise ValueError("Adaptive NTK needs an energy-only basis, but this evaluator's basis is fitted on forces "
-                             "(such as load_mace_ntk, load_uma_ntk or load_hippynn_ground_state_ntk). Return "
-                             "NTKPackedEvaluator(EnergyNTK.from_basis(...)) from the batched_calculator loader; see "
-                             "Adaptive Energy NTK Selection in the acquisition guide.")
+            raise ValueError("Adaptive NTK needs a ground-state packed evaluator that reports ntk_rows.")
+        if not getattr(models, 'reports_ntk_rows', True):
+            raise ValueError("Adaptive NTK needs a one-state basis of energy rows, or energy and force rows. This "
+                             "evaluator's basis has several states or Hessian rows; see Adaptive NTK Selection in "
+                             "the acquisition guide.")
+        kinds = getattr(models, 'ntk_payload_kinds', None)
+        score = selection.get('ntk_score')
+        if score == 'forces' and kinds is not None and 'forces' not in kinds:
+            raise ValueError('acquisition.selection.ntk_score "forces" needs a basis fitted on forces; set '
+                             'fine_tune.ntk.rows to ["energy", "forces"].')
+        enable = getattr(models, 'enable_ntk_rows', None)
+        if callable(enable):
+            enable()
     require_members(models, sampler_config)
     from alframework.tools.molecular_topology import load_reference_topologies, validate_fixed_topology, topology_metadata
     from alframework.tools.molecules import MOLECULE_ID

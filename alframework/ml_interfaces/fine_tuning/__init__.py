@@ -23,6 +23,7 @@ The adapters are ``fine_tuning.hippynn.HippynnFineTuner``, ``fine_tuning.mace.Ma
 """
 import concurrent.futures
 import json
+import math
 import os
 import queue
 import time
@@ -38,6 +39,8 @@ DEVICES = ('cpu', 'cuda')
 # Where shard_atoms puts each frame's labels, as MACE's extended XYZ names them.
 ENERGY_KEY, FORCES_KEY = 'REF_energy', 'REF_forces'
 LINEAGE = 'fine_tune_lineage.json'
+# The rows each training frame adds to a fine-tuned copy's NTK basis, and so each adaptive pick adds too.
+NTK_ROWS = ('energy', 'forces')
 
 
 def _resolve(path, master_directory=None):
@@ -76,6 +79,45 @@ def fine_tune_settings(ML_config, master_directory=None):
     settings['h5_read_workers'] = read_workers_setting((ML_config or {}).get('h5_read_workers'))
     settings['h5_read_max_inflight_bytes'] = read_budget_setting((ML_config or {}).get('h5_read_max_inflight_bytes'))
     return settings
+
+
+def ntk_settings(ntk, defaults):
+    """Validate ``fine_tune.ntk`` against a fine-tuner's defaults, the same way for every fine-tuner.
+
+    ``rows`` chooses what each training frame adds to the basis: ``["energy", "forces"]`` (the default), or
+    ``["energy"]``, the AdaptNTK basis. Without force rows, ``force_scale`` is ``None``.
+    """
+    allowed = set(defaults) | {'rows'}
+    if not isinstance(ntk, dict) or set(ntk) - allowed:
+        raise ValueError(f'fine_tune.ntk takes settings from {sorted(allowed)}.')
+    rows = ntk.get('rows', ['energy', 'forces'])
+    if not isinstance(rows, (list, tuple)) or not all(isinstance(kind, str) for kind in rows) \
+            or len(set(rows)) != len(rows):
+        raise ValueError('fine_tune.ntk.rows must be a list of distinct row kinds.')
+    if set(rows) - set(NTK_ROWS) or 'energy' not in rows:
+        raise ValueError(f'fine_tune.ntk.rows must be ["energy"] or ["energy", "forces"], not {rows!r}.')
+    # None is the recorded form of an unused scale, validated again in workers.
+    if 'forces' not in rows and ntk.get('force_scale') is not None:
+        raise ValueError('fine_tune.ntk.force_scale applies only when fine_tune.ntk.rows includes "forces".')
+    merged = {**defaults, **ntk, 'rows': [kind for kind in NTK_ROWS if kind in rows]}
+    if 'forces' not in rows:
+        merged['force_scale'] = None
+    for key in ('energy_scale', 'force_scale', 'ridge_factor'):
+        value = merged[key]
+        if value is None and key == 'force_scale':
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f'fine_tune.ntk.{key} must be positive and finite.')
+    if type(merged['sketch_dim']) is not int or merged['sketch_dim'] < 1:
+        raise ValueError('fine_tune.ntk.sketch_dim must be a positive integer.')
+    if type(merged['seed']) is not int or merged['seed'] < 0:
+        raise ValueError('fine_tune.ntk.seed must be a nonnegative integer.')
+    return merged
+
+
+def ntk_estimator_options(ntk):
+    """The ``NTKEstimator`` keywords of a recorded ``fine_tune.ntk``."""
+    return {key: value for key, value in ntk.items() if key not in ('rows', 'parameters')}
 
 
 def load_adapter(settings):

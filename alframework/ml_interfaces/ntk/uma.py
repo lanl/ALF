@@ -13,6 +13,7 @@ from time import perf_counter
 
 import torch
 
+from alframework.ml_interfaces.fine_tuning import ntk_estimator_options
 from alframework.ml_interfaces.fine_tuning.uma import BASIS_FILE, LORA_FILE, MODEL_NAME, SPLIT_FILE, TASKS
 from alframework.ml_interfaces.ntk.adapter import NTKAdapter, resolve_device_dtype
 from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator, NTKEstimator, read_basis_metadata
@@ -152,7 +153,8 @@ def prepare_uma_ntk(member_directory, device='cpu'):
     train = split['train']
     adapter = UMANTKAdapter(directory, split, provenance, device)
     estimator = UMANTKEstimator(adapter, _training_frames(directory / train['file'], train['frames']),
-                                engine='reverse', fit_provenance=provenance, **split['ntk'])
+                                engine='reverse', fit_provenance=provenance,
+                                **ntk_estimator_options(split['ntk']))
     estimator.save_basis(directory / BASIS_FILE)
     return estimator
 
@@ -179,14 +181,14 @@ def load_uma_ntk_estimator(member_directory, device='cpu', *, charge=None, spin=
 
 
 def load_uma_ntk(model_directory, device='cuda:0', *, member=0, charge=None, spin=None,
-                 force_score='projected', force_probes=8, energy_score=False):
+                 force_score='projected', force_probes=8, energy_score=False, pick_force_probes=8):
     """Load one fine-tuned UMA member for packed dynamics with NTK acquisition, molecular or periodic."""
     members = sorted(Path(model_directory).glob('model-*/'))
     if type(member) is not int or not 0 <= member < len(members):
         raise ValueError(f'{model_directory} has {len(members)} members, not member {member}.')
     estimator = load_uma_ntk_estimator(members[member], device=device, charge=charge, spin=spin)
     return GroundStateNTKPackedEvaluator(estimator, force_score=force_score, force_probes=force_probes,
-                                        energy_score=energy_score)
+                                        energy_score=energy_score, pick_force_probes=pick_force_probes)
 
 
 if __name__ == '__main__':

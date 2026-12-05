@@ -440,13 +440,14 @@ def test_invalid_gap_cutoffs_are_rejected(cutoff):
 
 
 # --- Adaptive NTK -----------------------------------------------------------------------------------
-# Selection from fitted energy-gradient rows, independent of the model, workers and reference labels.
+# Selection from fitted tangent rows, independent of the model, workers and reference labels.
 
-def ntk_candidate(index, row):
-    return {
-        "trajectory_id": "trajectory", "step": index,
-        "energy_ntk": {"basis_id": "frozen-model", "ridge": 0.25, "row": np.array(row)},
-    }
+def ntk_candidate(index, row, forces=None, *, energy_scale=1.0, force_scale=1.0, n_atoms=1):
+    payload = {"basis_id": "frozen-model", "ridge": 0.25, "n_atoms": n_atoms,
+               "energy": {"rows": np.array([row], dtype=float), "scale": energy_scale}}
+    if forces is not None:
+        payload["forces"] = {"rows": np.array(forces, dtype=float), "scale": force_scale}
+    return {"trajectory_id": "trajectory", "step": index, "ntk_rows": payload}
 
 
 def duplicate_pool():
@@ -472,7 +473,7 @@ def test_adaptive_ntk_refuses_rows_from_two_bases():
     from alframework.samplers.adaptive_ntk import select_ntk_candidates
 
     pool = duplicate_pool()
-    pool[0]["energy_ntk"]["basis_id"] = "different-checkpoint"
+    pool[0]["ntk_rows"]["basis_id"] = "different-checkpoint"
     with pytest.raises(ValueError, match="one fitted basis"):
         select_ntk_candidates(pool, 2)
 
@@ -500,9 +501,69 @@ def test_adaptive_ntk_rank_one_updates_match_fresh_solves():
     np.testing.assert_allclose([item["adaptive_ntk"]["selection_score"] for item in result],
                                [score for _, score in expected], rtol=1e-11)
     assert [item["adaptive_ntk"]["selection_order"] for item in result] == list(range(36))
-    np.testing.assert_array_equal([item["energy_ntk"]["row"] for item in pool], rows)
+    np.testing.assert_array_equal([item["ntk_rows"]["energy"]["rows"][0] for item in pool], rows)
     assert all("adaptive_ntk" not in item for item in pool)
     assert [item["step"] for item in select_ntk_candidates(pool, 36)] == [item["step"] for item in result]
+
+
+def test_adaptive_ntk_divides_each_pick_by_its_scale():
+    """A pick enters the information matrix as its frame would enter a refit: each row over its scale."""
+    from alframework.samplers.adaptive_ntk import select_ntk_candidates
+
+    first, second = (ntk_candidate(i, row, energy_scale=0.5) for i, row in enumerate(([2., 0.], [1., 1.])))
+    _, picked = select_ntk_candidates([first, second], 2)
+    information = np.eye(2) + np.outer([4., 0.], [4., 0.])
+    assert picked["adaptive_ntk"]["selection_score"] == pytest.approx(0.25 * np.array([1., 1.]) @ np.linalg.solve(
+        information, [1., 1.]))
+
+
+def force_pool():
+    """Frames 0 and 1 share force rows, larger than frame 2's; energies are equal and small. One atom each."""
+    energy = [0.1, 0.0]
+    return [ntk_candidate(0, energy, [[3., 0.], [0., 1.]]), ntk_candidate(1, energy, [[3., 0.], [0., 1.]]),
+            ntk_candidate(2, energy, [[0., 2.5], [0., 0.]])]
+
+
+@pytest.mark.parametrize("score", ["forces", "information_gain"])
+def test_adaptive_ntk_force_scores_pass_over_duplicate_force_rows(score):
+    from alframework.samplers.adaptive_ntk import select_ntk_candidates
+
+    fixed = select_ntk_candidates(force_pool(), 2, score=score, adaptive=False)
+    adaptive = select_ntk_candidates(force_pool(), 2, score=score)
+    assert [row["step"] for row in fixed] == [0, 1] and [row["step"] for row in adaptive] == [0, 2]
+    assert adaptive[0]["adaptive_ntk"]["pick_rows"] == {"energy": 1, "forces": 2}
+    assert adaptive[0]["adaptive_ntk"]["score"] == score
+
+
+def test_adaptive_ntk_score_values():
+    from alframework.samplers.adaptive_ntk import initial_score
+
+    candidate = ntk_candidate(0, [0.1, 0.0], [[3., 0.], [0., 1.]], force_scale=2.0, n_atoms=2)
+    assert initial_score(candidate, "energy") == pytest.approx(0.25 * 0.01)
+    assert initial_score(candidate, "forces") == pytest.approx(0.25 * (9 + 1) / 2 / 6)
+    scaled = np.array([[0.1, 0.], [1.5, 0.], [0., 0.5]])
+    assert initial_score(candidate, "information_gain") == pytest.approx(np.linalg.slogdet(
+        np.eye(3) + scaled @ scaled.T)[1])
+
+
+def test_adaptive_ntk_refuses_mixed_or_missing_row_kinds():
+    from alframework.samplers.adaptive_ntk import select_ntk_candidates
+
+    with pytest.raises(ValueError, match="row kinds"):
+        select_ntk_candidates([ntk_candidate(0, [1., 0.]), *force_pool()[1:]], 2)
+    with pytest.raises(ValueError, match="needs a basis fitted on forces"):
+        select_ntk_candidates(duplicate_pool(), 2, score="forces")
+
+
+def test_adaptive_ntk_score_setting():
+    selection = dict(ADAPTIVE_COHORT, max_candidates_per_trajectory=2, ntk_score="information_gain")
+    settings = acquisition_settings({"Escut": 0.1, "Fscut": 0.5, "acquisition": {"selection": selection}})
+    assert settings["selection"]["ntk_score"] == "information_gain"
+    with pytest.raises(ValueError, match="ntk_score must be one of"):
+        acquisition_settings({"Escut": 0.1, "Fscut": 0.5, "acquisition": {"selection": dict(selection, ntk_score="max")}})
+    with pytest.raises(ValueError, match="only to selector 'adaptive_ntk'"):
+        acquisition_settings({"Escut": 0.1, "Fscut": 0.5, "acquisition": {"selection": dict(
+            selection, selector="fps")}})
 
 
 ADAPTIVE_COHORT = {"mode": "cohort_top_k", "cohort_size": 2, "k": 1, "selector": "adaptive_ntk"}
@@ -524,15 +585,15 @@ def test_adaptive_ntk_cap_keeps_the_best_initial_scores():
     assert [item["step"] for item in _prune(pool, settings["selection"])] == [2, 1]
 
 
-def test_adaptive_ntk_refuses_an_evaluator_whose_basis_is_fitted_on_forces():
-    """The bundled ground-state NTK loaders fit on forces; adaptive selection needs energy-only rows."""
+def test_adaptive_ntk_refuses_an_evaluator_that_cannot_report_pick_rows():
+    """A basis with several states or Hessian rows has no pick rows ALF's labels match."""
     from alframework.samplers.batched_mlmd import sample_trajectories
     from alframework.tools.molecules import MoleculesObject
     from tests.helpers.molecules import WATER
 
     class ForceFitted:
         n_models = 1
-        reports_energy_ntk = False
+        reports_ntk_rows = False
 
         def observe_uncertainty(self, *arguments):
             raise AssertionError("refused before sampling")
@@ -542,6 +603,39 @@ def test_adaptive_ntk_refuses_an_evaluator_whose_basis_is_fitted_on_forces():
                               "eligibility": ["check"], "strategy": "largest",
                               "trajectory_policy": "continue",
                               "selection": dict(ADAPTIVE_COHORT, max_candidates_per_trajectory=2)}}
-    with pytest.raises(ValueError, match="needs an energy-only basis.*load_mace_ntk"):
+    with pytest.raises(ValueError, match="one-state basis.*several states"):
         sample_trajectories([MoleculesObject(WATER.copy(), "mol-0000-0000000000")], ForceFitted(), config,
+                            device="cpu")
+
+
+class _Enabled(Exception):
+    pass
+
+
+@pytest.mark.parametrize("score, kinds, refused", [
+    ("forces", ("energy",), "needs a basis fitted on forces"), ("forces", ("energy", "forces"), None)])
+def test_adaptive_ntk_asks_the_evaluator_for_pick_rows_and_checks_the_score(score, kinds, refused):
+    from alframework.samplers.batched_mlmd import sample_trajectories
+    from alframework.tools.molecules import MoleculesObject
+    from tests.helpers.molecules import WATER
+
+    class Bundled:
+        n_models = 1
+        reports_ntk_rows = True
+        ntk_payload_kinds = kinds
+
+        def enable_ntk_rows(self):
+            raise _Enabled
+
+        def observe_uncertainty(self, *arguments):
+            raise AssertionError("checked before sampling")
+
+    selection = dict(ADAPTIVE_COHORT, max_candidates_per_trajectory=2, ntk_score=score)
+    config = {"driver": {"engine": "torchsim"}, "dt": 0.25, "maxt": 0.002, "Ncheck": 2,
+              "acquisition": {"terms": {"check": {"uncertainty": "ntk_force_rms", "cutoff": 0.2}},
+                              "eligibility": ["check"], "strategy": "largest",
+                              "trajectory_policy": "continue", "selection": selection}}
+    expected, match = (_Enabled, None) if refused is None else (ValueError, refused)
+    with pytest.raises(expected, match=match):
+        sample_trajectories([MoleculesObject(WATER.copy(), "mol-0000-0000000000")], Bundled(), config,
                             device="cpu")

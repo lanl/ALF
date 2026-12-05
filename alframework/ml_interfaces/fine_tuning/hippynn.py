@@ -9,7 +9,6 @@ Training runs in a child process (``python -m alframework.ml_interfaces.fine_tun
 each copy sees only its own GPU, as for MACE. Nothing here imports Torch until training starts.
 """
 import json
-import math
 import subprocess
 import sys
 from pathlib import Path
@@ -79,18 +78,9 @@ class HippynnFineTuner:
             raise ValueError('fine_tune.record_ntk_training_split must be a boolean.')
         ntk = settings['ntk']
         if ntk is not None:
-            if not isinstance(ntk, dict) or set(ntk) - set(NTK_DEFAULTS):
-                raise ValueError(f'fine_tune.ntk must be null or a dictionary with keys from {sorted(NTK_DEFAULTS)}.')
-            ntk = {**NTK_DEFAULTS, **ntk}
-            for key in ('energy_scale', 'force_scale', 'ridge_factor'):
-                value = ntk[key]
-                if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
-                    raise ValueError(f'fine_tune.ntk.{key} must be positive and finite.')
-            if type(ntk['sketch_dim']) is not int or ntk['sketch_dim'] < 1:
-                raise ValueError('fine_tune.ntk.sketch_dim must be a positive integer.')
-            if type(ntk['seed']) is not int or ntk['seed'] < 0:
-                raise ValueError('fine_tune.ntk.seed must be a nonnegative integer.')
-            settings.update(ntk=ntk, record_ntk_training_split=True)
+            from alframework.ml_interfaces.fine_tuning import ntk_settings
+
+            settings.update(ntk=ntk_settings(ntk, NTK_DEFAULTS), record_ntk_training_split=True)
         if settings['record_ntk_training_split'] and not settings['force_key']:
             raise ValueError('Recording a force NTK split requires fine_tune.force_key.')
         self.settings = settings
@@ -170,7 +160,8 @@ class HippynnFineTuner:
             command = [sys.executable, '-m', 'alframework.ml_interfaces.hippynn.ntk_basis', 'prepare',
                        str(Path(member_dir).resolve()), '--device', fit_device]
             for key, value in self.settings['ntk'].items():
-                command.extend((f'--{key.replace("_", "-")}', str(value)))
+                if key != 'rows' and value is not None:  # Without force rows, prepare omits --force-scale.
+                    command.extend((f'--{key.replace("_", "-")}', str(value)))
             log = Path(member_dir) / 'ntk_fit.log'
             with log.open('w') as handle:
                 finished = subprocess.run(command, cwd=member_dir, env=environment, stdout=handle,

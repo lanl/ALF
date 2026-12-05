@@ -11,7 +11,7 @@ from ase.io import read
 from hippynn import custom_kernels
 
 from alframework.ml_interfaces.hippynn.ntk import EnergyNTK, NTKPackedEvaluator
-from alframework.samplers.adaptive_ntk import initial_energy_score, select_ntk_candidates
+from alframework.samplers.adaptive_ntk import initial_score, select_ntk_candidates
 from alframework.samplers.batched_mlmd import mlmd_trajectories_task, sample_trajectories
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.sampler_coordinator import SamplerCoordinator
@@ -23,7 +23,7 @@ def fixed_pool(estimator, structures, budget):
     for index, atoms in enumerate(structures):
         candidates.append({
             "trajectory_id": "replay", "step": index,
-            "energy_ntk": estimator.candidate_features(atoms.numbers, atoms.positions, atoms.pbc),
+            "ntk_rows": estimator.candidate_rows(atoms.numbers, atoms.positions, atoms.pbc),
         })
     return {
         "candidate_count": len(candidates),
@@ -43,8 +43,8 @@ def cohort_smoke(graph, basis, device, engine, cap, budget):
     initial = []
     for model, item in zip(models, molecules):
         atoms = item.get_atoms()
-        initial.append(initial_energy_score({
-            "energy_ntk": model.estimator.candidate_features(atoms.numbers, atoms.positions, atoms.pbc)
+        initial.append(initial_score({
+            "ntk_rows": model.estimator.candidate_rows(atoms.numbers, atoms.positions, atoms.pbc)
         }))
     config = {
         "driver": {"engine": engine}, "dt": 0.25, "maxt": 0.003, "Ncheck": 2, "distcut": 0.3,

@@ -753,7 +753,8 @@ def test_hippynn_uses_a_separate_test_set(tmp_path, pretrained, monkeypatch):
     used = []
     real = hippynn_interface.use_separate_test_set
     monkeypatch.setattr(hippynn_interface, "use_separate_test_set",
-                        lambda database, directory, *args: used.append(directory) or real(database, directory, *args))
+                        lambda database, directory, *args, **options: used.append(directory)
+                        or real(database, directory, *args, **options))
     test_dir = water_labels(tmp_path / "qm_test", count=6, seed=9)
     fine_tune_in_process(tmp_path, hippynn_tuner(pretrained, h5_test_dir=str(test_dir)))
     assert used == [str(test_dir)]
@@ -1090,6 +1091,34 @@ def test_uma_accepts_head_only_lora_and_ntk_for_every_task(tmp_path, task):
         assert uma(tmp_path, task=task, **settings).settings["task"] == task
 
 
+def _ntk_tuner(name, tmp_path, ntk):
+    if name == "mace":
+        return mace(tmp_path, ntk=ntk)
+    if name == "uma":
+        return uma(tmp_path, freeze_backbone=True, ntk=ntk)
+    return hippynn_tuner(tmp_path, ntk=ntk)
+
+
+@pytest.mark.parametrize("name", ["mace", "uma", "hippynn"])
+def test_every_fine_tuner_reads_ntk_rows_the_same_way(tmp_path, name):
+    """fine_tune.ntk.rows chooses the basis rows, and so the rows each adaptive pick adds, for every fine-tuner."""
+    from alframework.ml_interfaces.fine_tuning import ntk_estimator_options
+
+    default = _ntk_tuner(name, tmp_path, {}).settings["ntk"]
+    assert default["rows"] == ["energy", "forces"] and default["force_scale"] == 0.1
+    energy = _ntk_tuner(name, tmp_path, {"rows": ["energy"], "energy_scale": 0.02}).settings["ntk"]
+    assert energy["rows"] == ["energy"] and energy["force_scale"] is None
+    assert "rows" not in ntk_estimator_options(energy) and ntk_estimator_options(energy)["force_scale"] is None
+    for ntk, message in (({"rows": ["energy", "forces", "hessian"]}, r'must be \["energy"\] or'),
+                         ({"rows": ["energy"], "hessian_scale": 1.0}, "takes settings from"),
+                         ({"rows": ["forces"]}, r'must be \["energy"\] or'),
+                         ({"rows": "energy"}, "list of distinct row kinds"),
+                         ({"rows": ["energy"], "force_scale": 0.1}, "applies only when"),
+                         ({"rows": ["energy", "forces"], "force_scale": 0}, "force_scale must be positive")):
+        with pytest.raises(ValueError, match=message):
+            _ntk_tuner(name, tmp_path, ntk)
+
+
 def test_uma_startup_check(tmp_path):
     uma(tmp_path).validate({"properties_list": PROPERTIES})
     with pytest.raises(ValueError, match="fine_tune.forces_dataset"):
@@ -1341,8 +1370,9 @@ def test_hippynn_lora_trains_only_low_rank_factors_and_heads_and_loads_everywher
     torch.testing.assert_close(graph(*arguments)[0], before)
 
 
+@pytest.mark.parametrize("rows", [None, ["energy"]], ids=["energy_forces", "energy"])
 @pytest.mark.parametrize("device", list(dict.fromkeys(("cpu", os.environ.get("ALF_TEST_NTK_DEVICE", "cpu")))))
-def test_hippynn_fine_tune_prepares_single_member_ntk(tmp_path, pretrained, device):
+def test_hippynn_fine_tune_prepares_single_member_ntk(tmp_path, pretrained, device, rows):
     torch = pytest.importorskip("torch")
     h5py = pytest.importorskip("h5py")
     require_engine("torchsim")
@@ -1352,7 +1382,8 @@ def test_hippynn_fine_tune_prepares_single_member_ntk(tmp_path, pretrained, devi
     labels = water_labels(tmp_path / "h5") / "data-0000.h5"
     with h5py.File(labels, "r+") as handle:
         handle["water/forces"][0] = 1000.0
-    tuner = hippynn_tuner(pretrained, lora=True, lora_rank=2, ntk={"sketch_dim": 8}, remove_high_forces_cut=100.0)
+    ntk = {"sketch_dim": 8} if rows is None else {"sketch_dim": 8, "rows": rows}
+    tuner = hippynn_tuner(pretrained, lora=True, lora_rank=2, ntk=ntk, remove_high_forces_cut=100.0)
     root = tmp_path / "fitted"
     member = root / "model-00"
     assert fine_tuning.fine_tune_member(tuner.settings, [str(labels)], member, 0, device)
@@ -1366,6 +1397,7 @@ def test_hippynn_fine_tune_prepares_single_member_ntk(tmp_path, pretrained, devi
                                               hippynn_kernel=False)
     estimator = evaluator.estimator
     assert estimator.engine == "reverse" and estimator.training_structure_count == 11
+    assert evaluator.ntk_pick_kinds == (("energy", "forces") if rows is None else ("energy",))
     assert estimator.device == torch.device(device) and evaluator.n_models == 1
     assert any(name.endswith("_lora_B") for name in estimator.adapter.live_parameters())
     name = "ntk_force_selected_max"

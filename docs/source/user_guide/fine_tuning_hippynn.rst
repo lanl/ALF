@@ -76,9 +76,12 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
    * - ``structure_file``, ``checkpoint_file``
      - The source files. Defaults: ``experiment_structure.pt`` and ``best_checkpoint.pt``.
    * - ``ntk``
-     - Optional post-training basis fit for one-member acquisition. Its settings are ``energy_scale`` (eV),
-       ``force_scale`` (eV/Å), ``sketch_dim``, ``seed``, and ``ridge_factor``. Use validation errors for the
-       scales. Defaults in a supplied block are 0.05, 0.10, 64, 0, and 0.001. ``null`` is the default.
+     - Optional post-training basis fit for one-member acquisition. Its settings are ``rows``,
+       ``energy_scale`` (eV), ``force_scale`` (eV/Å), ``sketch_dim``, ``seed``, and ``ridge_factor``. Use
+       validation errors for the scales. Defaults in a supplied block are ``["energy", "forces"]``, 0.05,
+       0.10, 64, 0, and 0.001. ``null`` is the default. ``rows`` chooses what each training frame adds to
+       the basis: ``["energy", "forces"]`` or ``["energy"]``, whose ``force_scale`` is unused; see
+       :ref:`adaptive-ntk-selection`.
    * - ``record_ntk_training_split``
      - Save the training rows after filtering and splitting for a later basis fit. ``ntk`` enables this
        automatically. The default is ``false``.

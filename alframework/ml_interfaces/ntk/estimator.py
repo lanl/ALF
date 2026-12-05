@@ -17,7 +17,7 @@ from alframework.tools.excited_state_schema import gap_key_for_pair
 
 BASIS_VERSION = 2
 # Offsets that keep the probe streams of different quantities independent.
-_FORCE_PROBES, _HVP_PROBES, _BILINEAR_U, _BILINEAR_V, _FIT_PROBES = range(5)
+_FORCE_PROBES, _HVP_PROBES, _BILINEAR_U, _BILINEAR_V, _FIT_PROBES, _PICK_PROBES = range(6)
 
 
 def read_basis_metadata(path):
@@ -122,6 +122,15 @@ class NTKEstimator:
     @property
     def energy_only(self):
         return set(self.posterior.counts) == {"energy"}
+
+    @property
+    def pick_kinds(self):
+        """The row kinds an adaptive pick adds: those of the basis. Adaptive selection takes bases of energy rows,
+        or energy and force rows; a basis with Hessian rows has none."""
+        kinds = set(self.posterior.counts)
+        if "hessian" in kinds:
+            return ()
+        return ("energy", "forces") if "force" in kinds else ("energy",)
 
     @property
     def metadata(self):
@@ -244,10 +253,13 @@ class NTKEstimator:
                 "force_rms_uncertainty": (component.sum((-1, -2)) / (3 * n_atoms)).sqrt()}
 
     @torch.inference_mode(False)
-    def score_forces(self, structure, *, force_probes=0, atom_indices=None, include_energy=False):
+    def score_forces(self, structure, *, force_probes=0, atom_indices=None, include_energy=False,
+                     pick_force_probes=None, state=0):
         """Score exact forces (optionally on selected atoms) or estimate the frame RMS with probes.
 
         With ``include_energy``, also score each state's total energy using the same basis and row request.
+        With ``pick_force_probes``, the same derivative pass also returns ``ntk_rows`` for adaptive selection of
+        ``state`` (see :meth:`candidate_rows`).
         """
         count = _count("force_probes", force_probes)
         n_atoms = structure.n_atoms
@@ -261,13 +273,27 @@ class NTKEstimator:
                     or len(set(atom_indices)) != len(atom_indices)):
                 raise ValueError("atom_indices must contain distinct, in-range atom indices.")
             n_atoms = len(atom_indices)
-        request = RowRequest(energy=include_energy, forces=count == 0, force_atom_indices=atom_indices,
-                             force_probes=self._probes(_FORCE_PROBES, count, structure.n_atoms))
+        picks = pick_force_probes is not None
+        pick_count = self._pick_force_count(pick_force_probes) if picks else 0
+        probes = [p for p in (self._probes(_FORCE_PROBES, count, structure.n_atoms),
+                              self._probes(_PICK_PROBES, pick_count, structure.n_atoms)) if p is not None]
+        request = RowRequest(energy=include_energy or picks, forces=count == 0, force_atom_indices=atom_indices,
+                             force_probes=torch.cat(probes) if probes else None)
         _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
                                direction_batch=self.direction_batch)
+        pick_rows = None
+        if pick_count:
+            projection = rows.pop("force_projection")
+            pick_rows = projection[:, count:]
+            if count:
+                rows["force_projection"] = projection[:, :count]
         scores = self._force_uncertainty(rows, n_atoms)
         if include_energy:
             scores["energy_uncertainty_score"] = self.posterior.variance(rows["energy"]).sqrt()
+        if picks:
+            scores["ntk_rows"] = self._pick_payload(rows["energy"][state],
+                                                    None if pick_rows is None else pick_rows[state],
+                                                    structure.n_atoms, pick_count)
         return scores
 
     @torch.inference_mode(False)
@@ -332,15 +358,45 @@ class NTKEstimator:
         return result
 
     @torch.inference_mode(False)
-    def candidate_features(self, numbers, positions, pbc, cell=None, *, state=0):
-        """The whitened energy row of one state, its basis ID, and the ridge, for AdaptNTK selection."""
+    def candidate_rows(self, numbers, positions, pbc, cell=None, *, state=0, force_probes=8):
+        """The rows an adaptive pick of ``state`` would add, whitened, with their scales: the energy row, and
+        for a basis with force rows, ``force_probes`` Gaussian force projections."""
+        count = self._pick_force_count(force_probes)
         structure = self.adapter.structure(numbers, positions, cell, pbc)
-        _, rows = compute_rows(self.adapter, structure, RowRequest(energy=True), self.sketch, engine=self.engine,
+        probes = self._probes(_PICK_PROBES, count, structure.n_atoms)
+        request = RowRequest(energy=True, force_probes=probes)
+        _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
                                direction_batch=self.direction_batch)
-        whitened = self.posterior.whiten(rows["energy"][state])
-        if not torch.isfinite(whitened).all():
-            raise FloatingPointError("Nonfinite whitened energy NTK row.")
-        return {"row": whitened.cpu().numpy(), "basis_id": self.basis_id, "ridge": self.ridge}
+        return self._pick_payload(rows["energy"][state], rows["force_projection"][state] if count else None,
+                                  structure.n_atoms, count)
+
+    def _pick_force_count(self, force_probes):
+        kinds = self.pick_kinds
+        if not kinds:
+            raise ValueError("Adaptive selection takes bases of energy rows, or energy and force rows; this basis "
+                             "has Hessian rows.")
+        if "forces" not in kinds:
+            return 0
+        count = _count("pick_force_probes", force_probes)
+        if not count:
+            raise ValueError("A basis fitted on forces needs pick_force_probes of at least 1.")
+        return count
+
+    def _pick_payload(self, energy_row, force_rows, n_atoms, count):
+        """Whiten one candidate's rows; the force projections' scale includes √k, so the mean of their outer
+        products estimates the force rows' information, as for probed Hessians in the fit."""
+        payload = {"basis_id": self.basis_id, "ridge": self.ridge, "n_atoms": int(n_atoms),
+                   "energy": {"rows": self.posterior.whiten(energy_row[None]), "scale": self.energy_scale}}
+        if force_rows is not None:
+            payload["forces"] = {"rows": self.posterior.whiten(force_rows),
+                                 "scale": self.force_scale * math.sqrt(count)}
+        for kind in ("energy", "forces"):
+            if kind in payload:
+                rows = payload[kind]["rows"]
+                if not torch.isfinite(rows).all():
+                    raise FloatingPointError(f"Nonfinite whitened {kind} NTK rows.")
+                payload[kind]["rows"] = rows.cpu().numpy().astype(np.float64, copy=False)
+        return payload
 
 
 def reported_uncertainty(result, state_names, n_atoms, periodic=False, *, crossing_gap_eV=0.1):
@@ -411,7 +467,7 @@ class NTKASECalculator(Calculator):
 class NTKPackedEvaluator:
     """One fitted snapshot for packed MD forces, with NTK scores only at acquisition checks.
 
-    An energy-only (AdaptNTK) estimator reports the ``energy_ntk`` payload for adaptive cohort selection.
+    An energy-only (AdaptNTK) estimator reports the ``ntk_rows`` payload for adaptive cohort selection.
     ``force_diagnostics`` can add the per-atom force scores of a second estimator on the same model,
     device, and precision. Any other estimator reports the scores selected by ``scores``.
     """
@@ -433,10 +489,20 @@ class NTKPackedEvaluator:
                                  "device, and dtype as an energy-only estimator.")
 
     @property
-    def reports_energy_ntk(self):
-        """Whether :meth:`observe_uncertainty` reports the ``energy_ntk`` row adaptive selection needs: only an
+    def reports_ntk_rows(self):
+        """Whether :meth:`observe_uncertainty` reports the ``ntk_rows`` adaptive selection needs: only an
         energy-only (AdaptNTK) estimator of one state does."""
         return self.estimator.energy_only and self.n_states == 1
+
+    @property
+    def ntk_pick_kinds(self):
+        """The row kinds each adaptive pick adds."""
+        return self.estimator.pick_kinds
+
+    @property
+    def ntk_payload_kinds(self):
+        """The row kinds each ``ntk_rows`` payload carries."""
+        return self.estimator.pick_kinds
 
     @torch.inference_mode(False)
     def evaluate(self, numbers, positions, cells, pbc, counts):
@@ -467,11 +533,11 @@ class NTKPackedEvaluator:
         """Return scores, and any energy row or atom diagnostics, for one structure."""
         estimator = self.estimator
         periodic = bool(torch.as_tensor(pbc).any())
-        if self.reports_energy_ntk:
-            payload = estimator.candidate_features(numbers, positions, pbc, cell if periodic else None,
-                                                   state=self.selected_state)
-            row = payload["row"].astype(np.float64, copy=False)
-            report = {"energy_ntk": payload, "uncertainty": {"ntk_energy": math.sqrt(payload["ridge"] * float(row @ row))}}
+        if self.reports_ntk_rows:
+            payload = estimator.candidate_rows(numbers, positions, pbc, cell if periodic else None,
+                                               state=self.selected_state)
+            row = payload["energy"]["rows"][0]
+            report = {"ntk_rows": payload, "uncertainty": {"ntk_energy": math.sqrt(payload["ridge"] * float(row @ row))}}
             if self.force_diagnostics is not None:
                 model = self.force_diagnostics
                 result = model.score(model.adapter.structure(numbers, positions, cell if periodic else None, pbc))
@@ -507,13 +573,22 @@ class NTKPackedEvaluator:
 
 
 class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
-    """Ordinary one-member dynamics with NTK acquisition checks."""
+    """Ordinary one-member dynamics with NTK acquisition checks.
 
-    # Its basis is fitted on forces, so its energy rows don't fit adaptive selection's energy-only information.
-    reports_energy_ntk = False
+    For adaptive selection, :meth:`enable_ntk_rows` makes each check also report ``ntk_rows``: the energy row,
+    and for a basis fitted on forces, ``pick_force_probes`` force projections, from the same derivative pass
+    as the force scores.
+    """
 
-    def __init__(self, estimator, inference=None, *, force_score="projected", force_probes=8, energy_score=False):
+    def __init__(self, estimator, inference=None, *, force_score="projected", force_probes=8, energy_score=False,
+                 pick_force_probes=8):
         super().__init__(estimator)
+        if "forces" in estimator.pick_kinds:
+            _count("pick_force_probes", pick_force_probes)
+            if not pick_force_probes:
+                raise ValueError("pick_force_probes must be a positive integer.")
+        self.pick_force_probes = pick_force_probes
+        self.ntk_rows_enabled = False
         if force_score not in {"projected", "exact", "selected"}:
             raise ValueError("force_score must be 'projected', 'exact', or 'selected'.")
         if type(force_probes) is not int or force_probes < 1:
@@ -524,6 +599,17 @@ class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
         self.force_probes = force_probes if force_score == "projected" else 0
         self.requires_force_atom_indices = force_score == "selected"
         self.energy_score = energy_score
+
+    @property
+    def reports_ntk_rows(self):
+        """A basis of one state, of energy rows or energy and force rows, reports pick rows of its own kinds."""
+        return self.n_states == 1 and bool(self.estimator.pick_kinds)
+
+    def enable_ntk_rows(self):
+        """Report ``ntk_rows`` at every acquisition check, for adaptive selection."""
+        if not self.reports_ntk_rows:
+            raise ValueError("Adaptive NTK needs a one-state basis of energy rows, or energy and force rows.")
+        self.ntk_rows_enabled = True
 
     @torch.inference_mode(False)
     def evaluate(self, numbers, positions, cells, pbc, counts):
@@ -538,8 +624,11 @@ class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
         estimator = self.estimator
         structure = estimator.adapter.structure(numbers, positions, cell, pbc)
         scores = estimator.score_forces(structure, force_probes=self.force_probes,
-                                         atom_indices=force_atom_indices, include_energy=self.energy_score)
+                                         atom_indices=force_atom_indices, include_energy=self.energy_score,
+                                         pick_force_probes=self.pick_force_probes if self.ntk_rows_enabled else None)
         scalar, report = {}, {}
+        if self.ntk_rows_enabled:
+            report["ntk_rows"] = scores["ntk_rows"]
         if self.energy_score:
             scalar["ntk_energy"] = float(scores["energy_uncertainty_score"][0])
             if bool(torch.as_tensor(pbc).any()):

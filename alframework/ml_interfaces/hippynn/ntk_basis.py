@@ -65,7 +65,7 @@ def write_training_split(split):
     write_json_atomic(MANIFEST_FILE, {**split, "checkpoint": _checkpoint_fingerprint(Path.cwd())})
 
 
-def _member_manifest(model_directory, member):
+def _member_manifest(model_directory, member, *, forces=True):
     root = Path(model_directory)
     members = [root] if (root / CHECKPOINT_FILES[0]).is_file() else sorted(root.glob("model-*/"))
     if type(member) is not int or not 0 <= member < len(members):
@@ -76,7 +76,7 @@ def _member_manifest(model_directory, member):
         manifest = json.loads(path.read_text())
     except FileNotFoundError:
         raise ValueError(f"{path} is missing. Train the checkpoint with record_ntk_training_split enabled.") from None
-    if not manifest["keys"]["forces"]:
+    if forces and not manifest["keys"]["forces"]:
         raise ValueError("Force NTK preparation requires a HIPPYNN checkpoint trained on forces.")
     return directory, manifest
 
@@ -128,19 +128,25 @@ def _adapter(model, manifest, device, dtype=None):
     return HippynnNTKAdapter(graph, device=device, dtype=dtype)
 
 
-def prepare_hippynn_ground_state_ntk(model_directory, *, energy_scale, force_scale, device="cpu", member=0,
+def prepare_hippynn_ground_state_ntk(model_directory, *, energy_scale, force_scale=None, device="cpu", member=0,
                                      basis_file=BASIS_FILE, shards=None, sketch_dim=64, seed=0, ridge_factor=1e-3):
-    """Fit one checkpoint's energy and force basis or reuse a matching prepared artifact."""
+    """Fit one checkpoint's basis or reuse a matching prepared artifact.
+
+    Each training frame adds its energy row, and with ``force_scale`` its force rows. Without ``force_scale``, the
+    basis is energy-only, the AdaptNTK basis.
+    """
     from alframework.ml_interfaces.hippynn.interface import _load_member
     from alframework.ml_interfaces.hippynn.ntk import _matching_basis
     from alframework.ml_interfaces.ntk import NTKEstimator
 
-    energy_scale, force_scale, ridge_factor = map(float, (energy_scale, force_scale, ridge_factor))
-    if any(not math.isfinite(value) or value <= 0 for value in (energy_scale, force_scale, ridge_factor)):
-        raise ValueError("Energy scale, force scale, and ridge factor must be positive and finite.")
+    energy_scale, ridge_factor = float(energy_scale), float(ridge_factor)
+    force_scale = None if force_scale is None else float(force_scale)
+    optional = () if force_scale is None else (force_scale,)
+    if any(not math.isfinite(value) or value <= 0 for value in (energy_scale, ridge_factor, *optional)):
+        raise ValueError("Energy and force scales and the ridge factor must be positive and finite.")
     if type(sketch_dim) is not int or sketch_dim < 1:
         raise ValueError("sketch_dim must be a positive integer.")
-    directory, manifest = _member_manifest(model_directory, member)
+    directory, manifest = _member_manifest(model_directory, member, forces=force_scale is not None)
     if manifest.get("checkpoint") != _checkpoint_fingerprint(directory):
         raise ValueError(f"{directory} does not match the checkpoint recorded in its NTK training manifest.")
     adapter = _adapter(_load_member(str(directory), "cpu"), manifest, device)
@@ -174,7 +180,7 @@ def _load_prepared_basis(model_directory, device, member, basis_file, ntk_engine
     from alframework.ml_interfaces.hippynn.interface import _load_member
     from alframework.ml_interfaces.ntk.estimator import NTKEstimator, read_basis_metadata
 
-    directory, manifest = _member_manifest(model_directory, member)
+    directory, manifest = _member_manifest(model_directory, member, forces=False)
     path = directory / basis_file
     try:
         stream = path.open("rb")
@@ -185,9 +191,8 @@ def _load_prepared_basis(model_directory, device, member, basis_file, ntk_engine
             metadata = read_basis_metadata(stream)
             fingerprint = (metadata.get("fit_provenance") or {}).get("training_split_sha256")
             if (fingerprint != _split_fingerprint(manifest)
-                    or metadata.get("training_structure_count") != manifest["training_structure_count"]
-                    or metadata["scales"]["force"] is None):
-                raise ValueError("the basis does not match the recorded training split and force fit")
+                    or metadata.get("training_structure_count") != manifest["training_structure_count"]):
+                raise ValueError("the basis does not match the recorded training split")
             model = _load_member(str(directory), "cpu")
             adapter = _adapter(model, manifest, device, dtype=getattr(torch, metadata["dtype"]))
             stream.seek(0)
@@ -206,7 +211,8 @@ def load_hippynn_ground_state_ntk_estimator(model_directory, device="cpu", *, me
 
 def load_hippynn_ground_state_ntk(model_directory, device="cuda:0", *, member=0, basis_file=BASIS_FILE,
                                  force_score="projected", force_probes=8, hippynn_kernel="auto",
-                                 pair_skin=1.0, neighbor_backend="ase", energy_score=False, ntk_engine="auto"):
+                                 pair_skin=1.0, neighbor_backend="ase", energy_score=False, ntk_engine="auto",
+                                 pick_force_probes=8):
     """Load one HIPPYNN member for packed dynamics and NTK acquisition."""
     from alframework.ml_interfaces.hippynn.interface import HippynnBatchedEnsemble
     from alframework.ml_interfaces.hippynn.ntk import GroundStateNTKPackedEvaluator
@@ -216,7 +222,7 @@ def load_hippynn_ground_state_ntk(model_directory, device="cuda:0", *, member=0,
                                       force_key=keys["forces"], hippynn_kernel=hippynn_kernel,
                                       pair_skin=pair_skin, neighbor_backend=neighbor_backend, _member=model)
     return GroundStateNTKPackedEvaluator(estimator, inference, force_score=force_score, force_probes=force_probes,
-                                        energy_score=energy_score)
+                                        energy_score=energy_score, pick_force_probes=pick_force_probes)
 
 
 def main(argv=None):
@@ -225,7 +231,7 @@ def main(argv=None):
     prepare.add_argument("model_directory", help="A checkpoint directory or a generation with model-* members.")
     prepare.add_argument("--member", type=int, default=0)
     prepare.add_argument("--energy-scale", type=float, required=True, help="Energy scale in eV.")
-    prepare.add_argument("--force-scale", type=float, required=True, help="Force scale in eV/Å.")
+    prepare.add_argument("--force-scale", type=float, help="Force scale in eV/Å. Omit for an energy-only basis.")
     prepare.add_argument("--device", default="cpu")
     prepare.add_argument("--sketch-dim", type=int, default=64)
     prepare.add_argument("--seed", type=int, default=0)

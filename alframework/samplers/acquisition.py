@@ -247,7 +247,7 @@ def _summed_weights(block, known=tuple(SCORE_TERMS)):
 def _selection(block):
     raw = dict(block.get("selection") or {})
     unknown = set(raw) - {"mode", "cohort_size", "k", "max_candidates_per_trajectory", "group_by_selected_state",
-                          "selector"}
+                          "selector", "ntk_score"}
     if unknown:
         raise ValueError(f"Unknown acquisition.selection settings: {sorted(unknown)}.")
     mode = raw.get("mode", "first_trigger")
@@ -279,6 +279,14 @@ def _selection(block):
             raise ValueError(f"acquisition.selection.selector '{selector}' requires "
                              "max_candidates_per_trajectory, which sets how many frames workers keep for it.")
         selection["selector"] = selector
+    if "ntk_score" in raw:
+        from alframework.samplers.adaptive_ntk import SCORES
+
+        if selector != "adaptive_ntk":
+            raise ValueError("acquisition.selection.ntk_score applies only to selector 'adaptive_ntk'.")
+        if raw["ntk_score"] not in SCORES:
+            raise ValueError(f"acquisition.selection.ntk_score must be one of {SCORES}; received {raw['ntk_score']!r}.")
+        selection["ntk_score"] = raw["ntk_score"]
     return selection
 
 
@@ -497,7 +505,7 @@ def select_candidates(candidates, selection):
         return fps_select(candidates, selection["k"])
     if selector == "adaptive_ntk":
         from alframework.samplers.adaptive_ntk import select_ntk_candidates
-        return select_ntk_candidates(candidates, selection["k"])
+        return select_ntk_candidates(candidates, selection["k"], score=selection.get("ntk_score", "energy"))
     return top_k(candidates, selection["k"])
 
 

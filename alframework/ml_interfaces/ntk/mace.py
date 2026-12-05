@@ -203,7 +203,9 @@ def _copy_adapter(directory, split, device, head):
 
 
 def _scales(split):
-    return {key: value for key, value in split["ntk"].items() if key != "parameters"}
+    from alframework.ml_interfaces.fine_tuning import ntk_estimator_options
+
+    return ntk_estimator_options(split["ntk"])
 
 
 def prepare_mace_ntk(member_directory, device="cpu", *, head=None):
@@ -245,14 +247,14 @@ def load_mace_ntk_estimator(member_directory, device="cpu", *, head=None):
 
 
 def load_mace_ntk(model_directory, device="cuda:0", *, member=0, head=None, force_score="projected",
-                  force_probes=8, energy_score=False):
+                  force_probes=8, energy_score=False, pick_force_probes=8):
     """Load one fine-tuned MACE copy for packed dynamics with NTK acquisition, molecular or periodic."""
     members = sorted(Path(model_directory).glob("model-*/"))
     if type(member) is not int or not 0 <= member < len(members):
         raise ValueError(f"{model_directory} has {len(members)} members, not member {member}.")
     estimator = load_mace_ntk_estimator(members[member], device=device, head=head)
     return GroundStateNTKPackedEvaluator(estimator, force_score=force_score, force_probes=force_probes,
-                                        energy_score=energy_score)
+                                        energy_score=energy_score, pick_force_probes=pick_force_probes)
 
 
 if __name__ == "__main__":

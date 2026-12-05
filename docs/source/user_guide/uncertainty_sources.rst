@@ -290,8 +290,9 @@ below are illustrative.
    python -m alframework.ml_interfaces.hippynn.ntk_basis prepare models/model-0000 \
        --member 0 --device cuda:0 --energy-scale 0.05 --force-scale 0.10
 
-Preparation writes ``ntk_basis.npz`` beside that member's checkpoint and
-``ntk_training_split.json``. Keep both files with the checkpoint. The
+Without ``--force-scale``, the basis has energy rows only; see
+:ref:`adaptive-ntk-selection`. Preparation writes ``ntk_basis.npz`` beside that
+member's checkpoint and ``ntk_training_split.json``. Keep both files with the checkpoint. The
 default device is CPU, sketch width is 64, and seed is 0. Use the target GPU when
 preparing a basis in GPU precision. If the training shards moved, specify their
 paths in manifest order with ``--shards`` and keep any backing parts alongside

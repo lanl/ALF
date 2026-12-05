@@ -35,7 +35,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install package and test dependencies
         run: |
@@ -134,8 +134,8 @@ jobs:
         with:
           environment-name: alf-lammps
           create-args: >-
-            python=3.12
-            lammps=2025.07.22=cpu_py312*${{ matrix.mpi }}*
+            python=3.14
+            lammps=2025.07.22=cpu_py314*${{ matrix.mpi }}*
             ${{ matrix.packages }}
           condarc: |
             channels:

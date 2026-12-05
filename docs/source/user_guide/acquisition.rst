@@ -368,7 +368,8 @@ choice has the highest initial score. Each choice then adds the chosen frame's
 rows to the basis's information matrix, as its label would in a refit, and the
 remaining scores are recomputed. Frames that carry information a chosen frame
 already supplies drop in rank. Selection runs before any of the cohort's QM
-labels are available.
+labels are available. :ref:`ntk-how-it-works` explains the rows, the posterior
+and why a choice can update it before its label exists.
 
 Each choice adds the same kinds of rows as the basis, each divided by its
 observation scale, as the training frames were:
@@ -393,7 +394,8 @@ method. A basis with force rows matches what the model trained on and what each
 label adds, and its force scores reflect the force labels. Compare the two with
 replays before relying on either. `Force-aware NTK acquisition
 <https://arxiv.org/abs/2605.13788>`_ has also been built from normalized
-per-structure force features with a separate diversity step. Here, force rows
+per-structure force features with a separate diversity step, LCMD from
+`Holzmüller et al. <https://arxiv.org/abs/2203.09410>`__. Here, force rows
 instead enter the same posterior as the energy rows, weighted by their
 observation scales.
 

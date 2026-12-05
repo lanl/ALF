@@ -153,8 +153,8 @@ the sampler's ``batched_calculator``:
      - Fit an estimator with an adapter, as described below.
 
 The optional ``alframework.ml_interfaces.ntk`` package estimates the uncertainty of one frozen
-potential. It linearizes the model in its weights and fits a posterior on the training geometries. The
-score of any quantity that is linear in the energies is its posterior standard deviation. Those
+potential. It linearizes the model in its weights and fits a posterior on the training geometries; see
+:ref:`ntk-how-it-works`. The score of any quantity that is linear in the energies is its posterior standard deviation. Those
 quantities are energies, forces, Hessian-vector products, and energy gaps. Adapters connect models:
 
 - ``alframework.ml_interfaces.hippynn.ntk`` takes HIPPYNN graphs, molecular or periodic (with a
@@ -188,9 +188,9 @@ For a MACE copy fine-tuned by ALF, ``fine_tune.ntk`` fits the basis for you; see
 from ``alframework.ml_interfaces.ntk``. Each training geometry adds the rows its loss supervised, each
 divided by its scale. The scales are an energy scale in eV and an optional force scale in eV/Å. An
 optional ``hessian_scale`` in eV/Å² applies to geometries trained on Hessians:
-``atoms.info["hessian_probes"]`` (``[k, N, 3]``) holds the fixed probes of Projected Hessian Learning,
-and ``atoms.info["hessian"]`` marks a stored full Hessian. Use the model's validation RMSE of each
-quantity as its scale.
+``atoms.info["hessian_probes"]`` (``[k, N, 3]``) holds the fixed probes of `Projected Hessian Learning
+<https://arxiv.org/abs/2603.04523>`__, and ``atoms.info["hessian"]`` marks a stored full Hessian. Use the
+model's validation RMSE of each quantity as its scale.
 
 Fit a new estimator after retraining the model. Pass the ``device`` argument supplied by ALF to the loader.
 The estimator defaults to float64 on CPU and float32 on GPU. Use ``dtype=torch.float64`` to request
@@ -273,6 +273,65 @@ ROCm. Run the first two commands on NVIDIA and AMD, and the third on NVIDIA.
    ALF_TEST_NTK_DEVICE=cuda:0 python -m pytest tests/test_ntk.py -k hippynn
    python examples/atom_resolved_uncertainty/ntk_replay.py --device cuda:0 --engine torchsim
    python examples/atom_resolved_uncertainty/ntk_replay.py --device cuda:0 --engine alchemi
+
+.. _ntk-how-it-works:
+
+How The NTK Works
+~~~~~~~~~~~~~~~~~
+
+**Rows.** Near its trained weights θ, the model is close to linear in a small
+weight change δ: E(x, θ + δ) ≈ E(x, θ) + jᵀδ, where j = ∂E/∂θ is the energy row
+of structure x. Every quantity that is linear in the energy has a row of its own,
+its derivative with respect to the weights: each force component, a Hessian
+projection uᵀHw, a Hessian-vector product, and an energy gap. The inner product
+of two structures' energy rows is the `neural tangent kernel
+<https://arxiv.org/abs/1806.07572>`__ (Jacot, Gabriel and Hongler).
+
+**Posterior.** Each training geometry adds the rows its loss supervised, each
+divided by its scale s: its energy row, its 3N force rows when the model trained
+on forces, and Hessian rows when it trained on Hessians. Together they form the
+information matrix A = Σ r rᵀ / s². The posterior variance of a quantity with row
+q is λ qᵀ(A + λI)⁻¹q. The ridge λ is ``ridge_factor`` times the mean diagonal of
+A, so it follows the size of the training rows. With a small ridge, the variance
+is close to the squared distance of q from the span of the training rows: a
+quantity is uncertain when its row points in weight directions that the training
+data leave unconstrained.
+
+The scales act as observation noise. A quantity the model fits closely
+constrains the weights more, which is why each scale is the validation RMSE of
+its quantity. One training frame's 3N force rows usually constrain many more
+directions than its single energy row.
+
+**Sketch.** A model has far more weights than there are rows. Each row is
+projected onto ``sketch_dim`` random directions in weight space before it enters
+A, so A is a ``sketch_dim`` × ``sketch_dim`` matrix whatever the model's size.
+The sketch width bounds how many independent directions the posterior can
+resolve.
+
+**Probes.** Scoring every force component takes 3N rows, and the full Hessian
+has 9N² elements. Random Gaussian projections estimate the total uncertainty
+from a few rows. For a force error δF and a Gaussian vector w,
+E[(wᵀδF)²] = ‖δF‖². For a Hessian error δH and independent Gaussian vectors u
+and v, E[(uᵀδHv)²] = ‖δH‖²_F. This is `Hutchinson's trace estimator
+<https://doi.org/10.1080/03610918908812806>`__. ``force_probes`` and
+``hessian_probes`` set the number of rows.
+
+**Choosing a batch.** The variance depends on which rows a frame's labels would
+add, not on the label values. A selector can therefore add a chosen frame's rows
+to A before any label exists and score the remaining frames again. A frame that
+repeats what a chosen frame supplies loses score, so the batch covers different
+uncertain directions. The ``adaptive_ntk`` selector works this way, as does
+`AdaptNTK <https://arxiv.org/abs/2609.00488>`__; see
+:ref:`adaptive-ntk-selection`. `Holzmüller et al.
+<https://arxiv.org/abs/2203.09410>`__ compare batch selection methods built on
+these gradient kernels.
+
+**Compared with an ensemble.** One model gives this estimate, where an ensemble
+trains several. The estimate covers only the weights the posterior includes, such
+as a fine-tuned model's trainable weights, and describes the model near its
+trained weights. It ranks structures by how little the training data constrain
+them. It is not a calibrated error, so choose cutoffs using independent reference
+data.
 
 .. _prepared-ground-state-hippynn-force-ntk:
 

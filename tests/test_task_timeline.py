@@ -59,7 +59,7 @@ def test_an_unwritable_timeline_never_fails_the_task(tmp_path, monkeypatch):
     assert _sample([1]) == [1]
 
 
-def test_stage_spans(tmp_path, monkeypatch):
+def test_task_timeline_totals_each_stage_with_its_failures(tmp_path, monkeypatch):
     monkeypatch.setenv(ENV, str(tmp_path))
     _sample([1, 2])
     _sample([3])
@@ -88,7 +88,7 @@ def _app(molecules):
     return len(molecules)
 
 
-def test_through_parsl(tmp_path, monkeypatch):
+def test_task_timeline_records_tasks_run_through_parsl(tmp_path, monkeypatch):
     from tests.helpers.driver import loaded_parsl
 
     monkeypatch.setenv(ENV, str(tmp_path / "timeline"))

@@ -58,7 +58,7 @@ def test_snapshot_matches_legacy_layout_and_moves_with_its_parts(tmp_path):
 
 
 @pytest.mark.parametrize('published', [False, True])
-def test_recover_unacknowledged_part(tmp_path, monkeypatch, published):
+def test_held_labels_recover_a_part_interrupted_before_or_after_publication(tmp_path, monkeypatch, published):
     snapshot = tmp_path / 'data-0000.h5'
     held = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=2)
     held.hold([labeled('first')])

@@ -39,7 +39,7 @@ def test_batching_is_off_by_default():
     assert BatchBuffer.from_config({"md_settings": []}) is None
 
 
-def test_default_settings():
+def test_batching_waits_five_seconds_for_a_partial_batch_by_default():
     assert batching_settings({"batching": {"batch_size": 4}}) == {
         "batch_size": 4,
         "partial_policy": "timeout",
@@ -65,7 +65,7 @@ def test_invalid_settings_are_rejected(block, reason):
         batching_settings({"batching": block})
 
 
-def test_flattening_keeps_order():
+def test_flattened_builder_output_keeps_molecule_order():
     a, b, c = molecule("a"), molecule("b"), molecule("c")
     flat = flatten_molecule_output([a, [b, (c,)], None, []])
     assert [m.get_moleculeid() for m in flat] == ["a", "b", "c"]

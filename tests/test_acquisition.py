@@ -126,7 +126,7 @@ def test_negative_cutoffs_trigger_every_frame():
         acquisition_settings({**config, "acquisition": {"strategy": "summed", "w_energy": 1, "w_force": 1}})
 
 
-def test_ranking_score_formulas():
+def test_acquisition_ranking_follows_each_strategys_formula():
     signals = {"Es": 1.0, "Fs": 0.3, "Fsmax": 1.2, "Fsrms": 0.4}
     uncertainty = acquisition_settings(CONFIG)
     assert ranking_score(signals, uncertainty, CONFIG) == pytest.approx(2.0)

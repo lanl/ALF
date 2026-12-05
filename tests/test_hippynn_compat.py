@@ -48,7 +48,7 @@ def test_an_error_inside_the_module_is_not_hidden(monkeypatch):
         checkpoints()
 
 
-def test_neither_name_raises(monkeypatch):
+def test_hippynn_compat_refuses_a_hippynn_with_neither_checkpoint_module(monkeypatch):
     def import_module(target):
         raise ModuleNotFoundError(f"No module named {target!r}", name=target)
 

@@ -83,7 +83,7 @@ def test_settings_take_the_ml_configs_reader_count(tmp_path):
     (dict(adapter=FAKE, foundation_model="x", seed=-1), "seed"),
     (dict(adapter=FAKE, foundation_model="x", device="cuda:1"), "device"),
 ], ids=["missing", "adapter", "foundation", "zero_copies", "boolean", "seed", "device"])
-def test_settings_refuse_mistakes(block, message):
+def test_fine_tune_settings_name_each_invalid_value(block, message):
     with pytest.raises(ValueError, match=message):
         fine_tune_settings({} if block is None else {"fine_tune": block})
 
@@ -320,7 +320,7 @@ def test_mace_command_turns_on_lora(tmp_path):
     (dict(lora=True, ntk={"parameters": "trainable"}), "merges LoRA"),
 ], ids=["no_E0s", "lora", "lora_rank", "lora_option", "bad_E0s", "dtype", "learning_rate", "freeze",
          "valid_fraction", "managed_options", "ntk_key", "ntk_sketch", "ntk_parameters", "ntk_lora"])
-def test_mace_refuses_mistakes(tmp_path, settings, message):
+def test_mace_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     if settings.get("E0s", "") is None:
         block = dict(adapter=MACE, foundation_model="x")
         with pytest.raises(ValueError, match=message):
@@ -778,7 +778,7 @@ def test_hippynn_refuses_an_unknown_stopping_key(tmp_path, pretrained):
     (dict(lora=True, lora_targets="hipnn"), "lora_targets"),
 ], ids=["no_E0s", "mace_E0s", "learning_rate", "valid_size", "split_sum", "freeze_string", "lora", "lora_rank", "lora_alpha",
         "lora_targets"])
-def test_hippynn_refuses_mistakes(tmp_path, settings, message):
+def test_hippynn_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     from alframework.ml_interfaces.fine_tuning.hippynn import HippynnFineTuner
 
     block = {**dict(adapter=HIPPYNN, foundation_model=str(tmp_path), E0s="foundation"), **settings}
@@ -1074,7 +1074,7 @@ def uma(tmp_path, **settings):
     (dict(lora=True, ntk={"sketch_dim": 0}), "sketch_dim must be a positive integer"),
 ], ids=["no_task", "bad_task", "no_E0s", "mace_E0s", "neither", "both", "batch_size", "lr", "valid_fraction",
         "freeze_type", "lora_rank", "ntk_full", "ntk_sketch"])
-def test_uma_refuses_mistakes(tmp_path, settings, message):
+def test_uma_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     from alframework.ml_interfaces.fine_tuning.uma import UmaFineTuner
 
     block = {**dict(adapter=UMA, foundation_model="x", task="omol", E0s="average"), **settings}
@@ -1119,7 +1119,7 @@ def test_every_fine_tuner_reads_ntk_rows_the_same_way(tmp_path, name):
             _ntk_tuner(name, tmp_path, ntk)
 
 
-def test_uma_startup_check(tmp_path):
+def test_uma_startup_check_names_a_missing_force_dataset_or_checkpoint(tmp_path):
     uma(tmp_path).validate({"properties_list": PROPERTIES})
     with pytest.raises(ValueError, match="fine_tune.forces_dataset"):
         uma(tmp_path).validate({"properties_list": {"energy": ["energy", "system", 27.2],

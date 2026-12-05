@@ -1194,7 +1194,7 @@ def test_malformed_nacr_is_rejected():
         gpu4pyscf_module._validated_nac_outputs(nonfinite, pairs, nroots=3, atom_count=3)
 
 
-def test_labeling_stores_nacr(fake_backend):
+def test_gpu4pyscf_labeling_stores_nonadiabatic_coupling_vectors(fake_backend):
     energies, forces = _predictions(2)
     nacr, pairs = _nac_predictions(2)
     fake_backend(_returns(energies, forces, nacr, pairs, {"s1_gradient_source": "nac_solver"}))

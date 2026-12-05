@@ -40,7 +40,7 @@ def test_the_block_and_the_older_threshold_give_the_same_settings(master, expect
     ({'save_h5_threshold': '7'}, 'must be a number'),
     ({}, 'Set retraining.after'),
 ])
-def test_mistakes_are_refused(master, message):
+def test_retraining_settings_name_each_mistake(master, message):
     with pytest.raises(ValueError, match=message):
         retraining_settings(master)
 

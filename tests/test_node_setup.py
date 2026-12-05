@@ -41,7 +41,7 @@ def _run(lines, python, node, *, background=1):
     return [(run.wait(timeout=120), *run.communicate()) for run in runs]
 
 
-def test_defaults_add_nothing():
+def test_worker_setup_adds_no_commands_by_default():
     assert worker_setup() == ([], None)
     assert setup_from_environment("ALF_QM", environ={}) == ([], None)
 

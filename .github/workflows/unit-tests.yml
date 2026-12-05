@@ -57,7 +57,10 @@ jobs:
               ;;
             uma)
               # fairchem-core pins torch exactly; the extra index supplies the CPU build of that version.
-              python -m pip install ".[tests,full,teacher-uma]" --extra-index-url https://download.pytorch.org/whl/cpu
+              # It also pins lmdb to a release whose only Python 3.14 wheel has no compiled extension and needs
+              # lmdb.h at import; the source build bundles LMDB and compiles the extension.
+              python -m pip install ".[tests,full,teacher-uma]" --no-binary lmdb \
+                --extra-index-url https://download.pytorch.org/whl/cpu
               ;;
             *)
               python -m pip install ".[tests]"
@@ -93,6 +96,7 @@ jobs:
         if: matrix.dependencies == 'uma'
         run: |
           python - <<'EOF'
+          import lmdb.cpython  # fairchem reads LMDB files through it; see the install step.
           from fairchem.core.calculate.torchsim_interface import FairChemModel, _simstate_to_atomicdata_batch
           from fairchem.core.common.utils import setup_imports
           from fairchem.core.modules.scheduler import CosineLRLambda
@@ -121,6 +125,10 @@ jobs:
           - mpi: mpich
             packages: mpi4py
     name: lammps (${{ matrix.mpi }})
+    # MPICH's UCX layer can abort in MPI_Init on a runner's network device (uct_iface_open on mana_0). Every rank
+    # runs on one machine, so shared memory and TCP are all it needs.
+    env:
+      UCX_TLS: self,sm,tcp
     defaults:
       run:
         shell: bash -el {0}

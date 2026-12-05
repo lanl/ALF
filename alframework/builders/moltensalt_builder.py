@@ -1,3 +1,10 @@
+"""A standalone copy of the charge-neutral atomic-system construction for molten salts and other ionic systems.
+
+No ALF task or configuration imports this module: :func:`alframework.builders.builders.atomic_system_task` uses the
+same construction from :mod:`alframework.builders.builders`. The ``test_*`` functions and the commented code at the
+end are interactive checks of the construction.
+"""
+
 import random
 import numpy as np
 import ase

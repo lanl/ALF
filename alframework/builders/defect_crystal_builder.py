@@ -1,3 +1,12 @@
+"""Crystals with point defects, for :func:`defect_cell_builder_task`.
+
+The task loads a random ``.cfg`` structure from ``cfg_dir``. :func:`builder` replicates it to just under ``maxAt``
+atoms, scales and rattles the cell and rattles the atoms. It then adds interstitials of the ``typInt`` elements at
+the points farthest from other atoms, replaces atoms of the most common element with ``typRep`` elements, and removes
+atoms of that element as vacancies. Each structure draws its numbers of interstitials, replacements and vacancies at
+random, up to ``maxInt``, ``maxRep`` and ``maxVac``, and records these inputs in its metadata.
+"""
+
 import numpy as np
 import ase
 from ase.data import atomic_masses, atomic_numbers

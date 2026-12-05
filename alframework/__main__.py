@@ -1,3 +1,17 @@
+"""The ALF coordinator: ``python -m alframework --master master_config.json``.
+
+It loads the master and stage configurations and checks them with
+:func:`alframework.tools.preflight.check_workflow`; ``--check_config`` stops there, without starting Parsl. A run then
+takes the lock beside its status file, starts Parsl, and reconciles any earlier run's status and stored labels, so a
+restart continues where the last run stopped. It labels the bootstrap structures, trains the first ensemble, and then
+loops: it keeps builder, sampler and QM tasks in flight, stores finished labels as HDF5 shards, retrains when enough
+new labels have arrived, and promotes the new models to the samplers.
+
+The ``--test_*`` flags instead run one stage in the foreground and stop with its error. ``--test_builder`` on its own
+previews the builder without opening the run's status, models or labels. See "Stage Test Commands" in the
+configuration guide.
+"""
+
 ###################################
 # Step 1: Specify a configuration #
 ###################################

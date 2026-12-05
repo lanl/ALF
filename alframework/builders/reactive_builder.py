@@ -1,4 +1,11 @@
-# The builder code goes here
+"""Reaction structures for the reactive sampler.
+
+:func:`load_reactive_task` reads one reaction's reactant, transition state and product from the ``r_files``,
+``ts_files`` and ``p_files`` in ``molecule_library_dir``, indexed by reaction (``N_reactions`` of them), rattles them
+unless ``rattle`` is false, and returns one of the three at random. All three travel in the structure's metadata,
+where :func:`alframework.samplers.reactive_sampler.reactive_sampling` reads them for its NEB and dimer searches.
+"""
+
 import random
 import numpy as np
 

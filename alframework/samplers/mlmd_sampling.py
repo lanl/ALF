@@ -1,3 +1,14 @@
+"""The single-structure sampler: Langevin dynamics with an ensemble of models, one trajectory per task.
+
+:func:`simple_mlmd_sampling_task` draws the trajectory's temperature and density schedules from the sampler
+configuration's ranges, loads the ensemble through ``ase_calculator``, and runs :func:`mlmd_sampling`. That integrates
+Langevin dynamics with :class:`~alframework.samplers.ASE_ensemble_constructor.MLMD_calculator`, checks the ensemble's
+energy and force spread every ``Ncheck`` steps, and returns the frame that acquisition selects for labeling, by
+default the first past the cutoffs (``Escut``, ``Fscut``). A frame with atoms closer than ``distcut`` ends the
+trajectory. The multi-trajectory sampler, :mod:`alframework.samplers.batched_mlmd`, runs many trajectories per task
+on several engines; see the samplers guide.
+"""
+
 import numpy as np
 from ase.constraints import FixCom
 from ase.md.langevin import Langevin

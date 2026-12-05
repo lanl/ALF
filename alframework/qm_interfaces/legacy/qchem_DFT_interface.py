@@ -1,4 +1,11 @@
-# The builder code goes here
+"""Q-Chem DFT labels written and parsed by ALF itself, without ASE.
+
+:class:`qchemGenerator` writes a Q-Chem 6 input for one structure from the ``rem`` and ``qchemblocks`` settings, runs
+it with ``QM_run_command``, and parses the requested properties. :func:`qchem_dft_calculator_task` runs one
+calculation per structure, in eV and Angstrom, with the charge and multiplicity from the structure's metadata (0 and
+1 when it records none). See "Legacy Interfaces" in the QM guide.
+"""
+
 import os
 import numpy as np
 from alframework.tools.tasks import alf_task

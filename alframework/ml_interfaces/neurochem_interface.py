@@ -1,3 +1,11 @@
+"""Training and evaluating ANI models with NeuroChem, ALF's original ML interface.
+
+:class:`NeuroChemTrainer` prepares the data and trains an ensemble through NeuroChem's ``anitraintools``;
+:func:`train_ANI_model_task` is the ML task. :func:`NeuroChemCalculator` loads a trained ensemble as an ASE calculator
+through NeuroChem's ``ase_interface``. ALF doesn't install NeuroChem, so this module needs a NeuroChem installation;
+the HIPPYNN interface, :mod:`alframework.ml_interfaces.hippynn`, is the maintained alternative.
+"""
+
 import numpy as np
 import os
 import shutil

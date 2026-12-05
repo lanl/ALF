@@ -1,3 +1,14 @@
+"""The reactive sampler, for reaction pathways.
+
+:func:`reactive_sampling` takes a structure from :func:`alframework.builders.reactive_builder.load_reactive_task`,
+whose metadata holds the reaction's reactant, transition state and product. When ``reactive_sampling_method``
+includes ``neb``, it runs a nudged elastic band from reactant to product with the ensemble (:func:`neb_sampler`:
+``N_neb`` images, ``neb_steps`` optimizer steps), for up to ``max_iter`` rounds, and returns the first image whose
+ensemble spread exceeds ``Escut``, ``Fscut`` or ``Fmmult`` times ``Fscut``. When it includes ``dimer``, and NEB found
+no such image, it searches from the transition state with the dimer method (:func:`dimer_sampler`). The task's name
+predates the ``_task`` convention and is kept so that configurations naming it keep working.
+"""
+
 from ase import Atoms
 
 from alframework.tools.config import load_module_from_config

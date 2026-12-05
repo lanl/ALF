@@ -1,3 +1,23 @@
+"""HIPPYNN training and loading for ALF, for the ground state and for excited states.
+
+- **Ground-state training.** :func:`train_HIPNN_model` trains one model from the run's HDF5 shards: it reads and
+  filters the labels, splits them (:func:`alframework.tools.splits.split_counts`), builds the HIP-NN graph and its
+  losses, and trains with HIPPYNN's controller. :func:`train_HIPPYNN_ensemble_task` trains the ensemble on one node,
+  one member per GPU; :func:`train_HIPPYNN_ensemble_multinode_task` submits one app per member, so members can span
+  nodes.
+- **Excited-state training.** :func:`train_excited_state_HIPPYNN_ensemble_task` and its multinode form train
+  shared-trunk models with one energy head per state, with losses on energies, forces and gaps
+  (:func:`build_excited_state_training_graph`).
+- **Loading for samplers.** :func:`HIPNN_ASE_load_ensemble` gives the single-structure samplers ASE calculators.
+  :func:`load_hippynn_batched_ensemble` gives the packed engines a :class:`HippynnBatchedEnsemble`, which evaluates
+  padded batches for every member on one device with shared Verlet pairs. :func:`load_hippynn_excited_state_ensemble`
+  does the same for state heads.
+
+PyTorch and HIPPYNN are imported inside functions, after a training worker has chosen its device, so importing this
+module needs neither. The module's ``__getattr__`` exposes the training database class at a stable path for
+checkpoint reloads. Differences between HIPPYNN releases live in :mod:`alframework.ml_interfaces.hippynn.compat`.
+"""
+
 from __future__ import annotations
 
 import contextlib

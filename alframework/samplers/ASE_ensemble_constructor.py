@@ -1,3 +1,12 @@
+"""The ASE calculators that the single-structure sampler, the reactive sampler and the ASE engine run dynamics with.
+
+:class:`MLMD_calculator` averages an ensemble of ASE calculators and reports their spread (``energy_stdev``,
+``forces_stdev_mean``, ``forces_stdev_max``) as the uncertainty signals. It can add a well potential that keeps a
+cluster together (``well_params``) and an uncertainty-driven dynamics bias (``udd_bias_weight``), using the formulas
+the packed engines share in :mod:`alframework.samplers.engines.biases`. :class:`Well_Potential` is the restoring
+force on its own.
+"""
+
 import numpy as np
 import sys
 

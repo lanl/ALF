@@ -1,3 +1,12 @@
+"""ORCA labels written and parsed by ALF itself, without ASE.
+
+:class:`orcaGenerator` writes an ORCA 5 input for one structure, runs it, and parses the requested properties from
+the output, in Hartree and Bohr, which ``properties_list`` converts. :func:`orca_calculator_task` runs one
+calculation. :func:`orca_double_calculator_task` runs the same calculation twice and keeps the mean only when both
+converge and agree within ``Ediff`` and ``Fdiff``. Prefer the ASE labeler (:mod:`alframework.qm_interfaces.ase`) for
+new runs; these tasks remain for properties ASE doesn't read. See "Legacy Interfaces" in the QM guide.
+"""
+
 import os
 import numpy as np
 import ase.io

@@ -1,4 +1,16 @@
-# The builder code goes here
+"""ALF's original structure builders, each a builder task a master configuration can name.
+
+- :func:`simple_cfg_loader_task`: a random structure from the ``.cfg`` files in ``molecule_library_dir``, with each
+  coordinate displaced by up to ``shake``.
+- :func:`simple_condensed_phase_builder_task` and its batched form, :func:`simple_multi_condensed_phase_builder_task`:
+  molecules from a fragment library packed into a cell at a chosen density, through :func:`condensed_phase_builder`.
+- :func:`atomic_system_task`: a charge-neutral random atomic system, such as a molten salt, from element charges,
+  through :func:`atomic_system_builder`.
+- :func:`TiAl_builder_task`: a random titanium-aluminum system.
+
+Newer builders each have their own module in this package; the builders guide lists them all.
+"""
+
 import glob
 import random
 import os

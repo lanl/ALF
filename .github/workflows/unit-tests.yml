@@ -27,6 +27,8 @@ jobs:
         # Real CPP/PCM GPU qualification and its native-cuTENSOR guard live
         # in external alf_validation.
         dependencies: [base, hippynn, engines, mace, uma]
+        # Both supported Pythons; the LAMMPS jobs below use 3.14.
+        python: ['3.12', '3.14']
 
     steps:
       - name: Checkout code
@@ -35,7 +37,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: ${{ matrix.python }}
 
       - name: Install package and test dependencies
         run: |

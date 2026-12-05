@@ -8,7 +8,7 @@ Prerequisites
 -------------
 
 Before installing ALF, use an environment with Python ``>3.9``. ALF's automated
-tests run on Python 3.12, and some optional dynamics engines need a recent
+tests run on Python 3.12 and 3.14, and some optional dynamics engines need a recent
 Python (see `Optional Scientific Backends`_). A fresh virtual environment or
 conda environment is recommended so ALF's Python dependencies do not conflict
 with other scientific software stacks.
@@ -116,7 +116,9 @@ install the Python packages that ALF can pull in directly:
    * - ``teacher-mace``, ``teacher-uma``
      - ``torch-sim-atomistic`` with ``mace-torch`` or ``fairchem-core``
      - Foundation-model teachers, MACE fine-tuning, and UMA fine-tuning. Install each in its own
-       environment; see :doc:`../user_guide/teacher_student`.
+       environment; see :doc:`../user_guide/teacher_student`. On Python 3.14, install ``teacher-uma``
+       with ``--no-binary lmdb``: ``fairchem-core`` pins an ``lmdb`` release whose only Python 3.14
+       package lacks its compiled extension, and the source build includes it.
 
 For example:
 

@@ -49,7 +49,7 @@ Supported Builder Tasks
        ``MoleculesObject`` instances from one builder task.
      - Higher builder throughput when ``maximum_builder_structures`` is set in
        the master config.
-   * - ``alframework.builders.builders.atomic_system_task``
+   * - ``alframework.builders.moltensalt_builder.atomic_system_task``
      - Creates a charge-neutral random atomic system from element charge rules,
        then places atoms in a cubic periodic box.
      - Molten salts or other ionic atomic systems.
@@ -245,15 +245,26 @@ builders. A ``seed`` in the builder configuration and the molecule ID seed every
    * - Field
      - Meaning
    * - ``atom_charges``
-     - Mapping from element symbol to formal charge used to choose a neutral
-       composition.
+     - Mapping from element symbol to integer formal charge, in e, used to
+       choose a neutral composition. List at least one positive and one
+       negative species, or only neutral ones. Species with charge 0 are added
+       only while the system is neutral, so they never balance a charge.
    * - ``target_num_atoms``
      - Target system size. The final count may differ slightly so the system
        can remain neutral.
    * - ``min_distance``
-     - Minimum atom-atom distance in Angstroms.
+     - Minimum atom-atom distance in Angstroms, the same for every pair of
+       species.
    * - ``box_length_range``
-     - Range from which the cubic simulation-box length is sampled.
+     - Range ``[min, max]``, in Angstroms, from which the cubic
+       simulation-box length is sampled.
+
+The box length is drawn independently of the composition, so the density
+varies between structures; choose ``box_length_range`` for the densities you
+want to sample. The atoms are placed at random, without regard to charge, so
+the structures are starting points for sampling rather than equilibrated
+melts. ``--check_config`` rejects a configuration whose smallest box can't
+hold ``target_num_atoms`` atoms ``min_distance`` apart.
 
 Reactive Builder
 ----------------
@@ -1129,7 +1140,7 @@ Related Examples
      - ``alframework.builders.builders.simple_multi_condensed_phase_builder_task``
      - Up to five water clusters per builder task, feeding :ref:`water-batched-dynamics`.
    * - ``examples/molten_salt``
-     - ``alframework.builders.builders.atomic_system_task``
+     - ``alframework.builders.moltensalt_builder.atomic_system_task``
      - Charge-neutral random ionic atomic systems.
    * - ``examples/UO2``
      - ``alframework.builders.builders.simple_cfg_loader_task``

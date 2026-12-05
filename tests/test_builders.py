@@ -25,12 +25,11 @@ from ase.data import atomic_numbers
 from ase.io import write
 
 from alframework.builders import rdkit_molecules_builder as seed
-from alframework.builders.builders import (
+from alframework.builders.builders import simple_condensed_phase_builder_task, simple_multi_condensed_phase_builder_task
+from alframework.builders.moltensalt_builder import (
     atomic_system_builder,
     construct_simulation_box,
     create_atomic_system,
-    simple_condensed_phase_builder_task,
-    simple_multi_condensed_phase_builder_task,
     to_mic,
 )
 from alframework.builders.external_geometry_builder import (
@@ -161,9 +160,67 @@ def _positions(build):
     return np.concatenate([atoms.cell.array.ravel(), atoms.positions.ravel()])
 
 
+def test_molten_salt_composition_is_the_same_in_every_process_for_the_same_seed():
+    """Python randomizes string hashing per process; the composition must not depend on it."""
+    script = (
+        "from alframework.builders.moltensalt_builder import create_atomic_system\n"
+        "from alframework.builders.rng import builder_rng\n"
+        "charges = {'Li': 1, 'Na': 1, 'K': 1, 'F': -1, 'Cl': -1}\n"
+        "print(create_atomic_system(charges, 40, rng=builder_rng({'seed': 0}, 'mol-1')))\n"
+    )
+    root = str(Path(__file__).resolve().parents[1])
+    outputs = set()
+    for hash_seed in ("1", "2", "3"):
+        env = {**os.environ, "PYTHONHASHSEED": hash_seed,
+               "PYTHONPATH": os.pathsep.join(filter(None, [root, os.environ.get("PYTHONPATH")]))}
+        result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, check=True)
+        outputs.add(result.stdout)
+
+    assert len(outputs) == 1
+
+
+def test_molten_salt_builder_adds_neutral_species_without_balancing_with_them():
+    system = create_atomic_system({"Na": 1, "Cl": -1, "Ar": 0}, 30, rng=np.random.default_rng(0))
+
+    assert system["Na"] == system["Cl"]
+    assert sum(system.values()) >= 29
+    assert create_atomic_system({"Ti": 0, "Al": 0}, 10, rng=np.random.default_rng(0))
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"atom_charges": {"Na": 1}}, "both a positive and a negative"),
+        ({"atom_charges": {"Na": 1.5, "Cl": -1}}, "integer formal charge"),
+        ({"atom_charges": {"Xx": 1, "Cl": -1}}, "not an element symbol"),
+        ({"target_num_atoms": 0}, "target_num_atoms"),
+        ({"min_distance": -1.0}, "min_distance"),
+        ({"box_length_range": [8.5]}, "box_length_range"),
+        ({"box_length_range": [5.0, 13.0]}, "too small"),
+    ],
+)
+def test_molten_salt_builder_rejects_unbuildable_settings_at_startup(change, message):
+    from alframework.builders.moltensalt_builder import validate_atomic_system_config
+
+    example = Path(__file__).resolve().parents[1] / "examples" / "molten_salt" / "builder_config.json"
+    config = json.loads(example.read_text())
+    validate_atomic_system_config(config)
+
+    with pytest.raises(ValueError, match=message):
+        validate_atomic_system_config({**config, **change})
+
+
+def test_molten_salt_builder_task_keeps_its_import_path_in_builders():
+    """Configurations that name alframework.builders.builders.atomic_system_task get the molten salt builder's task."""
+    from alframework.builders import builders, moltensalt_builder
+
+    assert builders.atomic_system_task is moltensalt_builder.atomic_system_task
+
+
 @pytest.mark.parametrize("builder", ["simple", "multi", "atomic", "TiAl"])
 def test_older_builders_give_the_same_structure_for_the_same_id_and_seed(builder):
-    from alframework.builders.builders import TiAl_builder_task, atomic_system_task
+    from alframework.builders.builders import TiAl_builder_task
+    from alframework.builders.moltensalt_builder import atomic_system_task
 
     config = {"solvent_molecules": {"water.xyz": 1.0}, "min_dist": 1.25, "max_patience": 50, "seed": 4}
     build = {

@@ -37,7 +37,7 @@ This example uses:
    * - Stage
      - Task
    * - Builder
-     - ``alframework.builders.builders.atomic_system_task``
+     - ``alframework.builders.moltensalt_builder.atomic_system_task``
    * - Sampler
      - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
    * - QM

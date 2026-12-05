@@ -1,28 +1,43 @@
-"""A standalone copy of the charge-neutral atomic-system construction for molten salts and other ionic systems.
+"""Charge-neutral random systems of ions or atoms, such as molten salts, for :func:`atomic_system_task`.
 
-No ALF task or configuration imports this module: :func:`alframework.builders.builders.atomic_system_task` uses the
-same construction from :mod:`alframework.builders.builders`. The ``test_*`` functions and the commented code at the
-end are interactive checks of the construction.
+:func:`create_atomic_system` draws how many atoms of each element a system has, so that the charges in
+``atom_charges`` sum to zero. :func:`construct_simulation_box` places them at random in a cubic box, at least
+``min_distance`` apart under periodic boundaries (:func:`to_mic`), and :func:`atomic_system_builder` returns the
+result as ASE atoms. :func:`atomic_system_task` is the builder task: it draws the box length from ``box_length_range``
+and seeds every draw from ``builder_config``'s ``seed`` and the molecule ID, so the same ID gives the same system.
+:func:`validate_atomic_system_config` checks its settings at startup.
+
+The charges are integer formal charges in e. Species with charge 0, such as a dissolved metal, are drawn only while
+the system is neutral, so they never balance a charge. The placement is random under one minimum distance for every
+pair, whatever the species and charges, so the structures are starting points for sampling, not equilibrated melts.
+Because the box length is drawn independently of the composition, the density varies from structure to structure;
+choose ``box_length_range`` for the densities to sample.
+
+:mod:`alframework.builders.builders` imports these names too, so configurations that name
+``alframework.builders.builders.atomic_system_task`` keep working.
 """
-
 import random
-import numpy as np
-import ase
-from tqdm import tqdm
-from collections import Counter
 from itertools import product
+
+import ase
+import numpy as np
 from ase.data import atomic_masses, atomic_numbers
+
+from alframework.builders.rng import builder_rng
+from alframework.tools.molecules import MoleculesObject
+from alframework.tools.tasks import alf_task
+
 
 def create_atomic_system(atom_charges, target_num_atoms, rng=None):
     """Create a neutral atomic system.
 
-    Sometimes it will be impossible to have the exact number 'taget_num_atoms' in the system due to the random
-    way in which the atoms were chosen. This isn't a problem because the box volume can be adjusted to yield the
-    desired density.
+    Sometimes it will be impossible to have exactly ``target_num_atoms`` atoms in the system, because of the random
+    way the atoms are chosen; the count can end one below the target or a few above it.
 
     Args:
-      atom_charges (dict): Contains the atom type as key and its valence as values.
+      atom_charges (dict): Element symbols as keys and their integer formal charges (in e) as values.
       target_num_atoms (int): Targeted number of atoms to have in the system.
+      rng (numpy.random.Generator): Draws every choice when given; otherwise Python's global generator.
 
     Returns:
       (dict): A dictionary where the keys are the atom types in the system and the corresponding values the number of
@@ -31,15 +46,19 @@ def create_atomic_system(atom_charges, target_num_atoms, rng=None):
     """
     choose = random.choice if rng is None else (lambda options: options[int(rng.integers(len(options)))])
     total_charge = 0
-    atom_types = set(atom_charges.keys())
+    # The species keep atom_charges' order. A set's order of strings changes with each process's hash seed, which
+    # would give the same seed and molecule ID a different system in each run.
+    atom_types = list(atom_charges)
     atomic_system = {el: 0 for el in atom_types}
 
-    anions = list(filter(lambda an: atom_charges[an] < 0, atom_types))
-    cations = list(atom_types.difference(anions))
-    atom_types = list(atom_types)
-
-    max_anion_charge = min({atom_charges[anion] for anion in anions}) # anions are negative, so we use min
-    max_cation_charge = max({atom_charges[cation] for cation in cations})
+    anions = [atom for atom in atom_types if atom_charges[atom] < 0]
+    cations = [atom for atom in atom_types if atom_charges[atom] > 0]
+    if bool(anions) != bool(cations):
+        raise ValueError(f'atom_charges {atom_charges!r} needs both a positive and a negative species to make a '
+                         f'neutral system, or only neutral species.')
+    # Neutral species are drawn only while the system is neutral, so they never balance a charge.
+    max_anion_charge = min(atom_charges[anion] for anion in anions) if anions else 0  # anions are negative
+    max_cation_charge = max(atom_charges[cation] for cation in cations) if cations else 0
 
     while True:
         # Picking a random atom
@@ -51,7 +70,7 @@ def create_atomic_system(atom_charges, target_num_atoms, rng=None):
         total_charge += atom_charges[atom]
 
         # We want the charges to always be at most as negative as the most positive cation or as positive as the most
-        # negative anion. The reason for this is because when the number of atoms in atomic_system is close to the
+        # negative anion. The reason for this is because when the number of atoms in 'atomic_system' is close to the
         # targeted number of atoms, we can always fix the total charge without having to put a lot of atoms.
         if total_charge > 0 and total_charge > abs(max_anion_charge):
             while total_charge > abs(max_anion_charge):
@@ -84,10 +103,6 @@ def create_atomic_system(atom_charges, target_num_atoms, rng=None):
     atomic_system = {atom_type: atomic_system[atom_type]
                      for atom_type in atom_charges.keys() if atomic_system[atom_type] > 0}
 
-    # "Sorting" (dicts are unordered) according to atomic number
-    # atom_types.sort(key=lambda at: atomic_numbers[at])
-    # atomic_system = {at: atomic_system[at] for at in atom_types}
-
     return atomic_system
 
 
@@ -99,14 +114,14 @@ def to_mic(r_ij, box_length):
         box_length (float): Length of cubic cell.
 
     Returns:
-        (ndarray): Distances under MIC
+        (ndarray): Distances under MIC.
     """
     return r_ij - box_length * np.round(r_ij/box_length)
 
 
 def construct_simulation_box(atomic_system, min_distance, box_length=None, density=None, scale_coords=True,
                              max_iter=30, max_tries=25, rng=None):
-    """Constructs a initial configuration for the given atomic system respecting the imposed constraints.
+    """Constructs an initial configuration for the given atomic system respecting the imposed constraints.
 
     Given a dictionary containing the atomic species and their charges, a random configuration of the system is
     constructed respecting the constraints (desired density (g/cm^3), box length, minimum distance between atoms).
@@ -122,19 +137,19 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
         max_iter (int): Maximum number of tries to place an atom in a specific grid.
         max_tries (int): Maximum number of tries to rerun the algorithm and try to fit the atoms that are missing to
                          reach the desired number of atoms.
+        rng (numpy.random.Generator): Draws every placement when given, so the same generator gives the same box.
 
     Returns:
         (ndarray): A (N,3) array where 'N' is the total number of atoms in the system.
     """
-    # Given a generator, every placement is drawn from it, so the same generator gives the same box.
     rng = np.random.default_rng() if rng is None else rng
     # The box volume is defined by the number of atoms, their type, and the desired density.
     if box_length is None and density is None:
-        raise Exception('Please specify either the box length or the density')
+        raise ValueError('construct_simulation_box needs either box_length (Angstroms) or density (g/cm^3).')
 
     if box_length is None: # Estimate box length from the desired density
         mass_system = sum([atomic_masses[atomic_numbers[atom_type]] * n_atoms / 6.022e23
-                           for atom_type, n_atoms in atomic_system.items()])  # [g]
+                           for atom_type, n_atoms in atomic_system.items()]) # [g]
         box_volume = (mass_system / density * 1e24) # [Angstrom^3]
         box_length = box_volume ** (1/3) # [Angstrom]
 
@@ -175,7 +190,10 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
             # in the box for a given index, which may avoid calculating the neighbors and redoing the whole cycle.
             max_iter += 2
             if total_tries > max_tries:
-                raise Exception(f'Exceeded maximum iterations, only {len(occupied_indices)} were placed')
+                raise RuntimeError(f'Placed only {len(occupied_indices)} of {n_atoms} atoms at least min_distance '
+                                   f'{min_distance} Angstroms apart in a {box_length:.2f} Angstrom box after '
+                                   f'{max_tries} sweeps. Lower min_distance or target_num_atoms, or raise '
+                                   f'box_length_range.')
 
         idx = available_indices.pop()
         neighbor_list = np.array(idx) + aux_neighbors_idx
@@ -209,7 +227,7 @@ def construct_simulation_box(atomic_system, min_distance, box_length=None, densi
     return coords
 
 
-def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length_range, max_tries=25, scale_coords=False,
+def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length, max_tries=25, scale_coords=False,
                           rng=None):
     """Builds the atomic system
 
@@ -217,19 +235,15 @@ def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_leng
         atom_charges (dict): A dictionary where the keys are the atom types in the system and the corresponding values
                              the charge of each atom type.
         target_num_atoms (int): Targeted total number of atoms in the system.
-        min_distance (float): Minimum absolute distance between any two atoms in Angstroms.
-        box_length_range (list): A list containing the minimum and maximum simulation box length [L_min, L_max].
+        min_distance (float): Minimum absolute distance between any two atoms [Angstroms].
+        box_length (float): Length of the box [Angstroms]
         max_tries (int): Maximum number of cycles in the atom placing algorithm
         scale_coords (bool): Determines whether to scale the coordinates by the box length or not.
-        rng (numpy.random.Generator): Draws everything when given, such as
-            ``alframework.builders.rng.builder_rng(builder_config, moleculeid)``, so the build can be reproduced.
 
     Returns:
         (ase.Atoms): ASE atoms object representing a random configuration of the atomic system.
 
     """
-    rng = np.random.default_rng() if rng is None else rng
-    box_length = rng.uniform(min(box_length_range), max(box_length_range))
     atomic_system = create_atomic_system(atom_charges, target_num_atoms, rng=rng)
     coords = construct_simulation_box(atomic_system, min_distance, box_length, max_tries=max_tries,
                                       scale_coords=scale_coords, rng=rng)
@@ -241,105 +255,63 @@ def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_leng
     return ase.Atoms(atoms_type_list, coords, pbc=True, cell=np.diag([box_length]*3))
 
 
-#----------------------------------------------------------------------------------------------------------------------#
-## Tests
-def test_atomic_system(charges, target_num_ats, iterations=10000):
-    freq_natoms = {}
-    total_charges = []
-    freq_type = Counter({k: 0 for k in charges.keys()})
-
-    for _ in tqdm(range(iterations)):
-        at_sys = Counter(create_atomic_system(charges, target_num_ats))
-        freq_type += at_sys
-        n_atoms = sum(at_sys.values())
-
-        if freq_natoms.get(n_atoms) is None:
-            freq_natoms[n_atoms] = 1
-        else:
-            freq_natoms[n_atoms] += 1
-
-        total_charges.append(sum([at_sys[at] * charges[at] for at in charges.keys()]))
-
-    total = sum(freq_type.values())
-    prob = {k: round(v/total, 3) for k,v in freq_type.items()}
-
-    if np.all(np.array(total_charges) == 0):
-        print('All systems were charge neutral')
-    else:
-        print('Error, some systems were not charge neutral')
-
-    print(f'Number of atoms in the atomic system: {freq_natoms}')
-    print(f'Frequency of each atomic species: {prob}')
-
-
-def test_distances(coords, box_length):
-    d_ijk = to_mic(coords[:,np.newaxis,:] - coords[np.newaxis,:,:], box_length)
-    dists = np.linalg.norm(d_ijk, axis=2)
-    min_distances = np.min(dists[dists != 0].reshape(d_ijk.shape[0], d_ijk.shape[0]-1), axis=-1)
-    print(f'The minimum distance for each atom is {min_distances}')
-    print(f'The minimum distance between any two atoms assuming PBC is {min(min_distances):.6f}')
+def validate_atomic_system_config(config, master_config=None):
+    """Check ``atomic_system_task``'s settings at startup, so a system that can't be built fails before the run."""
+    charges = config.get('atom_charges')
+    if not isinstance(charges, dict) or not charges:
+        raise ValueError(f'atom_charges must map element symbols to formal charges, such as {{"Na": 1, "Cl": -1}}; '
+                         f'got {charges!r}.')
+    for element, charge in charges.items():
+        if element not in atomic_numbers:
+            raise ValueError(f'atom_charges names {element!r}, which is not an element symbol.')
+        if isinstance(charge, bool) or not isinstance(charge, (int, np.integer)):
+            raise ValueError(f'atom_charges[{element!r}] must be an integer formal charge; got {charge!r}.')
+    if any(charge > 0 for charge in charges.values()) != any(charge < 0 for charge in charges.values()):
+        raise ValueError(f'atom_charges {charges!r} needs both a positive and a negative species to make a neutral '
+                         f'system, or only neutral species.')
+    target = config.get('target_num_atoms')
+    if isinstance(target, bool) or not isinstance(target, (int, np.integer)) or target < 1:
+        raise ValueError(f'target_num_atoms must be a positive integer; got {target!r}.')
+    min_distance = config.get('min_distance')
+    if isinstance(min_distance, bool) or not isinstance(min_distance, (int, float)) or min_distance <= 0:
+        raise ValueError(f'min_distance must be a positive distance in Angstroms; got {min_distance!r}.')
+    lengths = config.get('box_length_range')
+    if (not isinstance(lengths, (list, tuple)) or len(lengths) != 2
+            or not all(isinstance(length, (int, float)) and not isinstance(length, bool) and length > 0
+                       for length in lengths)):
+        raise ValueError(f'box_length_range must be two positive box lengths in Angstroms, [min, max]; got '
+                         f'{lengths!r}.')
+    # construct_simulation_box places at most one atom per grid cell at least min_distance wide, and asks for 10%
+    # spare cells; the smallest box must pass that check.
+    cells = int(min(lengths) // min_distance) ** 3
+    if cells <= target * 1.1:
+        raise ValueError(f'box_length_range {list(lengths)!r} is too small for target_num_atoms {target} at '
+                         f'min_distance {min_distance}: a {min(lengths)} Angstrom box has room for {cells} atoms '
+                         f'and needs more than {target * 1.1:.0f}. Raise the smaller box length, or lower '
+                         f'min_distance or target_num_atoms.')
 
 
-## Testing the charge neutrality of the system and if the total number of atoms in it is close to what we want.
-# test_atomic_system({'F': -1, 'Li': 1, 'Na': 1, 'K': 1, 'Cl': -2, 'Mg': 2, 'Be': 2}, 100)
-# print(create_atomic_system({'F': -1, 'Li': 1, 'Na': 1, 'K': 1, 'Cl': -2, 'Mg': 2, 'Be': 2}, 100))
-# quit()
+@alf_task('builder', validate_config=validate_atomic_system_config)
+def atomic_system_task(moleculeid, atom_charges, target_num_atoms, min_distance, box_length_range,
+                       builder_config=None):
+    """Atomic system task that will be fed to the sampler.
 
+    Args:
+        moleculeid (str): Unique identifier of the atomic system in the database.
+        atom_charges (dict): A dictionary where the keys are the atom types in the system and the corresponding 
+                             values are the charge of each atom type.
+        target_num_atoms (int): Targeted total number of atoms in the system.
+        min_distance (float): Minimum absolute distance between any two atoms [Angstroms].
+        box_length_range (list): A list containing the minimum and maximum simulation box length [Angstroms].
+        builder_config (dict): Optional builder settings; its ``seed`` (default 0) and the ID seed every draw.
 
-## Testing the minimum distance between any two atoms considering PBC to check if it respects the 'min_distance'.
-# L = 10
-# coords = construct_simulation_box(create_atomic_system({'F': -1, 'Li': 1, 'Na': 1, 'K': 1, 'Cl': -2, 'Mg': 2, 'Be': 2}, 100),
-#                                   1.5, box_length=L, scale_coords=False, max_tries=20, max_iter=30)
-# test_distances(coords, L)
-# quit()
+    Returns:
+        (MoleculesObject): A MoleculesObject representing the system.
 
+    """
+    rng = builder_rng(builder_config, moleculeid)  # Its seed and the ID give the same system every time.
+    box_length = rng.uniform(min(box_length_range), max(box_length_range))
 
-## Testing algorithm's stability for very small box sizes (high densities)
-# L = 8.5
-# for i in tqdm(range(5000)):
-#     coords = construct_simulation_box(create_atomic_system({'F': -1, 'Li': 1, 'Na': 1, 'K': 1, 'Cl': -2, 'Mg': 2, 'Be': 2}, 100),
-#                                         1.5, box_length=L, scale_coords=False, max_tries=20, max_iter=30)
-# quit()
+    ase_atoms = atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_length, rng=rng)
 
-
-## Checking the return from the builder
-# atoms = atomic_system_builder({'F': -1, 'Li': 1, 'Na': 1, 'K': 1, 'Cl': -2, 'Mg': 2, 'Be': 2}, 100, 1.5, [8.5,13])
-# print(atoms.get_atomic_numbers())
-# print(atoms.cell.cellpar())
-# print(atoms.get_all_distances()[atoms.get_all_distances() != 0].min())
-# print(atoms.get_positions().tolist())
-# print(atoms.get_chemical_symbols())
-# quit()
-
-
-## Testing the number of atoms inside the atomic environment of a given atom and its minimum distance
-# N = 100
-# min_dist = np.empty(N)
-# n_neigh = np.empty(N)
-# L = 12
-# for i in range(N):
-#     coords = construct_simulation_box({'F': 17, 'Li': 14, 'Na': 9, 'K': 12, 'Cl': 28, 'Mg': 9, 'Be': 10}, 1.5, box_length=L, scale_coords=False)
-#     d_1 = np.linalg.norm(to_mic(coords[0] - coords[1:], L), axis=1) # Using the first atom to find the distances
-#     neigh = d_1[d_1 <= 7]
-#     min_dist[i] = neigh.min()
-#     n_neigh[i] = neigh.shape[0]
-#
-# hist_dist = np.histogram(min_dist, np.arange(1.5, 3.1, 0.1))
-# hist_neigh = np.histogram(n_neigh, np.arange(1.5, 3.1, 0.1))
-#
-# print(np.sort(min_dist))
-# print(np.sort(n_neigh))
-# print(min_dist[min_dist>2].size)
-# print(f'Minimum avg distance in the AEV: {np.mean(min_dist):.2f}, avg number of atoms in the AEV: {np.mean(n_neigh):.2f}')
-#
-# import matplotlib.pyplot as plt
-# fig, ax = plt.subplots()
-# ax.hist(min_dist, bins=hist_dist[1], rwidth=0.95, color='navy')
-#
-# for i, rect in enumerate(ax.patches):
-#     height = rect.get_height()
-#     ax.annotate(f'{int(hist_dist[0][i])}', xy=(rect.get_x()+rect.get_width()/2, height),
-#                 xytext=(0, 2), textcoords='offset points', ha='center', va='bottom', fontsize=15, color='orangered')
-# plt.show()
-
-
+    return MoleculesObject(ase_atoms, moleculeid)

@@ -4,6 +4,8 @@
 
 [Release docs](https://lanl.github.io/ALF/) · [Development docs](https://lanl.github.io/ALF/dev/)
 
+Contributing, by hand or with a coding agent: [AGENTS.md](AGENTS.md) sets out ALF's design principles and its code, test and docs standards. Agents setting up or running ALF can use the [ALF skill](skills/alf/SKILL.md).
+
 This code automates the construction of datasets for machine learned interatomic potentials (MLIPs) through active learning. By automating job execution utilizing the [Parsl](https://parsl-project.org/) framework, the active learning process can run for many iterations without human intervention. ALF breaks the process down into 4 fundamental tasks:
 
 1) Initial system construction (Bootstrapping)

@@ -1,0 +1,48 @@
+# Models
+
+## Where it is documented
+
+- [ML interfaces](https://lanl.github.io/ALF/dev/user_guide/ml_interfaces.html): HIPPYNN training, ensemble size,
+  and adding an architecture.
+- [Fine-tuning](https://lanl.github.io/ALF/dev/user_guide/fine_tuning.html), with pages for
+  [HIPPYNN](https://lanl.github.io/ALF/dev/user_guide/fine_tuning_hippynn.html),
+  [MACE](https://lanl.github.io/ALF/dev/user_guide/fine_tuning_mace.html) and
+  [UMA](https://lanl.github.io/ALF/dev/user_guide/fine_tuning_uma.html).
+- [Uncertainty sources](https://lanl.github.io/ALF/dev/user_guide/uncertainty_sources.html): single-model NTK
+  uncertainty and other non-ensemble measures.
+- Source: `alframework/ml_interfaces/` (`hippynn/`, `fine_tuning/`, `ntk/`).
+
+## Which trainer fits
+
+| Need | `ML_task` |
+| --- | --- |
+| Train a HIPPYNN ensemble from scratch | `alframework.ml_interfaces.hippynn.train_HIPPYNN_ensemble_task` |
+| The same, one member across several nodes | `alframework.ml_interfaces.hippynn.train_HIPPYNN_ensemble_multinode_task` |
+| Fine-tune a pretrained model | `alframework.ml_interfaces.fine_tuning.fine_tune_ensemble_task` |
+
+Fine-tuning takes a `fine_tune` block whose `adapter` names the family:
+`alframework.ml_interfaces.fine_tuning.hippynn.HippynnFineTuner`, `alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner`,
+or `alframework.ml_interfaces.fine_tuning.uma.UmaFineTuner`.
+
+## Choosing settings
+
+- **Scratch or fine-tuning** is the user's choice; the fine-tuning guide compares them and the teacher-student path.
+- **`E0s`** is required for fine-tuning, because the right reference energies depend on the labels' level of theory.
+- **Ensemble size**: the ensemble's disagreement chooses frames, so use two or more models unless acquisition uses a
+  single model's own uncertainty (NTK). Fine-tuning's `n_models` defaults to 4.
+- **Single-model uncertainty**: `fine_tune.ntk` fits an NTK basis after fine-tuning MACE, UMA or HIPPYNN, and the
+  loaders `load_mace_ntk`, `load_uma_ntk` and `load_hippynn_ground_state_ntk` serve it to the sampler.
+
+## Common mistakes
+
+- `possible_species` missing an element that the labels contain.
+- MACE and UMA in one environment: they have needed different dependency versions. Use one environment each, and on
+  Python 3.14 install UMA's extra with `--no-binary lmdb`.
+- Labels in units other than the pretrained model's (eV and eV/Å for ALF's samplers).
+- Training a large network during bring-up. Use a small network and a few epochs for `--test_ml`.
+
+## How to check
+
+`--test_ml` trains or fine-tunes one ensemble from the existing shards and can advance the model ID. Read the
+members' `training_log.txt`. Out-of-memory errors call for a smaller batch or network, or a larger GPU; see the
+[GPU sizing guide](https://lanl.github.io/ALF/dev/user_guide/gpu_sizing.html).

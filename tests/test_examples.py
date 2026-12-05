@@ -6,6 +6,7 @@ Submits no jobs and needs no QM programs. NeuroChem examples are imported agains
 import ast
 import importlib
 import json
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -112,6 +113,18 @@ def test_example_configs_have_no_key_that_nothing_reads(path, monkeypatch):
     configs = load_workflow_configs(str(path), base=str(path.parent))
     written = dict(zip(config_keys.ROLES, (configs.master, configs.builder, configs.sampler, configs.QM, configs.ML)))
     assert config_keys.describe(config_keys.unread_keys(written, config_keys.read_names(tasks)), configs.master) == []
+
+
+def test_every_example_directory_has_a_docs_page_in_a_toctree():
+    """Each examples/ directory has docs/source/examples/<its name in lower case>.rst, listed in index.rst."""
+    listed = set(re.findall(r"^\s+examples/(\S+)\s*$", (ROOT / "docs" / "source" / "index.rst").read_text(), re.M))
+    names = sorted(path.name for path in (ROOT / "examples").iterdir()
+                   if path.is_dir() and not path.name.startswith((".", "_")))
+    assert names
+    missing = [name for name in names if not (ROOT / "docs" / "source" / "examples" / f"{name.lower()}.rst").is_file()]
+    assert not missing, f"These examples have no page in docs/source/examples: {missing}."
+    unlisted = [name for name in names if name.lower() not in listed]
+    assert not unlisted, f"These example pages are in no toctree in docs/source/index.rst: {unlisted}."
 
 
 @pytest.mark.parametrize("name", ["mlmd_config.json", "mlmd_config_alchemi.json", "mlmd_config_cpu.json"])

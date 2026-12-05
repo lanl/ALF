@@ -72,15 +72,20 @@ train, sample and retrain with a small water example. See
    :caption: Examples: Ground State
 
    examples/simple_water
+   examples/simple_water_multi_builder
    examples/periodic_water
    examples/periodic_polymer_lammps
    examples/polymer_clusters
+   examples/structure_builders
    examples/carbonate_electrolyte
    examples/seeded_active_learning
+   examples/staged_ase_qm
    examples/molten_salt
    examples/il
    examples/uo2
    examples/reactive_sampling
+   examples/surface_adsorption
+   examples/atom_resolved_uncertainty
    examples/large_scale
 
 .. toctree::
@@ -98,6 +103,7 @@ train, sample and retrain with a small water example. See
 
    examples/acac_excited_pyseqm
    examples/cpp_excited_gpu4pyscf
+   examples/molecular_excited_states
 
 .. toctree::
    :maxdepth: 2

@@ -21,6 +21,42 @@ ALF loops over four stages: builders make structures, a QM labeler labels them, 
 and samplers run the models to find uncertain structures for the next round. A coordinator schedules the stages as
 Parsl tasks. A run is a master config plus four stage configs.
 
+## What ALF Is For
+
+ALF chooses which structures are worth an expensive label. Use it to:
+
+- build a training set for a new potential from scratch, labeling only the structures the current models are
+  unsure about;
+- select samples to fine-tune an existing or foundation model (HIPPYNN, MACE, UMA) at a new level of theory;
+- label with a foundation-model teacher instead of QM and train a smaller student.
+
+It is the wrong tool for one-off MD with an existing model, single-point QM calculations, or training once on a
+fixed dataset with no selection. Use the underlying packages for those.
+
+Start with [What ALF Is](https://lanl.github.io/ALF/dev/getting_started/what_is_alf.html),
+[How Active Learning Works](https://lanl.github.io/ALF/dev/getting_started/how_active_learning_works.html), the
+[quickstart](https://lanl.github.io/ALF/dev/getting_started/quickstart.html) and the
+[glossary](https://lanl.github.io/ALF/dev/user_guide/glossary.html).
+
+## Finding Answers
+
+- **Match the docs to the install.** The [release docs](https://lanl.github.io/ALF/) follow `main`, and the
+  [development docs](https://lanl.github.io/ALF/dev/) follow `development`; the links in this skill point to the
+  development docs. Check which branch a checkout is on with `git -C <ALF checkout> rev-parse --abbrev-ref HEAD`.
+- **Prefer the local copy.** The checkout's `docs/source/*.rst` and each module's docstring always match the
+  installed code. Module docstrings explain the design and the reasons for it.
+- **Ask ALF.** `--check_config` lists the settings no task reads and suggests the closest real name.
+- **Errors.** The troubleshooting page's
+  [Where To Look](https://lanl.github.io/ALF/dev/getting_started/troubleshooting.html#where-to-look) section, and
+  "Where the evidence is" below.
+
+## Getting This Skill
+
+The skill ships with the ALF repository, not with the pip package. Clone ALF, or copy `skills/alf/` into your
+agent's skills directory; for Claude Code, that is `~/.claude/skills/alf` or a project's `.claude/skills/alf`. The
+repository's `.claude/skills/alf` is a symbolic link; on a Windows checkout without symbolic links, copy the folder
+instead.
+
 ## Instructions
 
 Work through these steps for every request.
@@ -116,7 +152,7 @@ Read the notes named in every matching row before writing configs.
 | Choosing and configuring a QM labeler or a foundation-model teacher | [labeling.md](references/labeling.md) |
 | Training HIPPYNN, fine-tuning HIPPYNN, MACE or UMA, single-model NTK uncertainty | [models.md](references/models.md) |
 | Samplers, dynamics engines, acquisition cutoffs and frame selection | [sampling.md](references/sampling.md) |
-| Parsl configurations, clusters, GPUs, scaling, monitoring a run | [clusters.md](references/clusters.md) |
+| Parsl configurations, clusters, which hardware runs what, GPUs and MPI, scaling, monitoring a run | [clusters.md](references/clusters.md) |
 
 ### Reuse first
 
@@ -157,3 +193,17 @@ The [troubleshooting guide](https://lanl.github.io/ALF/dev/getting_started/troub
 | No frames selected | Cutoffs above the models' uncertainty | Compare recorded uncertainty with the cutoffs; lengthen trajectories |
 | Jobs start but tasks never run | Workers can't import ALF or reach the coordinator | Check `worker_init` and the logs under `runinfo/` |
 | `Another ALF coordinator is using this run: ...` | A coordinator or check already runs there | Stop it, or use another directory |
+| GPU out of memory in training or sampling | Batch, network or trajectory count too large for the GPU | Lower them, or size them with `python -m alframework.benchmark` (see the GPU sizing guide) |
+| No GPU found, or CUDA or ROCm errors at import | A PyTorch build that doesn't match the driver or vendor | Install the PyTorch build for that hardware in the worker environment |
+| A task runs on an unexpected GPU | The scheduler or Parsl visibility mask, or `gpus_per_node` | See GPU Selection in the samplers guide; set the sampler's `device` |
+| `LAMMPS's Python ML-IAP can't run in this Python` | LAMMPS can't attach to this Python | Use a Python with a shared `libpython`, as LAMMPS was built against |
+| `The LAMMPS worker didn't connect` | LAMMPS or its MPI launcher didn't start | Check the launcher in `PARSL_MPI_PREFIX` and `mpi4py` in the worker environment |
+
+### Where the evidence is
+
+- The status file: its `lifetime_failed_*` counters show which stage fails.
+- `runinfo/` in the run directory: Parsl's logs, for jobs that don't start or workers that don't connect.
+- QM scratch directories (`QM_scratch_dir`): each structure's program input and output.
+- Each model member's `training_log.txt`.
+- Sampler metadata, and each LAMMPS trajectory's `log.lammps`.
+- The task timeline and the run report: `python -m alframework.tools.run_report RUN_DIR`.

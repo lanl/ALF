@@ -42,6 +42,8 @@ def scoring_kernels(name=SCORING_KERNELS):
     if previous == name:
         yield
         return
+    # HIPPYNN warns on every switch to the plain-PyTorch kernels, which scoring chooses deliberately. Only these two
+    # calls ignore it; remove the filters if HIPPYNN stops warning on an explicit choice.
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="Using non-standard custom kernel implementation")
         custom_kernels.set_custom_kernels(name)

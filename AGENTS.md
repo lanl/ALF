@@ -115,10 +115,46 @@ stages as Parsl tasks. A master config names each stage's task by dotted path an
 - `alframework/tools/`: configuration, tasks, coordinator, label storage and other shared machinery.
 - `alframework/testing.py`: public contract checks for builders, labelers, evaluators and engines.
 - `alframework/_moved_modules.py`: keeps old module paths importable after a move.
-- `docs/source/`: `getting_started/`, `user_guide/` (one page per subsystem) and `examples/` (one page per
-  directory in `examples/`). API pages are generated.
+- `docs/source/`: `getting_started/`, `user_guide/` (one page per subsystem) and `examples/`, with one page per
+  directory in `examples/`; a new example adds its page. API pages are generated.
 - `tests/`: flat `test_<topic>.py` files; shared stand-ins in `tests/helpers/`.
 - `.github/workflows/`: unit tests, docs build and deploy, package build.
+
+## Where New Code Goes
+
+- Stage code lives in its stage's package: `alframework/builders/`, `alframework/qm_interfaces/`,
+  `alframework/ml_interfaces/` and `alframework/samplers/`. `alframework/tools/` holds machinery that several stages
+  or the coordinator share, never code for one stage.
+- One topic per module, named for the topic (`surface_builder.py`, `label_settings.py`). Code that needs an optional
+  dependency gets its own module, so the rest of ALF imports without it.
+- Prefer extending an existing mechanism to adding a task: a calculator config before a labeler module, an engine or
+  acquisition option inside the multi-trajectory sampler before a new sampler task, an adapter before a
+  model-specific path (principles 6 and 7).
+- Model-specific code goes in that model's package when it has one (`alframework/ml_interfaces/hippynn/`), and
+  otherwise in a per-model module of the feature (`alframework/ml_interfaces/ntk/mace.py`,
+  `alframework/ml_interfaces/fine_tuning/uma.py`).
+- Import shared helpers from their defining module, as `docs/source/api_documentation/modules.rst` asks. Move a
+  module through `alframework/_moved_modules.py` (see Code Standards).
+- Every new piece arrives with its user-guide section, its contract check from `alframework.testing` where one
+  exists, its tests, and an example or preview when users need one to start.
+
+| Adding | Where | Also |
+| --- | --- | --- |
+| A builder | `builders/<name>_builder.py`, with a task `<name>_builder_task`. Shared placement and randomness helpers stay in `builders/` (`ligand_placement.py`, `rng.py`) | A row and section in `builders.rst`; `check_builder_task` |
+| A QM code that ASE drives | First `ase.generic.ase_calculator_task` with a calculator config. Code-specific preparation goes in `qm_interfaces/ase/<code>.py` (as `vasp.py`, `espresso.py`); multi-stage calculations use `ase/workflow.py` | `qm_interfaces.rst`; `check_labeler_task`; `label_settings` if it changes what labels mean |
+| A QM code with its own Python API | A package `qm_interfaces/<code>/` (as `pyscf/`) | The same |
+| A foundation-model teacher | `qm_interfaces/teacher_interface.py` | `teacher_student.rst` |
+| An ML architecture or trainer | `ml_interfaces/<model>/` (as `hippynn/`) | "Adding New ML Architectures" in `ml_interfaces.rst`; `check_evaluator` |
+| A fine-tuning family | An adapter class in `ml_interfaces/fine_tuning/<family>.py` | `fine_tuning_<family>.rst`; "Adding A Model Family" in `fine_tuning.rst` |
+| NTK uncertainty for a model | An `NTKAdapter` subclass (`ml_interfaces/ntk/adapter.py`), in the model's package or in `ml_interfaces/ntk/<model>.py` | `uncertainty_sources.rst` |
+| A dynamics engine | `samplers/engines/<name>.py`, registered in `BUILT_IN_ENGINES` (`engines/factory.py`). A packed engine subclasses `PackedMLMDEngine` (`engines/packed.py`) | "Dynamics Engines" in `extending.rst`; `check_engine` |
+| An acquisition strategy, score term, selection mode or cohort selector | `samplers/acquisition.py` (`STRATEGIES`, `SCORE_TERMS`, `SELECTION_MODES`, `COHORT_SELECTORS`, dispatched in `select_candidates`). A selector with its own math gets a module in `samplers/` (as `adaptive_ntk.py`) | `acquisition.rst` |
+| An uncertainty source | A model's own score, reported through `observe_uncertainty` or `alf_uncertainty`. A model-independent score is a wrapping loader in `samplers/` (as `local_novelty.py`) | `uncertainty_sources.rst` |
+| A sampler task | `samplers/<name>_sampling.py`, only when no engine or acquisition option fits | `samplers.rst` |
+| Machinery shared across stages | `tools/<topic>.py` | The page of the subsystem it serves |
+| A Parsl template | An example's `parsl_configs.py`; `alframework/parsl_resource_configs/` only for maintained site templates | `parsl.rst` |
+
+Paths in the table are relative to `alframework/`, and the docs pages are in `docs/source/user_guide/`.
 
 ## Environments
 
@@ -153,11 +189,16 @@ sphinx-build -W --keep-going -b html source build/html
 Don't pass `-f` to `sphinx-apidoc`: it overwrites the tracked `source/api_documentation/modules.rst`. A change that
 touches only documentation needs only the docs build.
 
+## Existing Code
+
+These standards apply to new code. When you edit existing code, match its surrounding style. Don't reformat or rename
+unrelated code; fix a deviation only where you are changing that code anyway, or in a change of its own.
+
 ## Code Standards
 
 - **Tasks.** Define a stage task with `@alf_task(role, declares=..., validate_config=..., label_settings=...)` from
   `alframework/tools/tasks.py`; the roles are `builder`, `sampler`, `QM` and `ML`. Trainers that submit one task per
-  ensemble member use `@alf_join_task`. Task functions end in `_task`.
+  ensemble member use `@alf_join_task`. New task functions end in `_task`.
 - **New settings.** Read each key by its literal name, or declare it, so `--check_config`'s unread-key warning
   (`alframework/tools/config_keys.py`) and `tests/test_examples.py` accept it. Reject bad values in
   `validate_config`. Record it through `label_settings` if it changes what labels mean. Document it on its stage's
@@ -168,9 +209,10 @@ touches only documentation needs only the docs build.
 - **Errors.** Full sentences that name the setting (dotted, such as `fine_tune.ntk.rows`), the value received
   (`{value!r}`), and what is allowed or how to fix it.
 - **Style.** There is no linter. Lines stay within about 120 characters. Each module opens with a docstring that
-  explains its design and reasons, in plain reStructuredText prose; don't add NumPy- or Google-style sections to
-  new code. Type hints are sparse; don't add them wholesale. Document constants with `#:` comments. Match the
-  quoting and layout of the file you edit.
+  explains its design and reasons. Function docstrings may be plain reStructuredText prose or Google- or
+  NumPy-style sections, which the docs build renders through `sphinx.ext.napoleon`; match the module's existing
+  style. Type hints are sparse; don't add them wholesale. Document constants with `#:` comments. Match the quoting
+  and layout of the file you edit.
 - **Moving a module.** Register the old path in `alframework/_moved_modules.py`, so configs and pickles that name
   it keep working with a `FutureWarning`.
 - **Plug-ins.** Builders, labelers, evaluators, engines and fine-tuners follow the contracts in

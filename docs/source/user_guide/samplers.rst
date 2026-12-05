@@ -285,7 +285,8 @@ Dynamics engines
         - ``alchemi`` extra, Python 3.11+. Versions 0.2.0 and 0.3.0 are supported.
       * - ``lammps``
         - One trajectory per task in LAMMPS, which propagates the members' mean through ML-IAP.
-        - CPU with threads or MPI ranks, or one NVIDIA GPU through KOKKOS.
+        - CPU with threads or MPI ranks, or GPUs through KOKKOS, one per trajectory or MPI rank: NVIDIA, or AMD
+          with the source fix :doc:`samplers_lammps` describes.
         - LAMMPS with Python ML-IAP; see :doc:`../getting_started/installation`.
 
    The ``lammps`` engine runs one trajectory per task in LAMMPS, through LAMMPS's ML-IAP Unified pair style,

@@ -159,6 +159,42 @@ def test_the_shard_writer_refuses_a_properties_list_that_would_overwrite_data(tm
     assert not shard.exists() and not list(tmp_path.iterdir())
 
 
+COUPLINGS = dict(PROPERTIES, nacs=["nacs", "pair_atomic", 1.0])
+
+
+def coupled_h2(name, pairs="good"):
+    """An H2 label with one coupling vector; ``pairs`` damages its pair index."""
+    molecule = labeled_h2(name)
+    molecule.qm_results["nacs"] = np.zeros((1, 2, 3))
+    index = {"good": [[0, 1]], "reversed": [[1, 0]], "too many": [[0, 1], [0, 2]]}.get(pairs)
+    if index is not None:
+        molecule.update_metadata({"nac_pairs": np.array(index)})
+    return molecule
+
+
+@pytest.mark.parametrize("pairs, message", [("reversed", "ordered low to high"),
+                                            ("too many", "lists 2 pairs, but 'nacs' has 1"),
+                                            ("missing", "needs the labeler to record 'nac_pairs'")])
+def test_a_bad_coupling_pair_index_is_screened_out_and_its_sibling_is_stored(tmp_path, pairs, message):
+    good, bad = coupled_h2("good"), coupled_h2("bad", pairs)
+    screen_labels([good, bad], COUPLINGS)
+    assert good.check_convergence() and not bad.check_convergence()
+    assert message in bad.get_metadata()["labeling_error"]
+    shard = tmp_path / "data-0000.h5"
+    assert store_current_data(str(shard), [good, bad], COUPLINGS) == 1
+    with h5py.File(shard) as handle:
+        group, = handle.values()
+        assert [value.decode() for value in group["_id"][()]] == ["good"]
+        np.testing.assert_array_equal(group["nac_pairs"][()], [[0, 1]])
+
+
+def test_a_coupling_must_have_one_vector_per_atom_and_pair():
+    molecule = coupled_h2("flat")
+    molecule.qm_results["nacs"] = np.zeros((1, 2, 2))
+    screen_labels([molecule], COUPLINGS)
+    assert "must have shape [pairs, 2, 3]" in molecule.get_metadata()["labeling_error"]
+
+
 def test_the_startup_checks_include_the_properties_list(tmp_path):
     from alframework.tools.preflight import check_workflow
     master = {"properties_list": dict(PROPERTIES, forces=["forces", "system", 1.0]), "h5_dir": str(tmp_path / "h5"),

@@ -740,9 +740,13 @@ These fields are used by ``reactive_sampling``.
    * - ``N_neb``
      - Number of intermediate NEB images.
    * - ``max_iter``
-     - Maximum number of repeated reactive-sampling attempts.
+     - Maximum number of rounds for each method. Each round optimizes, then
+       checks the result, and the search stops at the first structure whose
+       spread passes a cutoff. NEB's first round starts from a linear band
+       between the reactant and product, and each later round continues that
+       band; the dimer starts from the transition state and continues likewise.
    * - ``neb_steps``
-     - Optimizer steps for each NEB or dimer call.
+     - Optimizer steps for each NEB round. Each dimer round runs up to 50 steps.
    * - ``Escut``, ``Fscut``
      - Energy and force uncertainty thresholds.
    * - ``Fmmult``

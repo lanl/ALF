@@ -437,11 +437,20 @@ def test_pyscf_task_labels_through_the_real_coordinator(tmp_path, monkeypatch, b
 ], ids=["auxbasis", "triplet_excited", "hybrid_multigrid"])
 def test_settings_that_would_fail_every_task_are_refused_at_startup(settings, message):
     with pytest.raises(ValueError, match=message):
-        validate_pyscf_settings(settings)
+        pi.validate_pyscf_config(settings)
 
 
 def test_a_molecular_hybrid_is_not_refused_for_the_periodic_defaults():
-    assert validate_pyscf_settings({"xc": "b3lyp"})["xc"] == "b3lyp"
+    assert pi.validate_pyscf_config({"xc": "b3lyp"})["xc"] == "b3lyp"
+
+
+@pytest.mark.parametrize("settings", [{"xc": "b3lyp", "basis": "sto-3g"}, dict(PERIODIC, xc="pbe"),
+                                      {"xc": "b3lyp", "periodic": {"df": "fftdf"}}])
+def test_resolved_settings_validate_to_themselves(settings):
+    """pyscf_task resolves its settings once and hands them to the calculator, which validates them again."""
+    options = validate_pyscf_settings(settings)
+    assert validate_pyscf_settings(options) == options
+    assert PySCFCalculator(**options).options == options
 
 
 def test_stress_with_excited_states_is_refused():

@@ -64,9 +64,12 @@ def _settings(QM_config):
 
 def validate_pyscf_config(QM_config, master_config=None):
     """Check a ``pyscf_task`` configuration when ALF starts, so a mistake doesn't fail every task."""
-    from alframework.qm_interfaces.pyscf.calculator import validate_pyscf_settings
+    from alframework.qm_interfaces.pyscf.calculator import (refuse_periodic_hybrid_on_multigrid,
+                                                            validate_pyscf_settings)
 
-    options = validate_pyscf_settings(_settings(QM_config))
+    settings = _settings(QM_config)
+    options = validate_pyscf_settings(settings)
+    refuse_periodic_hybrid_on_multigrid(settings, options)
     properties = (master_config or {}).get("properties_list")
     if properties is not None:
         validate_pyscf_properties(properties, nroots=options["nroots"])

@@ -75,7 +75,13 @@ def _is_hybrid(xc):
 
 
 def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
-    """Return complete, checked settings for ``PySCFCalculator`` and ``pyscf_task``."""
+    """Return complete, checked settings for ``PySCFCalculator`` and ``pyscf_task``.
+
+    The result checks the same way again, so settings resolved once can be passed on and validated a second time.
+    Whether a hybrid functional fits periodic multigrid depends on the structure, so it's checked where that is
+    known: at startup for a configuration that sets ``periodic`` (:func:`refuse_periodic_hybrid_on_multigrid`), and
+    when a periodic cell is built.
+    """
     if settings is not None and not isinstance(settings, dict):
         raise TypeError("PySCF settings must be a dictionary.")
     unknown = sorted(set(settings or {}) - set(DEFAULT_SETTINGS) - {"batching", "energy_offset_eV"})
@@ -128,14 +134,21 @@ def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
             periodic[key] = _positive_float(periodic[key], name=f"periodic.{key}")
     if periodic["df"] == "multigrid" and periodic["kpts"] != [1, 1, 1]:
         raise ValueError("periodic.df 'multigrid' gives forces at the Gamma point only; use 'fftdf' for k-points.")
-    if "periodic" in (settings or {}) and periodic["df"] == "multigrid" and _is_hybrid(options["xc"]):
-        raise ValueError(f"periodic.df 'multigrid' handles pure functionals only, not the hybrid {options['xc']!r}; "
-                         "use 'fftdf' or 'gdf' for periodic cells.")
     if periodic["df"] == "gdf" and options["backend"] == "cpu":
         raise ValueError("PySCF has no CPU forces with periodic.df 'gdf'; use 'multigrid' or 'fftdf', "
                          "or backend 'gpu'.")
     options["periodic"] = periodic
     return options
+
+
+def refuse_periodic_hybrid_on_multigrid(settings, options):
+    """Refuse at startup a configuration that sets ``periodic`` for a hybrid functional on multigrid.
+
+    ``settings`` are the configuration's own, before defaults: a molecular configuration leaves ``periodic`` out and
+    keeps the periodic defaults it never uses."""
+    if "periodic" in (settings or {}) and options["periodic"]["df"] == "multigrid" and _is_hybrid(options["xc"]):
+        raise ValueError(f"periodic.df 'multigrid' handles pure functionals only, not the hybrid {options['xc']!r}; "
+                         "use 'fftdf' or 'gdf' for periodic cells.")
 
 
 def _to_gpu(mf):

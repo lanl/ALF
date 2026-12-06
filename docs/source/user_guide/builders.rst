@@ -141,8 +141,9 @@ geometry file with a file-based builder instead. :doc:`../examples/carbonate_ele
 builds salt-in-solvent boxes this way.
 
 Use ``external_geometry_builder_task`` when you already have the starting
-structures and want each one labeled again from scratch. It copies only the
-geometry, so it never inherits results or calculator settings from the source file.
+structures and want each one labeled again from scratch. It copies the
+geometry, and from an ALF shard the charge and multiplicity each label was made
+in, so it never inherits results or calculator settings from the source file.
 
 Use ``surface_builder_task`` to generate new surface geometries during a run.
 It uses ASE and SciPy for geometry generation and returns one candidate per task.
@@ -315,7 +316,9 @@ These fields are used by ``external_geometry_builder_task``.
        Relative paths start from ``master_directory``. HDF5 groups need
        ``coordinates`` shaped ``[frames, atoms, 3]`` and ``species``, and can also
        provide ``cell`` and ``pbc``. A frame with a ``cell`` but no ``pbc``, as in ALF's
-       own shards, is fully periodic, so give ``pbc`` for a slab whose vacuum axis isn't periodic.
+       own shards, is fully periodic, so give ``pbc`` for a slab whose vacuum axis isn't periodic,
+       or all false for a molecule in a box. Fine-tuning and excited-state training read shards by
+       the same rule.
    * - ``selection_mode``
      - ``"deterministic_hash"`` (default) picks a frame from the molecule ID and
        seed, and can pick the same frame more than once. ``"sequential"`` uses the
@@ -326,10 +329,19 @@ These fields are used by ``external_geometry_builder_task``.
        frames.
    * - ``selection_seed``
      - Seed for ``"deterministic_hash"``. The default is ``0``.
+   * - ``keep_stored_state``
+     - Optional. With ``true``, the default, a frame from an HDF5 group with
+       ``total_charge`` and ``spin_multiplicity``, as ALF writes for labels with a
+       charge or multiplicity, keeps them as the structure's ``charge`` and ``mult``,
+       which labelers use in place of their configured ones. Set ``false`` to label
+       every frame with the QM configuration's charge and multiplicity instead.
 
 Molecule metadata records where each frame came from, including the source's
 SHA-256. To return several structures from one task, set
 ``maximum_builder_structures``.
+
+A shard published over label parts is checked each time it's opened: a missing
+part stops the builder, as it stops training, rather than replaying zeros.
 
 Each worker reads and hashes a source once, and reuses the result while the
 file's size, modified time, and inode stay the same. Replacing or editing a

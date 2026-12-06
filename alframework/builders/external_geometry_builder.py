@@ -13,8 +13,10 @@ from ase import Atoms
 from ase.io import read
 
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, validated_atom_ids
+from alframework.tools.data_shards import STATE_METADATA, STRUCTURE_STATE_DATASETS
 from alframework.tools.elements import atomic_numbers_of, symbol_text
 from alframework.tools.files import cached_sha256, file_key
+from alframework.tools.label_hdf5 import frame_boundary, validate_label_parts
 from alframework.tools.molecules import MOLECULE_ID, MoleculesObject
 from alframework.tools.tasks import alf_task
 
@@ -71,6 +73,8 @@ def _index_source(path):
         counts = [(None, len(read(str(path), index=':', parallel=False)))]
     elif path.suffix.lower() in {'.h5', '.hdf5'}:
         with h5py.File(path, 'r') as handle:
+            # HDF5 reads a missing label part as zeros, which would replay as atoms at the origin.
+            validate_label_parts(handle)
             groups = []
             if 'coordinates' in handle and 'species' in handle:
                 groups.append('/')
@@ -118,15 +122,8 @@ def _h5_frame(group, index):
     if species.dtype.kind not in 'SUOiu':
         raise ValueError('Species must be chemical symbols or integer atomic numbers')
     numbers = atomic_numbers_of(species)
-    options = {}
-    for key, static_shape in [('cell', (3, 3)), ('pbc', (3,))]:
-        if key in group:
-            values = np.asarray(group[key])
-            options[key] = values if values.shape == static_shape else values[index]
-    if 'cell' in options and 'pbc' not in options:
-        # Legacy ALF shards omit PBC: a stored cell denotes a periodic frame.
-        options['pbc'] = True
-    atoms = Atoms(numbers=numbers, positions=positions, **options)
+    cell, pbc = frame_boundary(group, index)
+    atoms = Atoms(numbers=numbers, positions=positions, cell=cell, pbc=pbc)
     if TOPOLOGY_ATOM_IDS in group:
         ids = np.asarray(group[TOPOLOGY_ATOM_IDS])
         ids = ids if ids.ndim == 1 else ids[index]
@@ -147,6 +144,9 @@ def build_external_geometries(moleculeids, builder_config, master_directory=None
         raise ValueError('Nonempty string molecule IDs are required')
     if len(ids) != len(set(ids)):
         raise ValueError('Duplicate molecule IDs in one builder task')
+    if not isinstance(builder_config.get('keep_stored_state', True), bool):
+        raise ValueError(f"builder_config.keep_stored_state must be true or false, not "
+                         f"{builder_config['keep_stored_state']!r}.")
     manifest = geometry_manifest(builder_config, master_directory)
     mode = builder_config.get('selection_mode', 'deterministic_hash')
     if mode not in {'sequential', 'sequential_interleave', 'deterministic_hash'}:
@@ -180,6 +180,7 @@ def _build_one(moleculeid, manifest, mode, builder_config, handles, stack):
         key = f'{moleculeid}|{int(builder_config.get("selection_seed", 0))}'.encode()
         selected = int.from_bytes(hashlib.sha256(key).digest()[:8], 'big') % len(manifest)
     path, group, frame, fingerprint = manifest[selected]
+    state = {}
     if group is None:
         source = read(path, index=frame, parallel=False)
         source_id = source.info.get('_id', source.info.get('id'))
@@ -187,9 +188,14 @@ def _build_one(moleculeid, manifest, mode, builder_config, handles, stack):
     else:
         if path not in handles:
             handles[path] = stack.enter_context(h5py.File(path, 'r'))
+            # Checked at every opening: a part can go missing after the source was indexed.
+            validate_label_parts(handles[path])
         source_group = handles[path][group]
         source, source_id = _h5_frame(source_group, frame)
         identity = _text(source_group[MOLECULE_ID][frame]) if MOLECULE_ID in source_group else None
+        if builder_config.get('keep_stored_state', True):
+            state = {key: int(source_group[dataset][frame])
+                     for key, dataset in zip(STATE_METADATA, STRUCTURE_STATE_DATASETS) if dataset in source_group}
     if (not len(source) or not np.isfinite(source.positions).all()
             or np.any(source.numbers <= 0)):
         raise ValueError(f'Invalid geometry in {path}, frame {frame}')
@@ -205,6 +211,8 @@ def _build_one(moleculeid, manifest, mode, builder_config, handles, stack):
         if not isinstance(identity, str):
             raise ValueError(f'{path}, frame {frame}: molecule_id must be a string')
         molecule.update_metadata({MOLECULE_ID: identity})
+    # The electronic state the stored label was made in, which labelers read as charge and mult.
+    molecule.update_metadata(state)
     molecule.update_metadata(dict(geometry_source=path, geometry_source_sha256=fingerprint,
                                   geometry_group=group, geometry_frame=frame,
                                   geometry_source_id=source_id, geometry_index=selected))

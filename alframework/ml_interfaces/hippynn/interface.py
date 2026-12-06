@@ -61,7 +61,7 @@ def __getattr__(name):
     from hippynn.databases.restarter import Restartable
     from alframework.tools.h5_parallel import READ_WORKERS, read_shard
     from alframework.tools.label_arrays import assemble_label_arrays, atom_axes, detect_species_key
-    from alframework.tools.label_hdf5 import discover_label_shards
+    from alframework.tools.label_hdf5 import discover_label_shards, frame_boundary
 
     class ALFPyAniDirectoryDB(Database, Restartable):
         """ALF's label shards as a HIPPYNN database.
@@ -164,7 +164,7 @@ def __getattr__(name):
             gaps = derive_gap_property_table(self.excited_state_properties)
             # Select datasets before reading: pair indices/NACs and optics may
             # have unrelated axes and can be much larger than training targets.
-            keys = {self.coordinates_key, species_key, TOPOLOGY_ATOM_IDS, '_id', 'pbc'}
+            keys = {self.coordinates_key, species_key, TOPOLOGY_ATOM_IDS, '_id', 'pbc', 'cell'}
             if self.mixed_molecules:
                 keys.add(MOLECULE_ID)
             keys.update(row[key] for row in states for key in ('energy_db_name', 'force_db_name'))
@@ -201,8 +201,12 @@ def __getattr__(name):
                     coordinates = np.take_along_axis(coordinates, orders[:, :, None], axis=1)
                 if not per_frame and not np.all(species_rows == species_rows[0]):
                     raise ValueError(f'{context}: topology mappings change the atomic-number sequence')
-                if 'pbc' in batch and np.any(batch['pbc']):
-                    raise ValueError('Excited-state training requires nonperiodic data')
+                # ALF's writer marks a periodic frame by its cell, other writers may add pbc; frame_boundary reads both.
+                periodic = [index for index in range(count) if frame_boundary(batch, index)[1].any()]
+                if periodic:
+                    raise ValueError(f'{context}: excited-state training takes nonperiodic molecules, but frame '
+                                     f'{periodic[0]} of {count} is periodic. A boxed molecule needs pbc false in '
+                                     'every direction.')
                 out = {self.coordinates_key: coordinates, species_key: species_rows if per_frame else species_rows[:1]}
                 if self.mixed_molecules and np.any(species <= 0):
                     raise ValueError(f'{context}: stored atomic numbers must be positive')

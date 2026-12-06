@@ -146,7 +146,10 @@ learns on top.
 * ``average`` refits the references to your labels by least squares, as fairchem's own dataset
   script does. Use it when your labels come from a different level of theory than the task, such as
   ORCA labels on ``omol``: absolute energies then differ by large per-element amounts, which the
-  refit absorbs.
+  refit absorbs. It also refits the normalization scale that energy and force targets are divided
+  by: the root-mean-square force of the training frames. Frames whose forces are all zero, such as
+  isolated-atom references alone, give no scale, and ALF refuses them before training; train once
+  labels with nonzero forces are stored, or use ``foundation``.
 * ``foundation`` keeps the checkpoint's own references for the task, and its energy scale. Use it
   when your labels share the task's level of theory, or when they cover too few compositions for a
   refit to separate the elements; with only water, for example, hydrogen and oxygen always appear

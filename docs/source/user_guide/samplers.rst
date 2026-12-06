@@ -738,7 +738,8 @@ These fields are used by ``reactive_sampling``.
      - Reactive search mode. Values containing ``NEB`` run NEB; values
        containing ``DIMER`` run dimer sampling.
    * - ``N_neb``
-     - Number of intermediate NEB images.
+     - Number of intermediate NEB images. The band uses ASE's improved-tangent
+       NEB (Henkelman and Jónsson, 2000) with every ASE version.
    * - ``max_iter``
      - Maximum number of rounds for each method. Each round optimizes, then
        checks the result, and the search stops at the first structure whose

@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from ase import Atoms
 from ase.calculators.calculator import Calculator, all_changes
+from ase.mep import NEB
 
 from alframework.samplers import reactive_sampler
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator, Well_Potential
@@ -107,6 +108,13 @@ def test_reactive_sampler_checks_every_optimization_and_continues_its_path(monke
     monkeypatch.setattr(reactive_sampler, "BFGS", rounds.Optimizer)
     monkeypatch.setattr(reactive_sampler, "MinModeTranslate", lambda atoms, **kwargs: rounds.Optimizer(atoms))
     monkeypatch.setattr(reactive_sampler, "MinModeAtoms", lambda atoms, control: atoms)
+    methods = []
+
+    def neb(images, **kwargs):
+        methods.append(kwargs.get("method"))
+        return NEB(images, **kwargs)
+
+    monkeypatch.setattr(reactive_sampler, "NEB", neb)
     molecule = _reactive_molecule()
     before = {key: molecule.get_metadata()[key].positions.copy() for key in ("reactant", "product", "ts")}
     result = reactive_sampler.reactive_sampling.func(
@@ -114,6 +122,9 @@ def test_reactive_sampler_checks_every_optimization_and_continues_its_path(monke
         reactive_sampling_method=method, Escut=1.0, Fscut=100.0)
     # Three rounds, three optimizations, and the third, the only one over the cutoff, gives the frame.
     assert rounds.optimizations == 3 and result.get_atoms() is not None
+    if method == "neb":
+        # Every round's band, the first and those it continues, uses the same NEB method whatever ASE's default.
+        assert methods == ["improvedtangent"] * 3
     # Each round starts where the previous one stopped.
     for earlier, later in zip(rounds.starts, rounds.starts[1:]):
         np.testing.assert_allclose(later, earlier + [0.01, 0.0, 0.0])

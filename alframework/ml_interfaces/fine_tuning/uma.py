@@ -150,17 +150,28 @@ def fitted_references(frames):
     force_rms = float(np.sqrt(np.mean(np.concatenate([atoms.get_forces().reshape(-1) for atoms in frames]) ** 2)))
     if not (np.isfinite(references).all() and np.isfinite(force_rms)):
         raise ValueError('Fitting reference energies gave non-finite values; check the labels.')
+    if force_rms <= 0:
+        # fairchem divides energy and force targets by this scale, so zero would make them NaN or infinite.
+        raise ValueError(f"E0s 'average' sets UMA's normalization scale to the force RMS of the training frames, "
+                         f"and the {len(frames)} training frames give {force_rms!r} eV/Angstrom: every force is zero, "
+                         "as with isolated-atom references alone. Train once more labels with nonzero forces are "
+                         "stored, or use E0s 'foundation', which keeps the checkpoint's scale.")
     return references.tolist(), force_rms
 
 
 def checkpoint_references(checkpoint, task):
     """The checkpoint's own reference energies and energy normalizer for ``task``."""
+    import numpy as np
     import torch
     loaded = torch.load(checkpoint, map_location='cpu', weights_only=False)
     for entry in getattr(loaded, 'tasks_config', None) or []:
         if entry.get('name') == f'{task}_energy':
             references = entry['element_references']['element_references']['_args_'][0]
-            return [float(value) for value in references], float(entry['normalizer']['rmsd'])
+            rmsd = float(entry['normalizer']['rmsd'])
+            if not (np.isfinite(rmsd) and rmsd > 0):
+                raise ValueError(f"{checkpoint} records an energy normalizer of {rmsd!r} for task {task!r}; "
+                                 "fairchem needs a positive scale. Use E0s 'average'.")
+            return [float(value) for value in references], rmsd
     raise ValueError(f"{checkpoint} records no reference energies for task {task!r}, so E0s 'foundation' "
                      "can't keep them. Use 'average'.")
 

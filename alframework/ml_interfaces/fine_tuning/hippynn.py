@@ -115,6 +115,9 @@ class HippynnFineTuner:
         test_dir = self.settings['h5_test_dir']
         if test_dir is not None and not Path(test_dir).is_dir():
             raise ValueError(f'fine_tune.h5_test_dir not found: {test_dir}')
+        if test_dir is not None and master_config.get('h5_dir') is not None:
+            from alframework.tools.label_hdf5 import check_external_test_set
+            check_external_test_set(master_config['h5_dir'], test_dir)
 
     def fingerprint(self):
         from alframework.tools.files import cached_sha256

@@ -1243,6 +1243,22 @@ def test_uma_refit_references_are_least_squares_per_element():
     assert force_rms == pytest.approx(0.5)
 
 
+def test_uma_refuses_a_zero_normalization_scale_from_force_free_frames():
+    """fairchem divides the targets by the force RMS, so frames whose forces are all zero would give NaN."""
+    from ase import Atoms
+    from ase.calculators.singlepoint import SinglePointCalculator
+
+    from alframework.ml_interfaces.fine_tuning.uma import fitted_references
+
+    frames = []
+    for symbol, energy in (("H", -13.6), ("O", -2042.0), ("H", -13.6)):
+        atoms = Atoms(symbol, positions=[[0, 0, 0]])
+        atoms.calc = SinglePointCalculator(atoms, energy=energy, forces=np.zeros((1, 3)))
+        frames.append(atoms)
+    with pytest.raises(ValueError, match="3 training frames give 0.0 eV/Angstrom.*E0s 'foundation'"):
+        fitted_references(frames)
+
+
 def test_uma_keeps_the_checkpoints_own_references(tmp_path):
     torch = pytest.importorskip("torch")
     from types import SimpleNamespace
@@ -1259,6 +1275,10 @@ def test_uma_keeps_the_checkpoints_own_references(tmp_path):
     assert checkpoint_references(tmp_path / "uma.pt", "omol") == (references, 1.342)
     with pytest.raises(ValueError, match="no reference energies for task 'odac'"):
         checkpoint_references(tmp_path / "uma.pt", "odac")
+    checkpoint.tasks_config[1]["normalizer"]["rmsd"] = 0.0
+    torch.save(checkpoint, tmp_path / "uma.pt")
+    with pytest.raises(ValueError, match="energy normalizer of 0.0 for task 'omol'"):
+        checkpoint_references(tmp_path / "uma.pt", "omol")
 
 
 def test_uma_reads_charge_and_spin_from_the_shards(tmp_path):

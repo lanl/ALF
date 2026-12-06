@@ -143,6 +143,15 @@ Data and property expectations
    backend. See :doc:`units` for how QM results are converted before they reach
    the HDF5 training data.
 
+Electrostatics
+   With ``electrostatics_flag``, a HIPPYNN model predicts atomic charges and
+   adds their screened Coulomb energy, summed over pairs within
+   ``aca_params.r_coulomb_cut``. For periodic data (``cell_key`` set), the pairs
+   include periodic images, as they do when HIPPYNN's ASE and LAMMPS interfaces
+   run the model. The sum is in real space only, with no reciprocal-space
+   (Ewald) part, so use ``screening_type: "Wolf"`` for periodic cells and keep
+   ``r_coulomb_cut`` well below the shortest periodic repeat.
+
 Waiting for shards
    Before training, the HIPPYNN tasks wait until every shard ALF has stored
    appears in ``h5_dir`` on the ML node. Those are the ``h5_path`` names
@@ -179,7 +188,9 @@ process raises an error or dies is reported failed, and ALF doesn't promote an e
 with a failed member. A ``device_string`` listing GPUs numbers them within the devices the
 scheduler made visible to the worker; ALF doesn't change those masks. The task's
 ``h5_test_dir`` reaches every member, and an ``h5_test_dir`` in ``ML_config`` that differs
-from it is an error. ``remove_existing=True`` isn't supported for ensemble training: give
+from it is an error. The test set must hold data training never reads: ALF refuses, at startup and
+again before training, an ``h5_test_dir`` that is, contains or lies inside ``h5_dir``, or that holds
+a link to a training shard. ``remove_existing=True`` isn't supported for ensemble training: give
 each training a new model directory.
 
 The sampler usually loads the trained ensemble with:

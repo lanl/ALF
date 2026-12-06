@@ -66,7 +66,8 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
        with ``h5_test_dir``.
    * - ``h5_test_dir``
      - Optional. A directory of shards to test on instead of a random test split, such as a fixed
-       QM-labeled set.
+       QM-labeled set. It must hold data training never reads: ALF refuses the training directory,
+       a directory inside it or containing it, and links to training shards.
    * - ``remove_high_energy_cut``, ``remove_high_energy_std``, ``remove_high_forces_cut``,
        ``remove_high_forces_std``
      - Leave out structures with extreme energies or forces, as in ALF's HIPPYNN trainer.

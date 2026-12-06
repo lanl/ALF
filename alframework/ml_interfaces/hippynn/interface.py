@@ -625,11 +625,21 @@ def train_HIPNN_model(model_dir,
                     species, 
                     species_set = network_params["possible_species"]
                 )
-                pairfinder = pairs.OpenPairIndexer(
-                    'OpenPairFinder', 
-                    (positions, enc, padidxer), 
-                    dist_hard_max=coulomb_r_max
-                )
+                if cell_key is None:
+                    pairfinder = pairs.OpenPairIndexer(
+                        'OpenPairFinder',
+                        (positions, enc, padidxer),
+                        dist_hard_max=coulomb_r_max
+                    )
+                else:
+                    # A periodic cell's Coulomb pairs include periodic images within r_coulomb_cut, as the
+                    # short-range network's do, and as HIPPYNN's ASE and LAMMPS interfaces find them when the model
+                    # runs. Open pairs would make the energy change when an atom moves by a lattice vector.
+                    pairfinder = pairs.PeriodicPairIndexer(
+                        'PeriodicPairFinder',
+                        (positions, enc, padidxer, cell),
+                        dist_hard_max=coulomb_r_max
+                    )
 
                 # Coulomb Screening with Combined energy. 
                 from alframework.ml_interfaces.hippynn.compat import coulomb_screenings
@@ -1019,6 +1029,11 @@ def use_separate_test_set(database, h5_test_dir, db_info, database_schema, speci
     energy, float32 values, flattened quadrupoles, and only the model's inputs and targets. They
     aren't filtered, so the test set is measured as it is.
     """
+    from alframework.tools.label_hdf5 import check_external_test_set
+    # The directories, then the files: a symbolic or hard link to a training shard is the same data.
+    if database.directory is not None:
+        check_external_test_set(database.directory, h5_test_dir)
+    check_external_test_set(database.files, h5_test_dir)
     import torch
     from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
     database_test = ALFPyAniDirectoryDB(directory=h5_test_dir, allow_unfound=True, quiet=False,
@@ -1105,6 +1120,11 @@ def validate_ground_state_training_config(ML_config, master_config=None):
     from alframework.tools.splits import check_split_fractions
     test_size = 0 if ML_config.get('h5_test_dir') is not None else ML_config.get('test_size', .1)
     check_split_fractions(ML_config.get('valid_size', .1), test_size)
+    test_dir = ML_config.get('h5_test_dir') or (master_config or {}).get('h5_test_dir')
+    h5_dir = (master_config or {}).get('h5_dir')
+    if test_dir is not None and h5_dir is not None:
+        from alframework.tools.label_hdf5 import check_external_test_set
+        check_external_test_set(h5_dir, test_dir)
 
 
 @alf_task('ML', declares=('h5_read_workers', 'h5_read_max_inflight_bytes'),

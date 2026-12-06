@@ -451,6 +451,12 @@ slab through its vacuum gap. The default is off. When enabling it, leave
 these three INCAR tags and ``NELECT`` unset and use neutral electron counts.
 The policy is recorded in label provenance.
 
+VASP is always periodic, so a structure periodic in no direction, such as a
+molecule or quantum dot in a box, is calculated as a periodic copy of its box,
+and the stored structure keeps its own periodicity. It needs a full cell with
+vacuum on every side; a structure periodic in only some directions is refused
+before VASP starts.
+
 Structures that are periodic in no direction, molecules and quantum dots in a
 box, are corrected for their periodic images by default. For each such structure the
 task sets ``LDIPOL``, ``IDIPOL=4`` and ``DIPOL`` at the middle of the cell,

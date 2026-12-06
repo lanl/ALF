@@ -97,6 +97,24 @@ def _centered_in_box(atoms):
     return centered
 
 
+def _periodic_for_vasp(atoms):
+    """The atoms VASP calculates: a structure periodic in no direction, such as a molecule or quantum dot in a box,
+    as a periodic copy of its box, since VASP is always periodic and ASE refuses nonperiodic atoms. The stored
+    structure keeps its own ``pbc``."""
+    if atoms.pbc.all():
+        return atoms
+    if atoms.pbc.any():
+        raise ValueError(f'VASP labels structures periodic in all directions or in none, not pbc='
+                         f'{atoms.pbc.tolist()}; give the structure a full cell and make it periodic in all '
+                         'directions, with vacuum along the others.')
+    if atoms.cell.rank != 3:
+        raise ValueError('VASP labels a nonperiodic structure in its box: give the structure a full cell with vacuum '
+                         'on every side.')
+    atoms = atoms.copy()
+    atoms.pbc = True
+    return atoms
+
+
 def _slab_dipole_enabled(config):
     enabled = config.get('slab_dipole_correction', False)
     if type(enabled) is not bool:
@@ -209,9 +227,7 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     molecule_dipole = _molecule_dipole_applies(atoms, QM_config)
     if molecule_dipole:
         atoms = _centered_in_box(atoms)
-    if 'quantum_dot_builder' in metadata:
-        atoms = atoms.copy()
-        atoms.pbc = True
+    atoms = _periodic_for_vasp(atoms)
     if metadata.get('fixed_substrate_indices') and calc_input.get('nsw') in (None, 0):
         # Fixed layers constrain sampling. A static label includes the forces on those sites.
         atoms = atoms.copy()

@@ -252,7 +252,10 @@ def atomic_system_builder(atom_charges, target_num_atoms, min_distance, box_leng
     for k, v in atomic_system.items():
         atoms_type_list.extend([k] * v)
 
-    return ase.Atoms(atoms_type_list, coords, pbc=True, cell=np.diag([box_length]*3))
+    cell = np.diag([box_length] * 3)
+    if scale_coords:
+        return ase.Atoms(atoms_type_list, scaled_positions=coords, pbc=True, cell=cell)
+    return ase.Atoms(atoms_type_list, coords, pbc=True, cell=cell)
 
 
 def validate_atomic_system_config(config, master_config=None):

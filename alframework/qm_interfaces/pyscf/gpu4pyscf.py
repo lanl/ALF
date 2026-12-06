@@ -1403,8 +1403,15 @@ def label_gpu4pyscf_excited_state_molecule(
             }
         )
     molecule_object.store_results(results)
+    from alframework.qm_interfaces.pyscf import pyscf_label_source
+    from alframework.tools.label_sources import LABEL_SOURCE
+    source = pyscf_label_source(
+        "gpu4pyscf_excited_state_task", options, basis=str(options["basis"]), offset=offset,
+        offset_source=offset_source, ground_state_grid_response=bool(options["ground_state_grid_response"]),
+        solvent=options["solvent"])
     molecule_object.update_metadata(
         {
+            LABEL_SOURCE: source,
             **nac_metadata,
             "qm_backend": "gpu4pyscf",
             "qm_device": str(device["label"]),

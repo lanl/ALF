@@ -52,6 +52,10 @@ def test_a_task_without_label_settings_records_nothing(tmp_path):
     assert not (tmp_path / "h5").exists()
 
 
+VASP_DEFAULTS = {"vasp_slab_dipole_correction": False, "vasp_kpoint_spacing": None}
+ALWAYS_EXPLICIT = set(VASP_DEFAULTS)
+
+
 @pytest.mark.parametrize("config, settings, explicit", [
     ({"input": {}}, ON, set()),
     ({"input": {}, "molecule_dipole_correction": False}, OFF, set(OFF)),
@@ -61,8 +65,9 @@ def test_vasp_declares_its_dipole_setting(tmp_path, config, settings, explicit):
     from alframework.qm_interfaces.ase.vasp import VASP_ase_calculator_task, validate_vasp_config, vasp_label_settings
     from alframework.tools.capabilities import task_label_settings
 
-    assert vasp_label_settings(config) == (settings, explicit)
-    assert task_label_settings(VASP_ase_calculator_task, config) == (settings, explicit)
+    expected = ({**settings, **VASP_DEFAULTS}, explicit | ALWAYS_EXPLICIT)
+    assert vasp_label_settings(config) == expected
+    assert task_label_settings(VASP_ase_calculator_task, config) == expected
     (tmp_path / "h5").mkdir(exist_ok=True)
     (tmp_path / "h5" / "data-0000.h5").write_bytes(b"")
     if explicit:
@@ -70,6 +75,67 @@ def test_vasp_declares_its_dipole_setting(tmp_path, config, settings, explicit):
     else:
         with pytest.raises(ValueError, match="set molecule_dipole_correction: false matches labels without"):
             validate_vasp_config(config, master(tmp_path))
+
+
+def vasp_config(spacing=0.2, slab=True):
+    return {"input": {}, "molecule_dipole_correction": False, "kpoint_spacing_A_inv": spacing,
+            "slab_dipole_correction": slab}
+
+
+@pytest.mark.parametrize("change, key", [({"spacing": 0.5}, "vasp_kpoint_spacing"),
+                                         ({"slab": False}, "vasp_slab_dipole_correction")])
+def test_a_vasp_restart_keeps_its_k_point_spacing_and_slab_correction(tmp_path, change, key):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config, vasp_label_settings
+
+    label_settings.record(master(tmp_path), *vasp_label_settings(vasp_config()))
+    validate_vasp_config(vasp_config(), master(tmp_path))
+    with pytest.raises(ValueError, match=f"records {key} = .*labels made both ways would be mixed"):
+        validate_vasp_config(vasp_config(**change), master(tmp_path))
+
+
+def test_a_record_from_before_the_new_vasp_settings_is_extended(tmp_path):
+    """A run recorded by an earlier ALF holds only the molecule correction; its first restart records the rest."""
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config, vasp_label_settings
+
+    (tmp_path / "h5").mkdir()
+    (tmp_path / "h5" / "data-0000.h5").write_bytes(b"")
+    (tmp_path / "h5" / label_settings.RECORD).write_text(json.dumps(OFF))
+    validate_vasp_config(vasp_config(), master(tmp_path))
+    label_settings.record(master(tmp_path), *vasp_label_settings(vasp_config()))
+    assert recorded(tmp_path) == {**OFF, "vasp_slab_dipole_correction": True,
+                                  "vasp_kpoint_spacing": {"kpoint_spacing_A_inv": 0.2}}
+    with pytest.raises(ValueError, match="vasp_kpoint_spacing"):
+        validate_vasp_config(vasp_config(spacing=0.5), master(tmp_path))
+
+
+def test_a_reloaded_configuration_that_changes_the_labels_is_refused(tmp_path):
+    """The coordinator's reload calls check_task; a refused reload keeps the run's previous configuration."""
+    from alframework.qm_interfaces.ase.vasp import VASP_ase_calculator_task, vasp_label_settings
+
+    label_settings.record(master(tmp_path), *vasp_label_settings(vasp_config()))
+    label_settings.check_task(master(tmp_path), VASP_ase_calculator_task, vasp_config())
+    with pytest.raises(ValueError, match="records vasp_kpoint_spacing"):
+        label_settings.check_task(master(tmp_path), VASP_ase_calculator_task, vasp_config(spacing=0.5))
+
+
+def test_the_coordinator_checks_label_settings_on_every_reload():
+    """The reload block of the coordinator calls check_task inside its try, so a refusal keeps the old settings."""
+    import ast
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "alframework" / "__main__.py").read_text()
+    reloads = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Try)
+               and "load_workflow_configs" in ast.unparse(node.body[0])]
+    assert len(reloads) == 1 and "label_settings.check_task(reloaded.master, qm_task" in ast.unparse(reloads[0].body)
+
+
+def test_a_setting_the_record_lacks_must_be_explicit_when_labels_exist(tmp_path):
+    (tmp_path / "h5").mkdir()
+    (tmp_path / "h5" / "data-0000.h5").write_bytes(b"")
+    (tmp_path / "h5" / label_settings.RECORD).write_text(json.dumps(OFF))
+    with pytest.raises(ValueError, match="made before ALF recorded new_setting"):
+        label_settings.check(master(tmp_path), {**OFF, "new_setting": 1})
+    label_settings.check(master(tmp_path), {**OFF, "new_setting": 1}, explicit={"new_setting"})
 
 
 def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):

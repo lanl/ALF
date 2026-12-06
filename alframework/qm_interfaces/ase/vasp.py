@@ -40,20 +40,30 @@ def validate_vasp_config(QM_config, master_config=None):
     try:
         label_settings.check(master_config, *vasp_label_settings(QM_config))
     except ValueError as error:
+        if 'vasp_molecule_dipole_correction' not in str(error):
+            raise
         raise ValueError(f'{error} For VASP, set molecule_dipole_correction: false matches labels without the '
                          'correction, such as those from ALF main, and true corrects molecules in a box '
                          'from now on.') from None
 
 
 def vasp_label_settings(QM_config):
-    """The settings that change what a VASP label means: whether molecules in a box get IDIPOL=4.
+    """The settings that change what a VASP label means: whether molecules in a box get IDIPOL=4, whether slabs get
+    the slab dipole correction, and the per-structure k-point spacing policy (the setting and its value, not the
+    mesh it gives each structure).
 
-    It counts as set explicitly when ``molecule_dipole_correction`` is given, or when the input sets its own dipole
-    tags."""
-    explicit = (QM_config.get('molecule_dipole_correction') is not None
-                or any(QM_config['input'].get(key) is not None for key in _DIPOLE_TAGS))
-    settings = {'vasp_molecule_dipole_correction': _molecule_dipole_enabled(QM_config)}
-    return settings, set(settings) if explicit else set()
+    The molecule correction counts as set explicitly when ``molecule_dipole_correction`` is given, or when the input
+    sets its own dipole tags: it's on by default, unlike ALF main. The slab correction and the spacing always count
+    as explicit, since their defaults (off, and no spacing) are what main did."""
+    setting, spacing = _kpoint_spacing(QM_config)
+    settings = {'vasp_molecule_dipole_correction': _molecule_dipole_enabled(QM_config),
+                'vasp_slab_dipole_correction': _slab_dipole_enabled(QM_config),
+                'vasp_kpoint_spacing': None if setting is None else {setting: spacing}}
+    explicit = {'vasp_slab_dipole_correction', 'vasp_kpoint_spacing'}
+    if (QM_config.get('molecule_dipole_correction') is not None
+            or any(QM_config['input'].get(key) is not None for key in _DIPOLE_TAGS)):
+        explicit.add('vasp_molecule_dipole_correction')
+    return settings, explicit
 
 
 _DIPOLE_TAGS = ('ldipol', 'idipol', 'dipol')

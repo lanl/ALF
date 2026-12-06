@@ -494,6 +494,8 @@ while True:
             # Edits the running coordinators couldn't work with are refused, as they would be at startup.
             sampling.check_reloaded(reloaded.master)
             labeling.check_reloaded(reloaded.master)
+            # An edit that would change what labels mean is refused, as it is at startup.
+            label_settings.check_task(reloaded.master, qm_task, labeling.keep_startup_settings(reloaded.QM))
             builder_width(builder_task, reloaded.master)
             retraining_new = retraining_settings(reloaded.master)
             poll_interval_new = coordinator_poll_interval(reloaded.master)

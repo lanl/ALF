@@ -625,11 +625,21 @@ def train_HIPNN_model(model_dir,
                     species, 
                     species_set = network_params["possible_species"]
                 )
-                pairfinder = pairs.OpenPairIndexer(
-                    'OpenPairFinder', 
-                    (positions, enc, padidxer), 
-                    dist_hard_max=coulomb_r_max
-                )
+                if cell_key is None:
+                    pairfinder = pairs.OpenPairIndexer(
+                        'OpenPairFinder',
+                        (positions, enc, padidxer),
+                        dist_hard_max=coulomb_r_max
+                    )
+                else:
+                    # A periodic cell's Coulomb pairs include periodic images within r_coulomb_cut, as the
+                    # short-range network's do, and as HIPPYNN's ASE and LAMMPS interfaces find them when the model
+                    # runs. Open pairs would make the energy change when an atom moves by a lattice vector.
+                    pairfinder = pairs.PeriodicPairIndexer(
+                        'PeriodicPairFinder',
+                        (positions, enc, padidxer, cell),
+                        dist_hard_max=coulomb_r_max
+                    )
 
                 # Coulomb Screening with Combined energy. 
                 from alframework.ml_interfaces.hippynn.compat import coulomb_screenings

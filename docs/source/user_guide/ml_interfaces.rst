@@ -143,6 +143,15 @@ Data and property expectations
    backend. See :doc:`units` for how QM results are converted before they reach
    the HDF5 training data.
 
+Electrostatics
+   With ``electrostatics_flag``, a HIPPYNN model predicts atomic charges and
+   adds their screened Coulomb energy, summed over pairs within
+   ``aca_params.r_coulomb_cut``. For periodic data (``cell_key`` set), the pairs
+   include periodic images, as they do when HIPPYNN's ASE and LAMMPS interfaces
+   run the model. The sum is in real space only, with no reciprocal-space
+   (Ewald) part, so use ``screening_type: "Wolf"`` for periodic cells and keep
+   ``r_coulomb_cut`` well below the shortest periodic repeat.
+
 Waiting for shards
    Before training, the HIPPYNN tasks wait until every shard ALF has stored
    appears in ``h5_dir`` on the ML node. Those are the ``h5_path`` names

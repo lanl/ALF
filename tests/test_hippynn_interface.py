@@ -1912,3 +1912,31 @@ def test_the_training_screen_without_a_cell_keeps_what_hippynn_kept():
     np.testing.assert_allclose(ours[close].numpy(), theirs[close].numpy(), rtol=1e-12)
     for soft_min in (0.3, 0.7, 1.0):
         np.testing.assert_array_equal((ours > soft_min).numpy(), (theirs > soft_min).numpy())
+
+
+def test_a_periodic_electrostatic_model_is_unchanged_by_moving_an_atom_a_lattice_vector(tmp_path):
+    """The Coulomb term's pairs include periodic images, as the short-range network's do: the same structure, one
+    atom moved by a lattice vector, gives the same energy and forces from the trained graph."""
+    pytest.importorskip("hippynn")
+    import torch
+    from hippynn.graphs import Predictor
+
+    from alframework.ml_interfaces.hippynn.interface import load_hippynn_checkpoint_model
+    from tests.helpers.hippynn import train_tiny_member
+
+    member = train_tiny_member(tmp_path / "ensemble", electrostatics=True, cell=10.0, epochs=1)
+    predictor = Predictor.from_graph(load_hippynn_checkpoint_model(member))
+    water = WATER.copy()
+    water.positions += 4.0
+    shifted = water.positions.copy()
+    shifted[1, 0] -= 10.0  # One lattice vector: the same periodic structure.
+
+    def evaluate(positions):
+        outputs = predictor(species=torch.tensor(water.numbers[None]),
+                            coordinates=torch.tensor(positions[None], dtype=torch.float32),
+                            cell=torch.tensor(np.eye(3)[None] * 10.0, dtype=torch.float32))
+        return outputs["energy"].detach().numpy().ravel(), outputs["forces"].detach().numpy()
+
+    (energy, forces), (moved_energy, moved_forces) = evaluate(water.positions), evaluate(shifted)
+    np.testing.assert_allclose(moved_energy, energy, rtol=0, atol=1e-4)
+    np.testing.assert_allclose(moved_forces, forces, rtol=0, atol=1e-4)

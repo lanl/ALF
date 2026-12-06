@@ -180,7 +180,8 @@ What It Supports
 
 Supported:
 
-* Ground-state models, including HIPPYNN models trained with electrostatics.
+* Ground-state models, including HIPPYNN models trained with electrostatics. LAMMPS finds their Coulomb pairs
+  within ``r_coulomb_cut``, including periodic images, as ALF's training does for periodic data.
 * Finite molecules (in a shrink-wrapped box) and cells periodic along all three axes, of any shape, such as the
   slabs with vacuum that the surface builder makes.
 * ``FixAtoms``, as in the TorchSim and ALCHEMI engines: the fixed atoms stay in place, and the constraint stays on

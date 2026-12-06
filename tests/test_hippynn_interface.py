@@ -1940,3 +1940,49 @@ def test_a_periodic_electrostatic_model_is_unchanged_by_moving_an_atom_a_lattice
     (energy, forces), (moved_energy, moved_forces) = evaluate(water.positions), evaluate(shifted)
     np.testing.assert_allclose(moved_energy, energy, rtol=0, atol=1e-4)
     np.testing.assert_allclose(moved_forces, forces, rtol=0, atol=1e-4)
+
+
+def _shard_directory(path, *names):
+    path.mkdir(parents=True)
+    for name in names:
+        (path / name).write_bytes(b"")
+    return path
+
+
+@pytest.mark.parametrize("layout", ["same", "symlinked_directory", "inside", "symlinked_shard", "hard_linked_shard"])
+def test_an_external_test_set_that_shares_training_data_is_refused(tmp_path, layout):
+    from alframework.tools.label_hdf5 import check_external_test_set
+
+    train = _shard_directory(tmp_path / "h5", "data-0000.h5", "data-0001.h5")
+    test = {"same": lambda: train, "inside": lambda: _shard_directory(train / "test"),
+            "symlinked_directory": lambda: (tmp_path / "test").symlink_to(train) or tmp_path / "test"}.get(layout)
+    if test is None:
+        test = _shard_directory(tmp_path / "test")
+        link = os.symlink if layout == "symlinked_shard" else os.link
+        link(train / "data-0001.h5", test / "benchmark.h5")
+    else:
+        test = test()
+    with pytest.raises(ValueError, match="h5_test_dir"):
+        check_external_test_set(train, test)
+    with pytest.raises(ValueError, match="h5_test_dir"):
+        ml.validate_ground_state_training_config({"h5_test_dir": str(test)}, {"h5_dir": str(train)})
+
+
+def test_a_separate_external_test_set_passes(tmp_path):
+    from alframework.tools.label_hdf5 import check_external_test_set
+
+    train = _shard_directory(tmp_path / "h5", "data-0000.h5")
+    test = _shard_directory(tmp_path / "benchmark", "data-0000.h5")
+    check_external_test_set(train, test)
+    check_external_test_set([str(train / "data-0000.h5")], test)
+    ml.validate_ground_state_training_config({"h5_test_dir": str(test)}, {"h5_dir": str(train)})
+
+
+def test_training_refuses_a_test_set_holding_its_shards_before_reading_it(tmp_path):
+    """The trainer and HIPPYNN fine-tuning both read the external test set through use_separate_test_set."""
+    train = _shard_directory(tmp_path / "h5", "data-0000.h5")
+    test = _shard_directory(tmp_path / "benchmark")
+    os.symlink(train / "data-0000.h5", test / "data-0000.h5")
+    database = SimpleNamespace(directory=None, files=[str(train / "data-0000.h5")])
+    with pytest.raises(ValueError, match="holds training shards"):
+        ml.use_separate_test_set(database, str(test), {}, {}, "species", "energy")

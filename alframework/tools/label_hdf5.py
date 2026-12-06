@@ -1,6 +1,7 @@
 """Write HDF5 label groups and check the backing files of virtual label shards."""
 
 import json
+import os
 import warnings
 from pathlib import Path
 
@@ -48,6 +49,36 @@ def discover_label_shards(path):
         return [str(root)]
     return sorted(str(path) for path in root.glob('*')
                   if path.suffix in ('.h5', '.hdf5') and path.is_file())
+
+
+def check_external_test_set(training, test_dir):
+    """Raise ``ValueError`` if an external test set shares data with training.
+
+    ``training`` is the training directory, or its list of shards. The test set may not be the training directory,
+    contain it or lie inside it, after resolving symbolic links, and none of its shards may be the same file as a
+    training shard, through a symbolic or hard link. Frames from training would otherwise be reported as test
+    frames."""
+    test = Path(test_dir).expanduser().resolve()
+    if isinstance(training, (str, os.PathLike)):
+        train = Path(training).expanduser().resolve()
+        if train == test or train in test.parents or test in train.parents:
+            raise ValueError(f'h5_test_dir {str(test_dir)!r} resolves to {str(test)!r}, which is, contains or lies '
+                             f'inside the training directory {str(train)!r}. An external test set needs data '
+                             'training never reads; give it its own directory.')
+        training = discover_label_shards(train) if train.exists() else []
+    files = {}
+    for shard in training:
+        if os.path.exists(shard):
+            stat = os.stat(shard)
+            files[(stat.st_dev, stat.st_ino)] = shard
+    shared = []
+    for shard in (discover_label_shards(test) if test.exists() else []):
+        stat = os.stat(shard)
+        if (stat.st_dev, stat.st_ino) in files:
+            shared.append(f'{shard} is {files[(stat.st_dev, stat.st_ino)]}')
+    if shared:
+        raise ValueError(f'h5_test_dir {str(test_dir)!r} holds training shards: {"; ".join(shared)}. An external '
+                         'test set needs data training never reads.')
 
 
 def label_units_setting(properties, units=None):

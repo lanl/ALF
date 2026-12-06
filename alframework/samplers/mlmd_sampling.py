@@ -26,7 +26,7 @@ from alframework.tools.velocities import has_fixed_atoms
 # stretch or compress its bonds.
 NONPERIODIC_DENSITY = ('A density schedule (end_dens) scales every coordinate, so on a structure with no periodic '
                        'axis it would compress or stretch its bonds. Set end_dens to null for clusters.')
-from alframework.ml_interfaces.ensemble_inference import atomic_uncertainty_arrays
+from alframework.ml_interfaces.ensemble_inference import atomic_uncertainty_arrays, merge_own_uncertainty
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.config import build_input_dict
 from alframework.tools.molecules import MoleculesObject
@@ -158,7 +158,8 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
 
         results = getattr(ase_atoms.calc, 'results', {})
         own_scores = results.get('alf_uncertainty') or {}
-        signals = {'Es': Es, 'Fs': Fs, 'Fsmax': Fsmax, **own_scores}
+        # The batched sampler's rule: a model's own value can't replace a committee signal.
+        signals = merge_own_uncertainty({'Es': Es, 'Fs': Fs, 'Fsmax': Fsmax}, own_scores)
         if selected_sources:
             member_forces = results.get('forces_contributions')
             if member_forces is not None:
@@ -198,9 +199,9 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
         dyn.run(Ncheck)
 
     meta_dict = {"realtime_simulation" : time.time() - sim_start_time,
-                    "Es"    : Es,
-                    "Fs"    : Fs,
-                    "Fsmax" : Fsmax,
+                    "Es"    : signals["Es"],
+                    "Fs"    : signals["Fs"],
+                    "Fsmax" : signals["Fsmax"],
                     "distmin": dist_min,
                     "simulationtime" : (i * Ncheck * dt)/1000,
                     "temps" : temps,

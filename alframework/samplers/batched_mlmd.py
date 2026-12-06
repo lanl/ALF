@@ -270,9 +270,11 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
         molecule.update_metadata(dict(sampling_entered_dynamics_width=len(active)))
     advance(1)
     for check in range(n_checks):
-        check_step = check * Ncheck
+        # The step the trajectories are at: one first step, then Ncheck between checks. Eligibility (min_time), the
+        # schedules and the recorded time all describe this frame.
+        check_step = check * Ncheck + 1
         if final_frame:
-            check_step = min(check_step + 1, final_step)
+            check_step = min(check_step, final_step)
         time_ps = check_step * dt / 1000
         for index in list(active):
             entry, schedule = state[index], schedules[index]
@@ -281,7 +283,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                     report, reason, observation = inspect_frame(index, engine.observe)
                     if reason:
                         # Keep the last valid uncertainty, since this frame's is physically suspect.
-                        entry.update(decision=dict(outcome='rejected'), check=check,
+                        entry.update(decision=dict(outcome='rejected'), check=check, time_ps=time_ps,
                                      signals={**(entry['signals'] or {}),
                                               **{k:v for k,v in report.items() if k == 'Fmeanmax' or k.startswith('physical_F')}})
                         finish(index, 'rejected')
@@ -302,7 +304,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                     signals, observation['min_distance'], time_ps, sampler_config, settings,
                     trajectory_id=molecule_objects[index].get_moleculeid(), step=engine.steps[index])
                 entry.update(signals=signals, decision=decision, min_distance=observation['min_distance'],
-                             check=check)
+                             check=check, time_ps=time_ps)
                 for key in (*PEAK_SIGNALS, *own_uncertainty):
                     if key in signals:  # gap_std only with a gap_uncertainty pair.
                         entry['peaks'][key] = max(signals[key], entry['peaks'].get(key, signals[key]))
@@ -427,7 +429,7 @@ def _record(molecule, entry, schedule, sampler_config, settings, engine, index, 
                  "Fsrms": signals.get('Fsrms'),
                  **{f"peak_{key}": entry['peaks'].get(key) for key in PEAK_SIGNALS},
                  "distmin": frame['min_distance'],
-                 "simulationtime": (entry['check'] * Ncheck * dt) / 1000,
+                 "simulationtime": entry.get('time_ps', 0.0),
                  "temps": entry['temps'], "denss": entry['denss'],
                  "system_comp": np.unique(atoms.get_chemical_symbols(), return_counts=True),
                  "Tamp": schedule['Tamp'], "Tper": schedule['Tper'], "Tsrt": schedule['Tsrt'],
@@ -512,7 +514,25 @@ def _candidate(molecule, engine, index, signals, decision, time_ps, thermostat_t
             "tags": atoms.get_tags().copy() if atoms.has('tags') else None}
     if force_atom_array is not None:
         candidate["force_atom_mask"] = (force_atom_array, atoms.arrays[force_atom_array].copy())
+    # The rest of the structure's own per-atom data, such as initial magnetic moments, and its own constraints,
+    # without those MD adds: a frame a cohort selects reaches QM as a first-trigger frame would.
+    snapshot = getattr(engine, 'snapshot', None)
+    own = snapshot(index) if callable(snapshot) else atoms
+    carried = {'numbers', 'positions', 'momenta', 'tags', 'topology_atom_ids', force_atom_array}
+    candidate["arrays"] = {name: values.copy() for name, values in own.arrays.items() if name not in carried}
+    candidate["constraints"] = [_constraint_record(constraint, molecule.get_moleculeid())
+                                for constraint in own.constraints]
     return candidate
+
+
+def _constraint_record(constraint, trajectory_id):
+    """A constraint as ASE's dictionary form, from which :func:`ase.constraints.dict2constraint` rebuilds it."""
+    try:
+        return constraint.todict()
+    except (AttributeError, NotImplementedError):
+        raise ValueError(f"{trajectory_id}: cohort selection can't carry the constraint {type(constraint).__name__} "
+                         "to the frame it selects, since ASE can't write it as a dictionary. Use an ASE "
+                         "constraint, or first-trigger selection.") from None
 
 
 def _prune(candidates, selection):

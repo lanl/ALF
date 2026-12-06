@@ -277,6 +277,41 @@ def test_one_model_chooses_frames_by_its_own_uncertainty_in_the_one_trajectory_s
     assert quiet.get_atoms() is None and quiet.get_metadata()["Ecrit"] is False
 
 
+class QuietEs(PairSpringCalculator):
+    """A member that reports an uncertainty of its own named like the committee's energy spread."""
+
+    def calculate(self, atoms=None, properties=("energy",), system_changes=()):
+        super().calculate(atoms, properties, system_changes or ["positions"])
+        self.results["alf_uncertainty"] = {"Es": 0.0}
+
+
+def test_an_own_uncertainty_cant_replace_a_committee_signal_in_the_one_trajectory_sampler():
+    """It would hide a real spread from Escut while the metadata reported it; both samplers refuse the name."""
+    from alframework.samplers.mlmd_sampling import mlmd_sampling
+
+    schedule = dict(Tamp=0.0, Tper=1.0, Tsrt=3000.0, Tend=3000.0, Ramp=None, Rper=None, Rend=None)
+    common = {key: SAMPLER[key] for key in ("dt", "maxt", "Ncheck", "distcut", "min_time")}
+    [molecule] = _molecules(1)
+    with pytest.raises(ValueError, match="'Es' has the name of a built-in signal"):
+        mlmd_sampling(molecule, MLMD_calculator([QuietEs(3.0), QuietEs(4.0)]), Escut=1.0, Fscut=100.0, **common,
+                      **schedule)
+    with pytest.raises(ValueError, match="'Es' has the name of a built-in signal"):
+        ensemble_statistics({"energies": [[0.0], [4.0]], "forces": [np.zeros((2, 1, 3))],
+                             "uncertainty": [{"Es": 0.0}]})
+
+
+def test_the_one_trajectory_sampler_records_the_spread_it_decided_on():
+    from alframework.samplers.mlmd_sampling import mlmd_sampling
+
+    schedule = dict(Tamp=0.0, Tper=1.0, Tsrt=3000.0, Tend=3000.0, Ramp=None, Rper=None, Rend=None)
+    common = {key: SAMPLER[key] for key in ("dt", "maxt", "Ncheck", "distcut", "min_time")}
+    [molecule] = _molecules(1)
+    result = mlmd_sampling(molecule, MLMD_calculator([SelfUncertainSpring(3.0), SelfUncertainSpring(4.0)]),
+                           Escut=1e-9, Fscut=100.0, **common, **schedule)
+    metadata = result.get_metadata()
+    assert metadata["Ecrit"] and metadata["Es"] > 1e-9
+
+
 def test_the_summary_reads_the_largest_own_uncertainty_back(tmp_path):
     from alframework.tools.trajectory_summary import TrajectorySummary, read_trajectory_summary
 

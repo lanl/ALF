@@ -201,6 +201,25 @@ def merge_uncertainty_observations(prediction, observations, counts):
         prediction["ntk_rows"] = ntk_rows
 
 
+#: The committee signals ALF computes itself, which a model's own uncertainty can't be named.
+BUILT_IN_SIGNALS = ("Es", "Fs", "Fsmax", "Fsrms", "energy")
+
+
+def merge_own_uncertainty(signals, own):
+    """Add a model's own uncertainty values to ``signals``, as finite floats, and return ``signals``.
+
+    Both samplers use this, so an own value can't silently replace a committee signal the acquisition criteria
+    read: a name of a built-in signal, or one already in ``signals``, raises ``ValueError``, as does a value that
+    isn't a finite number."""
+    for name, value in (own or {}).items():
+        if name in BUILT_IN_SIGNALS or name in signals:
+            raise ValueError(f"An evaluator's uncertainty {name!r} has the name of a built-in signal.")
+        if isinstance(value, bool) or not np.isfinite(float(value)):
+            raise ValueError(f"An evaluator's uncertainty {name!r} is {value!r}, not a finite number.")
+        signals[name] = float(value)
+    return signals
+
+
 def ensemble_statistics(prediction):
     """Return per-structure uncertainty signals from member predictions.
 
@@ -224,12 +243,7 @@ def ensemble_statistics(prediction):
             "energy": float(np.mean(energies[:, system])),
         })
     for row, values in zip(rows, own or ()):
-        for name, value in (values or {}).items():
-            if name in row:
-                raise ValueError(f"An evaluator's uncertainty {name!r} has the name of a built-in signal.")
-            if isinstance(value, bool) or not np.isfinite(float(value)):
-                raise ValueError(f"An evaluator's uncertainty {name!r} is {value!r}, not a finite number.")
-            row[name] = float(value)
+        merge_own_uncertainty(row, values)
     if 'state_energies' in prediction:
         from alframework.tools.excited_state_schema import gap_key_for_pair
         state_energies = np.asarray(prediction['state_energies'], dtype=float)

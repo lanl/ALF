@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from ase import Atoms
+from ase.calculators.calculator import Calculator, all_changes
 
 from alframework.samplers import reactive_sampler
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator, Well_Potential
@@ -48,6 +49,77 @@ def test_reactive_sampler_selects_its_device_like_mlmd(monkeypatch, sampler_name
     assert requested == [expected]
     # A worker's GPU becomes its current device before the models load.
     assert current == ([expected] if expected.startswith("cuda:") else [])
+
+
+class _Rounds:
+    """Stand-ins for the reactive sampler's optimizers and ensemble: each optimization moves every image along x,
+    and the spread passes Escut once ``hot_round`` optimizations have run."""
+
+    def __init__(self, hot_round):
+        self.hot_round, self.optimizations, self.starts = hot_round, 0, []
+        rounds = self
+
+        class Spread(Calculator):
+            implemented_properties = ["energy", "forces", "energy_stdev", "forces_stdev_mean", "forces_stdev_max"]
+
+            def __init__(self, members):
+                super().__init__()
+
+            def calculate(self, atoms=None, properties=("energy_stdev",), system_changes=all_changes):
+                hot = rounds.optimizations >= rounds.hot_round
+                self.results = {"energy_stdev": 10.0 if hot else 0.0, "forces_stdev_mean": 0.0,
+                                "forces_stdev_max": 0.0, "energy": 0.0, "forces": np.zeros((len(atoms), 3))}
+
+        class Optimizer:
+            def __init__(self, target, **kwargs):
+                images = getattr(target, "images", None)
+                self.images = images if images is not None else [target]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def run(self, fmax, steps):
+                rounds.starts.append(self.images[len(self.images) // 2].positions.copy())
+                rounds.optimizations += 1
+                for image in self.images:
+                    image.positions += [0.01, 0.0, 0.0]
+
+        self.Spread, self.Optimizer = Spread, Optimizer
+
+
+def _reactive_molecule():
+    reactant = Atoms("H2", positions=[[0, 0, 0], [0.74, 0, 0]], cell=[8.0] * 3)
+    product = Atoms("H2", positions=[[0, 0, 0], [1.5, 0, 0]], cell=[8.0] * 3)
+    molecule = MoleculesObject(reactant.copy(), "reaction")
+    molecule.update_metadata({"reactant": reactant, "product": product, "ts": product.copy()})
+    return molecule
+
+
+@pytest.mark.parametrize("method", ["neb", "dimer"])
+def test_reactive_sampler_checks_every_optimization_and_continues_its_path(monkeypatch, method):
+    rounds = _Rounds(hot_round=3)
+    monkeypatch.setattr(reactive_sampler, "load_module_from_config", lambda *args: lambda path, device: [])
+    monkeypatch.setattr(reactive_sampler, "_reactive_device", lambda *args: "cpu")
+    monkeypatch.setattr(reactive_sampler, "MLMD_calculator", rounds.Spread)
+    monkeypatch.setattr(reactive_sampler, "BFGS", rounds.Optimizer)
+    monkeypatch.setattr(reactive_sampler, "MinModeTranslate", lambda atoms, **kwargs: rounds.Optimizer(atoms))
+    monkeypatch.setattr(reactive_sampler, "MinModeAtoms", lambda atoms, control: atoms)
+    molecule = _reactive_molecule()
+    before = {key: molecule.get_metadata()[key].positions.copy() for key in ("reactant", "product", "ts")}
+    result = reactive_sampler.reactive_sampling.func(
+        molecule, {}, "model-{:04d}", 0, 0, "unused", N_neb=3, max_iter=3, neb_steps=5,
+        reactive_sampling_method=method, Escut=1.0, Fscut=100.0)
+    # Three rounds, three optimizations, and the third, the only one over the cutoff, gives the frame.
+    assert rounds.optimizations == 3 and result.get_atoms() is not None
+    # Each round starts where the previous one stopped.
+    for earlier, later in zip(rounds.starts, rounds.starts[1:]):
+        np.testing.assert_allclose(later, earlier + [0.01, 0.0, 0.0])
+    for key, positions in before.items():
+        np.testing.assert_array_equal(molecule.get_metadata()[key].positions, positions)
+        assert molecule.get_metadata()[key].calc is None
 
 
 def test_reactive_sampler_fails_without_a_gpu_unless_cpu_is_requested(monkeypatch):
@@ -216,8 +288,9 @@ def test_mlmd_sampling_density_schedule_changes_the_cell(monkeypatch):
         distcut=0.1,
     )
 
+    # The checks see steps 1 and 2, at 1 and 2 ps; the schedule is set at each check's time.
     expected_final_density = (1.0e-24 / 1.66054e-24) * annealing_schedule(
-        t=1.0,
+        t=2.0,
         tmax=2.0,
         amp=0.2,
         per=2.0,

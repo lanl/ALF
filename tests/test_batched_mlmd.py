@@ -105,6 +105,40 @@ def test_selected_ensemble_forces_follow_trajectory_masks_and_cohort_frame(engin
     np.testing.assert_array_equal(frame.get_atoms().arrays["active_site"], masks[1])
 
 
+@pytest.mark.parametrize("mode", ["first_trigger", "cohort_top_k"])
+def test_a_selected_frame_keeps_its_magnetic_moments_and_constraints(mode):
+    """The same frame reaches QM with the same per-atom data and constraints, whichever selection picks it."""
+    from ase.constraints import FixCartesian
+
+    selection = {"mode": mode} if mode == "first_trigger" else {"mode": mode, "cohort_size": 1, "k": 1}
+    config = dict(BASE, maxt=0.001, Ncheck=1, Escut=1.0, device="cpu", random_seed=3,
+                  srt_temp=[0, 0], end_temp=[0, 0], amp_temp=[0, 0], per_temp=[1, 1],
+                  amp_dens=None, per_dens=None, end_dens=None,
+                  driver={"strategy": "batched", "engine": "ase"}, batching={"batch_size": 1},
+                  acquisition={"selection": selection})
+    atoms = Atoms("Fe2", positions=[[0, 0, 0], [2.4, 0, 0]], cell=[8.0] * 3, pbc=True)
+    atoms.set_initial_magnetic_moments([2.0, -2.0])
+    atoms.set_constraint(FixCartesian(0, mask=(True, False, False)))
+    molecule = MoleculesObject(atoms, "fe2")
+    pool = CohortPool(selection) if mode == "cohort_top_k" else None
+    if pool is not None:
+        pool.admit(molecule, 0)
+    forces = np.zeros((2, 3))
+    [result] = sample_trajectories([molecule], [FixedCalculator(0.0, forces), FixedCalculator(4.0, forces)], config)
+    assert result.get_metadata()["Es"] == pytest.approx(2.0)
+    if pool is None:
+        frame = result
+    else:
+        pool.record(result)
+        [frame] = pool.ready()
+    labeled = frame.get_atoms()
+    np.testing.assert_allclose(labeled.get_initial_magnetic_moments(), [2.0, -2.0])
+    [constraint] = labeled.constraints
+    assert isinstance(constraint, FixCartesian)
+    np.testing.assert_array_equal(constraint.index, [0])
+    np.testing.assert_array_equal(constraint.mask, [True, False, False])
+
+
 def test_scalar_ase_acquisition_records_selected_ensemble_forces():
     signal = "ensemble_force_selected_max"
     forces = np.array([[0.1, 0, 0], [0, 0.2, 0], [3, 4, 0]])
@@ -618,20 +652,32 @@ def test_step_timing_waits_for_device_work_and_uses_a_monotonic_clock(monkeypatc
         assert meta["delta_realtime_step_200"] == 100
 
 
+@pytest.mark.parametrize("min_time", [0.0, 0.0005])
+def test_a_frame_is_checked_at_the_time_it_has_reached(min_time):
+    """The first check sees step 1, 0.5 fs in: min_time 0.5 fs selects it, as min_time 0 does, in both samplers."""
+    config = dict(BASE, dt=0.5, maxt=0.0025, Ncheck=5, Escut=-1.0, min_time=min_time)
+    [new], _ = run_new([SPRING_WATER], config, [SCHEDULE], [trajectory_rng(trajectory_seed(0, "m"))])
+    meta = new.get_metadata()
+    assert meta["trajectory_outcome"] == "eligible" and meta["step"] == 1
+    assert meta["simulationtime"] == pytest.approx(0.0005)
+    legacy = run_legacy(SPRING_WATER, config, SCHEDULE, 0)
+    assert legacy.get_atoms() is not None and legacy.get_metadata()["simulationtime"] == pytest.approx(0.0005)
+
+
 def test_fom_settings_label_the_frame_after_the_full_trajectory():
     """Labeling every trajectory after its full length: ALF does it with cutoffs that always trigger and
-    min_time between its last two checks (checks stop one short of maxt)."""
-    config = dict(GROUP_CONFIG, dt=0.5, maxt=0.1, Ncheck=1, Escut=-1.0, min_time=0.09925)  # checks at 0.0990, 0.0995 ps
+    min_time between its last two checks, which see steps 199 and 200, at 0.0995 and 0.1 ps (maxt)."""
+    config = dict(GROUP_CONFIG, dt=0.5, maxt=0.1, Ncheck=1, Escut=-1.0, min_time=0.09975)
     molecules = [MoleculesObject(m.get_atoms().copy(), m.get_moleculeid()) for m in mixed_inputs()[:2]]
     sample_trajectories(molecules, fake_ensemble(), config)
     for molecule in molecules:
         meta = molecule.get_metadata()
         assert meta["trajectory_outcome"] == "eligible" and meta["step"] == 200
         assert molecule.get_atoms() is not None
-    late = dict(config, min_time=0.1)  # = maxt
+    late = dict(config, min_time=0.1001)  # past maxt
     molecules = [MoleculesObject(m.get_atoms().copy(), m.get_moleculeid()) for m in mixed_inputs()[:1]]
     sample_trajectories(molecules, fake_ensemble(), late)
-    assert molecules[0].get_metadata()["trajectory_outcome"] == "completed", "min_time = maxt labels nothing"
+    assert molecules[0].get_metadata()["trajectory_outcome"] == "completed", "min_time past maxt labels nothing"
 
 
 def test_trained_hippynn_gives_same_results_batched(trained_ensemble):

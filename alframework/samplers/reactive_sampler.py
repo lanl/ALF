@@ -21,6 +21,10 @@ from ase.mep import DimerControl, MinModeAtoms, MinModeTranslate
 from ase.mep import NEB
 from ase.optimize import BFGS
 
+# Henkelman and Jonsson's improved tangent, J. Chem. Phys. 113, 9978 (2000). ASE uses it by default from 3.27.1, and
+# earlier versions use their own 'aseneb'; naming it builds the same band with every ASE version.
+NEB_METHOD = 'improvedtangent'
+
 def _over_cutoff(atoms, Escut, Fscut, Fmmult):
     """Whether the ensemble's spread on ``atoms`` passes a cutoff."""
     atoms.calc.calculate(atoms, properties=['energy_stdev', 'forces_stdev_mean', 'forces_stdev_max'])
@@ -121,7 +125,7 @@ def neb_sampler(molecule_object, sampler_config, model_path, current_model_id, N
         images = [initial]
         images += [initial.copy() for i in range(N_neb)]
         images += [final]
-        neb = NEB(images)
+        neb = NEB(images, method=NEB_METHOD)
 
         # Interpolate linearly the potisions of the three middle images:
         neb.interpolate()
@@ -130,7 +134,7 @@ def neb_sampler(molecule_object, sampler_config, model_path, current_model_id, N
         for image in neb.images:
             image.calc = MLMD_calculator(calculator_list)
     else:
-        neb = NEB(images)
+        neb = NEB(images, method=NEB_METHOD)
 
     # Optimize:
     optimizer = BFGS(neb)

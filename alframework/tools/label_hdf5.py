@@ -81,6 +81,27 @@ def check_external_test_set(training, test_dir):
                          'test set needs data training never reads.')
 
 
+def _frame_value(group, key, index, static_shape):
+    """``group[key]`` for frame ``index``: the dataset itself when it has ``static_shape``, otherwise its row."""
+    data = group[key]
+    return np.asarray(data[()] if tuple(np.shape(data)) == static_shape else data[index])
+
+
+def frame_boundary(group, index):
+    """The cell (or ``None``) and periodicity of frame ``index`` of a shard group, an HDF5 group or a dict of arrays.
+
+    Every reader of label shards uses this, so a frame means the same everywhere. An explicit ``pbc`` dataset,
+    ``[3]`` for the group or ``[frames, 3]``, decides the periodicity; without one, a stored ``cell`` means periodic
+    in all directions, which is how ALF's writer marks periodic frames, and no cell means none. A ``cell`` is
+    ``[3, 3]`` for the group or ``[frames, 3, 3]``."""
+    cell = _frame_value(group, 'cell', index, (3, 3)) if 'cell' in group else None
+    if 'pbc' in group:
+        pbc = _frame_value(group, 'pbc', index, (3,)).astype(bool)
+    else:
+        pbc = np.full(3, cell is not None)
+    return cell, pbc
+
+
 def label_units_setting(properties, units=None):
     """Units declared for the stored HDF5 columns."""
     if units is None:

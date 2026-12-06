@@ -159,6 +159,8 @@ def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_w
                 max_inflight_bytes=None, include_frame_ids=False):
     """Read ALF shards as ``ase.Atoms`` carrying ``REF_energy`` and ``REF_forces``.
 
+    A frame's cell and periodicity follow :func:`alframework.tools.label_hdf5.frame_boundary`: an explicit ``pbc``
+    wins, a stored cell otherwise means periodic, and a partly periodic frame is refused.
     A shard's ``total_charge`` and ``spin_multiplicity``, if it has them, go to ``atoms.info`` as
     ``charge`` and ``spin``. A shard published over label parts is read from its parts, and a missing part
     is an error (see :func:`alframework.tools.h5_parallel.read_shard`). With ``include_frame_ids``,
@@ -170,8 +172,9 @@ def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_w
     from alframework.tools.data_shards import STRUCTURE_STATE_DATASETS
     from alframework.tools.elements import atomic_numbers_of
     from alframework.tools.h5_parallel import read_shard
+    from alframework.tools.label_hdf5 import frame_boundary
 
-    keys = {'species', 'coordinates', 'cell', energy_dataset, forces_dataset, *STRUCTURE_STATE_DATASETS}
+    keys = {'species', 'coordinates', 'cell', 'pbc', energy_dataset, forces_dataset, *STRUCTURE_STATE_DATASETS}
     if include_frame_ids:
         keys.add('_id')
     frames = []
@@ -188,11 +191,15 @@ def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_w
             if forces is None:
                 raise ValueError(f'{shard}:{group["path"].lstrip("/")} has no {forces_dataset!r} dataset to '
                                  'fine-tune forces on.')
-            cells = group.get('cell')
             ids = group.get('_id')
             for index in range(len(energies)):
+                cell, pbc = frame_boundary(group, index)
+                if pbc.any() and not pbc.all():
+                    raise ValueError(f'{shard}:{group["path"].lstrip("/")} frame {index} is periodic in some '
+                                     f'directions but not others (pbc={pbc.tolist()}); fine-tuning takes frames '
+                                     'periodic in all directions or in none.')
                 atoms = Atoms(numbers=rows[index if len(rows) > 1 else 0], positions=coordinates[index],
-                              cell=None if cells is None else cells[index], pbc=cells is not None)
+                              cell=cell, pbc=pbc)
                 atoms.info[ENERGY_KEY] = float(energies[index])
                 atoms.arrays[FORCES_KEY] = np.asarray(forces[index], dtype=float)
                 if include_frame_ids:

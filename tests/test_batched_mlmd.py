@@ -652,20 +652,32 @@ def test_step_timing_waits_for_device_work_and_uses_a_monotonic_clock(monkeypatc
         assert meta["delta_realtime_step_200"] == 100
 
 
+@pytest.mark.parametrize("min_time", [0.0, 0.0005])
+def test_a_frame_is_checked_at_the_time_it_has_reached(min_time):
+    """The first check sees step 1, 0.5 fs in: min_time 0.5 fs selects it, as min_time 0 does, in both samplers."""
+    config = dict(BASE, dt=0.5, maxt=0.0025, Ncheck=5, Escut=-1.0, min_time=min_time)
+    [new], _ = run_new([SPRING_WATER], config, [SCHEDULE], [trajectory_rng(trajectory_seed(0, "m"))])
+    meta = new.get_metadata()
+    assert meta["trajectory_outcome"] == "eligible" and meta["step"] == 1
+    assert meta["simulationtime"] == pytest.approx(0.0005)
+    legacy = run_legacy(SPRING_WATER, config, SCHEDULE, 0)
+    assert legacy.get_atoms() is not None and legacy.get_metadata()["simulationtime"] == pytest.approx(0.0005)
+
+
 def test_fom_settings_label_the_frame_after_the_full_trajectory():
     """Labeling every trajectory after its full length: ALF does it with cutoffs that always trigger and
-    min_time between its last two checks (checks stop one short of maxt)."""
-    config = dict(GROUP_CONFIG, dt=0.5, maxt=0.1, Ncheck=1, Escut=-1.0, min_time=0.09925)  # checks at 0.0990, 0.0995 ps
+    min_time between its last two checks, which see steps 199 and 200, at 0.0995 and 0.1 ps (maxt)."""
+    config = dict(GROUP_CONFIG, dt=0.5, maxt=0.1, Ncheck=1, Escut=-1.0, min_time=0.09975)
     molecules = [MoleculesObject(m.get_atoms().copy(), m.get_moleculeid()) for m in mixed_inputs()[:2]]
     sample_trajectories(molecules, fake_ensemble(), config)
     for molecule in molecules:
         meta = molecule.get_metadata()
         assert meta["trajectory_outcome"] == "eligible" and meta["step"] == 200
         assert molecule.get_atoms() is not None
-    late = dict(config, min_time=0.1)  # = maxt
+    late = dict(config, min_time=0.1001)  # past maxt
     molecules = [MoleculesObject(m.get_atoms().copy(), m.get_moleculeid()) for m in mixed_inputs()[:1]]
     sample_trajectories(molecules, fake_ensemble(), late)
-    assert molecules[0].get_metadata()["trajectory_outcome"] == "completed", "min_time = maxt labels nothing"
+    assert molecules[0].get_metadata()["trajectory_outcome"] == "completed", "min_time past maxt labels nothing"
 
 
 def test_trained_hippynn_gives_same_results_batched(trained_ensemble):

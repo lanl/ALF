@@ -270,9 +270,11 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
         molecule.update_metadata(dict(sampling_entered_dynamics_width=len(active)))
     advance(1)
     for check in range(n_checks):
-        check_step = check * Ncheck
+        # The step the trajectories are at: one first step, then Ncheck between checks. Eligibility (min_time), the
+        # schedules and the recorded time all describe this frame.
+        check_step = check * Ncheck + 1
         if final_frame:
-            check_step = min(check_step + 1, final_step)
+            check_step = min(check_step, final_step)
         time_ps = check_step * dt / 1000
         for index in list(active):
             entry, schedule = state[index], schedules[index]
@@ -281,7 +283,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                     report, reason, observation = inspect_frame(index, engine.observe)
                     if reason:
                         # Keep the last valid uncertainty, since this frame's is physically suspect.
-                        entry.update(decision=dict(outcome='rejected'), check=check,
+                        entry.update(decision=dict(outcome='rejected'), check=check, time_ps=time_ps,
                                      signals={**(entry['signals'] or {}),
                                               **{k:v for k,v in report.items() if k == 'Fmeanmax' or k.startswith('physical_F')}})
                         finish(index, 'rejected')
@@ -302,7 +304,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                     signals, observation['min_distance'], time_ps, sampler_config, settings,
                     trajectory_id=molecule_objects[index].get_moleculeid(), step=engine.steps[index])
                 entry.update(signals=signals, decision=decision, min_distance=observation['min_distance'],
-                             check=check)
+                             check=check, time_ps=time_ps)
                 for key in (*PEAK_SIGNALS, *own_uncertainty):
                     if key in signals:  # gap_std only with a gap_uncertainty pair.
                         entry['peaks'][key] = max(signals[key], entry['peaks'].get(key, signals[key]))
@@ -427,7 +429,7 @@ def _record(molecule, entry, schedule, sampler_config, settings, engine, index, 
                  "Fsrms": signals.get('Fsrms'),
                  **{f"peak_{key}": entry['peaks'].get(key) for key in PEAK_SIGNALS},
                  "distmin": frame['min_distance'],
-                 "simulationtime": (entry['check'] * Ncheck * dt) / 1000,
+                 "simulationtime": entry.get('time_ps', 0.0),
                  "temps": entry['temps'], "denss": entry['denss'],
                  "system_comp": np.unique(atoms.get_chemical_symbols(), return_counts=True),
                  "Tamp": schedule['Tamp'], "Tper": schedule['Tper'], "Tsrt": schedule['Tsrt'],

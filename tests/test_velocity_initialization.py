@@ -172,7 +172,8 @@ def test_scalar_tasks_start_hot_and_record_the_draw(task, initial_temperature, m
     assert metadata['initial_kinetic_temperature_K'] == pytest.approx(target, rel=0.12)
     # The draw sets the starting temperature only; the thermostat keeps its own schedule.
     assert metadata['thermostat_temperature_K'] == 400.0
-    assert metadata['simulationtime'] == 0.005
+    # The first check is at step 1 + Ncheck: 11 steps of 0.5 fs.
+    assert metadata['simulationtime'] == pytest.approx(0.0055)
 
 
 def sample(names, config):

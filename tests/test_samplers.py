@@ -216,8 +216,9 @@ def test_mlmd_sampling_density_schedule_changes_the_cell(monkeypatch):
         distcut=0.1,
     )
 
+    # The checks see steps 1 and 2, at 1 and 2 ps; the schedule is set at each check's time.
     expected_final_density = (1.0e-24 / 1.66054e-24) * annealing_schedule(
-        t=1.0,
+        t=2.0,
         tmax=2.0,
         amp=0.2,
         per=2.0,

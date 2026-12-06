@@ -171,8 +171,10 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
             if name in signals:
                 max_uncertainty[name] = max(signals[name], max_uncertainty.get(name, signals[name]))
         dist_min = minimum_distance(ase_atoms)
+        # After the first step and i checks of Ncheck steps, the frame is at step 1 + i * Ncheck.
+        time_ps = (1 + i * Ncheck) * dt / 1000
         # Ecrit, Fcrit and Fmcrit: the energy, mean-force and max-force spreads above Escut, Fscut and 3 Fscut.
-        decision = assess_frame(signals, dist_min, i * Ncheck * dt / 1000, criteria, settings,
+        decision = assess_frame(signals, dist_min, time_ps, criteria, settings,
                                 trajectory_id=molecule_object.get_moleculeid(), step=1 + i * Ncheck)
         Ecrit, Fcrit, Fmcrit, distcrit = (decision[key] for key in ('Ecrit', 'Fcrit', 'Fmcrit', 'distcrit'))
         if decision['outcome'] != 'continue':  # rejected for distcut, or a frame to label, once min_time has passed
@@ -181,14 +183,14 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
             break
 
         # Set the temperature
-        set_temp = annealing_schedule((i * Ncheck * dt) / 1000, maxt, Tamp, Tper, Tsrt, Tend)
+        set_temp = annealing_schedule(time_ps, maxt, Tamp, Tper, Tsrt, Tend)
         dyn.set_temperature(temperature_K=set_temp)
 
         # Set the density
         if str_Rvalue is None:
             pass
         else:
-            set_dens = (1.0e-24 / 1.66054e-24) * annealing_schedule((i * Ncheck * dt) / 1000, maxt, Ramp, Rper, str_Rvalue, Rend)
+            set_dens = (1.0e-24 / 1.66054e-24) * annealing_schedule(time_ps, maxt, Ramp, Rper, str_Rvalue, Rend)
             scalar = np.power(np.sum(ase_atoms.get_masses()) / (ase_atoms.get_volume() * set_dens), 1. / 3.)
             ase_atoms.set_cell(scalar * ase_atoms.get_cell(), scale_atoms=True)
             denss.append(set_dens)
@@ -203,7 +205,7 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
                     "Fs"    : signals["Fs"],
                     "Fsmax" : signals["Fsmax"],
                     "distmin": dist_min,
-                    "simulationtime" : (i * Ncheck * dt)/1000,
+                    "simulationtime" : time_ps,
                     "temps" : temps,
                     "denss" : denss,
                     "system_comp": np.unique(ase_atoms.get_chemical_symbols(), return_counts=True),

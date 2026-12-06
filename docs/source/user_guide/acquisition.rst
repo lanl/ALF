@@ -414,7 +414,10 @@ observation scales.
        projections, in eV²/Å². It requires a basis with force rows.
    * - ``"information_gain"``
      - The log-determinant of the information that all of the frame's rows would
-       add, in nats.
+       add, relative to the basis and the cohort's earlier choices. It is twice
+       the Gaussian mutual information, in nats, between those labels and the
+       model's parameters; the factor of two doesn't change which frames rank
+       highest.
 
 Each choice uses up to as many dimensions of the basis's random sketch of the
 parameters as it adds rows: 1, plus ``pick_force_probes`` for a basis with

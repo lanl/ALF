@@ -11,7 +11,9 @@ Scores, each recomputed against M after every pick:
 - ``energy``: the energy posterior variance, λ z_Eᵀ M⁻¹ z_E, in eV².
 - ``forces``: the mean force-component posterior variance, λ mean_k(z_kᵀ M⁻¹ z_k) / 3N, in (eV/Å)².
   Gaussian projections v satisfy E[v vᵀ] = I, so the mean over k estimates the trace over 3N components.
-- ``information_gain``: log det(I + Ẑ M⁻¹ Ẑᵀ) over the rows the candidate's pick would add, Ẑ = z/s, in nats.
+- ``information_gain``: the log-determinant log det(I + Ẑ M⁻¹ Ẑᵀ) over the rows the candidate's pick would add,
+  Ẑ = z/s. That is twice the Gaussian mutual information between those rows' labels and the parameters
+  (½ log det, in nats); the factor of two doesn't change the ranking.
 
 With energy rows at scale 1 and the energy score, this is AdaptNTK (Ananth and Yue, arXiv 2609.00488).
 """

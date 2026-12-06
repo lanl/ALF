@@ -37,7 +37,7 @@ Installing ALF also installs its core Python dependencies, including [Parsl](htt
 Clone the repository and install ALF using pip:
 
 ```bash
-git clone https://github.com/lanl/ALF.git
+git clone --branch development https://github.com/lanl/ALF.git
 cd ALF
 python -m pip install -e .
 ```

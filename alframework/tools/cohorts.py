@@ -19,10 +19,12 @@ There is no admission timeout and no partial-cohort selection. Cohorts are
 held in memory only; unfinished cohorts are lost if the coordinator restarts.
 """
 
+import copy
 from collections import Counter, deque
 
+import numpy as np
 from ase import Atoms
-from ase.constraints import FixAtoms
+from ase.constraints import FixAtoms, dict2constraint
 
 from alframework.samplers.acquisition import select_candidates
 from alframework.tools.molecules import MoleculesObject
@@ -158,8 +160,15 @@ class CohortPool:
         metadata = candidate.get('metadata', {})
         if candidate.get('tags') is not None:
             atoms.set_tags(candidate['tags'])
-        if fixed := metadata.get('fixed_substrate_indices'):
-            atoms.set_constraint(FixAtoms(indices=fixed))
+        for name, values in candidate.get('arrays', {}).items():
+            atoms.set_array(name, np.array(values, copy=True))
+        constraints = [dict2constraint(copy.deepcopy(record)) for record in candidate.get('constraints', ())]
+        # Candidates from before ALF carried constraints, and engines that drop them, keep the substrate fixed.
+        if (fixed := metadata.get('fixed_substrate_indices')) and not any(
+                isinstance(constraint, FixAtoms) for constraint in constraints):
+            constraints.append(FixAtoms(indices=fixed))
+        if constraints:
+            atoms.set_constraint(constraints)
         if candidate.get('topology_atom_ids') is not None:
             from alframework.tools.atom_order import validated_atom_ids
             atoms.set_array('topology_atom_ids', validated_atom_ids(candidate['topology_atom_ids'], len(atoms)))

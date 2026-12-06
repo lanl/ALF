@@ -105,6 +105,40 @@ def test_selected_ensemble_forces_follow_trajectory_masks_and_cohort_frame(engin
     np.testing.assert_array_equal(frame.get_atoms().arrays["active_site"], masks[1])
 
 
+@pytest.mark.parametrize("mode", ["first_trigger", "cohort_top_k"])
+def test_a_selected_frame_keeps_its_magnetic_moments_and_constraints(mode):
+    """The same frame reaches QM with the same per-atom data and constraints, whichever selection picks it."""
+    from ase.constraints import FixCartesian
+
+    selection = {"mode": mode} if mode == "first_trigger" else {"mode": mode, "cohort_size": 1, "k": 1}
+    config = dict(BASE, maxt=0.001, Ncheck=1, Escut=1.0, device="cpu", random_seed=3,
+                  srt_temp=[0, 0], end_temp=[0, 0], amp_temp=[0, 0], per_temp=[1, 1],
+                  amp_dens=None, per_dens=None, end_dens=None,
+                  driver={"strategy": "batched", "engine": "ase"}, batching={"batch_size": 1},
+                  acquisition={"selection": selection})
+    atoms = Atoms("Fe2", positions=[[0, 0, 0], [2.4, 0, 0]], cell=[8.0] * 3, pbc=True)
+    atoms.set_initial_magnetic_moments([2.0, -2.0])
+    atoms.set_constraint(FixCartesian(0, mask=(True, False, False)))
+    molecule = MoleculesObject(atoms, "fe2")
+    pool = CohortPool(selection) if mode == "cohort_top_k" else None
+    if pool is not None:
+        pool.admit(molecule, 0)
+    forces = np.zeros((2, 3))
+    [result] = sample_trajectories([molecule], [FixedCalculator(0.0, forces), FixedCalculator(4.0, forces)], config)
+    assert result.get_metadata()["Es"] == pytest.approx(2.0)
+    if pool is None:
+        frame = result
+    else:
+        pool.record(result)
+        [frame] = pool.ready()
+    labeled = frame.get_atoms()
+    np.testing.assert_allclose(labeled.get_initial_magnetic_moments(), [2.0, -2.0])
+    [constraint] = labeled.constraints
+    assert isinstance(constraint, FixCartesian)
+    np.testing.assert_array_equal(constraint.index, [0])
+    np.testing.assert_array_equal(constraint.mask, [True, False, False])
+
+
 def test_scalar_ase_acquisition_records_selected_ensemble_forces():
     signal = "ensemble_force_selected_max"
     forces = np.array([[0.1, 0, 0], [0, 0.2, 0], [3, 4, 0]])

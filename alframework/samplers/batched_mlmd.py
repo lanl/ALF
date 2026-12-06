@@ -512,7 +512,25 @@ def _candidate(molecule, engine, index, signals, decision, time_ps, thermostat_t
             "tags": atoms.get_tags().copy() if atoms.has('tags') else None}
     if force_atom_array is not None:
         candidate["force_atom_mask"] = (force_atom_array, atoms.arrays[force_atom_array].copy())
+    # The rest of the structure's own per-atom data, such as initial magnetic moments, and its own constraints,
+    # without those MD adds: a frame a cohort selects reaches QM as a first-trigger frame would.
+    snapshot = getattr(engine, 'snapshot', None)
+    own = snapshot(index) if callable(snapshot) else atoms
+    carried = {'numbers', 'positions', 'momenta', 'tags', 'topology_atom_ids', force_atom_array}
+    candidate["arrays"] = {name: values.copy() for name, values in own.arrays.items() if name not in carried}
+    candidate["constraints"] = [_constraint_record(constraint, molecule.get_moleculeid())
+                                for constraint in own.constraints]
     return candidate
+
+
+def _constraint_record(constraint, trajectory_id):
+    """A constraint as ASE's dictionary form, from which :func:`ase.constraints.dict2constraint` rebuilds it."""
+    try:
+        return constraint.todict()
+    except (AttributeError, NotImplementedError):
+        raise ValueError(f"{trajectory_id}: cohort selection can't carry the constraint {type(constraint).__name__} "
+                         "to the frame it selects, since ASE can't write it as a dictionary. Use an ASE "
+                         "constraint, or first-trigger selection.") from None
 
 
 def _prune(candidates, selection):

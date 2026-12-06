@@ -43,8 +43,12 @@ Start with [What ALF Is](https://lanl.github.io/ALF/dev/getting_started/what_is_
 - **Match the docs to the install.** The [release docs](https://lanl.github.io/ALF/) follow `main`, and the
   [development docs](https://lanl.github.io/ALF/dev/) follow `development`; the links in this skill point to the
   development docs. Check which branch a checkout is on with `git -C <ALF checkout> rev-parse --abbrev-ref HEAD`.
-- **Prefer the local copy.** The checkout's `docs/source/*.rst` and each module's docstring always match the
-  installed code. Module docstrings explain the design and the reasons for it.
+- **Read the docs for the code that runs.** The install check below prints where `alframework` is imported
+  from. If that path is inside the checkout (an editable install), its `docs/source/*.rst` and module docstrings
+  describe the code at the checked-out revision (`git -C <ALF checkout> rev-parse HEAD`), uncommitted edits
+  included. If it's elsewhere, such as a pip install or another checkout, read the docstrings in that installed
+  copy and the rendered docs for its version or branch, not this checkout's. Module docstrings explain the design
+  and the reasons for it.
 - **Ask ALF.** `--check_config` lists the settings no task reads and suggests the closest real name.
 - **Errors.** The troubleshooting page's
   [Where To Look](https://lanl.github.io/ALF/dev/getting_started/troubleshooting.html#where-to-look) section, and
@@ -59,12 +63,16 @@ instead.
 
 ## Instructions
 
-Work through these steps for every request.
+Scope the request in proportion to it, then follow the steps that apply.
 
 ### Scope the request first
 
-Go through this checklist before writing configs or running anything. Ask about the scientific choices, hardware,
-budget and permissions (items 2, 3, 6, 7, 8, 9); for the others, state a one-line assumption if needed.
+- **An existing run, a failing command, or a focused question** (an error, a setting, a config check): start from
+  the config, command and error the user gave. Run the install check and the stage check for that stage, and ask
+  only for missing information that would change the diagnosis or the next action.
+- **A new campaign:** go through this checklist before writing configs or running anything. Ask about the
+  scientific choices, hardware, budget and permissions (items 2, 3, 6, 7, 8, 9); for the others, state a one-line
+  assumption if needed.
 
 1. **Intended result.** A trained ensemble, a fine-tuned model, a labeled dataset, or a working config to hand off.
 2. **System.** Molecular or periodic, elements, charge and spin, density or cell, and where the starting

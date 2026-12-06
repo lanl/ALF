@@ -246,6 +246,32 @@ def test_pyscf_example_configs_are_valid(master):
     labeling_batch_settings(read(path.parent / config["QM_config_path"]))
 
 
+def test_the_cpu_quickstart_labels_and_stores_its_first_structure(tmp_path):
+    """The quickstart's --test_builder and --test_qm, as shipped: one B3LYP/STO-3G water dimer, a few seconds.
+
+    It's the one real-QM run of the quickstart's path, so a labeler that rejects the shipped settings at labeling
+    time, after the configuration check passed, is caught."""
+    import shutil
+    import subprocess
+
+    import h5py
+    import numpy as np
+
+    pytest.importorskip("pyscf")
+    pytest.importorskip("hippynn")
+    run = tmp_path / "simple_water"
+    shutil.copytree(ROOT / "examples" / "simple_water", run)
+    result = subprocess.run([sys.executable, "-m", "alframework", "--master", "master_config_cpu.json",
+                             "--test_builder", "--test_qm"], cwd=run, capture_output=True, text=True, timeout=600)
+    assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
+    with h5py.File(run / "qm_test.h5") as handle:
+        groups = list(handle.values())
+        assert len(groups) == 1
+        atoms = groups[0]["coordinates"].shape[1]
+        assert groups[0]["energy"].shape == (1,) and np.isfinite(groups[0]["energy"][()]).all()
+        assert groups[0]["forces"].shape == (1, atoms, 3) and np.isfinite(groups[0]["forces"][()]).all()
+
+
 def test_polymer_cluster_example_builds_clusters_its_well_holds():
     pytest.importorskip("rdkit")
     import numpy as np

@@ -135,11 +135,64 @@ def test_a_finite_bootstrap_replaces_an_invalid_label_and_trains_only_on_valid_d
     (dict(PROPERTIES, dE01=["dE01", "atomic", 1.0]), "is an energy, so its scope is system"),
     (dict(PROPERTIES, dE1_2=["dE1_2", "system", 1.0]), "write 'dE12'"),
     ({}, "nonempty dictionary"),
+    (dict(PROPERTIES, forces=["coordinates", "atomic", 1.0]), "'coordinates', a dataset ALF writes itself"),
+    (dict(PROPERTIES, energy=["Species", "system", 1.0]), "a dataset ALF writes itself"),
+    ({"E0": ["energy", "system", 1.0], "E1": ["energy", "system", 1.0]}, "both store their values as 'energy'"),
 ])
 def test_a_properties_list_that_cant_be_stored_stops_alf_at_startup(properties, message):
     from alframework.tools.label_validation import check_properties_list
     with pytest.raises(ValueError, match=message):
         check_properties_list(properties)
+
+
+@pytest.mark.parametrize("properties, message", [
+    (dict(PROPERTIES, forces=["coordinates", "atomic", 1.0]), "a dataset ALF writes itself"),
+    ({"energy": ["energy", "system", 1.0], "E1": ["energy", "system", 1.0]}, "both store their values"),
+], ids=["forces_as_coordinates", "two_energies_as_energy"])
+def test_the_shard_writer_refuses_a_properties_list_that_would_overwrite_data(tmp_path, properties, message):
+    """A one-frame shard is where a duplicate name would replace data silently, so it's the case checked."""
+    molecule = labeled_h2("h2")
+    molecule.qm_results["E1"] = -0.5
+    shard = tmp_path / "data-0000.h5"
+    with pytest.raises(ValueError, match=message):
+        store_current_data(str(shard), [molecule], properties)
+    assert not shard.exists() and not list(tmp_path.iterdir())
+
+
+COUPLINGS = dict(PROPERTIES, nacs=["nacs", "pair_atomic", 1.0])
+
+
+def coupled_h2(name, pairs="good"):
+    """An H2 label with one coupling vector; ``pairs`` damages its pair index."""
+    molecule = labeled_h2(name)
+    molecule.qm_results["nacs"] = np.zeros((1, 2, 3))
+    index = {"good": [[0, 1]], "reversed": [[1, 0]], "too many": [[0, 1], [0, 2]]}.get(pairs)
+    if index is not None:
+        molecule.update_metadata({"nac_pairs": np.array(index)})
+    return molecule
+
+
+@pytest.mark.parametrize("pairs, message", [("reversed", "ordered low to high"),
+                                            ("too many", "lists 2 pairs, but 'nacs' has 1"),
+                                            ("missing", "needs the labeler to record 'nac_pairs'")])
+def test_a_bad_coupling_pair_index_is_screened_out_and_its_sibling_is_stored(tmp_path, pairs, message):
+    good, bad = coupled_h2("good"), coupled_h2("bad", pairs)
+    screen_labels([good, bad], COUPLINGS)
+    assert good.check_convergence() and not bad.check_convergence()
+    assert message in bad.get_metadata()["labeling_error"]
+    shard = tmp_path / "data-0000.h5"
+    assert store_current_data(str(shard), [good, bad], COUPLINGS) == 1
+    with h5py.File(shard) as handle:
+        group, = handle.values()
+        assert [value.decode() for value in group["_id"][()]] == ["good"]
+        np.testing.assert_array_equal(group["nac_pairs"][()], [[0, 1]])
+
+
+def test_a_coupling_must_have_one_vector_per_atom_and_pair():
+    molecule = coupled_h2("flat")
+    molecule.qm_results["nacs"] = np.zeros((1, 2, 2))
+    screen_labels([molecule], COUPLINGS)
+    assert "must have shape [pairs, 2, 3]" in molecule.get_metadata()["labeling_error"]
 
 
 def test_the_startup_checks_include_the_properties_list(tmp_path):

@@ -39,23 +39,18 @@ class MoleculesObject:
         return self._moleculeid
 
     def __eq__(self, other):
-        """Equality method, objects are equal if they have the same atoms and coordinates"""
-        assert isinstance(other, MoleculesObject), 'The given object must be an instance of MoleculesObject'
-
-        # Checking if the two systems have the same chemical composition
-        atomic_nums1 = np.sort(self.atoms.get_atomic_numbers())
-        atomic_nums2 = np.sort(other.atoms.get_atomic_numbers())
-        same_atoms = np.array_equal(atomic_nums1, atomic_nums2)
-
-        # Checking if the atoms have equivalent coordinates
-        coords1 = self.atoms.get_positions()
-        coords2 = other.atoms.get_positions()
-        same_coords = np.allclose(coords1, coords2, atol=0, rtol=1e-6)
-
-        if same_atoms and same_coords:
-            return True
-        else:
+        """Whether two objects hold the same physical structure: the same element at each position, the same
+        periodicity, and, when any direction is periodic, the same cell. The ID, results and metadata don't count."""
+        if not isinstance(other, MoleculesObject):
+            return NotImplemented
+        first, second = self.atoms, other.atoms
+        if len(first) != len(second) or not np.array_equal(first.numbers, second.numbers):
             return False
+        if not np.array_equal(first.pbc, second.pbc):
+            return False
+        if first.pbc.any() and not np.allclose(first.cell.array, second.cell.array, atol=0, rtol=1e-6):
+            return False
+        return bool(np.allclose(first.positions, second.positions, atol=0, rtol=1e-6))
 
     # def __hash__(self):
     #     """Hash method"""

@@ -210,6 +210,18 @@ def test_molten_salt_builder_rejects_unbuildable_settings_at_startup(change, mes
         validate_atomic_system_config({**config, **change})
 
 
+def test_molten_salt_builder_places_the_same_atoms_with_fractional_or_cartesian_coordinates():
+    def build(scale_coords):
+        return atomic_system_builder({"Na": 1, "Cl": -1}, 20, min_distance=1.8, box_length=10.0,
+                                     scale_coords=scale_coords, rng=np.random.default_rng(3))
+
+    cartesian, fractional = build(False), build(True)
+    np.testing.assert_allclose(fractional.positions, cartesian.positions, atol=1e-10)
+    for atoms in (cartesian, fractional):
+        distances = atoms.get_all_distances(mic=True)
+        assert distances[np.triu_indices(len(atoms), 1)].min() >= 1.8
+
+
 def test_molten_salt_builder_task_keeps_its_import_path_in_builders():
     """Configurations that name alframework.builders.builders.atomic_system_task get the molten salt builder's task."""
     from alframework.builders import builders, moltensalt_builder

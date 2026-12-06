@@ -41,9 +41,28 @@ def check_properties_list(properties):
     from alframework.tools.excited_state_schema import parse_gap_key
     if not isinstance(properties, dict) or not properties:
         raise ValueError('properties_list must be a nonempty dictionary.')
+    reserved = {name.lower(): name for name in reserved_datasets()}
+    destinations = {}
     for key, schema in properties.items():
         _property_scope(key, schema)
         parse_gap_key(key)
+        name = schema[0]
+        if name.lower() in reserved:
+            raise ValueError(f'properties_list[{key!r}] stores its values as {name!r}, a dataset ALF writes itself '
+                             f'({reserved[name.lower()]!r}); choose another dataset name.')
+        if name in destinations:
+            raise ValueError(f'properties_list[{destinations[name]!r}] and properties_list[{key!r}] both store '
+                             f'their values as {name!r}; give each its own dataset name.')
+        destinations[name] = key
+
+
+def reserved_datasets():
+    """The datasets a label shard's writer fills itself, which a ``properties_list`` entry can't name."""
+    from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS
+    from alframework.tools.data_shards import PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS
+    from alframework.tools.molecules import MOLECULE_ID
+    return ('species', 'coordinates', 'cell', '_id', MOLECULE_ID, TOPOLOGY_ATOM_IDS, PAIR_INDEX_DATASET,
+            *STRUCTURE_STATE_DATASETS)
 
 
 def validate_geometry(atoms):
@@ -87,12 +106,47 @@ def validate_label(molecule, properties):
             raise ValueError(f'Force property {key!r} must have shape (atoms, 3).')
         if scope == 'atomic' and (array.ndim < 1 or array.shape[0] != len(atoms)):
             raise ValueError(f'Label property {key!r} has an invalid atom axis.')
-        if scope == 'pair_atomic' and (array.ndim < 2 or array.shape[1] != len(atoms)):
-            raise ValueError(f'Label property {key!r} has an invalid pair/atom axis.')
+        if scope == 'pair_atomic' and (array.ndim != 3 or array.shape[1:] != (len(atoms), 3)):
+            raise ValueError(f'Label property {key!r} must have shape [pairs, {len(atoms)}, 3]; '
+                             f'received {array.shape}.')
         with np.errstate(over='ignore', invalid='ignore'):
             finite = np.isfinite(array * float(multiplier)).all()
         if not finite:
             raise ValueError(f'Label property {key!r} is nonfinite after unit conversion.')
+    validated_pair_index(molecule, properties)
+
+
+def validated_pair_index(molecule, properties):
+    """The checked pair index of a label's ``pair_atomic`` properties, ``[pairs, 2]``, or ``None`` without them.
+
+    The labeler records it as ``nac_pairs`` metadata: nonnegative integer state indices, each pair ordered low to
+    high and listed once, one row per pair of every ``pair_atomic`` property. Screening and the shard writer share
+    this check, so a label the writer would refuse is marked unconverged before it counts. Raises ``ValueError``.
+    """
+    from alframework.tools.data_shards import PAIR_INDEX_METADATA_KEY
+    keys = [key for key, schema in properties.items() if str(schema[1]).lower() == 'pair_atomic']
+    if not keys:
+        return None
+    pairs = molecule.get_metadata().get(PAIR_INDEX_METADATA_KEY)
+    if pairs is None:
+        raise ValueError(f'A pair_atomic property ({", ".join(keys)}) needs the labeler to record '
+                         f'{PAIR_INDEX_METADATA_KEY!r} metadata giving its pair order.')
+    raw = np.asarray(pairs)
+    if raw.dtype.kind not in 'iu' or np.any(raw < 0):
+        raise ValueError(f'{PAIR_INDEX_METADATA_KEY} must contain nonnegative integer state indices; received '
+                         f'{raw.tolist()!r}.')
+    pair_array = raw.astype(np.int64, copy=False)
+    if pair_array.ndim != 2 or pair_array.shape[1] != 2:
+        raise ValueError(f'{PAIR_INDEX_METADATA_KEY} must have shape [pairs, 2]; received {pair_array.shape}.')
+    if np.any(pair_array[:, 0] >= pair_array[:, 1]) or len({tuple(row) for row in pair_array}) != len(pair_array):
+        raise ValueError(f'{PAIR_INDEX_METADATA_KEY} must contain unique state pairs, each ordered low to high; '
+                         f'received {pair_array.tolist()!r}.')
+    results = molecule.get_results()
+    for key in keys:
+        if len(results[key]) != len(pair_array):
+            raise ValueError(f'{PAIR_INDEX_METADATA_KEY} lists {len(pair_array)} pairs, but {key!r} has '
+                             f'{len(results[key])}.')
+    return pair_array
 
 
 def screen_labels(molecules, properties):

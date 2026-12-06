@@ -26,6 +26,7 @@ from typing import Any
 
 import numpy as np
 
+from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
@@ -64,13 +65,46 @@ def _settings(QM_config):
 
 def validate_pyscf_config(QM_config, master_config=None):
     """Check a ``pyscf_task`` configuration when ALF starts, so a mistake doesn't fail every task."""
-    from alframework.qm_interfaces.pyscf.calculator import validate_pyscf_settings
+    from alframework.qm_interfaces.pyscf.calculator import (refuse_periodic_hybrid_on_multigrid,
+                                                            validate_pyscf_settings)
 
-    options = validate_pyscf_settings(_settings(QM_config))
+    settings = _settings(QM_config)
+    options = validate_pyscf_settings(settings)
+    refuse_periodic_hybrid_on_multigrid(settings, options)
     properties = (master_config or {}).get("properties_list")
     if properties is not None:
         validate_pyscf_properties(properties, nroots=options["nroots"])
     return options
+
+
+def pyscf_label_source(labeler, options, *, basis, offset, offset_source, **settings):
+    """The label source a PySCF task records (:mod:`alframework.tools.label_sources`): the task, the backend and
+    package versions, and the method settings that set what a label means.
+
+    Only settings shared by every label of one configuration go in, so a shard records one source per configuration
+    and system type: never a structure's own charge or multiplicity, or the device. ``basis`` is the molecular basis,
+    or a periodic cell's ``periodic`` block. ``settings`` adds a task's own method settings."""
+    from alframework.qm_interfaces.pyscf.calculator import backend_name
+
+    backend = backend_name(options.get("backend", "gpu"))
+    source = {"labeler": labeler, "backend": backend, "pyscf_version": _installed_version("pyscf"),
+              "xc": options["xc"], "basis": basis, "density_fit": options["density_fit"],
+              "auxbasis": options["auxbasis"], "grids_level": options["grids_level"], "nroots": options["nroots"],
+              "energy_offset_eV": float(offset), "energy_offset_source": offset_source, **settings}
+    if backend == "gpu4pyscf":
+        source["gpu4pyscf_version"] = _installed_version("gpu4pyscf-cuda12x", "gpu4pyscf-cuda11x", "gpu4pyscf")
+    return source
+
+
+def _installed_version(*distributions):
+    """The installed version of the first of ``distributions`` found, or ``None``."""
+    from importlib.metadata import PackageNotFoundError, version
+    for distribution in distributions:
+        try:
+            return version(distribution)
+        except PackageNotFoundError:
+            continue
+    return None
 
 
 def _offset(QM_config, sampler_config):
@@ -127,9 +161,13 @@ def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_co
 
     molecule_object.store_results(results)
     molecule_object.set_converged_flag(True)
+    molecular = calculator.metadata["qm_system"] == "molecule"
+    source = pyscf_label_source("pyscf_task", options, basis=options["basis"] if molecular else options["periodic"],
+                                offset=offset, offset_source=offset_source)
     molecule_object.update_metadata({
+        LABEL_SOURCE: source,
         **calculator.metadata, "qm_scf_converged": True, "qm_tda_converged": True if options["nroots"] else None,
-        "xc": options["xc"], "basis": options["basis"] if calculator.metadata["qm_system"] == "molecule"
+        "xc": options["xc"], "basis": options["basis"] if molecular
         else options["periodic"]["basis"], "nroots": options["nroots"], "n_states": len(states),
         "energy_offset_eV": offset, "energy_offset_source": offset_source, "qm_elapsed_seconds": time.time() - start,
         **({"periodic": options["periodic"]} if calculator.metadata["qm_system"] == "periodic" else {}),

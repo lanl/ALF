@@ -200,7 +200,11 @@ A good label records its ``label_source``: the task, the calculator, the ASE ver
 ``initial_magnetic_moments``, but not ``QM_run_command``, which names a machine's paths. Storage writes
 each distinct source onto the HDF5 shard, and training lists them in ``label_sources.json`` beside the
 ensemble, so a shard or a model says which method labeled it. ``VASP_ase_calculator_task`` records the
-same; see :doc:`teacher_student` for how a teacher uses these sources.
+same. ``pyscf_task`` and ``gpu4pyscf_excited_state_task`` record the task, the backend and package
+versions, the functional, the basis (or a periodic cell's ``periodic`` settings), the density fitting,
+integration grid and number of excited states, and the energy offset and its source; GPU4PySCF also
+records its ground-state grid response and solvent settings. See :doc:`teacher_student` for how a
+teacher uses these sources.
 
 Scratch directories are kept by default. With ``"remove_scratch_on_success": true``, ALF deletes a
 molecule's scratch directory once its label has passed every check, with any earlier attempts at it that
@@ -424,6 +428,10 @@ VASP
    workflows, prefer the generic ``ase_calculator_task`` whenever the engine can
    be represented as an ASE calculator.
 
+ALF labels single points: it stores each label on the geometry it gave VASP.
+So ``input`` must not move the ions: leave ``nsw`` unset or 0, or set
+``ibrion`` to -1. ALF refuses other combinations at startup.
+
 Set the top-level VASP QM option ``kpoint_spacing_A_inv`` to the maximum
 reciprocal spacing in Å⁻¹. For each structure the task divides the
 reciprocal vector lengths (including 2π) by this spacing and rounds up.
@@ -447,6 +455,12 @@ slab through its vacuum gap. The default is off. When enabling it, leave
 these three INCAR tags and ``NELECT`` unset and use neutral electron counts.
 The policy is recorded in label provenance.
 
+VASP is always periodic, so a structure periodic in no direction, such as a
+molecule or quantum dot in a box, is calculated as a periodic copy of its box,
+and the stored structure keeps its own periodicity. It needs a full cell with
+vacuum on every side; a structure periodic in only some directions is refused
+before VASP starts.
+
 Structures that are periodic in no direction, molecules and quantum dots in a
 box, are corrected for their periodic images by default. For each such structure the
 task sets ``LDIPOL``, ``IDIPOL=4`` and ``DIPOL`` at the middle of the cell,
@@ -460,12 +474,16 @@ recorded in the provenance of the labels it applied to. Set
 its own ``ldipol``, ``idipol`` or ``dipol`` turns it off too, and setting
 ``molecule_dipole_correction: true`` beside those tags is an error.
 
-Because the correction changes the labels, ALF records whether it was on in
-``alf_label_settings.json``, beside the label shards, and refuses to start a run
-whose setting differs from the record. Label shards from before the record, such
+Because these settings change the labels, ALF records the molecule correction,
+the slab correction and the k-point spacing option with its value in
+``alf_label_settings.json``, beside the label shards. It refuses to start or
+restart a run whose settings differ from the record, and a configuration
+edited during a run that would change them is refused at reload, so the run
+keeps its previous configuration. Label shards from before the record, such
 as those from a run started with ALF main, which applied no correction, need the
-setting given explicitly: ``false`` keeps the new labels like the old ones, and
-``true`` corrects them from now on.
+molecule correction given explicitly: ``false`` keeps the new labels like the
+old ones, and ``true`` corrects them from now on. A record written before ALF
+recorded the slab correction and the spacing gains them at the next start.
 
 Molecules usually label better and more cheaply with a local-basis code,
 such as ORCA, Q-Chem or PySCF. Label them with VASP when

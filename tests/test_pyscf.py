@@ -290,6 +290,18 @@ def test_task_stores_the_ground_state_under_the_names_trainers_read(tmp_path):
         assert {"energy", "forces"} <= set(group) and "cell" not in group
     frames = shard_atoms([shard])
     assert len(frames) == 3 and frames[0].info["REF_energy"] == pytest.approx(labeled[0].get_results()["E0"])
+    # One configuration gives one label source, on the shard and in the trained model's record.
+    import json
+
+    from alframework.tools.label_sources import read_label_sources, write_label_sources
+    sources = read_label_sources(shard)
+    assert len(sources) == 1
+    assert {key: sources[0][key] for key in ("labeler", "backend", "xc", "basis")} == {
+        "labeler": "pyscf_task", "backend": "pyscf", "xc": "pbe", "basis": "sto-3g"}
+    assert sources[0]["pyscf_version"] and sources[0]["energy_offset_eV"] == 0.0
+    write_label_sources(tmp_path / "model", shards=[shard])
+    record = json.loads((tmp_path / "model" / "label_sources.json").read_text())
+    assert record["label_sources"] == sources and record["shards_without_label_sources"] == []
     hippynn = pytest.importorskip("hippynn")
     from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
 
@@ -437,11 +449,20 @@ def test_pyscf_task_labels_through_the_real_coordinator(tmp_path, monkeypatch, b
 ], ids=["auxbasis", "triplet_excited", "hybrid_multigrid"])
 def test_settings_that_would_fail_every_task_are_refused_at_startup(settings, message):
     with pytest.raises(ValueError, match=message):
-        validate_pyscf_settings(settings)
+        pi.validate_pyscf_config(settings)
 
 
 def test_a_molecular_hybrid_is_not_refused_for_the_periodic_defaults():
-    assert validate_pyscf_settings({"xc": "b3lyp"})["xc"] == "b3lyp"
+    assert pi.validate_pyscf_config({"xc": "b3lyp"})["xc"] == "b3lyp"
+
+
+@pytest.mark.parametrize("settings", [{"xc": "b3lyp", "basis": "sto-3g"}, dict(PERIODIC, xc="pbe"),
+                                      {"xc": "b3lyp", "periodic": {"df": "fftdf"}}])
+def test_resolved_settings_validate_to_themselves(settings):
+    """pyscf_task resolves its settings once and hands them to the calculator, which validates them again."""
+    options = validate_pyscf_settings(settings)
+    assert validate_pyscf_settings(options) == options
+    assert PySCFCalculator(**options).options == options
 
 
 def test_stress_with_excited_states_is_refused():

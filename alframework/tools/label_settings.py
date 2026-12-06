@@ -38,14 +38,23 @@ def check(master_config, settings, explicit=()):
             if key in recorded and recorded[key] != value:
                 raise ValueError(f'{path} records {key} = {recorded[key]!r} for the labels already stored, but '
                                  f'this configuration gives {value!r}; labels made both ways would be mixed.')
-        return
+    # Settings the record doesn't hold yet, such as one a newer ALF added, are treated as for labels made before any
+    # record: a default may not be how the stored labels were made.
+    unrecorded = [key for key in settings if recorded is None or key not in recorded]
     from alframework.tools.label_hdf5 import discover_label_shards
-    if path.parent.is_dir() and discover_label_shards(path.parent):
-        defaults = sorted(key for key in settings if key not in set(explicit))
+    if unrecorded and path.parent.is_dir() and discover_label_shards(path.parent):
+        defaults = sorted(key for key in unrecorded if key not in set(explicit))
         if defaults:
             raise ValueError(f'{path.parent} holds labels made before ALF recorded {", ".join(defaults)}, so they '
                              'may have been made without the default. Set it explicitly in the QM configuration: '
                              'to match those labels, or to change them from now on.')
+
+
+def check_task(master_config, task, config):
+    """:func:`check` the label settings a labeler task declares for ``config``; the coordinator calls it on each
+    reload, so an edit to a running configuration can't change what new labels mean."""
+    from alframework.tools.capabilities import task_label_settings
+    check(master_config, *task_label_settings(task, config))
 
 
 def record(master_config, settings, explicit=()):

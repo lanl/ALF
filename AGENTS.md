@@ -225,9 +225,14 @@ unrelated code; fix a deviation only where you are changing that code anyway, or
 
 ## Test Standards
 
-- **Test ALF's code, not physics.** Tests catch dependency changes and check ALF's wrappers, conversions and I/O.
-  Don't add QM finite differences, comparisons against a QM code's own results, or convergence-sensitive systems.
-  Use stand-ins with known numbers (`tests/helpers/fakes.py`) for units, signs and conventions.
+- **Test what ALF's code must preserve, not upstream methods.** Tests catch dependency changes and check ALF's
+  wrappers, conversions and I/O, and the physical properties ALF's own code is responsible for: moving one atom of
+  a periodic structure by a lattice vector leaves a model's energy and forces unchanged, and replaying a stored
+  label for relabeling keeps its charge and spin multiplicity. Defects like these give finite, plausible outputs
+  and finish without error, so only a direct test catches them. Use the smallest fixture that shows the property: a
+  tiny trained model, a stand-in, or a one-frame shard. Don't revalidate upstream QM methods: no QM finite
+  differences, comparisons against a QM code's own results, or convergence-sensitive systems. Use stand-ins with
+  known numbers (`tests/helpers/fakes.py`) for units, signs and conventions.
 - **One small real run per path.** For each external code path ALF uses, at most one small, well-conditioned real
   calculation, asserting that it runs and returns finite values of the right shape.
 - **Finite differences of a model's own outputs are fine**, in its parameters or coordinates; they check ALF's

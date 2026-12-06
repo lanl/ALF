@@ -33,6 +33,7 @@ def _kpoint_spacing(config):
 
 def validate_vasp_config(QM_config, master_config=None):
     """Check optional per-structure VASP settings at startup, and that the labels match those already stored."""
+    _require_single_point(QM_config)
     _kpoint_spacing(QM_config)
     _slab_dipole_enabled(QM_config)
     _molecule_dipole_enabled(QM_config)
@@ -40,20 +41,30 @@ def validate_vasp_config(QM_config, master_config=None):
     try:
         label_settings.check(master_config, *vasp_label_settings(QM_config))
     except ValueError as error:
+        if 'vasp_molecule_dipole_correction' not in str(error):
+            raise
         raise ValueError(f'{error} For VASP, set molecule_dipole_correction: false matches labels without the '
                          'correction, such as those from ALF main, and true corrects molecules in a box '
                          'from now on.') from None
 
 
 def vasp_label_settings(QM_config):
-    """The settings that change what a VASP label means: whether molecules in a box get IDIPOL=4.
+    """The settings that change what a VASP label means: whether molecules in a box get IDIPOL=4, whether slabs get
+    the slab dipole correction, and the per-structure k-point spacing policy (the setting and its value, not the
+    mesh it gives each structure).
 
-    It counts as set explicitly when ``molecule_dipole_correction`` is given, or when the input sets its own dipole
-    tags."""
-    explicit = (QM_config.get('molecule_dipole_correction') is not None
-                or any(QM_config['input'].get(key) is not None for key in _DIPOLE_TAGS))
-    settings = {'vasp_molecule_dipole_correction': _molecule_dipole_enabled(QM_config)}
-    return settings, set(settings) if explicit else set()
+    The molecule correction counts as set explicitly when ``molecule_dipole_correction`` is given, or when the input
+    sets its own dipole tags: it's on by default, unlike ALF main. The slab correction and the spacing always count
+    as explicit, since their defaults (off, and no spacing) are what main did."""
+    setting, spacing = _kpoint_spacing(QM_config)
+    settings = {'vasp_molecule_dipole_correction': _molecule_dipole_enabled(QM_config),
+                'vasp_slab_dipole_correction': _slab_dipole_enabled(QM_config),
+                'vasp_kpoint_spacing': None if setting is None else {setting: spacing}}
+    explicit = {'vasp_slab_dipole_correction', 'vasp_kpoint_spacing'}
+    if (QM_config.get('molecule_dipole_correction') is not None
+            or any(QM_config['input'].get(key) is not None for key in _DIPOLE_TAGS)):
+        explicit.add('vasp_molecule_dipole_correction')
+    return settings, explicit
 
 
 _DIPOLE_TAGS = ('ldipol', 'idipol', 'dipol')
@@ -85,6 +96,35 @@ def _centered_in_box(atoms):
         raise ValueError("The structure doesn't fit inside its cell around the middle; molecule_dipole_correction "
                          'needs vacuum around the whole molecule.')
     return centered
+
+
+def _require_single_point(config):
+    """Refuse ionic motion: ALF stores each label on the geometry it gave VASP, so the energy and forces must be
+    that geometry's. VASP moves the ions when ``nsw`` > 0 unless ``ibrion`` is -1; with ``ibrion`` unset it runs
+    molecular dynamics."""
+    options = config['input']
+    nsw, ibrion = options.get('nsw'), options.get('ibrion')
+    if nsw is not None and int(nsw) > 0 and (ibrion is None or int(ibrion) != -1):
+        raise ValueError(f'VASP input nsw={nsw} with ibrion={ibrion} moves the ions, but ALF stores each label on '
+                         'the geometry it was given. Set nsw to 0, or ibrion to -1, for a single point.')
+
+
+def _periodic_for_vasp(atoms):
+    """The atoms VASP calculates: a structure periodic in no direction, such as a molecule or quantum dot in a box,
+    as a periodic copy of its box, since VASP is always periodic and ASE refuses nonperiodic atoms. The stored
+    structure keeps its own ``pbc``."""
+    if atoms.pbc.all():
+        return atoms
+    if atoms.pbc.any():
+        raise ValueError(f'VASP labels structures periodic in all directions or in none, not pbc='
+                         f'{atoms.pbc.tolist()}; give the structure a full cell and make it periodic in all '
+                         'directions, with vacuum along the others.')
+    if atoms.cell.rank != 3:
+        raise ValueError('VASP labels a nonperiodic structure in its box: give the structure a full cell with vacuum '
+                         'on every side.')
+    atoms = atoms.copy()
+    atoms.pbc = True
+    return atoms
 
 
 def _slab_dipole_enabled(config):
@@ -199,9 +239,7 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     molecule_dipole = _molecule_dipole_applies(atoms, QM_config)
     if molecule_dipole:
         atoms = _centered_in_box(atoms)
-    if 'quantum_dot_builder' in metadata:
-        atoms = atoms.copy()
-        atoms.pbc = True
+    atoms = _periodic_for_vasp(atoms)
     if metadata.get('fixed_substrate_indices') and calc_input.get('nsw') in (None, 0):
         # Fixed layers constrain sampling. A static label includes the forces on those sites.
         atoms = atoms.copy()

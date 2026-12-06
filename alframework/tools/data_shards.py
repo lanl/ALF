@@ -9,7 +9,7 @@ from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, validated_atom_ids
 from alframework.tools.files import replaced_atomically
 from alframework.tools.label_hdf5 import GROUP_BY, LabelH5Writer, label_schema_attributes, many_groups_warning, split_group_by
 from alframework.tools.label_sources import LabelSourceCollector, write_shard_label_sources
-from alframework.tools.label_validation import validate_label
+from alframework.tools.label_validation import check_properties_list, validate_label, validated_pair_index
 from alframework.tools.molecules import MOLECULE_ID, MoleculesObject
 
 PAIR_INDEX_METADATA_KEY = "nac_pairs"
@@ -123,30 +123,9 @@ def store_pair_index(group, system, properties):
     own pair ordering and analysis code never has to recompute it.
     """
 
-    if not _has_pair_atomic(properties):
+    pair_array = validated_pair_index(system, properties)
+    if pair_array is None:
         return
-    pairs = system.get_metadata().get(PAIR_INDEX_METADATA_KEY)
-    if pairs is None:
-        raise RuntimeError(
-            "A pair_atomic property requires the QM interface to record "
-            f"{PAIR_INDEX_METADATA_KEY!r} metadata describing its pair order."
-        )
-    raw_pairs = np.asarray(pairs)
-    if raw_pairs.dtype.kind not in "iu" or np.any(raw_pairs < 0):
-        raise ValueError("nac_pairs must contain nonnegative integer state indices.")
-    pair_array = raw_pairs.astype(np.int64, copy=False)
-    if pair_array.ndim != 2 or pair_array.shape[1] != 2:
-        raise RuntimeError(
-            f"{PAIR_INDEX_METADATA_KEY!r} must have shape [pairs, 2]; "
-            f"received {pair_array.shape}."
-        )
-    if (np.any(pair_array[:, 0] >= pair_array[:, 1])
-            or len({tuple(row) for row in pair_array}) != len(pair_array)):
-        raise ValueError("nac_pairs must contain unique ordered state pairs.")
-    for key, schema in properties.items():
-        if str(schema[1]).lower() == "pair_atomic":
-            if len(system.get_results()[key]) != len(pair_array):
-                raise ValueError("nac_pairs length differs from pair_atomic property.")
     stored = group.get(PAIR_INDEX_DATASET)
     if stored is None:
         group[PAIR_INDEX_DATASET] = pair_array
@@ -188,6 +167,8 @@ def store_current_data(h5path, system_data, properties, attributes=None, *, h5_o
         # A restart moves past shards stored before a crash, so this means something else wrote here.
         raise FileExistsError(f'{h5path} already exists, and ALF never replaces a shard. Check whether another '
                               'process is writing to this directory.')
+    # A property named like a dataset the writer fills itself, or two sharing one name, would overwrite stored data.
+    check_properties_list(properties)
     group_by, writer_options = split_group_by(h5_options)
     # With atom-count groups, frames of one group can differ in species, so species is stored for each frame.
     per_frame_species = group_by == 'atom_count'

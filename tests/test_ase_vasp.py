@@ -145,6 +145,9 @@ def _fake_vasp(monkeypatch, seen):
             seen['options'] = options
 
         def calculate(self, atoms, properties):
+            from ase.calculators.vasp.vasp import check_atoms
+
+            check_atoms(atoms)  # ASE's own check, which real VASP runs go through.
             seen['atoms'] = atoms.copy()
             self.directory.mkdir(parents=True)
             (self.directory / 'OUTCAR').write_text('aborting loop because EDIFF is reached\n')
@@ -196,6 +199,59 @@ def test_molecule_dipole_correction_centers_a_molecule_in_its_box(h2_atoms, tmp_
     np.testing.assert_allclose(seen['atoms'].get_center_of_mass(), [5, 5, 5])
     np.testing.assert_array_equal(molecule.get_atoms().positions, h2_atoms.positions)  # The stored geometry stays.
     assert molecule.get_metadata()['label_source']['molecule_dipole_correction'] is True
+
+
+@pytest.mark.parametrize('options, refused', [
+    ({'nsw': 20, 'ibrion': 2}, True), ({'nsw': 5}, True), ({'nsw': 10, 'ibrion': 5}, True),
+    ({'nsw': 0}, False), ({'nsw': 0, 'ibrion': 0}, False), ({'nsw': 10, 'ibrion': -1}, False), ({}, False),
+])
+def test_vasp_labels_single_points_only(options, refused):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    if refused:
+        with pytest.raises(ValueError, match='moves the ions'):
+            validate_vasp_config({'input': options})
+    else:
+        validate_vasp_config({'input': options})
+
+
+def test_the_vasp_examples_label_single_points():
+    import json
+
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    root = Path(__file__).resolve().parents[1] / 'examples'
+    checked = 0
+    for master in sorted(root.glob('*/master*.json')):
+        config = json.loads(master.read_text())
+        if config.get('QM_task', '').endswith('VASP_ase_calculator_task'):
+            validate_vasp_config(json.loads((master.parent / config['QM_config_path']).read_text()))
+            checked += 1
+    assert checked >= 5
+
+
+@pytest.mark.parametrize('config', [{}, {'molecule_dipole_correction': False}])
+def test_a_molecule_in_a_box_reaches_vasp_periodic_and_stays_nonperiodic(h2_atoms, tmp_path, monkeypatch, config):
+    seen = {}
+    _fake_vasp(monkeypatch, seen)
+    h2_atoms.set_cell([10, 10, 10])
+    h2_atoms.positions += 5.0
+    molecule = _label(tmp_path, h2_atoms.copy(), {}, **config)
+    assert molecule.check_convergence() and seen['atoms'].pbc.all()
+    assert not molecule.get_atoms().pbc.any()
+
+
+@pytest.mark.parametrize('pbc, cell, match', [([True, True, False], [10, 10, 10], 'all directions or in none'),
+                                              (False, None, 'full cell')])
+def test_vasp_refuses_structures_it_cannot_label_before_launching(h2_atoms, tmp_path, monkeypatch, pbc, cell, match):
+    seen = {}
+    _fake_vasp(monkeypatch, seen)
+    h2_atoms.pbc = pbc
+    if cell is not None:
+        h2_atoms.set_cell(cell)
+    with pytest.raises(ValueError, match=match):
+        _label(tmp_path, h2_atoms.copy(), {}, molecule_dipole_correction=False)
+    assert 'atoms' not in seen
 
 
 def test_molecule_dipole_correction_leaves_periodic_cells_alone(h2_atoms, tmp_path, monkeypatch):

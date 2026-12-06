@@ -312,6 +312,11 @@ finite number. ALF checks the list when it starts: energies and gaps (``energy``
 sort a frame's atoms and only atomic properties are sorted with them. Only the listed
 properties are checked in each label; other results a labeler returns are left alone.
 
+Each entry needs its own dataset name, and no entry can use a name the shard writer fills
+itself: ``species``, ``coordinates``, ``cell``, ``_id``, ``molecule_id``, ``topology_atom_ids``,
+``nac_pairs``, ``total_charge`` or ``spin_multiplicity``, in any letter case. ALF refuses such
+a list at startup, and the shard writer refuses it too.
+
 * **Ground-state labelers,** such as ORCA, Q-Chem, VASP through ASE, the teacher, and
   ``pyseqm_task``, use ``energy`` and ``forces``, and ground-state trainers and fine-tuning read
   those dataset names.

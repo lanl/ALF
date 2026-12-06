@@ -201,6 +201,35 @@ def test_molecule_dipole_correction_centers_a_molecule_in_its_box(h2_atoms, tmp_
     assert molecule.get_metadata()['label_source']['molecule_dipole_correction'] is True
 
 
+@pytest.mark.parametrize('options, refused', [
+    ({'nsw': 20, 'ibrion': 2}, True), ({'nsw': 5}, True), ({'nsw': 10, 'ibrion': 5}, True),
+    ({'nsw': 0}, False), ({'nsw': 0, 'ibrion': 0}, False), ({'nsw': 10, 'ibrion': -1}, False), ({}, False),
+])
+def test_vasp_labels_single_points_only(options, refused):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    if refused:
+        with pytest.raises(ValueError, match='moves the ions'):
+            validate_vasp_config({'input': options})
+    else:
+        validate_vasp_config({'input': options})
+
+
+def test_the_vasp_examples_label_single_points():
+    import json
+
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    root = Path(__file__).resolve().parents[1] / 'examples'
+    checked = 0
+    for master in sorted(root.glob('*/master*.json')):
+        config = json.loads(master.read_text())
+        if config.get('QM_task', '').endswith('VASP_ase_calculator_task'):
+            validate_vasp_config(json.loads((master.parent / config['QM_config_path']).read_text()))
+            checked += 1
+    assert checked >= 5
+
+
 @pytest.mark.parametrize('config', [{}, {'molecule_dipole_correction': False}])
 def test_a_molecule_in_a_box_reaches_vasp_periodic_and_stays_nonperiodic(h2_atoms, tmp_path, monkeypatch, config):
     seen = {}

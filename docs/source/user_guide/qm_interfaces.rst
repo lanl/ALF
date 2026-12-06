@@ -428,6 +428,10 @@ VASP
    workflows, prefer the generic ``ase_calculator_task`` whenever the engine can
    be represented as an ASE calculator.
 
+ALF labels single points: it stores each label on the geometry it gave VASP.
+So ``input`` must not move the ions: leave ``nsw`` unset or 0, or set
+``ibrion`` to -1. ALF refuses other combinations at startup.
+
 Set the top-level VASP QM option ``kpoint_spacing_A_inv`` to the maximum
 reciprocal spacing in Å⁻¹. For each structure the task divides the
 reciprocal vector lengths (including 2π) by this spacing and rounds up.

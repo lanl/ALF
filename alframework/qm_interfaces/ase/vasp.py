@@ -33,6 +33,7 @@ def _kpoint_spacing(config):
 
 def validate_vasp_config(QM_config, master_config=None):
     """Check optional per-structure VASP settings at startup, and that the labels match those already stored."""
+    _require_single_point(QM_config)
     _kpoint_spacing(QM_config)
     _slab_dipole_enabled(QM_config)
     _molecule_dipole_enabled(QM_config)
@@ -95,6 +96,17 @@ def _centered_in_box(atoms):
         raise ValueError("The structure doesn't fit inside its cell around the middle; molecule_dipole_correction "
                          'needs vacuum around the whole molecule.')
     return centered
+
+
+def _require_single_point(config):
+    """Refuse ionic motion: ALF stores each label on the geometry it gave VASP, so the energy and forces must be
+    that geometry's. VASP moves the ions when ``nsw`` > 0 unless ``ibrion`` is -1; with ``ibrion`` unset it runs
+    molecular dynamics."""
+    options = config['input']
+    nsw, ibrion = options.get('nsw'), options.get('ibrion')
+    if nsw is not None and int(nsw) > 0 and (ibrion is None or int(ibrion) != -1):
+        raise ValueError(f'VASP input nsw={nsw} with ibrion={ibrion} moves the ions, but ALF stores each label on '
+                         'the geometry it was given. Set nsw to 0, or ibrion to -1, for a single point.')
 
 
 def _periodic_for_vasp(atoms):

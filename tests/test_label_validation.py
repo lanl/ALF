@@ -135,11 +135,28 @@ def test_a_finite_bootstrap_replaces_an_invalid_label_and_trains_only_on_valid_d
     (dict(PROPERTIES, dE01=["dE01", "atomic", 1.0]), "is an energy, so its scope is system"),
     (dict(PROPERTIES, dE1_2=["dE1_2", "system", 1.0]), "write 'dE12'"),
     ({}, "nonempty dictionary"),
+    (dict(PROPERTIES, forces=["coordinates", "atomic", 1.0]), "'coordinates', a dataset ALF writes itself"),
+    (dict(PROPERTIES, energy=["Species", "system", 1.0]), "a dataset ALF writes itself"),
+    ({"E0": ["energy", "system", 1.0], "E1": ["energy", "system", 1.0]}, "both store their values as 'energy'"),
 ])
 def test_a_properties_list_that_cant_be_stored_stops_alf_at_startup(properties, message):
     from alframework.tools.label_validation import check_properties_list
     with pytest.raises(ValueError, match=message):
         check_properties_list(properties)
+
+
+@pytest.mark.parametrize("properties, message", [
+    (dict(PROPERTIES, forces=["coordinates", "atomic", 1.0]), "a dataset ALF writes itself"),
+    ({"energy": ["energy", "system", 1.0], "E1": ["energy", "system", 1.0]}, "both store their values"),
+], ids=["forces_as_coordinates", "two_energies_as_energy"])
+def test_the_shard_writer_refuses_a_properties_list_that_would_overwrite_data(tmp_path, properties, message):
+    """A one-frame shard is where a duplicate name would replace data silently, so it's the case checked."""
+    molecule = labeled_h2("h2")
+    molecule.qm_results["E1"] = -0.5
+    shard = tmp_path / "data-0000.h5"
+    with pytest.raises(ValueError, match=message):
+        store_current_data(str(shard), [molecule], properties)
+    assert not shard.exists() and not list(tmp_path.iterdir())
 
 
 def test_the_startup_checks_include_the_properties_list(tmp_path):

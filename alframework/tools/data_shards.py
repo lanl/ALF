@@ -9,7 +9,7 @@ from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, validated_atom_ids
 from alframework.tools.files import replaced_atomically
 from alframework.tools.label_hdf5 import GROUP_BY, LabelH5Writer, label_schema_attributes, many_groups_warning, split_group_by
 from alframework.tools.label_sources import LabelSourceCollector, write_shard_label_sources
-from alframework.tools.label_validation import validate_label
+from alframework.tools.label_validation import check_properties_list, validate_label
 from alframework.tools.molecules import MOLECULE_ID, MoleculesObject
 
 PAIR_INDEX_METADATA_KEY = "nac_pairs"
@@ -188,6 +188,8 @@ def store_current_data(h5path, system_data, properties, attributes=None, *, h5_o
         # A restart moves past shards stored before a crash, so this means something else wrote here.
         raise FileExistsError(f'{h5path} already exists, and ALF never replaces a shard. Check whether another '
                               'process is writing to this directory.')
+    # A property named like a dataset the writer fills itself, or two sharing one name, would overwrite stored data.
+    check_properties_list(properties)
     group_by, writer_options = split_group_by(h5_options)
     # With atom-count groups, frames of one group can differ in species, so species is stored for each frame.
     per_frame_species = group_by == 'atom_count'

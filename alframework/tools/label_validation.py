@@ -41,9 +41,28 @@ def check_properties_list(properties):
     from alframework.tools.excited_state_schema import parse_gap_key
     if not isinstance(properties, dict) or not properties:
         raise ValueError('properties_list must be a nonempty dictionary.')
+    reserved = {name.lower(): name for name in reserved_datasets()}
+    destinations = {}
     for key, schema in properties.items():
         _property_scope(key, schema)
         parse_gap_key(key)
+        name = schema[0]
+        if name.lower() in reserved:
+            raise ValueError(f'properties_list[{key!r}] stores its values as {name!r}, a dataset ALF writes itself '
+                             f'({reserved[name.lower()]!r}); choose another dataset name.')
+        if name in destinations:
+            raise ValueError(f'properties_list[{destinations[name]!r}] and properties_list[{key!r}] both store '
+                             f'their values as {name!r}; give each its own dataset name.')
+        destinations[name] = key
+
+
+def reserved_datasets():
+    """The datasets a label shard's writer fills itself, which a ``properties_list`` entry can't name."""
+    from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS
+    from alframework.tools.data_shards import PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS
+    from alframework.tools.molecules import MOLECULE_ID
+    return ('species', 'coordinates', 'cell', '_id', MOLECULE_ID, TOPOLOGY_ATOM_IDS, PAIR_INDEX_DATASET,
+            *STRUCTURE_STATE_DATASETS)
 
 
 def validate_geometry(atoms):

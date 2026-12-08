@@ -54,44 +54,46 @@ def train_HIPNN_model(model_dir,
                       remove_high_forces_std = None
                       ):
     """
-    directory: directory where HIPPYNN model will reside
-    h5_directory: directory where h5 files will reside
-        energy: string, energy key inside inside h5 dataset. Must match db name in 'properties_list'.
-        force: string, force key insdie h5 dataset. Must match db name in 'properties_list'. Do not define to remove force training
-        coordinates': string, coordinates key inside h5 dataset. Must match db name in 'properties_list'.
-        species': string, species key inside h5 dataset. Must match db name in 'properties_list'.
-        electrostatics_flag: Boolean, Flag to check if the electrostatic will be trained with the energy and forces. 
-            If electrostatics_flag is True, at least one of `charges_key`, `dipole_key`, or `quadrupole_key` must be True. 
-        charges_key': string, per-atom charges key inside th h5 data. Must match db name in 'properties_list'. If None, partial charges are not trained to. 
-        diople_key': string, molecular dipole key inside th h5 data. Must match db name in 'properties_list'. If None, quadrupoles are not trained to. 
-        quadrupole_key': string, molecular-quadrupole key inside th h5 data. Must match db name in 'properties_list'. If None, quadrupoles are not trained to. 
-        cell': string, cell key inside h5 dataset. Must match db name in 'properties_list'. Do not define if data is not periodic.
-        hipnn_order': string 'scalar','vector','quadradic'
-        energy_mae_loss_weight': MAE per atom energy loss weight.
-        energy_rmse_loss_weight': RMSE per atomenergy loss weight.
-        total_energy_mae_loss_weight': MAE  total energy loss weight. Typicall only one of energy_mae_loss_weight and total_energy_mae_loss_eight are used (the other is set to 0).
-        total_energy_rmse_loss_weight': MAE  total energy loss weight. Typicall only one of energy_rmse_loss_weight and total_energy_rmse_loss_eight are used (the other is set to 0).
-        force_mae_loss_weight': MAE force loss weight
-        force_rmse_loss_weight': RMSE force loss weight
-        charge_mae_loss_weight': MAE charge loss weight. 
-        charge_rmse_loss_weight': RMSE charge loss weight. 
-        dipole_mae_loss_weight': MAE dipole loss weight. 
-        dipole_rmse_loss_weight': RMSE dipole loss weight. 
-        quadrupole_mae_loss_weight': MAE quadrupole loss weight. 
-        quadrupole_rmse_loss_weight': RMSE quadrupole loss weight. 
-        rbar_loss_weight': Weight of rbar in loss
-        l2_reg_loss_weight': Weight of l2_reg in loss. typically 1e-6
-        network_params': Dictonary that defines the model.  See examples for details
-        aca_params': Dictionary that defines parameters for charge training. 
-        pairwise_inference_parameters': Dictionary that defines any p
-        h5_directory': 
-        external_test_set': None or directory
-        plot_every': integer, every plot_every epochs, generate plots. 
-        build_lammps_pickle': boolean, whether or not to build a pickle file fo rthe network enabling loading into lammps MLIAP. Requires building of lammps python interface. 
-        remove_high_energy_cut: float, or None: If none, all data is kept. If float, data with energies per atom that many standard deviations or larger are removed. 
-        remove_high_energy_std: float, or None: If none, all data is kept. If float, data with energies per atom that many standard deviations or larger are removed. 
-        remove_high_forces_cut: float, or None: If none, all data is kept. If float, data with forces that many standard deviations or larger are removed. 
-        remove_high_forces_std: float, or None: If none, all data is kept. If float, data with forces that many standard deviations or larger are removed. 
+    Arguments::
+
+        directory: directory where HIPPYNN model will reside
+        h5_directory: directory where h5 files will reside
+            energy: string, energy key inside inside h5 dataset. Must match db name in 'properties_list'.
+            force: string, force key insdie h5 dataset. Must match db name in 'properties_list'. Do not define to remove force training
+            coordinates': string, coordinates key inside h5 dataset. Must match db name in 'properties_list'.
+            species': string, species key inside h5 dataset. Must match db name in 'properties_list'.
+            electrostatics_flag: Boolean, Flag to check if the electrostatic will be trained with the energy and forces. 
+                If electrostatics_flag is True, at least one of `charges_key`, `dipole_key`, or `quadrupole_key` must be True. 
+            charges_key': string, per-atom charges key inside th h5 data. Must match db name in 'properties_list'. If None, partial charges are not trained to. 
+            diople_key': string, molecular dipole key inside th h5 data. Must match db name in 'properties_list'. If None, quadrupoles are not trained to. 
+            quadrupole_key': string, molecular-quadrupole key inside th h5 data. Must match db name in 'properties_list'. If None, quadrupoles are not trained to. 
+            cell': string, cell key inside h5 dataset. Must match db name in 'properties_list'. Do not define if data is not periodic.
+            hipnn_order': string 'scalar','vector','quadradic'
+            energy_mae_loss_weight': MAE per atom energy loss weight.
+            energy_rmse_loss_weight': RMSE per atomenergy loss weight.
+            total_energy_mae_loss_weight': MAE  total energy loss weight. Typicall only one of energy_mae_loss_weight and total_energy_mae_loss_eight are used (the other is set to 0).
+            total_energy_rmse_loss_weight': MAE  total energy loss weight. Typicall only one of energy_rmse_loss_weight and total_energy_rmse_loss_eight are used (the other is set to 0).
+            force_mae_loss_weight': MAE force loss weight
+            force_rmse_loss_weight': RMSE force loss weight
+            charge_mae_loss_weight': MAE charge loss weight. 
+            charge_rmse_loss_weight': RMSE charge loss weight. 
+            dipole_mae_loss_weight': MAE dipole loss weight. 
+            dipole_rmse_loss_weight': RMSE dipole loss weight. 
+            quadrupole_mae_loss_weight': MAE quadrupole loss weight. 
+            quadrupole_rmse_loss_weight': RMSE quadrupole loss weight. 
+            rbar_loss_weight': Weight of rbar in loss
+            l2_reg_loss_weight': Weight of l2_reg in loss. typically 1e-6
+            network_params': Dictonary that defines the model.  See examples for details
+            aca_params': Dictionary that defines parameters for charge training. 
+            pairwise_inference_parameters': Dictionary that defines any p
+            h5_directory': 
+            external_test_set': None or directory
+            plot_every': integer, every plot_every epochs, generate plots. 
+            build_lammps_pickle': boolean, whether or not to build a pickle file fo rthe network enabling loading into lammps MLIAP. Requires building of lammps python interface. 
+            remove_high_energy_cut: float, or None: If none, all data is kept. If float, data with energies per atom that many standard deviations or larger are removed. 
+            remove_high_energy_std: float, or None: If none, all data is kept. If float, data with energies per atom that many standard deviations or larger are removed. 
+            remove_high_forces_cut: float, or None: If none, all data is kept. If float, data with forces that many standard deviations or larger are removed. 
+            remove_high_forces_std: float, or None: If none, all data is kept. If float, data with forces that many standard deviations or larger are removed. 
     """
     #Import Torch and configure GPU. 
     #This must occur after the subprocess fork!!!
@@ -375,7 +377,7 @@ def train_HIPNN_model(model_dir,
 
             arrays[species_key] = arrays[species_key].to(torch.int64)   # or .long()
 
-            min_dists = hippynn.pretraining.calculate_min_dists(database.arr_dict,species_key,coordinates_key,6.0,cell_name=cell_key,batch_size=256,device=device_cuda)
+            min_dists = hippynn.pretraining.calculate_min_dists(array_dict=database.arr_dict,dist_hard_max=network_params["dist_hard_max"],species_name=species_key,positions_name=coordinates_key,cell_name=cell_key,batch_size=256,device=device_cuda)
             min_dists_flag = min_dists>network_params["dist_soft_min"]
             for curK in database.arr_dict.keys():
                 database.arr_dict[curK] = database.arr_dict[curK][min_dists_flag]
@@ -387,7 +389,7 @@ def train_HIPNN_model(model_dir,
               .sum(dim=1)                  # sum along atom axis
              )
 
-            min_dists = hippynn.pretraining.calculate_min_dists(database.arr_dict,species_name=species_key,positions_name=coordinates_key,dist_hard_max=6.0,cell_name=cell_key,batch_size=256,device=device_cuda)
+            min_dists = hippynn.pretraining.calculate_min_dists(array_dict=database.arr_dict,dist_hard_max=network_params["dist_hard_max"],species_name=species_key,positions_name=coordinates_key,cell_name=cell_key,batch_size=256,device=device_cuda)
 
             if not( energy_key+"peratom" in list(arrays.keys())):
                 arrays[energy_key+"peratom"] =  arrays[energy_key] / n_atoms

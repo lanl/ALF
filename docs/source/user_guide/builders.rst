@@ -91,7 +91,8 @@ Supported Builder Tasks
      - Cuts a stoichiometric spherical dot or loads a prepared dot, then optionally adds vacancies and ligands.
      - Isolated quantum dots and ligand-decorated dots.
    * - ``alframework.builders.nanotube_builder.nanotube_builder_task``
-     - Rolls a 2D sheet into a tube of a chosen chirality, periodic along its axis or finite.
+     - Rolls a 2D sheet into a tube of a chosen chirality, periodic along its axis or finite, then optionally
+       adds substitutions, vacancies and ligands.
      - Nanotubes from any sheet, single-layer or several atoms thick; see `Nanotube Builder`_.
    * - ``alframework.builders.polymer_builder.polymer_builder_task``
      - Assembles capped oligomers from repeat-unit SMILES with RDKit and packs them into a periodic box
@@ -157,7 +158,7 @@ and :ref:`builders-rdkit-collection`.
 Use ``defect_cell_builder_task`` for crystals with random point defects that
 start from ``.cfg`` files, and ``quantum_dot_builder_task`` for isolated dots,
 with optional vacancies and ligands. Use ``nanotube_builder_task`` for tubes rolled
-from a 2D sheet, and ``polymer_builder_task`` for amorphous boxes or finite clusters of oligomer
+from a 2D sheet, with optional substitutions, vacancies and ligands, and ``polymer_builder_task`` for amorphous boxes or finite clusters of oligomer
 chains, or for clusters of whole repeat units cut from a box.
 
 To combine a built-in builder with a small change of your own, wrap it in a task
@@ -186,6 +187,16 @@ Condensed-Phase Builders
 These fields are used by ``simple_condensed_phase_builder_task``,
 ``simple_multi_condensed_phase_builder_task``, and related condensed-phase
 builders.
+
+.. list-table::
+   :class: builder-gallery
+
+   * - .. image:: ../_static/builders/condensed_phase_box.png
+          :alt: A periodic box of molecules from fragment files.
+     - .. image:: ../_static/builders/rdkit_condensed_phase_box.png
+          :alt: A periodic box of solvent molecules and a salt, built from SMILES with RDKit.
+   * - A periodic box of molecules from fragment files.
+     - A periodic box of solvent molecules and a salt, built from SMILES with RDKit.
 
 .. list-table::
    :header-rows: 1
@@ -238,6 +249,13 @@ Atomic-System Builders
 
 These fields are used by ``atomic_system_task`` and related atomic box
 builders. A ``seed`` in the builder configuration and the molecule ID seed every draw.
+
+.. list-table::
+   :class: builder-gallery
+
+   * - .. image:: ../_static/builders/atomic_system_box.png
+          :alt: A neutral periodic box of ions near the target atom count.
+   * - A neutral periodic box of ions near the target atom count.
 
 .. list-table::
    :header-rows: 1
@@ -433,6 +451,16 @@ Surface Builder
 
 A slab is the pristine surface model. An adslab contains the slab and
 one or more adsorbates.
+
+.. list-table::
+   :class: builder-gallery
+
+   * - .. image:: ../_static/builders/surface_slab.png
+          :alt: A slab cut from a binary compound, with vacuum above its top face.
+     - .. image:: ../_static/builders/surface_adslab.png
+          :alt: The same kind of slab with four different molecules bound atop its top face.
+   * - A slab cut from a binary compound, with vacuum above its top face.
+     - The same kind of slab with four different molecules bound atop its top face.
 
 Select ``alframework.builders.surface_builder.surface_builder_task`` in the master
 config. In the builder config, set ``bulk_file`` to a local ASE-readable
@@ -724,27 +752,59 @@ Quantum Dot Builder
 -------------------
 
 Select ``alframework.builders.quantum_dot_builder.quantum_dot_builder_task``.
-For an ordered periodic binary compound (for example, CdSe), set ``bulk_file`` and
-``radius_A``. The builder tries different cut centers and complete shells
-within that radius, selecting a connected, stoichiometric parent with at
-least ``min_coordination`` neighbors per atom (default 2). ``radius_A`` is
-an upper bound: the realized radius is that of the largest complete shell
-that passes, and ``max_atoms`` can make it smaller. Use ``min_radius_A`` to
-require a minimum realized radius. Coordination counts unlike elements
-within ``neighbor_cutoff_A``, which defaults to 1.2 times the shortest
-unlike-element distance in the bulk. For ``dot_file``, supply contiguous
-coordinates and set ``neighbor_cutoff_A`` explicitly. A prepared
-core–shell dot keeps its original composition, and any source tags are
-stored separately from its new surface tags.
+The builder makes one isolated dot per builder ID: it cuts a spherical dot from
+a bulk crystal, or loads a prepared one, then optionally removes atoms and
+places ligands. This configuration cuts dots of up to 12 Å radius from a bulk
+binary compound and binds one to four methylamines atop the cation ``X``:
+
+.. code-block:: json
+
+   {
+     "bulk_file": "bulk.extxyz",
+     "radius_A": 12,
+     "max_atoms": 250,
+     "adsorbate_sampling": {"min_count": 1, "max_count": 4},
+     "adsorbates": [
+       {"smiles": "CN", "anchor_elements": ["N"], "surface_elements": ["X"]}
+     ]
+   }
+
+.. list-table::
+   :class: builder-gallery
+
+   * - .. image:: ../_static/builders/quantum_dot_bare.png
+          :alt: A stoichiometric dot cut from a bulk crystal.
+     - .. image:: ../_static/builders/quantum_dot_decorated.png
+          :alt: A dot with two surface vacancies and four kinds of ligand.
+   * - A stoichiometric dot cut from a bulk crystal.
+     - A dot with two surface vacancies and four kinds of ligand.
+
+Cutting A Dot
+~~~~~~~~~~~~~
+
+``bulk_file`` names an ordered periodic binary compound (for example, CdSe).
+The builder tries different cut centers and keeps the largest complete shell
+of atoms within ``radius_A`` that gives a connected, stoichiometric dot whose
+atoms each have at least ``min_coordination`` neighbors (default 2).
+``radius_A`` is therefore an upper bound, and ``max_atoms`` can make the dot
+smaller still. Use ``min_radius_A`` to require a minimum realized radius.
+Coordination counts unlike-element neighbors within ``neighbor_cutoff_A``,
+which defaults to 1.2 times the shortest unlike-element distance in the bulk.
+
+To use a dot prepared elsewhere, such as a core–shell dot, give ``dot_file``
+in place of ``bulk_file``, with contiguous coordinates, and set
+``neighbor_cutoff_A`` explicitly. The dot keeps its composition, and any tags
+in the file are stored in the metadata as ``parent_source_tags``, apart from
+the builder's own tags.
 
 Random Draws
 ~~~~~~~~~~~~
 
-Each builder ID draws its dot, vacancies and ligands from separate random
-streams seeded by ``seed`` (default 0) and the ID. Setting ``decorate`` to
-``false`` with the same ID and seed gives the same dot and vacancies
-without ligands. Both draws reserve the same ligand capacity under
-``max_atoms``.
+Each builder ID draws its material, radius, vacancies and ligands from
+separate random streams, seeded by ``seed`` (default 0) and the ID. With the
+same ID and seed, ``decorate: false`` gives the same dot with the same
+vacancies and no ligands. ``max_atoms`` reserves room for the ligands either
+way, so the dot is the same size with and without them.
 
 Sizes And Materials
 ~~~~~~~~~~~~~~~~~~~
@@ -782,66 +842,90 @@ a pool of dots, each with a unique ``id`` and a positive ``weight``
 material and radius at its first build, so an impossible one stops the
 run early. Metadata records the drawn ``material_id`` and ``radius_A``.
 
+.. _builders-dot-vacancies:
+
 Vacancies
 ~~~~~~~~~
 
-Each vacancy entry names an ``element`` and a ``region``, either
+Each ``vacancies`` entry names an ``element`` and a ``region``, either
 ``surface`` or ``interior``. ``surface_depth_A`` sets the thickness of the
-exterior band, measured from the parent's convex hull (default 1 Å).
-``count`` fixes the number of vacancies. ``min_count`` (default 0) and
+exterior band, measured from the dot's convex hull (default 1 Å).
+``count`` fixes the number of vacancies, or ``min_count`` (default 0) and
 ``max_count`` give a range, drawn uniformly. Vacancies are drawn one at a
 time, and only at sites where every remaining atom keeps
 ``min_coordination``. If too few such sites remain, or the vacancies would
-disconnect the dot, the build fails.
+split the dot, the build fails.
+
+.. _builders-dot-ligands:
 
 Ligands
 ~~~~~~~
 
 Ligands use the surface builder's input formats, anchors, ``count`` and
-``adsorbate_sampling`` settings, and retry limits. By default each ligand
-binds atop one exposed atom (``mode: binding_sites`` with
-``site_types: ["ontop"]``). Set ``site_types`` to any of ``ontop``,
-``bridge`` and ``hollow``, or ``mode: random`` for points drawn uniformly
-by area. The eligible exposed atoms, optionally limited by
-``surface_elements``, are triangulated as seen from the dot's center.
-Bridge and hollow sites join only neighboring atoms, which are bonded or
-share a bonded atom, so on a binary compound such as CdSe a cation bridge
-spans one cation–anion–cation step. Each
-binding site holds one ligand. A ligand is tilted by up to
-``max_tilt_deg`` from the site's outward normal, then lifted along that
-normal until it clears the dot. The ``adsorbates`` metadata records each
-ligand's atoms, site type, ``site_atom_indices`` and outward normal.
+``adsorbate_sampling`` settings, and retry limits; see `Adsorbates`_ and
+`Placement`_. By default each ligand binds atop one exposed atom
+(``mode: binding_sites`` with ``site_types: ["ontop"]``). Set
+``site_types`` to any of ``ontop``, ``bridge`` and ``hollow``, or set
+``mode: random`` for points drawn uniformly by area. The eligible exposed
+atoms, optionally limited by ``surface_elements``, are triangulated as seen
+from the dot's center. Bridge and hollow sites join only neighboring atoms,
+which are bonded or share a bonded atom, so on a binary compound a cation
+bridge spans one cation–anion–cation step. Each binding site holds one
+ligand. A ligand is tilted by up to ``max_tilt_deg`` from the site's outward
+normal, then lifted along that normal until it clears the dot. The
+``adsorbates`` metadata records each ligand's atoms, site type,
+``site_atom_indices`` and outward normal.
 
-For fractional coverage, ``site_fraction`` counts eligible exposed
-atoms remaining after vacancies. It uses the same fixed or ranged
-targets, atom cap check, and ``site_coverage`` metadata as the slab builder.
+For fractional coverage, ``site_fraction`` counts the eligible exposed
+atoms left after vacancies. It uses the same fixed or ranged targets, atom
+cap check and ``site_coverage`` metadata as the surface builder; see
+`Coverage As A Fraction Of Sites`_.
 
 Tags, Cell And Charge
 ~~~~~~~~~~~~~~~~~~~~~
 
 Tags mark the regions: ``0`` for interior atoms, ``1`` for exposed atoms
 and ``2`` for ligand atoms. The dot is nonperiodic, with a total vacuum
-gap of ``vacuum_A`` along each axis (default 20 Å). Set ``end_dens`` to
-``null`` for fixed-cell sampling. The multi-trajectory sampler's ``anomaly_check``
-identifies fragmentation and intact desorption per ligand.
+gap of ``vacuum_A`` along each axis (default 20 Å). Sample with a fixed
+cell: leave ``end_dens`` null. The multi-trajectory sampler's
+``anomaly_check`` finds ligands that fragment or desorb; see
+:ref:`samplers-runtime-screens`.
 
-``charge`` is the electronic charge and defaults to zero. ``mult`` is
-optional, and the builder refuses a multiplicity that the dot's electron
-count can't have. Both go into the dot's metadata, and, as for any
-structure with its own ``charge`` and ``mult``, labelers use them ahead of
-their configured values. ORCA and Q-Chem take both. VASP takes the charge,
-sets ``ISPIN`` and ``NUPDOWN`` from a multiplicity other than 1, applies
-its default dipole correction for molecules in a box, makes a periodic copy
-and uses a Γ-only mesh. Since a dot needs only the Γ
-point, run the Γ-only VASP build (for example
-``"QM_run_command": "vasp_gam"``), which is cheaper than the standard
-build. Without a ``mult``, configure VASP spin in the QM settings. Don't set
-``nelect`` or the deprecated ``net_charge``. GPU4PySCF excited-state labeling
-requires an even-electron singlet. ASE's other calculators refuse a charged
-or open-shell dot, since they would ignore its state; other packages'
-calculators get both values in ``atoms.info``. Use consistent electronic
-states across a training set or model the different charge states
-explicitly.
+``charge`` (default 0) and the optional ``mult`` set the dot's electronic
+state; see `Charged And Open-Shell Structures`_. Since a dot needs only the
+Γ point, label it with VASP's Γ-only build (for example
+``"QM_run_command": "vasp_gam"``), which is cheaper than the standard build.
+
+.. _builders-charge:
+
+Charged And Open-Shell Structures
+---------------------------------
+
+The quantum dot and nanotube builders take ``charge``, the structure's net
+charge in elementary charges (an integer, default 0), and an optional
+``mult``, its spin multiplicity. The builder refuses a multiplicity that the
+structure's electron count can't have, such as a singlet with an odd number
+of electrons. Vacancies and substitutions change the electron count, so with
+a fixed ``mult``, choose defect counts that keep its parity the same in every
+structure, for example a fixed ``count``. Both values go into the structure's metadata, and labelers use
+them ahead of their own configured charge and spin, as for any structure with
+its own ``charge`` and ``mult``. A quantum dot always records its charge; a
+nanotube records them only when its configuration sets ``charge`` or
+``mult``, so a configured labeler charge applies to tubes that don't.
+
+ORCA and Q-Chem take both values. VASP sets ``NELECT`` from the charge, and
+``ISPIN`` and ``NUPDOWN`` from a multiplicity other than 1; don't also set
+``nelect`` or the deprecated ``net_charge``. Quantum ESPRESSO sets
+``tot_charge``, and ``nspin`` and ``tot_magnetization``. A charged periodic
+structure, such as a periodic nanotube, is neutralized by each code's
+uniform background charge. Without a ``mult``, configure the spin in the QM
+settings. GPU4PySCF excited-state labeling requires an even-electron singlet.
+ASE's other calculators refuse a charged or open-shell structure, since they
+would ignore its state; other packages' calculators get both values in
+``atoms.info``. See :doc:`qm_interfaces` for each labeler's settings.
+
+Keep the electronic state consistent across a training set, or model the
+different charge states explicitly.
 
 .. _builders-rdkit-seeds:
 
@@ -988,10 +1072,9 @@ evaluation.
 Nanotube Builder
 ----------------
 
-``nanotube_builder_task`` rolls a 2D sheet into a tube. For chiral indices (n, m), the sheet vector
-C = n·a + m·b becomes the circumference, and the shortest sheet vector T perpendicular to C becomes the
-tube's repeat along its axis. Each atom keeps its height above the sheet's middle as a distance from the
-tube's middle radius, so a sheet several atoms thick keeps its layers.
+Select ``alframework.builders.nanotube_builder.nanotube_builder_task``. The
+builder rolls a 2D sheet into a tube, then optionally replaces or removes
+atoms of its wall and places ligands on its outer surface.
 
 .. code-block:: json
 
@@ -1004,40 +1087,152 @@ tube's middle radius, so a sheet several atoms thick keeps its layers.
      "seed": 0
    }
 
-The sheet is either ``sheet_file``, an ASE-readable structure whose cell vectors a and b lie in the sheet,
-or a two-atom honeycomb given as ``"honeycomb": {"elements": ["X", "Y"], "bond_A": 1.4}``. Use the same
-element twice for a single-element sheet. Relative paths are read from ``master_directory``. A sheet file
-needs vacuum along c; a layer that the file wraps across the c boundary is joined back together first.
+.. list-table::
+   :class: builder-gallery
 
-Each structure draws one chirality from ``chirality`` and a length from ``length_A``, a number or a
-``[low, high]`` range, and repeats T until the tube is at least that long. The same molecule ID and
-``seed`` always give the same tube. ``max_atoms`` refuses tubes larger than that, and ``shake`` (Å)
-displaces every atom by a Gaussian of that width.
+   * - .. image:: ../_static/builders/nanotube_periodic.png
+          :alt: A periodic tube, repeating along its axis.
+     - .. image:: ../_static/builders/nanotube_finite.png
+          :alt: A finite tube with every bond the cut broke capped.
+   * - A periodic tube, repeating along its axis.
+     - A finite tube with every bond the cut broke capped.
 
-Rolling squeezes a sheet's inner layers, so a tube can be too narrow for its sheet. The builder refuses a
-tube whose inner layer would reach the axis, and one with atoms closer than ``min_dist_A``, by default
-three quarters of the sheet's own closest distance between atoms. The error names the chirality; give a
-larger one.
+.. list-table::
+   :class: builder-gallery
+
+   * - .. image:: ../_static/builders/nanotube_decorated.png
+          :alt: A periodic tube with two substituted wall atoms, a vacancy and three kinds of ligand.
+     - .. image:: ../_static/builders/nanotube_decorated_end.png
+          :alt: The same tube seen along its axis.
+   * - A periodic tube with two substituted wall atoms, a vacancy and three kinds of ligand.
+     - The same tube seen along its axis.
+
+Sheet And Chirality
+~~~~~~~~~~~~~~~~~~~
+
+The sheet is either ``sheet_file``, an ASE-readable structure whose cell
+vectors a and b lie in the sheet, or a two-atom honeycomb given as
+``"honeycomb": {"elements": ["X", "Y"], "bond_A": 1.4}``. Use the same
+element twice for a single-element sheet. Relative paths are read from
+``master_directory``. A sheet file needs vacuum along c; a layer that the
+file wraps across the c boundary is joined back together first.
+
+For chiral indices (n, m), the sheet vector C = n·a + m·b becomes the
+circumference, and the shortest sheet vector T perpendicular to C becomes the
+tube's repeat along its axis. Each atom keeps its height above the sheet's
+middle as a distance from the tube's middle radius, so a sheet several atoms
+thick keeps its layers.
+
+Each structure draws one chirality from ``chirality`` and a length from
+``length_A`` (default 10 Å), a number or a ``[low, high]`` range, and repeats
+T until the tube is at least that long. The same molecule ID and ``seed``
+always give the same tube. ``max_atoms`` refuses larger structures, counting
+caps and ligands, and ``shake`` (Å, default 0) displaces every atom by a
+Gaussian of that width.
+
+Rolling squeezes a sheet's inner layers, so a tube can be too narrow for its
+sheet. The builder refuses a tube whose inner layer would reach the axis, and
+one with atoms closer than ``min_dist_A``, by default three quarters of the
+sheet's own closest distance between atoms. The error names the chirality;
+give a larger one. Ligands keep the clearances they were placed with instead,
+and a shake that brings a ligand atom into covalent contact with the tube or
+another ligand fails the build.
+
+Bonds, for the open ends, vacancies and binding sites, join atoms within
+``bond_scale`` (default 1.2) times their summed covalent radii.
+
+Periodic And Finite Tubes
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``periodic`` chooses between two kinds of tube:
 
-* **Periodic** (the default): the tube repeats along the cell's c axis, with ``vacuum_A`` around it along
-  a and b. ``vacuum_axes`` is ``["a", "b"]``, so a labeler's k-point spacing gives one point across the
+* **Periodic** (the default): the tube repeats along the cell's c axis, with
+  ``vacuum_A`` (default 10 Å) around it along a and b. ``vacuum_axes`` is
+  ``["a", "b"]``, so a labeler's k-point spacing gives one point across the
   tube; see :ref:`qm-quantum-espresso`.
-* **Finite**: a tube of that length in vacuum in every direction, like a molecule. Edge atoms that the cut
-  leaves with less than half their bonds are dropped, as they would dangle from the end; the tube's
-  metadata gives the count as ``dropped_atoms``. ``termination`` caps the open ends:
-  ``{"element": "H", "bond_A": 1.09}`` puts one atom along every bond the cut broke, at that distance from
-  the atom that kept it. Without ``termination``, the ends stay open. Bonds are found with ASE's covalent
-  radii times ``bond_scale`` (default 1.2).
+* **Finite**: a tube of that length with ``vacuum_A`` beyond it in every
+  direction, like a molecule. Edge atoms that the cut leaves with less than
+  half their bonds are dropped, as they would dangle from the end; the tube's
+  metadata gives the count as ``dropped_atoms``. Without ``termination``, the
+  ends stay open. ``termination`` caps them with one atom along every bond the
+  cut broke: ``{"element": "H", "bond_A": 1.09}`` puts a hydrogen 1.09 Å from
+  the atom that kept the bond. Both fields are optional, with those defaults.
 
-Samplers keep the cell of either kind fixed, so leave ``end_dens`` null.
+Sample either kind with a fixed cell: leave ``end_dens`` null.
+
+Vacancies And Substitutions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``substitutions`` replaces wall atoms with another element, and
+``vacancies`` removes them. This example puts one or two ``Z`` atoms in place
+of ``X`` and removes up to one more ``X``:
+
+.. code-block:: json
+
+   {
+     "substitutions": [{"element": "X", "substitute": "Z", "min_count": 1, "max_count": 2}],
+     "vacancies": [{"element": "X", "max_count": 1}]
+   }
+
+Each entry names the ``element`` it acts on, and either ``count`` or a
+``min_count`` (default 0) to ``max_count`` range, drawn uniformly. A
+substitution entry also names its ``substitute``. Substitutions are drawn
+first, at distinct sites, and keep the wall's geometry. Vacancies are then
+drawn one at a time from the atoms no substitution changed, and only where
+every remaining atom keeps ``min_coordination`` bonds (default 2). If too few
+such sites remain, or the vacancies would split the tube, the build fails. A
+vacancy leaves its hole open. On a finite tube, a vacancy at an end also
+removes that atom's caps.
+
+A substitution can leave the tube with an odd number of electrons; set its
+``charge`` and ``mult`` to match. See `Charged And Open-Shell Structures`_.
+The ``substitutions`` metadata gives each new atom's index, and
+``vacancies`` gives each removed atom's element and position.
+
+Ligands
+~~~~~~~
+
+Ligands bind to the outer wall, with the quantum dot builder's settings and
+defaults; see :ref:`builders-dot-ligands`. Each ligand binds atop one exposed
+atom unless its ``site_types`` or ``mode`` ask for other sites. Exposed atoms
+lie within ``surface_depth_A`` (default 1 Å) of the outermost layer, so on a
+sheet several atoms thick only the outer layer takes ligands. Bridge and
+hollow sites join neighboring atoms, triangulated over the unrolled wall, and
+each site's outward normal points away from the axis. On a periodic tube,
+ligands clear the tube's and each other's periodic images along the axis,
+including their own. ``site_fraction`` counts the eligible exposed atoms left
+after vacancies. After placement, a and b grow so ``vacuum_A`` stays clear
+beyond the ligands.
+
+With the same ID and seed, ``decorate: false`` gives the same tube and
+defects without ligands, since the defects and ligands draw from random
+streams of their own.
+
+Tags And Metadata
+~~~~~~~~~~~~~~~~~
+
+Tags mark the regions: ``1`` for exposed wall atoms, ``0`` for the rest of
+the wall and the end caps, and ``2`` for ligand atoms. The
+``nanotube_builder`` metadata records the chirality, repeats, radius, cut
+bonds, defects and ``adsorbates``, which lists each ligand's atoms, site and
+outward normal. The multi-trajectory sampler's ``anomaly_check`` uses them to
+find ligands that fragment or desorb; see :ref:`samplers-runtime-screens`.
 
 Polymer Builder
 ---------------
 
 ``polymer_builder_task`` builds periodic boxes or finite clusters of polymer chains. It needs RDKit (the
 ``topology`` extra).
+
+.. list-table::
+   :class: builder-gallery
+
+   * - .. image:: ../_static/builders/polymer_box.png
+          :alt: A periodic box of chains, packed at low density for sampling to compress.
+     - .. image:: ../_static/builders/polymer_cluster.png
+          :alt: A finite cluster of whole repeat units from several chains, cut from a box and capped.
+   * - A periodic box of chains, packed at low density for sampling to compress.
+     - A finite cluster of whole repeat units from several chains, cut from a box and capped.
 
 .. code-block:: json
 
@@ -1193,8 +1388,8 @@ Related Examples
        ligands and frozen bottom layers.
    * - ``examples/structure_builders``
      - ``nanotube_builder_task`` and ``polymer_builder_task``
-     - Starting configurations for periodic and finite nanotubes, polymer boxes and clusters cut from them,
-       with a preview script.
+     - Starting configurations for periodic and finite nanotubes, a doped tube with ligands, polymer boxes and
+       clusters cut from them, with a preview script.
 
 Builder API Links
 -----------------
@@ -1212,4 +1407,5 @@ You can link from this guide directly to API pages:
 * :doc:`Nanotube builder module <../api_documentation/alframework.builders.nanotube_builder>`
 * :doc:`Polymer builder module <../api_documentation/alframework.builders.polymer_builder>`
 * :doc:`Adsorbate loading and placement module <../api_documentation/alframework.builders.ligand_placement>`
+* :doc:`Vacancy and substitution module <../api_documentation/alframework.builders.point_defects>`
 * :doc:`RDKit condensed-phase module <../api_documentation/alframework.builders.rdkit_condensed_phase_builder>`

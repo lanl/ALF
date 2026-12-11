@@ -384,7 +384,7 @@ def copper_bulk(tmp_path):
     (dict(dot_file='dot.extxyz'), 'dot_file requires neighbor_cutoff_A'),
     (dict(dot_file='dot.extxyz', neighbor_cutoff_A=3.1, radius_A=12.), 'takes its size from the input geometry'),
     (dict(BASE, bulk_file='CdSe.extxyz', decorate='no'), 'decorate must be Boolean'),
-    (dict(BASE, bulk_file='CdSe.extxyz', charge=0.5), 'seed and charge must be integers'),
+    (dict(BASE, bulk_file='CdSe.extxyz', charge=0.5), 'charge must be an integer'),
     (dict(BASE, bulk_file='CdSe.extxyz', max_atoms=12, adsorbates=[dict(METHYLAMINE, count=2)]),
      'fewer than four parent atoms'),
 ], ids=['no-source', 'two-sources', 'inverted-radii', 'empty-radii', 'dot-file-cutoff', 'dot-file-radius',

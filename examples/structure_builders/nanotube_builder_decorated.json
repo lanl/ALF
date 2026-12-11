@@ -1,0 +1,13 @@
+{
+  "honeycomb": {"elements": ["C", "C"], "bond_A": 1.42},
+  "chirality": [[8, 0], [6, 6]],
+  "length_A": [8.0, 12.0],
+  "periodic": true,
+  "vacuum_A": 12.0,
+  "substitutions": [{"element": "C", "substitute": "N", "min_count": 1, "max_count": 2}],
+  "vacancies": [{"element": "C", "max_count": 1}],
+  "adsorbates": [{"smiles": "CN", "anchor_elements": ["N"], "surface_elements": ["C"]}],
+  "adsorbate_sampling": {"min_count": 1, "max_count": 3},
+  "max_atoms": 200,
+  "seed": 0
+}

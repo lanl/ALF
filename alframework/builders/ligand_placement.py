@@ -4,7 +4,8 @@
 An adsorbate entry names its geometry (``load_adsorbate`` reads a file or embeds a SMILES string), its anchor atoms
 and where it may bind. ``prepare_adsorbates`` validates the entries and the composition settings,
 ``draw_composition`` picks the molecules for one structure, and ``sample_adsorbate`` orients one molecule over a
-site and lifts it along the surface normal until it clears the substrate.
+site and lifts it along the surface normal until it clears the substrate. ``place_ligands`` arranges a whole
+composition over curved substrates, the quantum dot and the nanotube.
 """
 
 import hashlib
@@ -255,6 +256,8 @@ SITE_TYPES = ('ontop', 'bridge', 'hollow')
 LENGTH_TOLERANCE = 1e-8
 DEFAULT_PLACEMENT_ATTEMPTS = 24
 DEFAULT_ARRANGEMENT_ATTEMPTS = 8
+# On a dot or a tube, a ligand binds atop one exposed atom unless its entry asks for other sites.
+LIGAND_DEFAULTS = {'mode': 'binding_sites', 'site_types': ['ontop']}
 
 def checked_length(value, name, *, allow_zero=False):
     if (isinstance(value, bool) or not isinstance(value, (int, float))
@@ -524,3 +527,66 @@ def adsorbates_clash(adsorbate, placed, gap, pbc=_IN_PLANE):
         distances = np.linalg.norm(vectors, axis=-1)
     clearance = covalent_radii[adsorbate.numbers, None] + covalent_radii[placed.numbers] + gap
     return bool(np.any(distances < clearance - LENGTH_TOLERANCE))
+
+
+def _with_images(atoms, shifts):
+    """``atoms`` followed by a copy translated by each of ``shifts``."""
+    combined = atoms.copy()
+    for shift in shifts:
+        image = atoms.copy()
+        image.translate(shift)
+        combined += image
+    return combined
+
+
+def place_ligands(substrate, placements, sites, composition, rng, *, gap, tries, arrangements, period=None):
+    """``substrate`` with the ``composition`` of ligands placed, and their records; None if no arrangement fits.
+
+    ``sites[index]`` is the site mesh of ``placements[index]`` and its named binding sites, or None for random
+    points. A mesh's ``random(rng)`` and each named site give ``(kind, site atoms, point, outward normal)``. Each
+    arrangement places the ligands in a random order, a named site holding one ligand, and starts again from the
+    bare substrate when a ligand finds no clear site in ``tries`` attempts.
+
+    ``period`` is the lattice vector along which the substrate repeats, if any (a periodic tube's c). Each ligand
+    then clears the substrate's and the other ligands' periodic images, and its own.
+    """
+    shifts = []
+    if period is not None:
+        period = np.asarray(period, dtype=float)
+        span = max((np.ptp(placements[index].geometry.atoms.positions, axis=0).max() for index in set(composition)),
+                   default=0.)
+        # Enough images to reach any atom a ligand of that span, tilted along the axis, could touch.
+        reach = int(np.ceil((span + 2 * covalent_radii.max() + gap) / np.linalg.norm(period)))
+        shifts = [k * period for k in range(-reach, reach + 1) if k]
+    neighborhood = _with_images(substrate, shifts)
+    for _ in range(arrangements):
+        combined, records, used = substrate.copy(), [], set()
+        for index in rng.permutation(composition):
+            placement = placements[index]
+            mesh, named = sites[index]
+            available = None if named is None else [site for site in named if site[:2] not in used]
+            if available == []:
+                break
+            existing = _with_images(combined[len(substrate):], shifts)
+            for _ in range(tries):
+                kind, members, point, normal = (mesh.random(rng) if available is None
+                                                else available[rng.integers(len(available))])
+                start = len(combined)
+                ligand, record = sample_adsorbate(neighborhood, placement, kind, point, rng, start, normal)
+                if (adsorbates_clash(ligand, neighborhood, placement.gap, pbc=False)
+                        or adsorbates_clash(ligand, existing, gap, pbc=False)
+                        or (shifts and adsorbates_clash(ligand, _with_images(ligand, shifts)[len(ligand):], gap,
+                                                        pbc=False))):
+                    continue
+                combined += ligand
+                record.update(atom_indices=list(range(start, len(combined))), site_atom_indices=list(members),
+                              outward_normal=normal.tolist())
+                records.append(record)
+                if available is not None:
+                    used.add((kind, members))
+                break
+            else:
+                break
+        if len(records) == len(composition):
+            return combined, records
+    return None

@@ -514,7 +514,7 @@ The bond check has these requirements:
 Surface Anomaly Check
 ~~~~~~~~~~~~~~~~~~~~~
 
-For adslabs and ligand-decorated quantum dots, enable ``anomaly_check`` in
+For adslabs, and quantum dots and nanotubes with ligands, enable ``anomaly_check`` in
 the sampler config. It uses the original ligand atom groups and ASE tags
 to recognize adsorbates (``2``) and exposed substrate (``1``). Pristine
 slabs skip the ligand checks.
@@ -538,7 +538,7 @@ The check catches a ligand coming apart, not a rearrangement that keeps it in
 one piece, a bond between ligands, or a change in the substrate.
 
 The screen needs the builder's ligand atom groups and tags to agree. When
-the ``surface_builder`` metadata lists groups that don't cover every atom
+the builder's metadata lists groups that don't cover every atom
 tagged ``2`` exactly once, or the tags are missing, the structure is
 rejected before dynamics with ``adsorbate_identity``, and
 ``anomaly_check_error`` says why.

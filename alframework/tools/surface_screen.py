@@ -1,4 +1,4 @@
-"""Connectivity and loss-of-contact diagnostics for ALF-built adslabs."""
+"""Connectivity and loss-of-contact diagnostics for structures ALF's builders decorate with ligands."""
 
 from dataclasses import dataclass
 
@@ -7,6 +7,8 @@ from ase.data import covalent_radii
 from ase.geometry import find_mic
 from scipy.sparse.csgraph import connected_components
 
+# The builders whose metadata lists the ligands they placed, under these keys.
+DECORATING_BUILDERS = ('surface_builder', 'quantum_dot_builder', 'nanotube_builder')
 
 @dataclass(frozen=True)
 class AnomalyCheckSettings:
@@ -35,7 +37,7 @@ def anomaly_check_settings(sampler_config):
 def prepare_surface_anomaly_check(molecule, settings):
     """Resolve the original atom indices once, before modifying the trajectory or building its engine."""
     builder_metadata = molecule.get_metadata()
-    metadata = builder_metadata.get('surface_builder', builder_metadata.get('quantum_dot_builder'))
+    metadata = next((builder_metadata[key] for key in DECORATING_BUILDERS if key in builder_metadata), None)
     if settings is None or metadata is None:
         return None
     atoms = molecule.get_atoms()

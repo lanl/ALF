@@ -23,8 +23,10 @@ from scipy.sparse.csgraph import connected_components
 from alframework.builders.external_geometry_builder import build_external_geometries
 from alframework.builders.surface_builder import build_surface, surface_builder_task
 from alframework.testing import check_builder_task
+from alframework.tools.capabilities import validate_task_config
 from alframework.tools.data_shards import store_current_data
 from alframework.tools.geometry import bulk_operations, slab_has_equivalent_faces
+from tests.helpers.clearance import assert_vdw_clearance
 from tests.helpers.driver import PROPERTIES, run_alf_driver
 
 
@@ -394,7 +396,9 @@ def test_smiles_embeds_explicit_hydrogens_and_counts_them(copper, tmp_path):
 
 def test_smiles_anchor_elements_sample_matching_atoms(copper, tmp_path):
     pytest.importorskip('rdkit')
-    config = dict(copper, adsorbates=[dict(smiles='NCCO', anchor_elements=['N', 'O'])])
+    # At the default clearance the amine's hydrogens often meet the copper; the held anchor keeps N in the draw.
+    config = dict(copper, adsorbates=[dict(smiles='NCCO', anchor_elements=['N', 'O'], mode='binding_sites',
+                                           site_types=['ontop'])])
     observed = set()
     for i in range(12):
         structure = build_surface(f'anchor-{i}', config, tmp_path)
@@ -402,6 +406,60 @@ def test_smiles_anchor_elements_sample_matching_atoms(copper, tmp_path):
         symbol = structure.atoms[placement['anchor_atom_index']].symbol
         observed.add((placement['anchor_index'], symbol))
     assert observed == {(0, 'N'), (3, 'O')}
+
+
+def test_one_adsorbate_keeps_its_anchor_when_drawn_again(copper, tmp_path, monkeypatch):
+    from alframework.builders import surface_builder
+
+    sample, draws = surface_builder.sample_adsorbate, []
+
+    def too_tall_three_times(*args, **kwargs):
+        adsorbate, metadata = sample(*args, **kwargs)
+        draws[-1].append(metadata['anchor_index'])
+        if len(draws[-1]) <= 3:
+            adsorbate.positions[:, 2] += 30.0  # Taller than cell_height_A leaves room for, so it is drawn again.
+        return adsorbate, metadata
+
+    monkeypatch.setattr(surface_builder, 'sample_adsorbate', too_tall_three_times)
+    both_ends = dict(_co_placement(), anchor_indices=[0, 1])  # C or O may bind.
+    config = dict(copper, vacuum_A=20, cell_height_A=40, adsorbates=[both_ends])
+    for index in range(8):
+        draws.append([])
+        build_surface(f'held-{index}', config, tmp_path)
+        assert len(draws[-1]) >= 4 and len(set(draws[-1])) == 1
+    assert {anchors[0] for anchors in draws} == {0, 1}
+
+
+def _tilts(config, tmp_path, count=12):
+    return [build_surface(f'tilt-{index}', config, tmp_path).get_metadata()['surface_builder']['tilt_deg']
+            for index in range(count)]
+
+
+def test_default_tilt_bins_spread_tilts_over_the_hemisphere_and_max_tilt_deg_keeps_them_upright(copper, tmp_path):
+    default = _tilts(dict(copper, adsorbates=[_co_placement()]), tmp_path)
+    assert max(default) > 15 and max(default) <= 90 and min(default) <= 15
+    assert max(_tilts(dict(copper, adsorbates=[_co_placement(max_tilt_deg=15)]), tmp_path)) <= 15
+    assert set(_tilts(dict(copper, adsorbates=[_co_placement(tilt_bins=[{'max_tilt_deg': 0}])]), tmp_path)) == {0}
+
+
+def test_max_tilt_deg_is_one_tilt_bin(copper, tmp_path):
+    for index in range(4):
+        one = build_surface(f'bin-{index}', dict(copper, adsorbates=[_co_placement(max_tilt_deg=35)]), tmp_path)
+        binned = build_surface(f'bin-{index}', dict(copper, adsorbates=[_co_placement(
+            tilt_bins=[{'max_tilt_deg': 35, 'weight': 2}])]), tmp_path)
+        assert np.array_equal(one.get_atoms().positions, binned.get_atoms().positions)
+
+
+@pytest.mark.parametrize('settings,message', [
+    (dict(tilt_bins=[]), r'tilt_bins must be a nonempty list'),
+    (dict(tilt_bins=[{'max_tilt_deg': 95}]), r'tilt_bins\[0\]\.max_tilt_deg must not exceed 90 degrees, not 95'),
+    (dict(tilt_bins=[{'max_tilt_deg': 15, 'weight': 0}]), r'tilt_bins\[0\]\.weight must be a finite positive'),
+    (dict(tilt_bins=[{'max_tilt': 15}]), r'tilt_bins\[0\] must be an object with max_tilt_deg'),
+    (dict(tilt_bins=[{'max_tilt_deg': 15}], max_tilt_deg=15), r'sets max_tilt_deg or tilt_bins, not both'),
+], ids=['empty', 'too-wide', 'zero-weight', 'misspelled', 'both'])
+def test_tilt_bins_refuse_bad_settings(copper, tmp_path, settings, message):
+    with pytest.raises(ValueError, match=message):
+        build_surface('tilt', dict(copper, adsorbates=[_co_placement(**settings)]), tmp_path)
 
 
 def test_smiles_anchor_elements_refuse_an_absent_element(copper, tmp_path):
@@ -1130,6 +1188,53 @@ def test_crowded_adsorbates_fail_with_one_attempt_each(prepared_copper, tmp_path
         build_surface('x-0', config, tmp_path)
 
 
+def test_vdw_clearance_keeps_crowded_adsorbates_apart_across_periodic_boundaries(prepared_copper, tmp_path):
+    upright = [_co_placement(count=8, max_tilt_deg=15)]  # Dense packing needs the molecules near upright.
+    for index in range(2):
+        loose = build_surface(f'x-{index}', dict(prepared_copper, adsorbates=upright, vdw_clearance=0), tmp_path)
+        with pytest.raises(AssertionError):  # The covalent clearances alone let these CO molecules break it.
+            assert_vdw_clearance(loose.get_atoms(), placed(loose), 0.6)
+        built = build_surface(f'x-{index}', dict(prepared_copper, adsorbates=upright, vdw_clearance=0.6),
+                              tmp_path)
+        assert len(placed(built)) == 8
+        assert_vdw_clearance(built.get_atoms(), placed(built), 0.6)
+        assert built.get_metadata()['surface_builder']['vdw_clearance'] == 0.6
+
+
+def test_vdw_clearance_keeps_a_single_adsorbate_off_its_own_lateral_images(tmp_path):
+    from ase.build import fcc111
+
+    # A one-atom-wide Cu(111) cell: the CO meets its own image 2.55 Å away.
+    write(tmp_path / 'cu1.extxyz', fcc111('Cu', size=(1, 1, 6), vacuum=0, periodic=True))
+    config = dict(slab_file='cu1.extxyz', miller_indices=[[1, 1, 1]], min_slab_thickness_A=5,
+                  adsorbates=[_co_placement()])
+    build_surface('single', config, tmp_path)
+    built = build_surface('single', dict(config, vdw_clearance=0.7), tmp_path)
+    atoms, metadata = built.get_atoms(), built.get_metadata()['surface_builder']
+    record = dict(atom_indices=np.flatnonzero(atoms.get_tags() == 2), anchor_atom_index=metadata['anchor_atom_index'])
+    assert_vdw_clearance(atoms, [record], 0.7)
+    with pytest.raises(ValueError,
+                       match=r'anchored at atom 0 \(C\): no placement clears .* or lower vdw_clearance \(0\.8\)'):
+        build_surface('single', dict(config, vdw_clearance=0.8), tmp_path)
+
+
+def test_surface_builder_task_checks_its_settings_at_startup(copper, tmp_path):
+    master = dict(master_directory=str(tmp_path))
+    config = dict(copper, adsorbates=[_co_placement(count=1)])
+    validate_task_config(surface_builder_task, config, master)
+    with pytest.raises(ValueError, match=r'vdw_clearance must be a number .*, not 2'):
+        validate_task_config(surface_builder_task, dict(config, vdw_clearance=2), master)
+    with pytest.raises(ValueError, match='specify only one of slab_file and bulk_file'):
+        validate_task_config(surface_builder_task, dict(config, slab_file='copper.extxyz'), master)
+
+
+def test_crowded_adsorbates_name_vdw_clearance_when_they_do_not_fit(prepared_copper, tmp_path):
+    config = dict(prepared_copper, adsorbates=CROWDED_CO, max_placement_attempts=1, max_arrangement_attempts=1,
+                  vdw_clearance=0.5)
+    with pytest.raises(ValueError, match=r'or lower vdw_clearance \(0\.5\)'):
+        build_surface('x-0', config, tmp_path)
+
+
 def test_material_retry_limits_override_the_shared_ones(prepared_copper, tmp_path):
     material = dict(prepared_copper, id='copper', max_placement_attempts=1, max_arrangement_attempts=1)
     config = dict(materials=[material], adsorbates=CROWDED_CO)
@@ -1173,8 +1278,8 @@ def test_one_adsorbate_drawn_too_tall_for_the_cell_height_is_drawn_again(copper,
 
     draws, sample = [], surface_builder.sample_adsorbate
 
-    def first_too_tall(*args):
-        adsorbate, metadata = sample(*args)
+    def first_too_tall(*args, **kwargs):
+        adsorbate, metadata = sample(*args, **kwargs)
         draws.append(len(draws))
         if len(draws) == 1:
             adsorbate.positions[:, 2] += 30.0  # Taller than cell_height_A leaves room for.

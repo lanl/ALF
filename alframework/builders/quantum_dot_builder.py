@@ -8,33 +8,33 @@ with ``decorate: false`` therefore keeps the same dot and the same vacancies.
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
-from hashlib import sha256
 from itertools import product
 from math import gcd
 
 import numpy as np
 from ase import Atoms
-from ase.data import atomic_numbers, covalent_radii
+from ase.data import covalent_radii
 from ase.neighborlist import neighbor_list
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, QhullError, cKDTree
 
 from alframework.builders.ligand_placement import (
-    DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, AdsorbateSampling, SiteFractionSampling,
-    adsorbates_clash, check_neutral, checked_length, draw_composition, draw_site_composition, eligible_surface_atoms,
-    positive_integer, prepare_adsorbates, read_geometry, reserved_adsorbate_atoms, sample_adsorbate, source_key,
+    DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LIGAND_DEFAULTS, AdsorbateSampling,
+    SiteFractionSampling, check_neutral, checked_length, draw_composition, draw_site_composition,
+    eligible_surface_atoms, failing_anchor, place_ligands, positive_integer, prepare_adsorbates, read_geometry,
+    reserved_adsorbate_atoms, source_key, vdw_clearance,
 )
+from alframework.builders.point_defects import check_multiplicity, defect_requests, draw_vacancies, electronic_state
+from alframework.builders.rng import builder_seed, seeded_rng
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
 
 _RADIUS_TOLERANCE = 1e-8
-# Quantum dot ligands bind atop one exposed atom unless an entry asks for other sites.
-_LIGAND_DEFAULTS = {'mode': 'binding_sites', 'site_types': ['ontop']}
 # A hull facet of the projected sites tilted further than this from its own atoms spans an empty region.
 _MAX_FACET_TILT_COS = 0.5
-_VACANCY_KEYS = {'element', 'region', 'count', 'min_count', 'max_count'}
+_REGIONS = ('surface', 'interior')
 
 
 def _unlike_pairs(positions, numbers, cutoff):
@@ -155,61 +155,21 @@ def _validate_parent(parent, cutoff, min_coordination):
     return pairs, coordination
 
 
-def _vacancy_requests(entries):
-    """Each vacancy entry's element, region and inclusive count range."""
-    if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
-        raise ValueError('vacancies must be a list of objects')
-    requests = []
-    for entry in entries:
-        element, region = entry.get('element'), entry.get('region')
-        if (not isinstance(element, str) or element not in atomic_numbers or element == 'X'
-                or region not in ('surface', 'interior')):
-            raise ValueError('Each vacancy entry needs an element and region surface or interior')
-        if unknown := sorted(set(entry) - _VACANCY_KEYS):
-            raise ValueError(f'Unknown vacancy settings: {", ".join(unknown)}')
-        if 'count' in entry:
-            if 'min_count' in entry or 'max_count' in entry:
-                raise ValueError('Set either count or min_count and max_count on a vacancy entry')
-            count = positive_integer(entry['count'], 'vacancy count')
-            requests.append((element, region, count, count))
-            continue
-        maximum = positive_integer(entry.get('max_count'), 'vacancy max_count')
-        minimum = entry.get('min_count', 0)
-        if type(minimum) is not int or not 0 <= minimum <= maximum:
-            raise ValueError('vacancy min_count must be an integer from zero through max_count')
-        requests.append((element, region, minimum, maximum))
-    return tuple(requests)
-
-
 def _vacancies(parent, exposed, pairs, coordination, requests, min_coordination, cutoff, rng):
-    """Remove the drawn vacancies one at a time, only where every remaining atom keeps min_coordination."""
+    """The atoms to keep after the drawn vacancies, and a record of each removed atom."""
     neighbors = [[] for _ in range(len(parent))]
     for left, right in pairs:
         neighbors[left].append(right)
         neighbors[right].append(left)
-    coordination = coordination.copy()
-    keep = np.ones(len(parent), dtype=bool)
-    removed = []
-    for element, region, minimum, maximum in requests:
-        count = int(rng.integers(minimum, maximum + 1))
-        region_mask = exposed == (region == 'surface')
-        for placed in range(count):
-            eligible = np.flatnonzero(keep & region_mask & (parent.numbers == atomic_numbers[element]))
-            valid = [i for i in eligible
-                     if all(coordination[j] > min_coordination for j in neighbors[i] if keep[j])]
-            if not valid:
-                raise ValueError(f'Only {placed} of {count} {region} {element} vacancies leave every remaining atom '
-                                 f'with min_coordination={min_coordination} ({len(eligible)} sites remain)')
-            site = int(rng.choice(valid))
-            keep[site] = False
-            for j in neighbors[site]:
-                coordination[j] -= 1
-            removed.append(dict(parent_site=site, element=element, region=region,
-                                parent_position_A=parent.positions[site].tolist()))
-    if removed and not _connected(_unlike_pairs(parent.positions[keep], parent.numbers[keep], cutoff),
-                                  int(keep.sum())):
-        raise ValueError('Requested vacancies disconnect the quantum dot')
-    return keep, removed
+
+    def connected(keep):
+        return _connected(_unlike_pairs(parent.positions[keep], parent.numbers[keep], cutoff), int(keep.sum()))
+
+    keep, removed = draw_vacancies(parent.numbers, neighbors, coordination, requests, rng,
+                                   min_coordination=min_coordination, connected=connected,
+                                   regions={'surface': exposed, 'interior': ~exposed}, label='quantum dot')
+    return keep, [dict(parent_site=site, element=request.element, region=request.region,
+                       parent_position_A=parent.positions[site].tolist()) for site, request in removed]
 
 
 def _unit(vector, fallback):
@@ -299,6 +259,7 @@ class _Dot:
     counts: tuple | None
     sampling: AdsorbateSampling | SiteFractionSampling | None
     gap: float
+    vdw: float | None
     tries: int
     arrangements: int
     reserved: int
@@ -308,16 +269,14 @@ class _Dot:
 def _prepare_dot(config, master_directory, name=None, weight=1.0):
     if ('bulk_file' in config) == ('dot_file' in config):
         raise ValueError('Specify exactly one of bulk_file and dot_file')
-    seed, charge = config.get('seed', 0), config.get('charge', 0)
-    if type(seed) is not int or type(charge) is not int:
-        raise ValueError('Quantum dot seed and charge must be integers')
-    mult = positive_integer(config['mult'], 'mult') if 'mult' in config else None
+    seed = builder_seed(config)
+    charge, mult = electronic_state(config)
     decorate = config.get('decorate', True)
     if type(decorate) is not bool:
         raise ValueError('decorate must be Boolean')
     min_coordination = positive_integer(config.get('min_coordination', 2), 'min_coordination')
     cutoff = checked_length(config['neighbor_cutoff_A'], 'neighbor_cutoff_A') if 'neighbor_cutoff_A' in config else None
-    placements, counts, sampling = prepare_adsorbates(config, master_directory, seed, defaults=_LIGAND_DEFAULTS)
+    placements, counts, sampling = prepare_adsorbates(config, master_directory, seed, defaults=LIGAND_DEFAULTS)
     reserved = reserved_adsorbate_atoms(placements, counts, sampling)
     atom_budget = None
     if 'max_atoms' in config:
@@ -337,17 +296,21 @@ def _prepare_dot(config, master_directory, name=None, weight=1.0):
             raise ValueError('min_radius_A cannot exceed radius_A')
     elif cutoff is None or 'radius_A' in config or 'min_radius_A' in config:
         raise ValueError('dot_file requires neighbor_cutoff_A and takes its size from the input geometry')
-    return _Dot(name, weight, source_kind, source_key(config[source_kind], master_directory), radii, minimum,
-                cutoff, min_coordination, checked_length(config.get('surface_depth_A', 1), 'surface_depth_A',
-                                                         allow_zero=True),
-                checked_length(config.get('vacuum_A', 20), 'vacuum_A'), charge, mult, decorate,
-                _vacancy_requests(config.get('vacancies', [])), placements, counts, sampling,
-                checked_length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True),
-                positive_integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS),
-                                 'max_placement_attempts'),
-                positive_integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
-                                 'max_arrangement_attempts'),
-                reserved, atom_budget)
+    return _Dot(
+        name=name, weight=weight, source_kind=source_kind,
+        source=source_key(config[source_kind], master_directory), radii=radii, minimum=minimum, cutoff=cutoff,
+        min_coordination=min_coordination,
+        depth=checked_length(config.get('surface_depth_A', 1), 'surface_depth_A', allow_zero=True),
+        vacuum=checked_length(config.get('vacuum_A', 20), 'vacuum_A'), charge=charge, mult=mult, decorate=decorate,
+        vacancies=defect_requests(config.get('vacancies', []), 'vacancy', regions=_REGIONS),
+        placements=placements, counts=counts, sampling=sampling,
+        gap=checked_length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True),
+        vdw=vdw_clearance(config.get('vdw_clearance')),
+        tries=positive_integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS),
+                               'max_placement_attempts'),
+        arrangements=positive_integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
+                                      'max_arrangement_attempts'),
+        reserved=reserved, atom_budget=atom_budget)
 
 
 def _dot_pool(config, master_directory):
@@ -418,49 +381,22 @@ def _decorate(core, normals, cutoff, dot, composition, rng, *, eligible_sites=No
             raise ValueError(f'No {list(placement.site_types)} binding sites found for {placement.geometry.source}')
         sites[index] = mesh, named
 
-    for _ in range(dot.arrangements):
-        combined, records, used = core.copy(), [], set()
-        for index in rng.permutation(composition):
-            placement = dot.placements[index]
-            mesh, named = sites[index]
-            available = None if named is None else [site for site in named if site[:2] not in used]
-            if available == []:
-                break
-            existing = combined[len(core):]
-            for _ in range(dot.tries):
-                kind, members, point, normal = (mesh.random(rng) if available is None
-                                                else available[rng.integers(len(available))])
-                start = len(combined)
-                ligand, record = sample_adsorbate(core, placement, kind, point, rng, start, normal)
-                if (adsorbates_clash(ligand, core, placement.gap, pbc=False)
-                        or adsorbates_clash(ligand, existing, dot.gap, pbc=False)):
-                    continue
-                combined += ligand
-                record.update(atom_indices=list(range(start, len(combined))), site_atom_indices=list(members),
-                              outward_normal=normal.tolist())
-                records.append(record)
-                if available is not None:
-                    used.add((kind, members))
-                break
-            else:
-                break
-        if len(records) == len(composition):
-            return combined, records
+    failures = Counter()
+    placed = place_ligands(core, dot.placements, sites, composition, rng, gap=dot.gap, tries=dot.tries,
+                           arrangements=dot.arrangements, vdw=dot.vdw, failures=failures)
+    if placed is not None:
+        return placed
     counts = Counter(dot.placements[index].geometry.source for index in composition)
     detail = f' ({len(composition)} ligands on {eligible_sites} eligible sites)' if eligible_sites is not None else ''
     raise ValueError(f'Could not place the requested quantum dot ligands {dict(counts)}{detail}; '
-                     'lower coverage or increase the dot size')
-
-
-def _check_multiplicity(atoms, charge, mult):
-    electrons = int(atoms.numbers.sum()) - charge
-    if mult is not None and (electrons < mult - 1 or (electrons - (mult - 1)) % 2):
-        raise ValueError(f'mult {mult} is impossible for {electrons} electrons; quantum dot charge {charge}')
+                     'lower coverage, narrow the tilts with max_tilt_deg, or increase the dot size'
+                     + (f', or lower vdw_clearance ({dot.vdw:g})' if dot.vdw is not None else '')
+                     + failing_anchor(dot.placements, failures))
 
 
 def _rng(seed, moleculeid, operation):
-    key = sha256(f'{seed}|{moleculeid}|{operation}'.encode()).digest()[:16]
-    return np.random.default_rng(int.from_bytes(key, 'big'))
+    """The random stream of one operation (material, radius, vacancies or ligands) for one builder ID."""
+    return seeded_rng(seed, f'{moleculeid}|{operation}')
 
 
 def _draw(options, rng, weights=None):
@@ -471,21 +407,24 @@ def _draw(options, rng, weights=None):
     return options[int(rng.choice(len(options), p=weights))]
 
 
-def build_quantum_dot(moleculeid, builder_config, master_directory=None):
-    """Return one isolated quantum dot, with optional vacancies and ligands."""
-    if not isinstance(moleculeid, str) or not moleculeid:
-        raise ValueError('Quantum dot requires a nonempty moleculeid')
-    seed = builder_config.get('seed', 0)
-    if type(seed) is not int:
-        raise ValueError('Quantum dot seed and charge must be integers')
-    pool = _dot_pool(builder_config, master_directory)
-    # Cut every parent now, so an impossible material or radius stops the run at its first build.
+def _checked_pool(config, master_directory):
+    """The prepared dots, with every parent cut, so an impossible material or radius fails before any draw."""
+    pool = _dot_pool(config, master_directory)
     for candidate in pool:
         for radius in candidate.radii or (None,):
             try:
                 _parent(candidate, radius)
             except ValueError as exc:
                 raise ValueError(f'material {candidate.name!r}: {exc}' if candidate.name else str(exc)) from exc
+    return pool
+
+
+def build_quantum_dot(moleculeid, builder_config, master_directory=None):
+    """Return one isolated quantum dot, with optional vacancies and ligands."""
+    if not isinstance(moleculeid, str) or not moleculeid:
+        raise ValueError('Quantum dot requires a nonempty moleculeid')
+    seed = builder_seed(builder_config)
+    pool = _checked_pool(builder_config, master_directory)
     dot = _draw(pool, _rng(seed, moleculeid, 'material'), [candidate.weight for candidate in pool])
     radius = _draw(dot.radii, _rng(seed, moleculeid, 'radius')) if dot.radii else None
     parent, cutoff, report = _parent(dot, radius)
@@ -518,13 +457,15 @@ def build_quantum_dot(moleculeid, builder_config, master_directory=None):
     else:
         composition = draw_composition(dot.placements, dot.counts, dot.sampling, rng)
     atoms, records = _decorate(core, normals[keep], cutoff, dot, composition, rng, eligible_sites=eligible_sites)
-    _check_multiplicity(atoms, dot.charge, dot.mult)
+    check_multiplicity(atoms, dot.charge, dot.mult)
     shift = dot.vacuum / 2 - atoms.positions.min(axis=0)
     atoms.set_cell(np.ptp(atoms.positions, axis=0) + dot.vacuum)
     atoms.translate(shift)
     for record in records:
         record['site'] = (np.asarray(record['site']) + shift).tolist()
     report['adsorbates'] = records
+    if dot.decorate and dot.placements:
+        report['vdw_clearance'] = dot.vdw or 0.0
     molecule = MoleculesObject(atoms, moleculeid)
     molecule.update_metadata(dict(quantum_dot_builder=report, charge=dot.charge, vacuum_axes=['a', 'b', 'c']))
     if dot.mult is not None:
@@ -532,7 +473,12 @@ def build_quantum_dot(moleculeid, builder_config, master_directory=None):
     return molecule
 
 
-@alf_task('builder')
+def validate_quantum_dot_config(config, master_config=None):
+    """Check ``quantum_dot_builder_task``'s settings at startup, so a dot that can't be built fails before the run."""
+    _checked_pool(config, (master_config or {}).get('master_directory'))
+
+
+@alf_task('builder', validate_config=validate_quantum_dot_config)
 def quantum_dot_builder_task(moleculeid, builder_config, master_directory=None):
     """Build an isolated quantum dot through ALF's standard builder interface."""
     return build_quantum_dot(moleculeid, builder_config, master_directory)

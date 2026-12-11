@@ -4,7 +4,20 @@
 An adsorbate entry names its geometry (``load_adsorbate`` reads a file or embeds a SMILES string), its anchor atoms
 and where it may bind. ``prepare_adsorbates`` validates the entries and the composition settings,
 ``draw_composition`` picks the molecules for one structure, and ``sample_adsorbate`` orients one molecule over a
-site and lifts it along the surface normal until it clears the substrate.
+site and lifts it along the surface normal until it clears the substrate. ``place_ligands`` arranges a whole
+composition over curved substrates, the quantum dot and the nanotube.
+
+Placement keeps atoms of different molecules at least their summed covalent radii plus a gap apart. That bound
+lets nonbonded hydrogens come within a bond length of each other, so placement also keeps ``vdw_clearance``, a
+fraction of the pair's summed van der Waals radii (0.5 unless a config sets it; 0 turns it off) that every pair
+except a ligand's anchor and the substrate must clear. A placement that breaks it is drawn again rather than lifted
+further, so anchor bonds keep their length.
+
+Retries would favor the anchors and orientations that clear most easily, so a ligand keeps the anchor of its first
+attempt through its retries, and its tilt from the site normal is drawn from weighted bins (``tilt_bins``): by
+default half near upright and half over the hemisphere, since an anchor whose own hydrogens or chain face the
+substrate when upright rarely clears the van der Waals floor. A single ``max_tilt_deg`` is one bin and draws as it
+always has.
 """
 
 import hashlib
@@ -16,7 +29,8 @@ from pathlib import Path
 
 import numpy as np
 from ase import Atoms
-from ase.data import atomic_numbers, covalent_radii
+from ase.data import atomic_numbers, chemical_symbols, covalent_radii
+from ase.data.vdw_alvarez import vdw_radii as _ALVAREZ_RADII
 from ase.geometry import find_mic
 from ase.io import read
 from scipy.sparse import csr_matrix
@@ -255,12 +269,49 @@ SITE_TYPES = ('ontop', 'bridge', 'hollow')
 LENGTH_TOLERANCE = 1e-8
 DEFAULT_PLACEMENT_ATTEMPTS = 24
 DEFAULT_ARRANGEMENT_ATTEMPTS = 8
+# On a dot or a tube, a ligand binds atop one exposed atom unless its entry asks for other sites.
+LIGAND_DEFAULTS = {'mode': 'binding_sites', 'site_types': ['ontop']}
 
 def checked_length(value, name, *, allow_zero=False):
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or not np.isfinite(value) or value < 0 or (value == 0 and not allow_zero)):
         raise ValueError(f'{name} must be a finite {"nonnegative" if allow_zero else "positive"} number')
     return float(value)
+
+#: The ``vdw_clearance`` of a config that doesn't set it: the fraction of their summed van der Waals radii that atoms
+#: on different molecules keep apart.
+DEFAULT_VDW_CLEARANCE = 0.5
+
+def vdw_clearance(value, name='vdw_clearance'):
+    """The validated fraction of summed van der Waals radii that nonbonded atom pairs clear: the default when unset,
+    or None for 0, which keeps the covalent clearances alone."""
+    if value is None:
+        return DEFAULT_VDW_CLEARANCE
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or not 0 <= value <= 1:
+        raise ValueError(f'{name} must be a number from 0 to 1, where 0 keeps only the covalent clearances, '
+                         f'not {value!r}')
+    return float(value) or None
+
+#: The largest tabulated van der Waals radius, in Å: how far a ``vdw_clearance`` check can reach.
+MAX_VDW_RADIUS = float(np.nanmax(_ALVAREZ_RADII))
+
+def _vdw_radii(numbers):
+    """Alvarez's van der Waals radii (Dalton Trans. 2013, as ASE tabulates them) of ``numbers``, in Å."""
+    radii = _ALVAREZ_RADII[numbers]
+    if not np.isfinite(radii).all():
+        missing = sorted({chemical_symbols[number] for number in np.asarray(numbers)[~np.isfinite(radii)]})
+        raise ValueError(f'vdw_clearance needs van der Waals radii, which ASE does not tabulate for {missing}; '
+                         'set vdw_clearance to 0 for structures with these elements')
+    return radii
+
+def pair_clearance(first, second, gap, vdw=None):
+    """How far apart, in Å, atoms of atomic numbers ``first`` and ``second`` (broadcast together) on different
+    molecules keep: their summed covalent radii plus ``gap``, and at least ``vdw`` times their summed van der Waals
+    radii when ``vdw`` is set."""
+    clearance = covalent_radii[first] + covalent_radii[second] + gap
+    if vdw is not None:
+        clearance = np.maximum(clearance, vdw * (_vdw_radii(first) + _vdw_radii(second)))
+    return clearance
 
 def positive_integer(value, name):
     if type(value) is not int or value < 1:
@@ -273,7 +324,7 @@ class Placement:
     anchors: tuple
     mode: str
     site_types: tuple
-    max_tilt: float
+    tilt_bins: tuple
     gap: float
     surface_elements: tuple
     lateral_offset: float
@@ -291,6 +342,38 @@ class SiteFractionSampling:
     fraction: float | tuple[float, float]
     mode: str
 
+
+#: The tilt bins of an adsorbate entry that sets neither ``tilt_bins`` nor ``max_tilt_deg``, as (max_tilt_deg, weight)
+#: pairs: half the draws within 15 degrees of the site normal, half anywhere over the upper hemisphere.
+DEFAULT_TILT_BINS = ((15.0, 1.0), (90.0, 1.0))
+
+def _tilt(value, name):
+    tilt = checked_length(value, name, allow_zero=True)
+    if tilt > 90:
+        raise ValueError(f'{name} must not exceed 90 degrees, not {value!r}')
+    return tilt
+
+def tilt_bins(entry):
+    """An adsorbate entry's validated tilt bins, as (max_tilt_deg, weight) pairs. ``max_tilt_deg`` alone is one
+    bin, and an entry with neither ``max_tilt_deg`` nor ``tilt_bins`` takes :data:`DEFAULT_TILT_BINS`."""
+    if 'tilt_bins' not in entry:
+        if 'max_tilt_deg' not in entry:
+            return DEFAULT_TILT_BINS
+        return ((_tilt(entry['max_tilt_deg'], 'max_tilt_deg'), 1.0),)
+    if 'max_tilt_deg' in entry:
+        raise ValueError('An adsorbate entry sets max_tilt_deg or tilt_bins, not both; max_tilt_deg is one bin.')
+    bins = entry['tilt_bins']
+    if not isinstance(bins, list) or not bins:
+        raise ValueError(f'tilt_bins must be a nonempty list of {{"max_tilt_deg": ..., "weight": ...}} objects, '
+                         f'not {bins!r}')
+    parsed = []
+    for index, item in enumerate(bins):
+        if not isinstance(item, dict) or 'max_tilt_deg' not in item or set(item) - {'max_tilt_deg', 'weight'}:
+            raise ValueError(f'tilt_bins[{index}] must be an object with max_tilt_deg and an optional weight, '
+                             f'not {item!r}')
+        parsed.append((_tilt(item['max_tilt_deg'], f'tilt_bins[{index}].max_tilt_deg'),
+                       checked_length(item.get('weight', 1), f'tilt_bins[{index}].weight')))
+    return tuple(parsed)
 
 def prepare_placement(entry, master_directory, seed):
     geometry = load_adsorbate(entry, master_directory, seed)
@@ -318,9 +401,7 @@ def prepare_placement(entry, master_directory, seed):
     kinds = tuple(entry.get('site_types', SITE_TYPES))
     if mode == 'binding_sites' and (not kinds or any(kind not in SITE_TYPES for kind in kinds)):
         raise ValueError('site_types must select from ontop, bridge, and hollow')
-    max_tilt = checked_length(entry.get('max_tilt_deg', 15), 'max_tilt_deg', allow_zero=True)
-    if max_tilt > 90:
-        raise ValueError('max_tilt_deg must not exceed 90 degrees')
+    bins = tilt_bins(entry)
     gap = checked_length(entry.get('gap_A', 0.1), 'gap_A', allow_zero=True)
     elements = entry.get('surface_elements', [])
     if (not isinstance(elements, (list, tuple))
@@ -329,7 +410,7 @@ def prepare_placement(entry, master_directory, seed):
         raise ValueError(f'{label}: surface_elements must be a list of chemical element symbols')
     lateral_offset = checked_length(entry.get('max_lateral_offset_A', 0), 'max_lateral_offset_A', allow_zero=True)
     additional_height = checked_length(entry.get('max_additional_height_A', 0), 'max_additional_height_A', allow_zero=True)
-    return Placement(geometry, tuple(anchors), mode, kinds, max_tilt, gap, tuple(elements),
+    return Placement(geometry, tuple(anchors), mode, kinds, bins, gap, tuple(elements),
                       lateral_offset, additional_height)
 
 def composition_settings(entries, sampling):
@@ -441,9 +522,13 @@ def draw_site_composition(adsorbates, sampling, eligible_sites, substrate_atoms,
 def charge_metadata(sources):
     return dict(net=0, assumed=not sources, sources=list(sources))
 
-def oriented_adsorbate(geometry, anchor, max_tilt, rng):
+def oriented_adsorbate(geometry, anchor, bins, rng):
+    """``geometry`` with ``anchor`` at the origin and its anchor-to-centroid axis along z, spun about z and tilted
+    from it uniformly over the directions within one bin's max_tilt_deg; the bin is drawn by weight when there are
+    several. Returns the adsorbate and its tilt in degrees."""
     adsorbate = geometry.copy()
     adsorbate.translate(-adsorbate.positions[anchor].copy())
+    tilt = 0.0
     if len(adsorbate) > 1:
         vector = adsorbate.positions.mean(axis=0)
         if np.linalg.norm(vector) < 1e-8:
@@ -452,10 +537,16 @@ def oriented_adsorbate(geometry, anchor, max_tilt, rng):
             raise ValueError('Adsorbate atoms coincide at the binding anchor')
         adsorbate.rotate(vector, 'z')
         adsorbate.rotate(rng.uniform(0, 360), 'z')
-        tilt = np.degrees(np.arccos(rng.uniform(np.cos(np.radians(max_tilt)), 1)))
+        # One bin draws nothing here, so a single max_tilt_deg keeps the random stream it always had.
+        max_tilt = bins[0][0] if len(bins) == 1 else bins[_draw_bin(bins, rng)][0]
+        tilt = float(np.degrees(np.arccos(rng.uniform(np.cos(np.radians(max_tilt)), 1))))
         azimuth = rng.uniform(0, 2 * np.pi)
         adsorbate.rotate(tilt, (np.cos(azimuth), np.sin(azimuth), 0))
-    return adsorbate
+    return adsorbate, tilt
+
+def _draw_bin(bins, rng):
+    weights = np.array([weight for _, weight in bins])
+    return int(rng.choice(len(bins), p=weights / weights.sum()))
 
 def place_adsorbate(slab, adsorbate, site, gap, normal=None):
     adsorbate.translate(site)
@@ -478,7 +569,9 @@ def place_adsorbate(slab, adsorbate, site, gap, normal=None):
     adsorbate.set_tags(np.full(len(adsorbate), 2))
     return adsorbate
 
-def sample_adsorbate(slab, entry, kind, site, rng, atom_start, normal=None):
+def sample_adsorbate(slab, entry, kind, site, rng, atom_start, normal=None, anchor=None):
+    """One placement of ``entry`` at ``site``: its anchor (drawn from the eligible ones unless given), orientation,
+    lift and metadata. A caller retrying one ligand passes the anchor of its first attempt, so the ligand keeps it."""
     geometry = entry.geometry
     location = site.copy()
     offset = height = None
@@ -491,8 +584,9 @@ def sample_adsorbate(slab, entry, kind, site, rng, atom_start, normal=None):
             tangent = np.cross(np.eye(3)[np.argmin(np.abs(normal))], normal)
             tangent /= np.linalg.norm(tangent)
             location += offset[0] * tangent + offset[1] * np.cross(normal, tangent)
-    anchor = int(rng.choice(entry.anchors))
-    adsorbate = oriented_adsorbate(geometry.atoms, anchor, entry.max_tilt, rng)
+    if anchor is None:
+        anchor = int(rng.choice(entry.anchors))
+    adsorbate, tilt = oriented_adsorbate(geometry.atoms, anchor, entry.tilt_bins, rng)
     if normal is not None:
         adsorbate.rotate('z', normal)
     place_adsorbate(slab, adsorbate, location, entry.gap, normal)
@@ -505,7 +599,7 @@ def sample_adsorbate(slab, entry, kind, site, rng, atom_start, normal=None):
     metadata = {f'adsorbate_{geometry.source_kind}': geometry.source,
                 'adsorbate_charge': charge_metadata(geometry.charge_sources),
                 'mode': entry.mode, 'site_type': kind, 'site': site.tolist(),
-                'anchor_index': anchor, 'anchor_atom_index': atom_start + anchor}
+                'anchor_index': anchor, 'anchor_atom_index': atom_start + anchor, 'tilt_deg': tilt}
     if geometry.force_field is not None:
         metadata['adsorbate_force_field'] = geometry.force_field
     if offset is not None:
@@ -514,7 +608,13 @@ def sample_adsorbate(slab, entry, kind, site, rng, atom_start, normal=None):
         metadata['additional_height_A'] = float(height)
     return adsorbate, metadata
 
-def adsorbates_clash(adsorbate, placed, gap, pbc=_IN_PLANE):
+def adsorbates_clash(adsorbate, placed, gap, pbc=_IN_PLANE, *, vdw=None, bonded=()):
+    """Whether an atom of ``adsorbate`` comes too close to one of ``placed``.
+
+    Pairs keep their summed covalent radii plus ``gap`` apart and, when ``vdw`` is set, that fraction of their
+    summed van der Waals radii as well. Adsorbate atoms listed in ``bonded`` (an anchor, against the substrate it
+    binds) keep only the covalent clearance.
+    """
     if not len(placed):
         return False
     vectors = adsorbate.positions[:, None, :] - placed.positions
@@ -522,5 +622,96 @@ def adsorbates_clash(adsorbate, placed, gap, pbc=_IN_PLANE):
         distances = find_mic(vectors.reshape(-1, 3), placed.cell, pbc=pbc)[1].reshape(vectors.shape[:2])
     else:
         distances = np.linalg.norm(vectors, axis=-1)
-    clearance = covalent_radii[adsorbate.numbers, None] + covalent_radii[placed.numbers] + gap
+    first, second = adsorbate.numbers[:, None], placed.numbers[None, :]
+    clearance = pair_clearance(first, second, gap, vdw)
+    if vdw is not None and len(bonded):
+        rows = list(bonded)
+        clearance[rows] = pair_clearance(first, second, gap)[rows]
     return bool(np.any(distances < clearance - LENGTH_TOLERANCE))
+
+
+def _with_images(atoms, shifts):
+    """``atoms`` followed by a copy translated by each of ``shifts``."""
+    combined = atoms.copy()
+    for shift in shifts:
+        image = atoms.copy()
+        image.translate(shift)
+        combined += image
+    return combined
+
+
+def place_ligands(substrate, placements, sites, composition, rng, *, gap, tries, arrangements, period=None,
+                  vdw=None, failures=None):
+    """``substrate`` with the ``composition`` of ligands placed, and their records; None if no arrangement fits.
+
+    ``sites[index]`` is the site mesh of ``placements[index]`` and its named binding sites, or None for random
+    points. A mesh's ``random(rng)`` and each named site give ``(kind, site atoms, point, outward normal)``. Each
+    arrangement places the ligands in a random order, a named site holding one ligand, and starts again from the
+    bare substrate when a ligand finds no clear site in ``tries`` attempts.
+
+    ``period`` is the lattice vector along which the substrate repeats, if any (a periodic tube's c). Each ligand
+    then clears the substrate's and the other ligands' periodic images, and its own.
+
+    ``vdw`` is the ``vdw_clearance``, or None to keep only the covalent clearances.
+
+    A ligand keeps the anchor of its first attempt through its ``tries``, so an entry's eligible anchors appear in
+    the proportions drawn. ``failures``, a :class:`collections.Counter`, counts each (entry index, anchor) whose
+    ligand found no clear site; :func:`failing_anchor` names the most frequent one.
+    """
+    shifts = []
+    if period is not None:
+        period = np.asarray(period, dtype=float)
+        span = max((np.ptp(placements[index].geometry.atoms.positions, axis=0).max() for index in set(composition)),
+                   default=0.)
+        # Enough images to reach any atom a ligand of that span, tilted along the axis, could touch.
+        contact = 2 * covalent_radii.max() + gap
+        if vdw is not None:
+            contact = max(contact, 2 * vdw * MAX_VDW_RADIUS)
+        reach = int(np.ceil((span + contact) / np.linalg.norm(period)))
+        shifts = [k * period for k in range(-reach, reach + 1) if k]
+    neighborhood = _with_images(substrate, shifts)
+    for _ in range(arrangements):
+        combined, records, used = substrate.copy(), [], set()
+        for index in rng.permutation(composition):
+            placement = placements[index]
+            mesh, named = sites[index]
+            available = None if named is None else [site for site in named if site[:2] not in used]
+            if available == []:
+                break
+            existing = _with_images(combined[len(substrate):], shifts)
+            anchor = None
+            for _ in range(tries):
+                kind, members, point, normal = (mesh.random(rng) if available is None
+                                                else available[rng.integers(len(available))])
+                start = len(combined)
+                ligand, record = sample_adsorbate(neighborhood, placement, kind, point, rng, start, normal, anchor)
+                anchor = record['anchor_index']
+                if (adsorbates_clash(ligand, neighborhood, placement.gap, pbc=False, vdw=vdw,
+                                     bonded=(record['anchor_index'],))
+                        or adsorbates_clash(ligand, existing, gap, pbc=False, vdw=vdw)
+                        or (shifts and adsorbates_clash(ligand, _with_images(ligand, shifts)[len(ligand):], gap,
+                                                        pbc=False, vdw=vdw))):
+                    continue
+                combined += ligand
+                record.update(atom_indices=list(range(start, len(combined))), site_atom_indices=list(members),
+                              outward_normal=normal.tolist())
+                records.append(record)
+                if available is not None:
+                    used.add((kind, members))
+                break
+            else:
+                if failures is not None:
+                    failures[index, anchor] += 1
+                break
+        if len(records) == len(composition):
+            return combined, records
+    return None
+
+def failing_anchor(placements, failures):
+    """A clause for a could-not-place message naming the ligand anchor that most often found no clear site, or an
+    empty string when ``failures`` counted none."""
+    if not failures:
+        return ''
+    (index, anchor), _ = failures.most_common(1)[0]
+    geometry = placements[index].geometry
+    return f'; most often, {geometry.source} anchored at atom {anchor} ({geometry.atoms[anchor].symbol}) found no site'

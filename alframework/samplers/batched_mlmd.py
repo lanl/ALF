@@ -677,13 +677,15 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
     from alframework.tools.molecules import MOLECULE_ID
     from alframework.tools.force_screen import validated_force_cutoff
     from alframework.tools.screen_audit import RuntimeScreenAudit
-    from alframework.tools.surface_screen import anomaly_check_settings, prepare_surface_anomaly_check
+    from alframework.tools.surface_screen import (
+        DECORATING_BUILDERS, anomaly_check_settings, prepare_surface_anomaly_check,
+    )
     references = load_reference_topologies(
         sampler_config, [molecule.get_metadata().get(MOLECULE_ID) for molecule in original_molecules])
     topology = references if any(reference is not None for reference in references) else None
     surface_settings = anomaly_check_settings(sampler_config)
     check_surfaces = surface_settings is not None and any(
-        {'surface_builder', 'quantum_dot_builder'}.intersection(molecule.get_metadata())
+        set(DECORATING_BUILDERS).intersection(molecule.get_metadata())
         for molecule in original_molecules)
     if sampler_config.get('max_force_cutoff') is not None:
         validated_force_cutoff(sampler_config['max_force_cutoff'])

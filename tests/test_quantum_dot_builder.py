@@ -10,8 +10,10 @@ from ase.data import covalent_radii
 from ase.io import write
 from ase.neighborlist import neighbor_list
 
-from alframework.builders.quantum_dot_builder import build_quantum_dot
+from alframework.builders.quantum_dot_builder import build_quantum_dot, quantum_dot_builder_task
 from alframework.builders.ligand_placement import load_adsorbate
+from alframework.tools.capabilities import validate_task_config
+from tests.helpers.clearance import assert_vdw_clearance
 
 
 BULKS = Path(__file__).resolve().parents[1] / 'examples' / 'surface_training' / 'chalcogenide_bulks'
@@ -128,6 +130,36 @@ def test_ligands_clear_the_dot_and_each_other(paired):
         group = ligand['atom_indices']
         other = np.setdiff1d(np.arange(len(atoms)), group)
         assert np.all(distances[np.ix_(group, other)] + 1e-8 >= radii[group, None] + radii[other] + 0.1)
+
+
+def test_vdw_clearance_keeps_crowded_ligands_apart_from_each_other_and_the_dot_by_default():
+    pytest.importorskip('rdkit')
+    # Near upright, as one 15-degree tilt bin keeps them, these ligands crowd enough to show the contrast.
+    config = dict(bulk_file='CdSe.extxyz', radius_A=7.,
+                  adsorbates=[dict(smiles='CCCCN', anchor_elements=['N'], surface_elements=['Cd'], count=12,
+                                   max_tilt_deg=15)])
+    broken = 0
+    for index in range(4):
+        loose = build_quantum_dot(f'vdw-{index}', dict(config, vdw_clearance=0), BULKS)
+        assert report(loose)['vdw_clearance'] == 0
+        try:
+            assert_vdw_clearance(loose.get_atoms(), report(loose)['adsorbates'], 0.5)
+        except AssertionError:
+            broken += 1
+        dot = build_quantum_dot(f'vdw-{index}', config, BULKS)
+        assert_vdw_clearance(dot.get_atoms(), report(dot)['adsorbates'], 0.5)
+        assert report(dot)['vdw_clearance'] == 0.5
+        explicit = build_quantum_dot(f'vdw-{index}', dict(config, vdw_clearance=0.5), BULKS)
+        assert np.array_equal(explicit.get_atoms().positions, dot.get_atoms().positions)
+    assert broken  # At 0, the covalent clearances alone let some of these dots break it.
+
+
+def test_ligands_name_vdw_clearance_when_they_do_not_fit():
+    pytest.importorskip('rdkit')
+    config = dict(BASE, bulk_file='CdSe.extxyz', vdw_clearance=0.5, adsorbates=[dict(METHYLAMINE, count=200)])
+    config.pop('max_atoms')
+    with pytest.raises(ValueError, match=r'or lower vdw_clearance \(0\.5\)'):
+        build_quantum_dot('crowded', config, BULKS)
 
 
 def test_ligands_point_away_from_the_dot(paired):
@@ -306,6 +338,18 @@ def test_an_impossible_material_stops_every_build():
         build_quantum_dot('pool-0', pool, BULKS)
 
 
+def test_quantum_dot_builder_task_checks_its_settings_and_cuts_at_startup():
+    master = dict(master_directory=str(BULKS))
+    config = dict(BASE, bulk_file='CdSe.extxyz')
+    validate_task_config(quantum_dot_builder_task, config, master)
+    with pytest.raises(ValueError, match=r'vdw_clearance must be a number .*, not 2'):
+        validate_task_config(quantum_dot_builder_task, dict(config, vdw_clearance=2), master)
+    pool = dict(BASE, materials=[dict(id='fine', bulk_file='CdSe.extxyz'),
+                                 dict(id='tiny', bulk_file='HgTe.extxyz', max_atoms=8, weight=1e-9)])
+    with pytest.raises(ValueError, match="material 'tiny': .*no spherical cut.*atom budget"):
+        validate_task_config(quantum_dot_builder_task, pool, master)
+
+
 # --- Prepared dots -----------------------------------------------------------------------------
 
 @pytest.fixture
@@ -384,7 +428,7 @@ def copper_bulk(tmp_path):
     (dict(dot_file='dot.extxyz'), 'dot_file requires neighbor_cutoff_A'),
     (dict(dot_file='dot.extxyz', neighbor_cutoff_A=3.1, radius_A=12.), 'takes its size from the input geometry'),
     (dict(BASE, bulk_file='CdSe.extxyz', decorate='no'), 'decorate must be Boolean'),
-    (dict(BASE, bulk_file='CdSe.extxyz', charge=0.5), 'seed and charge must be integers'),
+    (dict(BASE, bulk_file='CdSe.extxyz', charge=0.5), 'charge must be an integer'),
     (dict(BASE, bulk_file='CdSe.extxyz', max_atoms=12, adsorbates=[dict(METHYLAMINE, count=2)]),
      'fewer than four parent atoms'),
 ], ids=['no-source', 'two-sources', 'inverted-radii', 'empty-radii', 'dot-file-cutoff', 'dot-file-radius',

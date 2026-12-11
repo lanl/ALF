@@ -1,7 +1,7 @@
 """Build a few structures from each builder configuration here and write them for a viewer.
 
-Run from this directory with ALF installed: ``python preview.py``. The polymer builder needs RDKit (the
-``topology`` extra); a builder whose package is missing is skipped with a note.
+Run from this directory with ALF installed: ``python preview.py``. The polymer builder and the decorated nanotube's
+SMILES ligands need RDKit (the ``topology`` extra); a file whose package is missing is skipped with a note.
 """
 import json
 
@@ -13,6 +13,7 @@ from alframework.builders.polymer_builder import build_polymer_box
 BUILDERS = {
     "nanotube_builder.json": build_nanotube,
     "nanotube_builder_finite.json": build_nanotube,
+    "nanotube_builder_decorated.json": build_nanotube,
     "polymer_builder.json": build_polymer_box,
     "polymer_cluster_builder.json": build_polymer_box,
 }

@@ -118,12 +118,15 @@ class PackedMLMDEngine:
             return torch.as_tensor(np.asarray(values), dtype=dtype, device=self.device)
 
         counts = [len(atoms) for atoms in self._atoms]
+        # Every system shares these periodic flags (checked above). Evaluators get this one row of three, whatever
+        # shape the state keeps: TorchSim 0.7 stores one row per system.
+        self._pbc = torch.as_tensor(self._atoms[0].pbc, device=self.device)
         self.state = self.state_class(
             positions=tensor(np.concatenate([atoms.get_positions() for atoms in self._atoms])),
             masses=tensor(np.concatenate([atoms.get_masses() for atoms in self._atoms])),
             # TorchSim stores lattice vectors as columns; ASE as rows.
             cell=tensor(np.stack([atoms.cell.array.T for atoms in self._atoms])),
-            pbc=torch.as_tensor(self._atoms[0].pbc, device=self.device),
+            pbc=self._pbc,
             atomic_numbers=tensor(np.concatenate([atoms.numbers for atoms in self._atoms]), torch.long),
             system_idx=torch.repeat_interleave(torch.arange(len(counts), device=self.device),
                                                torch.as_tensor(counts, device=self.device)),
@@ -215,7 +218,7 @@ class PackedMLMDEngine:
     def _evaluate(self):
         torch, state = self._torch, self.state
         energies, forces = self.evaluator.evaluate(state.atomic_numbers, state.positions,
-                                                   state.cell.transpose(-1, -2), state.pbc, self._counts)
+                                                   state.cell.transpose(-1, -2), self._pbc, self._counts)
         energies = energies.to(self.device, self.dtype)
         forces = forces.to(self.device, self.dtype)
         self._members = (energies, forces)
@@ -380,7 +383,7 @@ class PackedMLMDEngine:
                 options = {} if self._force_atom_indices is None else {
                     "force_atom_indices": [self._force_atom_indices[i] for i in self._rows]}
                 rows = batched_uncertainty_observations(
-                    self.evaluator, state.atomic_numbers, state.positions, cells, state.pbc,
+                    self.evaluator, state.atomic_numbers, state.positions, cells, self._pbc,
                     self._counts, energies, forces, **options)
             except Exception:
                 if len(self._rows) == 1:
@@ -396,7 +399,7 @@ class PackedMLMDEngine:
                 "force_atom_indices": [self._force_atom_indices[index]]}
             [result] = batched_uncertainty_observations(
                 self.evaluator, state.atomic_numbers[selection], state.positions[selection], cells[row:row + 1],
-                state.pbc, [selection.stop - selection.start], energies[:, row:row + 1], forces[:, selection],
+                self._pbc, [selection.stop - selection.start], energies[:, row:row + 1], forces[:, selection],
                 **options)
             self._observed_scores[index] = result
         return self._observed_scores[index]
@@ -428,7 +431,7 @@ class PackedMLMDEngine:
         elif score_uncertainty:
             state = self.state
             add_observed_uncertainty(prediction, self.evaluator, [
-                (state.atomic_numbers[selection], state.positions[selection], state.cell[row].T, state.pbc)
+                (state.atomic_numbers[selection], state.positions[selection], state.cell[row].T, self._pbc)
             ])
         return {"prediction": prediction, "min_distance": self._minimum_distance(index)}
 
@@ -436,7 +439,7 @@ class PackedMLMDEngine:
         """This system's minimum interatomic distance. With the batched screen, every active fully periodic
         system's is found together at its first observation after a step; a system with no pair within
         geometry.SEARCH_RADIUS, or any other system, uses ``minimum_distance`` on its Atoms."""
-        if self.batched_distance_screen and bool(self.state.pbc.all()):
+        if self.batched_distance_screen and bool(self._pbc.all()):
             if self._distances is None:
                 found = batched_minimum_distances(self.state.positions, self.state.cell.transpose(-1, -2),
                                                   self.state.system_idx, len(self._rows))

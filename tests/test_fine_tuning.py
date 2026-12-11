@@ -505,7 +505,9 @@ def test_torchsim_ensemble_evaluates_every_copy_on_the_batch():
     assert energies.shape == (2, 2) and forces.shape == (2, 5, 3)
     torch.testing.assert_close(forces[1], positions * 2)
     state = seen[0]
-    assert state.system_idx.tolist() == [0, 0, 0, 1, 1] and state.pbc.tolist() == [True, True, True]
+    assert state.system_idx.tolist() == [0, 0, 0, 1, 1]
+    # TorchSim 0.6 keeps one row of periodic flags, 0.7 one row per system.
+    assert {tuple(row) for row in state.pbc.reshape(-1, 3).tolist()} == {(True, True, True)}
     torch.testing.assert_close(state.cell[0], rows[0].T, msg="TorchSim cells are column vectors")
     assert not state.has_extras("charge"), "MACE gets no charge or spin"
 

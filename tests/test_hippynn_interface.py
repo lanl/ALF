@@ -2001,6 +2001,45 @@ def test_a_separate_external_test_set_passes(tmp_path):
     ml.validate_ground_state_training_config({"h5_test_dir": str(test)}, {"h5_dir": str(train)})
 
 
+def _labeled_shard(path, ids, offset=0.0):
+    from alframework.tools import data_shards
+    from alframework.tools.molecules import MoleculesObject
+
+    molecules = []
+    for index, frame_id in enumerate(ids):
+        atoms = WATER.copy()
+        atoms.positions += offset + 0.01 * index
+        molecule = MoleculesObject(atoms, frame_id)
+        molecule.store_results({"energy": -1.0, "forces": np.zeros((3, 3))})
+        molecule.set_converged_flag(True)
+        molecules.append(molecule)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data_shards.store_current_data(str(path), molecules, {"energy": ["energy", "system", 1.0],
+                                                          "forces": ["forces", "atomic", 1.0]})
+
+
+def test_an_external_test_set_holding_a_copy_of_a_training_shard_is_refused(tmp_path):
+    """A copy is another file, so only its frames show it holds training data."""
+    from alframework.tools.label_hdf5 import check_external_test_set
+
+    _labeled_shard(tmp_path / "h5" / "data-0000.h5", ["mol-0000-0000000001", "mol-0000-0000000002"])
+    (tmp_path / "test").mkdir()
+    shutil.copy(tmp_path / "h5" / "data-0000.h5", tmp_path / "test" / "benchmark.h5")
+    with pytest.raises(ValueError, match="holds training frames, such as mol-0000-0000000001"):
+        check_external_test_set(tmp_path / "h5", tmp_path / "test")
+    with pytest.raises(ValueError, match="holds training frames"):
+        check_external_test_set([str(tmp_path / "h5" / "data-0000.h5")], tmp_path / "test")
+
+
+def test_an_external_test_set_from_another_run_may_reuse_frame_ids(tmp_path):
+    """Runs name frames the same way, so an ID alone doesn't make a test frame a training frame."""
+    from alframework.tools.label_hdf5 import check_external_test_set
+
+    _labeled_shard(tmp_path / "h5" / "data-0000.h5", ["mol-0000-0000000001"])
+    _labeled_shard(tmp_path / "test" / "data-0000.h5", ["mol-0000-0000000001"], offset=0.5)
+    check_external_test_set(tmp_path / "h5", tmp_path / "test")
+
+
 def test_training_refuses_a_test_set_holding_its_shards_before_reading_it(tmp_path):
     """The trainer and HIPPYNN fine-tuning both read the external test set through use_separate_test_set."""
     train = _shard_directory(tmp_path / "h5", "data-0000.h5")

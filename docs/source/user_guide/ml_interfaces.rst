@@ -191,7 +191,10 @@ scheduler made visible to the worker; ALF doesn't change those masks. The task's
 ``h5_test_dir`` reaches every member, and an ``h5_test_dir`` in ``ML_config`` that differs
 from it is an error. The test set must hold data training never reads: ALF refuses, at startup and
 again before training, an ``h5_test_dir`` that is, contains or lies inside ``h5_dir``, or that holds
-a link to a training shard. ``remove_existing=True`` isn't supported for ensemble training: give
+a link to a training shard or a training frame, one with a training frame's ``_id`` and coordinates,
+as a copied shard does. Comparing frames reads every shard's ``_id`` column, so its cost grows with
+the number of frames. A structure built from a test shard and labeled again gets a new ``_id``,
+so don't list test shards among a builder's ``sources``. ``remove_existing=True`` isn't supported for ensemble training: give
 each training a new model directory.
 
 The sampler usually loads the trained ensemble with:

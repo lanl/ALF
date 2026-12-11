@@ -147,6 +147,13 @@ def coordinator_tasks():
                 target_queued_QM=2, save_h5_threshold=3)
 
 
+def shard_names(tmp_path):
+    """The label directory's files other than the label settings record the coordinator writes at startup."""
+    from alframework.tools.label_settings import RECORD
+
+    return sorted(name for name in os.listdir(tmp_path / "h5") if name != RECORD)
+
+
 def test_coordinator_restarts_after_a_crash_during_the_first_store(tmp_path, monkeypatch):
     with monkeypatch.context() as crash:
         crash_inside_store_data(crash)
@@ -154,7 +161,7 @@ def test_coordinator_restarts_after_a_crash_during_the_first_store(tmp_path, mon
             run_alf_driver(tmp_path, monkeypatch, **coordinator_tasks())
     status = json.loads((tmp_path / "status.json").read_text())
     assert status["current_h5_id"] == 0 and status["current_model_id"] == -1
-    assert os.listdir(tmp_path / "h5") == []
+    assert shard_names(tmp_path) == []
 
     run = run_alf_driver(tmp_path, monkeypatch, **coordinator_tasks())
     assert run.status["current_model_id"] >= 1
@@ -167,7 +174,7 @@ def test_coordinator_starts_with_a_partial_shard_left_by_a_crash(tmp_path, monke
     (tmp_path / "h5" / "data-0000.h5.partial").write_bytes(b"half a shard")
     run = run_alf_driver(tmp_path, monkeypatch, **coordinator_tasks())
     assert run.status["current_model_id"] >= 1
-    assert sorted(os.listdir(tmp_path / "h5"))[0] == "data-0000.h5"
+    assert shard_names(tmp_path)[0] == "data-0000.h5"
     assert not list((tmp_path / "h5").glob("*.partial"))
 
 

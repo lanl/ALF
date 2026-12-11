@@ -144,4 +144,61 @@ def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):
     tasks = restart_tasks(tmp_path, [])
     tasks["qm"].func.label_settings = lambda config: ({"stand_in_setting": 1}, set())
     run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, stop_when=lambda status: True)
-    assert recorded(tmp_path) == {"stand_in_setting": 1}
+    assert recorded(tmp_path) == {"stand_in_setting": 1,
+                                  "label_properties": {"energy": ["energy", "system", 1.0],
+                                                       "forces": ["forces", "atomic", 1.0]}}
+
+
+PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
+
+
+def schema_master(tmp_path, energy=1.0, units=None):
+    config = {**master(tmp_path), "properties_list": {**PROPERTIES, "energy": ["energy", "system", energy]}}
+    if units is not None:
+        config["label_units"] = units
+    return config
+
+
+def stand_in_labeler():
+    """A labeler task without label settings of its own, as every labeler but VASP is."""
+
+
+def test_a_run_records_its_properties_list_whatever_its_labeler(tmp_path):
+    label_settings.record_task(schema_master(tmp_path), stand_in_labeler, {})
+    assert recorded(tmp_path) == {"label_properties": PROPERTIES}
+    label_settings.check_task(schema_master(tmp_path), stand_in_labeler, {})
+
+
+def test_a_reloaded_energy_multiplier_is_refused_once_labels_are_recorded(tmp_path):
+    """An edit to a multiplier during a run would convert the labels not yet stored differently from those stored."""
+    label_settings.record_task(schema_master(tmp_path), stand_in_labeler, {})
+    with pytest.raises(ValueError, match="records label_properties = .*labels made both ways would be mixed"):
+        label_settings.check_task(schema_master(tmp_path, energy=627.5), stand_in_labeler, {})
+
+
+def test_changed_label_units_are_refused_once_recorded(tmp_path):
+    label_settings.record_task(schema_master(tmp_path, units={"energy": "eV"}), stand_in_labeler, {})
+    with pytest.raises(ValueError, match="records label_units"):
+        label_settings.check_task(schema_master(tmp_path, units={"energy": "kcal/mol"}), stand_in_labeler, {})
+
+
+def shard_with_schema(tmp_path, properties):
+    import h5py
+
+    from alframework.tools.label_hdf5 import label_schema_attributes
+
+    (tmp_path / "h5").mkdir(exist_ok=True)
+    with h5py.File(tmp_path / "h5" / "data-0000.h5", "w") as handle:
+        handle.attrs.update(label_schema_attributes(properties))
+
+
+@pytest.mark.parametrize("record", [None, OFF])
+def test_a_run_recorded_without_its_schema_is_checked_against_its_shards(tmp_path, record):
+    """Runs from before ALF recorded the schema: the shards' own attributes say how their labels were converted."""
+    shard_with_schema(tmp_path, PROPERTIES)
+    if record is not None:
+        (tmp_path / "h5" / label_settings.RECORD).write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="data-0000.h5 stores labels with properties_list"):
+        label_settings.check_task(schema_master(tmp_path, energy=627.5), stand_in_labeler, {})
+    label_settings.record_task(schema_master(tmp_path), stand_in_labeler, {})
+    assert recorded(tmp_path)["label_properties"] == PROPERTIES

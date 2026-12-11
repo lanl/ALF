@@ -317,6 +317,13 @@ itself: ``species``, ``coordinates``, ``cell``, ``_id``, ``molecule_id``, ``topo
 ``nac_pairs``, ``total_charge`` or ``spin_multiplicity``, in any letter case. ALF refuses such
 a list at startup, and the shard writer refuses it too.
 
+The list and ``label_units`` fix how stored labels were converted, so a run records them in
+``alf_label_settings.json`` beside its shards. A restart whose list or units differ from the
+record stops before writing labels, and so does one whose list differs from the one a shard
+records, for runs started before the record held it. An edit during a run that would change
+them is refused at reload, and the run keeps its previous configuration. To store labels
+another way, start a separate label directory.
+
 * **Ground-state labelers,** such as ORCA, Q-Chem, VASP through ASE, the teacher, and
   ``pyseqm_task``, use ``energy`` and ``forces``, and ground-state trainers and fine-tuning read
   those dataset names.

@@ -32,7 +32,6 @@ from alframework.tools.parsl_tasks import ParslTaskQueue, release_allocations_at
 from alframework.tools.serialization import use_data_serializer
 from alframework.tools.files import hold_lock
 from alframework.tools import label_settings, memory_sampler, provenance
-from alframework.tools.capabilities import task_label_settings
 from alframework.tools.memory import coordinator_huge_pages
 from alframework.tools.progress_plots import ProgressPlots
 from alframework.tools.h5_parallel import read_shard
@@ -121,7 +120,7 @@ retraining = startup.retraining
 builder_task, sampler_task, qm_task, ml_task = startup.builder, startup.sampler, startup.qm, startup.ml
 sampling, labeling = startup.sampling, startup.labeling
 if not debug:  # Record what this run's labels mean beside them, as the labels themselves are.
-    label_settings.record(master_config, *task_label_settings(qm_task, QM_config))
+    label_settings.record_task(master_config, qm_task, QM_config)
 sampling.start_frame_spool()
 sampler_task_queue, QM_task_queue = sampling.queue, labeling.queue
 frame_retirement = sampling.frame_retirement

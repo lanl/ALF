@@ -119,6 +119,8 @@ install the Python packages that ALF can pull in directly:
        environment; see :doc:`../user_guide/teacher_student`. On Python 3.14, install ``teacher-uma``
        with ``--no-binary lmdb``: ``fairchem-core`` pins an ``lmdb`` release whose only Python 3.14
        package lacks its compiled extension, and the source build includes it.
+       ``teacher-uma`` keeps ``torch-sim-atomistic`` below 0.7, because ``fairchem-core`` 2.26 doesn't run
+       with TorchSim 0.7.
 
 For example:
 

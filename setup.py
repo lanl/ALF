@@ -55,7 +55,8 @@ alchemi_requirements = ["nvalchemi-toolkit==0.3.0"]
 # Foundation-model teachers label through TorchSim. Install one teacher package per environment,
 # since mace-torch and fairchem-core have needed different e3nn versions.
 mace_teacher_requirements = ["torch-sim-atomistic>=0.6.2", "mace-torch"]
-uma_teacher_requirements = ["torch-sim-atomistic>=0.6.2", "fairchem-core"]
+# fairchem-core 2.26 reads TorchSim 0.6's single row of periodic flags; TorchSim 0.7 keeps one per system.
+uma_teacher_requirements = ["torch-sim-atomistic>=0.6.2,<0.7", "fairchem-core"]
 
 # DFT labels with pyscf_task on the CPU, and the GPU stack for backend "gpu" and gpu4pyscf_excited_state_task.
 # The GPU builds are for CUDA 12; install the gpu4pyscf and cupy builds matching the QM workers' CUDA if it differs.

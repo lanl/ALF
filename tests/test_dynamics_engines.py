@@ -1426,6 +1426,49 @@ def test_lammps_runs_one_trajectory_across_mpi_ranks(trained_periodic_ensemble, 
     assert "MPI processor grid" in log and "1 by 1 by 1 MPI" not in log  # LAMMPS split the box between ranks.
 
 
+
+@pytest.fixture(scope="module")
+def trained_two_layer_ensemble(tmp_path_factory):
+    """HIPPYNN members with two interaction layers, whose ghost atoms need their own neighbors without KOKKOS."""
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_cpu_ensemble
+
+    directory = tmp_path_factory.mktemp("trained-two-layer") / "ensemble"
+    train_cpu_ensemble(directory, interaction_layers=2)
+    return directory
+
+
+@pytest.mark.slow
+def test_lammps_splits_a_finite_molecule_across_mpi_ranks(trained_two_layer_ensemble, monkeypatch, tmp_path):
+    """Ranks give a finite molecule ghost atoms too: four ranks follow the same trajectory as one process with members
+    of two interaction layers, whose ghosts need their own neighbors without KOKKOS."""
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    if DEVICE != "cpu":
+        pytest.skip("Plain ML-IAP ghost neighbors run on the CPU.")
+    launcher = require_lammps_mpi()
+    atoms = _water_lattice((2, 2, 4))
+    atoms.pbc = False
+    atoms.cell = np.zeros((3, 3))
+    trajectories = {}
+    for ranks in (None, 4):
+        if ranks is None:
+            monkeypatch.delenv("PARSL_MPI_PREFIX", raising=False)
+        else:
+            monkeypatch.setenv("PARSL_MPI_PREFIX", f"{launcher} -n {ranks}")
+        models = LammpsEngine.load_models(trained_two_layer_ensemble, "cpu", {"driver": {"threads": 1}})
+        engine = LammpsEngine([atoms.copy()], models, 0.5, [0.0], [np.random.RandomState(0)], device="cpu",
+                              friction=0)
+        engine.attach_directory(0, tmp_path / f"ranks-{ranks}")
+        try:
+            assert not engine.step([0], 5)
+            trajectories[ranks] = engine.atoms(0).get_positions()
+        finally:
+            engine.close()
+    np.testing.assert_allclose(trajectories[4], trajectories[None], atol=1e-6)
+    log = (tmp_path / "ranks-4" / "log.lammps").read_text()
+    assert "1 by 1 by 1 MPI" not in log  # LAMMPS split the molecule between ranks.
+
 def _triclinic_waters():
     """Waters in an oblique periodic cell, one O-H pair across a tilted boundary, and the first water fixed."""
     cell = np.array([[7.0, 0.0, 0.0], [-3.1, 6.6, 0.0], [1.2, 0.9, 7.4]])

@@ -349,11 +349,12 @@ KOKKOS, GPUs And Multi-Layer Models
 -----------------------------------
 
 A model with several message-passing layers needs the features of ghost atoms, the periodic images and
-neighboring atoms that LAMMPS keeps around each process's atoms.
+neighboring atoms that LAMMPS keeps around each process's atoms. LAMMPS has them in periodic cells, and whenever
+MPI ranks split the box, also for a finite molecule.
 
 * With KOKKOS, on the GPU or the CPU, LAMMPS exchanges those features between layers.
-* Without KOKKOS, in periodic cells, LAMMPS finds neighbors of ghost atoms through every interaction layer, so that
-  the model computes the ghost features itself. This needs members that report how far that reaches (HIPPYNN's
+* Without KOKKOS, LAMMPS finds neighbors of ghost atoms through every interaction layer, so that the model computes
+  the ghost features itself. This needs members that report how far that reaches (HIPPYNN's
   do). The forces of pairs between ghost atoms count too: LAMMPS releases from late 2023 apply them, while
   22Jul2025 update 5 and later, and 30Sep2026, skip them, so ALF checks which at the first force evaluation and
   applies them only if LAMMPS didn't.

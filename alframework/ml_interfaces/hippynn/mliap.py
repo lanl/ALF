@@ -58,9 +58,6 @@ def hippynn_mliap_member(member_directory, device='cpu', outputs=()):
         if 'atom_properties' not in accepted:
             raise ImportError('Per-atom outputs need a HIPPYNN whose MLIAPInterface takes atom_properties.')
         options['atom_properties'] = {output: node_from_name(model, output) for output in outputs}
-    if 'communicate_features' in accepted:
-        # Interaction features of ghost atoms can only be exchanged through LAMMPS's KOKKOS coupling.
-        options['communicate_features'] = str(device) != 'cpu'
     species = model_species(target)
     unified = MLIAPInterface(target, [chemical_symbols[number] for number in species],
                              model_device=torch.device(device), **options)

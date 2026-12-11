@@ -270,12 +270,14 @@ class Worker:
         missing = sorted(set(atoms.get_chemical_symbols()) - set(unified.element_types))
         if missing:
             raise ValueError(f'The ML-IAP members have no species {missing}; they have {unified.element_types}.')
-        # On KOKKOS, LAMMPS exchanges the members' interaction features of periodic ghosts. Without it, LAMMPS
-        # builds neighbors for ghost atoms deep enough for every interaction layer, if the members say how deep.
-        ghost_neighbors = periodic and not kokkos
+        # LAMMPS has ghost atoms in periodic cells, and wherever MPI ranks split the box. On KOKKOS, LAMMPS
+        # exchanges the members' interaction features of ghosts. Without it, LAMMPS builds neighbors for ghost
+        # atoms deep enough for every interaction layer, if the members say how deep.
+        ranks = 1 if self.comm is None else self.comm.Get_size()
+        ghost_neighbors = (periodic or ranks > 1) and not kokkos
         if ghost_neighbors and unified.ghost_neighbor_cutoff is None:
-            raise ValueError('These ML-IAP members need KOKKOS in periodic cells (lammps.kokkos: true): they don\'t '
-                             'report a ghost_neighbor_cutoff.')
+            raise ValueError('These ML-IAP members need KOKKOS (lammps.kokkos: true) in periodic cells or on several '
+                             'MPI ranks: they don\'t report a ghost_neighbor_cutoff.')
 
         self.atoms = atoms
         # LAMMPS's log, including errors from lammps.commands, goes to the trajectory's own directory.

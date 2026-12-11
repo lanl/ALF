@@ -3,7 +3,7 @@
 from pathlib import Path
 
 
-def train_cpu_ensemble(directory, members=2, *, periodic=False):
+def train_cpu_ensemble(directory, members=2, *, periodic=False, interaction_layers=1):
     import h5py
     import numpy as np
     import torch
@@ -50,7 +50,7 @@ def train_cpu_ensemble(directory, members=2, *, periodic=False):
                 dist_soft_min=0.5,
                 dist_soft_max=3.0,
                 dist_hard_max=3.5,
-                n_interaction_layers=1,
+                n_interaction_layers=interaction_layers,
                 n_atom_layers=1,
                 sensitivity_type="inverse",
                 resnet=True,

@@ -10,6 +10,7 @@ from ase import Atoms
 
 from alframework.tools.batching import (
     BatchBuffer,
+    BatchedTaskQueue,
     TaskWidths,
     batching_settings,
     default_batch_key,
@@ -179,7 +180,11 @@ def test_finite_bootstrap_ids_never_wrap():
 def test_an_ordinary_bootstrap_collects_builders_once_all_have_finished():
     from alframework.tools.bootstrap import harvest_bootstrap_builders
 
+    from alframework.tools.parsl_tasks import ParslTaskQueue
+
     class Queue:
+        every_task_finished = ParslTaskQueue.every_task_finished
+
         def __init__(self, total, done, failed=0):
             self.total, self.done, self.failed = total, done, failed
 
@@ -201,3 +206,23 @@ def test_an_ordinary_bootstrap_collects_builders_once_all_have_finished():
     assert harvest_bootstrap_builders(Queue(4, 1), minimum_QM=8, finite=True)
     assert harvest_bootstrap_builders(Queue(4, 0, failed=1), minimum_QM=8)
     assert not harvest_bootstrap_builders(Queue(0, 0), minimum_QM=8)
+
+
+def test_a_buffer_releases_the_partial_batches_a_flush_function_accepts():
+    buffer = BatchBuffer(4, partial_policy="full_only", key_function=lambda molecule: molecule.get_moleculeid()[0])
+    for name in ("a1", "a2", "b1"):
+        buffer.add(MoleculesObject(Atoms("H"), name))
+    assert buffer.pop_ready(flush=lambda key: key == "b") and len(buffer) == 2
+    assert buffer.pop_ready() == []
+
+
+def test_every_task_finished_leaves_out_structures_waiting_in_a_partial_batch():
+    """The sampler harvest needs every submitted task finished, not every structure, which a waiting partial batch
+    never would be."""
+    queue = BatchedTaskQueue(BatchBuffer(4, partial_policy="full_only"))
+    queue.buffer.add(MoleculesObject(Atoms("H"), "waiting"))
+    assert not queue.every_task_finished()
+    queue.add_task(FakeTask("exec_done", result=[]), width=2)
+    assert queue.every_task_finished() and queue.get_number() == 3
+    queue.add_task(FakeTask("running", running=True, done=False), width=2)
+    assert not queue.every_task_finished()

@@ -161,8 +161,9 @@ class BatchBuffer:
 
         Args:
             now (float): Current time; defaults to ``time.time()``.
-            flush (bool): Release every waiting partial batch regardless of
-                policy or age, e.g. when no more input will arrive.
+            flush (bool or callable): Release every waiting partial batch regardless of
+                policy or age, e.g. when no more input will arrive; or, as a function of a
+                batch key, release the partial batches whose key it accepts.
         """
         current = time.time() if now is None else float(now)
         ready = []
@@ -173,7 +174,8 @@ class BatchBuffer:
                 del bucket[:self.batch_size]
             expired = (self.partial_policy == "timeout"
                        and bucket and current - bucket[0][0] >= self.max_wait_seconds)
-            if bucket and (flush or expired):
+            release = flush(key) if callable(flush) else flush
+            if bucket and (release or expired):
                 ready.append([molecule for _, molecule in bucket])
                 bucket.clear()
             if not bucket:
@@ -530,8 +532,14 @@ class BatchedSubmitter:
         else:
             self.buffer.add(molecule_object)
 
+    def only_waiting(self):
+        """Whether structures wait in partial batches while none is in a task, submitted or unharvested: then only
+        new input or a flush can submit them."""
+        return self.batched and len(self.buffer) > 0 and self.queue.get_number() == len(self.buffer)
+
     def submit_ready(self, input_dicts, flush=False):
-        """Submit every ready batch; call once per coordinator iteration."""
+        """Submit every ready batch; call once per coordinator iteration. ``flush`` is as for
+        :meth:`BatchBuffer.pop_ready`."""
         if not self.batched:
             return 0
         groups = self.buffer.pop_ready(flush=flush)

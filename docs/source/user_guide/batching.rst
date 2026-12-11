@@ -326,6 +326,13 @@ large as ``batch_size``: ``target_queued_QM`` for QM batches, ``parallel_sampler
 sampler batches. Otherwise ALF would stop building structures before a batch could
 fill, so it stops at startup instead.
 
+Even then, partial batches can wait for structures that never come. Periodic and
+non-periodic structures start separate batches, and after a new model is promoted,
+sampling moves to it, so a partial sampler batch pinned to the older model can't
+fill. ALF submits such a batch as it is: a sampler batch pinned to an older model
+at once, and any partial batch once waiting batches hold the builders back with no
+builder, sampler or labeler left running that could fill them.
+
 Checking Your Settings
 ----------------------
 

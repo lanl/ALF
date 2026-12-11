@@ -306,6 +306,15 @@ class SamplerCoordinator(BatchedSubmitter):
             molecule_object.update_metadata({"sampling_model_id": _lookup("current_model_id", input_dicts)})
         super().submit(molecule_object, input_dicts)
 
+    def submit_ready(self, input_dicts, flush=False):
+        """Submit every ready batch. A partial batch pinned to a model older than the current one is submitted
+        too: structures sampled from now on are pinned to a newer model, so it could never fill."""
+        if self.batched and not flush:
+            current = _lookup("current_model_id", input_dicts)
+            position = -2 if self._states is not None else -1
+            flush = lambda key: key[position] is not None and key[position] < current
+        return super().submit_ready(input_dicts, flush)
+
     def _group_task(self, group, input_dicts):
         # Every member of a group shares one model generation (see _model_batch_key).
         model_id = group[0].get_metadata()["sampling_model_id"]

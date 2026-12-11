@@ -141,6 +141,13 @@ class ParslTaskQueue:
         """
         return len(self.task_list)
 
+    def every_task_finished(self):
+        """Whether at least one task was submitted and every submitted task has finished, so nothing more will
+        finish before these are harvested. Structures waiting in a partial batch aren't submitted."""
+        completed = self.get_completed_number()
+        waiting = getattr(self, 'get_waiting_number', lambda: 0)()
+        return completed > 0 and completed == self.get_number() - waiting
+
     def get_queued_number(self):
         """Get the number of queued tasks.
         """

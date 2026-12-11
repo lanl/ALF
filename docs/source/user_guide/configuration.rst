@@ -133,7 +133,9 @@ How much work the loop keeps in flight, when it retrains, and when it stops.
        mask on the worker takes precedence over it. See :doc:`parsl`.
    * - ``target_queued_QM``, ``parallel_samplers``, ``minimum_QM``, ``bootstrap_set``
      - Queue-depth controls for the active-learning loop. These count structures,
-       including when tasks are batched. See :doc:`batching`.
+       including when tasks are batched. Finished sampler tasks are collected once
+       more than ``minimum_QM`` have finished, or once every running one has. See
+       :doc:`batching`.
    * - ``retraining``
      - When to retrain: ``{"after": N}`` once N new converged labels are held, or with
        ``"counts": "sampled"``, once N sampled structures are resolved, whether or not
@@ -173,7 +175,11 @@ How much work the loop keeps in flight, when it retrains, and when it stops.
      - Optional limit on structures in the QM queue plus finished labels waiting to
        be stored, converged or not. Failed calculations don't count. ALF stops
        starting builders at this limit until results are stored. By default, there
-       is no limit.
+       is no limit. Labels are stored when a retraining starts, so with the default
+       ``"counts": "labels"`` the limit must be at least ``retraining.after``, which
+       ALF checks at startup and on reload. Unconverged labels count toward the
+       limit but not toward a retraining; if enough of them hold the builders back,
+       ALF prints which settings to change.
    * - ``member_retries``
      - Optional, for the multi-node training tasks. How many more times to run a failed
        ensemble member. The default is ``1``. See :ref:`ml-multinode-training`.

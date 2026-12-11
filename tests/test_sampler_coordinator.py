@@ -543,3 +543,59 @@ def test_driver_threads_reach_every_engine_the_same_way():
         assert torch.get_num_threads() == 2
     finally:
         torch.set_num_threads(before)
+
+
+def test_a_full_only_batch_pinned_to_an_older_model_is_submitted_after_a_promotion(tmp_path):
+    """Structures sampled after a promotion are pinned to the new model, so the old model's partial batch can't fill;
+    left waiting, it would hold parallel_samplers places for good."""
+    @python_app(executors=["stale_model"])
+    def capture(molecule_objects, current_model_id):
+        return molecule_objects
+
+    config = dict(SAMPLER, driver={"strategy": "batched"},
+                  batching={"batch_size": 4, "partial_policy": "full_only", "max_wait_seconds": 1.0})
+    with loaded_parsl(tmp_path / "parsl", "stale_model"):
+        coordinator = SamplerCoordinator(capture, "test.capture", config, {"parallel_samplers": 8})
+        for name in ("a", "b"):
+            coordinator.submit(MoleculesObject(Atoms("H"), name), [{"current_model_id": 0}])
+        assert coordinator.submit_ready([{"current_model_id": 0}]) == 0
+        assert coordinator.only_waiting()
+        assert coordinator.submit_ready([{"current_model_id": 1}]) == 1
+        assert [m.get_moleculeid() for m in coordinator.queue.task_list[0].result()] == ["a", "b"]
+        assert not coordinator.only_waiting()
+
+
+def test_a_coordinator_whose_partial_batches_fill_parallel_samplers_submits_them(tmp_path, monkeypatch):
+    """A periodic and a non-periodic structure each start a batch of two, and together fill parallel_samplers 2: no
+    builder starts, so neither batch could fill."""
+    from tests.helpers.driver import restart_tasks, run_alf_driver
+
+    tasks = restart_tasks(tmp_path, [])
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        atoms = SPRING_WATER.copy()
+        if int(moleculeid[-10:]) % 2:
+            atoms.set_cell([8.0, 8.0, 8.0])
+            atoms.pbc = True
+        return MoleculesObject(atoms, moleculeid)
+
+    @python_app(executors=["alf_sampler_executor"])
+    def sampler(molecule_objects):
+        return molecule_objects
+
+    tasks.update(builder=builder, sampler=sampler)
+    run = run_alf_driver(tmp_path, monkeypatch, **tasks, bootstrap_set=2, parallel_samplers=2, target_queued_QM=2,
+                         save_h5_threshold=3, timeout=60,
+                         sampler_config={**SAMPLER, "batching": {"batch_size": 2, "partial_policy": "full_only",
+                                                      "max_wait_seconds": 1.0}})
+    assert run.status["current_model_id"] >= 1
+
+
+def test_a_coordinator_harvests_samplers_once_all_finished_below_minimum_qm(tmp_path, monkeypatch):
+    """minimum_QM above parallel_samplers: no more samplers can start while finished ones hold their places."""
+    from tests.helpers.driver import LOOP, restart_tasks
+
+    run = run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, []), **{**LOOP, "minimum_QM": 5},
+                         timeout=60)
+    assert run.status["current_model_id"] >= 1

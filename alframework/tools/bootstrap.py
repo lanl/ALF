@@ -19,11 +19,10 @@ def harvest_bootstrap_builders(queue, minimum_QM, finite=False):
     bootstrap as soon as one finishes, and whenever every task has finished: the queue doesn't take new builders
     while it is full, so waiting for more would stall.
     """
-    completed = queue.get_completed_number()
     return (queue.get_exec_done_number() > minimum_QM
             or queue.get_failed_number() > 0
-            or (finite and completed > 0)
-            or (completed > 0 and completed == queue.get_number()))
+            or (finite and queue.get_completed_number() > 0)
+            or queue.every_task_finished())
 
 
 def bootstrap_molecule_ids(start, total, width, finite=False):

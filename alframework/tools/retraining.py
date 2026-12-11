@@ -46,7 +46,7 @@ def retraining_settings(master_config, *, required=True):
             raise ValueError(MISSING)
         if isinstance(threshold, bool) or not isinstance(threshold, numbers.Real):
             raise ValueError(f'{OLDER_THRESHOLD} must be a number; received {threshold!r}.')
-        return {'after': math.floor(threshold) + 1, 'counts': 'labels'}
+        return _checked_limit(master_config, {'after': math.floor(threshold) + 1, 'counts': 'labels'})
     if threshold is not None:
         raise ValueError(f'Give {RETRAINING} or {OLDER_THRESHOLD}, not both. {RETRAINING}.after N retrains once N new '
                          f'labels are held, as {OLDER_THRESHOLD} N - 1 did.')
@@ -61,7 +61,19 @@ def retraining_settings(master_config, *, required=True):
     counts = block.get('counts', 'labels')
     if counts not in COUNTS:
         raise ValueError(f'{RETRAINING}.counts must be one of {list(COUNTS)}; received {counts!r}.')
-    return {'after': after, 'counts': counts}
+    return _checked_limit(master_config, {'after': after, 'counts': counts})
+
+
+def _checked_limit(master_config, settings):
+    """``settings``, unless ``maximum_completed_QM`` would stop the builders before a retraining counting labels
+    could start: the limit counts held labels, which are stored only when a retraining starts."""
+    limit = master_config.get('maximum_completed_QM')
+    if settings['counts'] == 'labels' and limit is not None and limit < settings['after']:
+        raise ValueError(f'maximum_completed_QM ({limit!r}) is below the {settings["after"]} new labels that start a '
+                         f'retraining ({RETRAINING}.after, or {OLDER_THRESHOLD} + 1), so builders would stop before '
+                         'a retraining could start. Raise maximum_completed_QM to at least that, or lower the '
+                         'retraining count.')
+    return settings
 
 
 def resolved(settings, *, converged, finished, sampled_without_label):

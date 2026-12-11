@@ -169,3 +169,41 @@ def test_rejections_alone_never_retrain_and_their_count_survives_a_restart(tmp_p
     run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, []), **sampled)
     assert 1 <= shard_labels(tmp_path, 1) < 4
     assert json.loads((tmp_path / "status.json").read_text())['current_model_id'] >= 1
+
+
+@pytest.mark.parametrize("master", [{"retraining": {"after": 10}, "maximum_completed_QM": 9},
+                                    {"save_h5_threshold": 9, "maximum_completed_QM": 9}])
+def test_a_completed_qm_limit_below_the_retraining_count_is_refused(master):
+    """The limit counts held labels, which are stored only when a retraining starts, so builders would stop for
+    good before one could."""
+    with pytest.raises(ValueError, match=r"maximum_completed_QM \(9\) is below the 10 new labels"):
+        retraining_settings(master)
+    retraining_settings({**master, "maximum_completed_QM": 10})
+    retraining_settings({"retraining": {"after": 10, "counts": "sampled"}, "maximum_completed_QM": 9})
+
+
+def test_the_coordinator_says_when_unconverged_labels_hold_builders_at_the_completed_qm_limit(
+        tmp_path, monkeypatch, capsys):
+    from parsl import python_app
+
+    import numpy as np
+
+    tasks = restart_tasks(tmp_path, [])
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
+        # Only the bootstrap's labels converge.
+        molecule_object.set_converged_flag(molecule_object.get_moleculeid().startswith("mol-boot"))
+        return molecule_object
+
+    tasks["qm"] = qm
+    passes = []
+
+    def stop(status):
+        passes.append(status)
+        return "Builders are waiting" in capsys.readouterr().out or len(passes) > 2000
+
+    run_alf_driver(tmp_path, monkeypatch, **tasks, **{**LOOP, "bootstrap_set": 2, "maximum_completed_QM": 4},
+                   stop_when=stop, timeout=60)
+    assert len(passes) <= 2000

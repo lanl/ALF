@@ -478,6 +478,7 @@ if status['current_model_id'] < 0:
 ##################################
 master_loop_iter = 1
 scaling_edit_reported = False
+completed_limit_reported = False
 while True:
     with loop_timer.phase('reload_config'):
         #Re-load configurations, but watch for stupid errors
@@ -517,8 +518,9 @@ while True:
 
     # Run more builders
     with loop_timer.phase('builders'):
-        if admitting and (QM_task_queue.get_queued_number() < master_config['target_queued_QM']) and \
-                (QM_task_queue.get_number() + held.successful() < master_config.get('maximum_completed_QM', 1e12)):
+        qm_room = (QM_task_queue.get_queued_number() < master_config['target_queued_QM']) and \
+            (QM_task_queue.get_number() + held.successful() < master_config.get('maximum_completed_QM', 1e12))
+        if admitting and qm_room:
             width = builder_width(builder_task, master_config)
             while sampler_task_queue.get_number() + builder_task_queue.get_number() * width \
                     < master_config['parallel_samplers']:
@@ -531,6 +533,8 @@ while True:
                                               raise_on_fail=True)
                 builder_task_queue.add_task(builder_task(**task_input))
                 status['current_molecule_id'] = status['current_molecule_id'] + width
+        # With no builder running, nothing new reaches the samplers before the next pass.
+        builders_idle = builder_task_queue.get_number() == 0
 
     # Harvest failed builders too, so they free capacity for replacement tasks.
     with loop_timer.phase('builder_harvest'):
@@ -545,12 +549,17 @@ while True:
             structure_list = result = structure = None
     with loop_timer.phase('sampler_submit'):
         if admitting:
-            sampling.submit_ready([{"sampler_config": sampler_config}, *all_configs, status])
+            # Partial batches that fill parallel_samplers while nothing runs are submitted, whatever their
+            # partial_policy: builders wait for those places, so nothing else could fill them.
+            sampling.submit_ready([{"sampler_config": sampler_config}, *all_configs, status],
+                                  flush=builders_idle and sampling.only_waiting()
+                                  and sampler_task_queue.get_number() >= master_config['parallel_samplers'])
 
     # Run more QM
     with loop_timer.phase('sampler_harvest'):
         sampling.collect_frames()
-        if admitting and sampler_task_queue.get_completed_number() > master_config['minimum_QM']:
+        if admitting and (sampler_task_queue.get_completed_number() > master_config['minimum_QM']
+                          or sampler_task_queue.every_task_finished()):
             sampler_results, failed = sampler_task_queue.get_task_results()
             status['lifetime_failed_sampler_tasks'] = status['lifetime_failed_sampler_tasks'] + failed
             lost = sampling.take_failed_structures(failed)
@@ -567,22 +576,37 @@ while True:
             sampler_results = structure = None
     with loop_timer.phase('qm_submit'):
         if admitting:
-            labeling.submit_ready([{"QM_config": QM_config}, master_config, *all_configs, status])
+            # Likewise partial QM batches that hold builders back while no builder or sampler runs.
+            labeling.submit_ready([{"QM_config": QM_config}, master_config, *all_configs, status],
+                                  flush=builders_idle and not qm_room and sampler_task_queue.get_number() == 0
+                                  and labeling.only_waiting())
     # Including during training, when labels can't go into h5_dir.
     with loop_timer.phase('hold'):
         hold_finished_labels()
 
     # Train more models
     with loop_timer.phase('store'):
-        if admitting and ML_task_queue.get_number() < 1 and ready_to_retrain(
-                retraining, converged=held.converged(), finished=held.finished(),
-                sampled_without_label=status.get(SAMPLED_WITHOUT_LABEL, 0)):
+        ready = ready_to_retrain(retraining, converged=held.converged(), finished=held.finished(),
+                                 sampled_without_label=status.get(SAMPLED_WITHOUT_LABEL, 0))
+        if admitting and ML_task_queue.get_number() < 1 and ready:
             store_held_labels()
             task_input = build_input_dict(ml_task.func,
                                           [{"ML_config": ML_config}, *all_configs, status],
                                           raise_on_fail=True)
             ML_task_queue.add_task(ml_task(**task_input))
             status['current_training_id'] = status['current_training_id'] + 1
+        # Unconverged results count toward maximum_completed_QM but not toward a retraining counting labels, so
+        # enough of them can hold the builders back with nothing left to label. Say so once; a reload can fix it.
+        idle_at_limit = (admitting and not ready and builders_idle and QM_task_queue.get_number() == 0
+                         and sampler_task_queue.get_number() == 0
+                         and held.successful() >= master_config.get('maximum_completed_QM', float('inf')))
+        if idle_at_limit and not completed_limit_reported:
+            print(f"Builders are waiting: {held.successful()} held results reach maximum_completed_QM "
+                  f"({master_config['maximum_completed_QM']}), but they don't yet start a retraining "
+                  f"(retraining.after {retraining['after']}, counting {retraining['counts']}; {held.converged()} "
+                  "converged). Raise maximum_completed_QM, or lower "
+                  "retraining.after; the run reads either at its next reload.", flush=True)
+        completed_limit_reported = idle_at_limit
 
     # Update Model
     with loop_timer.phase('ml'):

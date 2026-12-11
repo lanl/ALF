@@ -318,7 +318,8 @@ itself: ``species``, ``coordinates``, ``cell``, ``_id``, ``molecule_id``, ``topo
 a list at startup, and the shard writer refuses it too.
 
 The list and ``label_units`` fix how stored labels were converted, so a run records them in
-``alf_label_settings.json`` beside its shards. A restart whose list or units differ from the
+``alf_label_settings.json`` beside its shards, with the labeler that made them (see
+:doc:`qm_interfaces`). A restart whose list or units differ from the
 record stops before writing labels, and so does one whose list differs from the one a shard
 records, for runs started before the record held it. An edit during a run that would change
 them is refused at reload, and the run keeps its previous configuration. To store labels

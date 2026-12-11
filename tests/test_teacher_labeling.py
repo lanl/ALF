@@ -488,3 +488,62 @@ def test_teacher_is_used_from_one_thread_at_a_time(checkpoint):
         batches = list(pool.map(lambda seed: label(structures(3, seed=seed), qm_config), range(12)))
     errors = {m.get_metadata().get("labeling_error") for batch in batches for m in batch} - {None}
     assert not errors and all(m.check_convergence() for batch in batches for m in batch)
+
+
+def test_teacher_restarts_on_a_shard_in_which_no_label_converged(checkpoint, tmp_path):
+    """Such a shard records no source, which isn't a sign of labels from elsewhere."""
+    h5 = tmp_path / "h5"
+    h5.mkdir()
+    shard(h5 / "data-0000.h5", label(structures(2), config(checkpoint, energy=float("nan"))))
+    ti.validate_teacher_config(config(checkpoint), master(tmp_path, h5_dir=str(h5)))
+
+
+def run_master(tmp_path):
+    return master(tmp_path, h5_dir=str(tmp_path / "h5"), h5_path=str(tmp_path / "h5" / "data-{:04d}.h5"))
+
+
+def test_a_reloaded_teacher_with_another_checkpoint_or_task_is_refused(checkpoint, tmp_path):
+    from alframework.tools import label_settings
+
+    label_settings.record_task(run_master(tmp_path), ti.teacher_task, config(checkpoint))
+    label_settings.check_task(run_master(tmp_path), ti.teacher_batch_task, config(checkpoint))
+    other = tmp_path / "other.model"
+    other.write_bytes(b"other weights")
+    with pytest.raises(ValueError, match="records teacher"):
+        label_settings.check_task(run_master(tmp_path), ti.teacher_task, config(other))
+    retasked = config(checkpoint)
+    retasked["teacher"]["task"] = "omat"
+    with pytest.raises(ValueError, match="records teacher"):
+        label_settings.check_task(run_master(tmp_path), ti.teacher_task, retasked)
+
+
+def test_a_qm_labeler_is_refused_where_a_teacher_labeled(checkpoint, tmp_path):
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+    from alframework.tools import label_settings
+
+    label_settings.record_task(run_master(tmp_path), ti.teacher_task, config(checkpoint))
+    with pytest.raises(ValueError, match="records labeler = 'alframework.qm_interfaces.teacher_interface'"):
+        label_settings.check_task(run_master(tmp_path), ase_calculator_task, {})
+
+
+def test_a_qm_labeler_is_refused_on_teacher_shards_from_before_the_record(checkpoint, tmp_path):
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+    from alframework.tools import label_settings
+
+    (tmp_path / "h5").mkdir()
+    shard(tmp_path / "h5" / "data-0000.h5", label(structures(1), config(checkpoint)))
+    with pytest.raises(ValueError, match="holds labels from a teacher, but this run labels with "
+                                         "alframework.qm_interfaces.ase"):
+        label_settings.check_task(run_master(tmp_path), ase_calculator_task, {})
+    label_settings.record_task(run_master(tmp_path), ti.teacher_task, config(checkpoint))
+
+
+def test_a_teacher_allowed_to_mix_labels_joins_any_run_and_leaves_it_mixed(checkpoint, tmp_path):
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+    from alframework.tools import label_settings
+
+    label_settings.record_task(run_master(tmp_path), ase_calculator_task, {})
+    allowed = config(checkpoint)
+    allowed["teacher"]["allow_mixed_labels"] = True
+    label_settings.record_task(run_master(tmp_path), ti.teacher_task, allowed)
+    label_settings.check_task(run_master(tmp_path), ase_calculator_task, {})

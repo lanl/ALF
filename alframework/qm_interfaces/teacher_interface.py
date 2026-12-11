@@ -22,6 +22,7 @@ converged when they are finite. Every labeled molecule records the teacher as it
 import hashlib
 import json
 import math
+import os
 import threading
 from importlib import import_module, metadata
 from pathlib import Path
@@ -33,6 +34,8 @@ from alframework.tools.tasks import alf_task
 TEACHER_PROPERTIES = {"energy": "system", "forces": "atomic"}
 DTYPES = ("float32", "float64")
 _TEACHERS = {}
+#: Checkpoint hashes by path, size and modification time, so a reload doesn't read a large checkpoint again.
+_HASHES = {}
 # Models such as MACE keep state between calls, so a process uses its teacher from one thread at a time.
 _LOCK = threading.RLock()
 
@@ -79,9 +82,32 @@ def file_sha256(path):
     return digest.hexdigest()
 
 
+def checkpoint_sha256(path):
+    """:func:`file_sha256` of a checkpoint, read again only when its size or modification time changes."""
+    stat = os.stat(path)
+    key = (str(Path(path).resolve()), stat.st_size, stat.st_mtime_ns)
+    if key not in _HASHES:
+        _HASHES[key] = file_sha256(path)
+    return _HASHES[key]
+
+
 def _identity(source):
     """What must match for two labels to come from the same teacher."""
     return (source.get("checkpoint_sha256"), source.get("task"), source.get("loader"))
+
+
+def teacher_label_settings(QM_config, master_config=None):
+    """The teacher's label settings (:mod:`alframework.tools.label_settings`): its checkpoint hash, task and loader,
+    so a restart or a reload can't switch teachers within one run. With ``allow_mixed_labels`` the run may mix
+    labelers, and records that instead."""
+    from alframework.tools.label_settings import LABELER, MIXED
+
+    settings = teacher_settings(QM_config, (master_config or {}).get("master_directory"))
+    if settings["allow_mixed_labels"]:
+        return {LABELER: MIXED}, {LABELER}
+    identity = dict(zip(("checkpoint_sha256", "task", "loader"),
+                        (checkpoint_sha256(settings["checkpoint"]), settings.get("task"), settings["loader"])))
+    return {"teacher": identity}, {"teacher"}
 
 
 def validate_teacher_config(QM_config, master_config=None):
@@ -124,10 +150,13 @@ def _validate_properties(properties):
 def _refuse_mixed_labels(settings, h5_dir):
     from alframework.tools.label_hdf5 import discover_label_shards
     from alframework.tools.label_sources import read_label_sources
+    from alframework.tools.restarts import shard_frames
 
-    expected = (file_sha256(settings["checkpoint"]), settings.get("task"), settings["loader"])
+    expected = (checkpoint_sha256(settings["checkpoint"]), settings.get("task"), settings["loader"])
     for path in discover_label_shards(h5_dir):
         sources = read_label_sources(path)
+        if not sources and not shard_frames(path):
+            continue  # A store in which no label converged holds nothing to mix with.
         if not sources or any(_identity(source) != expected for source in sources):
             found = ("labels with no source recorded, such as legacy QM labels" if not sources
                      else "labels from another source, such as QM or another teacher")
@@ -151,7 +180,7 @@ def load_teacher(settings, device):
         teacher.label_source = {
             "teacher": settings["name"], "loader": settings["loader"], "package": teacher.package,
             "package_version": _version(teacher.package), "checkpoint": settings["checkpoint"],
-            "checkpoint_sha256": file_sha256(settings["checkpoint"]), "task": settings.get("task"),
+            "checkpoint_sha256": checkpoint_sha256(settings["checkpoint"]), "task": settings.get("task"),
             "dtype": settings["dtype"], "adapter": type(teacher).__name__, "units": {"energy": "eV", "forces": "eV/Å"},
             "charge_spin": "from molecule metadata 'charge' and 'mult'; defaults 0 and 1",
             "allow_periodic": settings["allow_periodic"], "options": settings["options"],
@@ -348,13 +377,13 @@ def label_with_teacher(molecule_objects, QM_config, properties_list=None, gpus_p
     return molecule_objects
 
 
-@alf_task('QM', validate_config=validate_teacher_config)
+@alf_task('QM', validate_config=validate_teacher_config, label_settings=teacher_label_settings)
 def teacher_task(molecule_object, QM_config, properties_list, gpus_per_node=None, master_directory=None):
     """Label one structure with the configured teacher. Also used by ``"mode": "sequential"`` batching."""
     return label_with_teacher([molecule_object], QM_config, properties_list, gpus_per_node, master_directory)[0]
 
 
-@alf_task('QM', validate_config=validate_teacher_config)
+@alf_task('QM', validate_config=validate_teacher_config, label_settings=teacher_label_settings)
 def teacher_batch_task(molecule_objects, QM_config, properties_list, gpus_per_node=None, master_directory=None):
     """Label a batch with one forward pass of the configured teacher, for ``"mode": "native"`` batching."""
     return label_with_teacher(molecule_objects, QM_config, properties_list, gpus_per_node, master_directory)

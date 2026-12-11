@@ -206,6 +206,13 @@ integration grid and number of excited states, and the energy offset and its sou
 records its ground-state grid response and solvent settings. See :doc:`teacher_student` for how a
 teacher uses these sources.
 
+Every run records which labeler made its labels in ``alf_label_settings.json``, beside the shards,
+and ``pyscf_task`` adds its functional, basis, density fitting, auxiliary basis, grid level and
+``periodic`` settings. A restart or a reloaded configuration that changes them is refused, so one
+label directory holds one reference level. A labeler's one-structure and batch tasks count as the
+same labeler, so a change of batching mode is accepted. To label another way, start a separate
+label directory.
+
 Scratch directories are kept by default. With ``"remove_scratch_on_success": true``, ALF deletes a
 molecule's scratch directory once its label has passed every check, with any earlier attempts at it that
 were moved aside (``<molecule>.previous-N``); a failed label's directory is always kept for inspection. Turn it on for production runs whose calculators leave large files, such as VASP's

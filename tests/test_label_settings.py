@@ -144,7 +144,7 @@ def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):
     tasks = restart_tasks(tmp_path, [])
     tasks["qm"].func.label_settings = lambda config: ({"stand_in_setting": 1}, set())
     run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, stop_when=lambda status: True)
-    assert recorded(tmp_path) == {"stand_in_setting": 1,
+    assert recorded(tmp_path) == {"stand_in_setting": 1, "labeler": "tests.helpers.driver",
                                   "label_properties": {"energy": ["energy", "system", 1.0],
                                                        "forces": ["forces", "atomic", 1.0]}}
 
@@ -165,7 +165,7 @@ def stand_in_labeler():
 
 def test_a_run_records_its_properties_list_whatever_its_labeler(tmp_path):
     label_settings.record_task(schema_master(tmp_path), stand_in_labeler, {})
-    assert recorded(tmp_path) == {"label_properties": PROPERTIES}
+    assert recorded(tmp_path) == {"label_properties": PROPERTIES, "labeler": "tests.test_label_settings"}
     label_settings.check_task(schema_master(tmp_path), stand_in_labeler, {})
 
 
@@ -202,3 +202,25 @@ def test_a_run_recorded_without_its_schema_is_checked_against_its_shards(tmp_pat
         label_settings.check_task(schema_master(tmp_path, energy=627.5), stand_in_labeler, {})
     label_settings.record_task(schema_master(tmp_path), stand_in_labeler, {})
     assert recorded(tmp_path)["label_properties"] == PROPERTIES
+
+
+def test_the_tasks_of_one_labeler_share_its_name_across_batching_modes():
+    from alframework.qm_interfaces import teacher_interface
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+    from alframework.qm_interfaces.ase.vasp import VASP_ase_calculator_task
+
+    assert label_settings.labeler_name(teacher_interface.teacher_task) == \
+        label_settings.labeler_name(teacher_interface.teacher_batch_task) == label_settings.TEACHER
+    assert label_settings.labeler_name(ase_calculator_task) == label_settings.labeler_name(VASP_ase_calculator_task)
+    assert label_settings.labeler_name(stand_in_labeler) == "tests.test_label_settings"
+
+
+def test_a_reloaded_pyscf_functional_or_basis_is_refused(tmp_path):
+    from alframework.qm_interfaces.pyscf import pyscf_task
+
+    config = {"xc": "pbe", "basis": "def2-svp"}
+    label_settings.record_task(schema_master(tmp_path), pyscf_task, config)
+    label_settings.check_task(schema_master(tmp_path), pyscf_task, {**config, "max_memory_mb": 4000})
+    for change in ({"xc": "b3lyp"}, {"basis": "def2-tzvp"}):
+        with pytest.raises(ValueError, match="records pyscf_method"):
+            label_settings.check_task(schema_master(tmp_path), pyscf_task, {**config, **change})

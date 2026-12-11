@@ -80,13 +80,18 @@ evaluates each batch in one pass. ``teacher_task`` labels one structure per task
    * - ``allow_mixed_labels``
      - ``true`` lets a run add teacher labels to an ``h5_dir`` that already holds QM labels or
        another teacher's. By default ALF refuses, because a student would train on mixed
-       reference levels.
+       reference levels. The run is then recorded as mixed, and QM labelers can join it too.
    * - ``options``
      - Extra keyword arguments for the model's constructor.
 
 ``properties_list`` must contain ``energy`` (system) and may contain ``forces`` (atomic), each with a
 unit factor of ``1.0``, since teachers give eV and eV/Å. ALF stops at startup otherwise. This catches
 the Hartree factors in a QM configuration's ``properties_list``.
+
+ALF records the teacher's checkpoint hash, ``task`` and loader in ``alf_label_settings.json``
+beside the labels. A restart or a reloaded configuration with another teacher is refused, and so
+is a QM labeler started on a label directory a teacher labeled. A shard written when no label
+converged holds nothing to mix with, so a teacher's own restart accepts it.
 
 How labels are judged
    A label is converged if its energy and forces are finite. There's no force limit, because large

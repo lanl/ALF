@@ -151,6 +151,29 @@ def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
     assert summary["split_counts"] == {"train": 8, "valid": 4, "test": 4}
 
 
+def test_a_ground_state_member_with_nonfinite_parameters_fails_though_hippynn_reports_it_complete(
+        tmp_path, monkeypatch):
+    """HIPPYNN keeps a first epoch whose loss is NaN as the best one, and still logs that training completed."""
+    pytest.importorskip("hippynn")
+    import hippynn.experiment
+    import torch
+
+    from tests.helpers.hippynn import train_tiny_member
+
+    setup_and_train = hippynn.experiment.setup_and_train
+
+    def diverged(**kwargs):
+        tracker = setup_and_train(**kwargs)
+        with torch.no_grad():
+            next(p for p in kwargs["training_modules"].model.parameters() if p.is_floating_point()).fill_(float("nan"))
+        return tracker
+
+    monkeypatch.setattr(hippynn.experiment, "setup_and_train", diverged)
+    with pytest.raises(RuntimeError, match="nonfinite model parameters"):
+        train_tiny_member(tmp_path, epochs=1)
+    assert "Training complete" in (tmp_path / "model-00" / "training_log.txt").read_text()
+
+
 def test_ground_state_training_reads_any_energy_key(tmp_path):
     pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_tiny_member

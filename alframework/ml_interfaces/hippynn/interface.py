@@ -973,6 +973,7 @@ def train_HIPNN_model(model_dir,
                     database=database,
                     setup_params=experiment_params,
                 )
+            require_finite_parameters(training_modules.model)
             if record_ntk_training_split:
                 write_training_split(ntk_training_split)
             # The same record an excited-state member writes, for run reports: metrics per split, per epoch,
@@ -1086,6 +1087,16 @@ def _ground_state_shards(ML_config, h5_dir, h5_path, current_h5_id):
     targets = [ML_config.get(key) for key in ('energy_key', 'force_key', 'charges_key', 'dipole_key',
                                               'quadrupole_key')]
     return ensemble_training.training_shards(h5_dir, h5_path, current_h5_id, targets=targets)
+
+
+def require_finite_parameters(model):
+    """Raise unless every parameter of a trained ``model`` is finite. HIPPYNN keeps a first epoch whose loss is NaN as
+    the best one and still reports training complete, so a member that diverged at once would otherwise count as
+    complete."""
+    import torch
+
+    if not all(torch.isfinite(parameter).all() for parameter in model.parameters()):
+        raise RuntimeError('Training produced nonfinite model parameters')
 
 
 def _ground_state_member_complete(model_dir):
@@ -2749,8 +2760,7 @@ def train_single_excited_state_model(
                     callbacks=None,
                     batch_callbacks=None,
                 )
-            if not all(torch.isfinite(p).all() for p in training_modules.model.parameters()):
-                raise RuntimeError('Training produced nonfinite model parameters')
+            require_finite_parameters(training_modules.model)
 
             summary = {
                 "model_id": int(model_id),

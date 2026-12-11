@@ -7,6 +7,10 @@ and VASP RPBE energies and forces. The example starts from perturbed clean
 slabs and from adslabs with CO at atop, bridge, and hollow sites, then keeps the
 periodic cell fixed during MD.
 
+Run from ``examples/surface_training``. Its CO/Cu(111) builder reads structure files from the
+neighboring ``examples/surface_adsorption`` directory. When copying the example to a run directory,
+copy those files too and update their paths in ``builder_config.json``.
+
 Use ``master_uma.json`` to fine-tune the ``oc20`` task of a local UMA-S
 checkpoint and sample through TorchSim. Use ``master_hippynn.json`` to train
 a periodic HIPPYNN ensemble from scratch. The two master configurations keep
@@ -16,8 +20,9 @@ to a fresh run directory to train the two models on the same reference data.
 Start with ``--check_config``, ``--test_builder``, and
 ``--test_qm`` on the selected master. VASP and the appropriate PAW datasets
 are required for labeling. The UMA run also needs the local checkpoint and a
-GPU worker with Fairchem and TorchSim. See
-``examples/surface_training/README.md`` for setup, training and sampling
+GPU worker with Fairchem and TorchSim. See the
+`surface-training README <https://github.com/lanl/ALF/blob/development/examples/surface_training/README.md>`__
+for setup, training and sampling
 checks, and guidance on MACE and r²SCAN comparisons.
 
 See :doc:`../user_guide/builders` for surface settings and
@@ -39,4 +44,5 @@ component disagreement on any atom passes a higher cutoff (``force_max``), so
 problems elsewhere in the slab still get labeled. Trajectories continue after crossing a cutoff, and
 ALF selects up to two frames per cohort of four trajectories. VASP labels
 the entire structure.
-The README covers the inputs and reference settings.
+The `chalcogenide setup instructions <https://github.com/lanl/ALF/blob/development/examples/surface_training/README.md#chalcogenide-adsorption-with-uma-oc25>`__
+cover the inputs and reference settings.

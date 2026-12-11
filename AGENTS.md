@@ -181,13 +181,15 @@ the full check.
 Strict docs build, as CI runs it (from `docs/`):
 
 ```bash
-sphinx-apidoc --separate --implicit-namespaces --module-first -d 5 --templatedir source/_templates \
+rm -f source/api_documentation/alframework*.rst
+sphinx-apidoc --separate --implicit-namespaces --module-first -d 5 \
     -o source/api_documentation ../alframework
 sphinx-build -W --keep-going -b html source build/html
 ```
 
-Don't pass `-f` to `sphinx-apidoc`: it overwrites the tracked `source/api_documentation/modules.rst`. A change that
-touches only documentation needs only the docs build.
+`sphinx-apidoc` skips pages that already exist, so the `rm` clears pages from an earlier build that would miss new
+or moved modules. Don't pass `-f` to `sphinx-apidoc`: it overwrites the tracked
+`source/api_documentation/modules.rst`. A change that touches only documentation needs only the docs build.
 
 ## Existing Code
 

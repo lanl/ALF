@@ -31,8 +31,9 @@ Supported Sampler Tasks
      - Typical use
    * - ``alframework.samplers.mlmd_sampling.simple_mlmd_sampling_task``
      - Runs Langevin molecular dynamics with an ensemble ML calculator,
-       monitors energy and force uncertainty, and returns configurations that
-       exceed uncertainty or distance criteria.
+       monitors energy and force uncertainty, and returns the frame acquisition
+       selects, by default the first past a cutoff. Close contacts are rejected
+       by default; see :doc:`acquisition`.
      - General active-learning loops based on MD exploration.
    * - ``alframework.samplers.udd_sampling.simple_udd_sampling_task``
      - Runs MLMD with an uncertainty-driven dynamics bias that steers
@@ -78,7 +79,7 @@ Every MLMD sampler task runs each structure from the builder the same way:
 #. It runs Langevin dynamics with the ensemble's mean forces. Every ``Ncheck``
    steps it compares the ensemble's spread with the cutoffs. Before ``min_time``
    no frame is selected.
-#. The trajectory ends at the first frame whose spread passes a cutoff, which
+#. By default, the trajectory ends at the first frame whose spread passes a cutoff, which
    goes to QM; when two atoms come closer than ``distcut``; or at ``maxt``,
    with nothing to label. With frame selection, trajectories can continue past
    a trigger; see :doc:`acquisition`.
@@ -102,7 +103,9 @@ The sampler config sets these fields:
        The default is ``0``.
    * - ``distcut``
      - Shortest allowed interatomic distance in Angstrom. A closer pair ends the
-       trajectory, and the frame isn't labeled.
+       trajectory without labeling that frame by default. To label close contacts,
+       set ``acquisition.distcut_frames`` to ``"label"``; see :doc:`acquisition`
+       for supported selection modes.
    * - ``Escut``
      - Cutoff for ``Es``, the standard deviation of the members' total energies, in
        eV. It is a total, not a per-atom value, so it grows with the size of the
@@ -126,13 +129,13 @@ ranges for each task.
    * - Field
      - Meaning
    * - ``srt_temp``
-     - Range for the starting temperature.
+     - Range for the starting temperature, in K.
    * - ``end_temp``
-     - Range for the ending temperature.
+     - Range for the ending temperature, in K.
    * - ``amp_temp``
-     - Range for sinusoidal temperature fluctuation amplitude.
+     - Range for sinusoidal temperature fluctuation amplitude, in K.
    * - ``per_temp``
-     - Range for temperature fluctuation period.
+     - Range for temperature fluctuation period, in ps.
    * - ``velocity_initialization``
      - Optional MLMD starting-momenta policy. Defaults to ``"preserve"``.
        See :ref:`samplers-initial-velocities` for the thermal option and
@@ -158,9 +161,9 @@ and ``per_dens`` to disable density changes.
      - Range of final densities, in g/cm³. Each trajectory draws one and scales the cell from the
        structure's own density to it over the trajectory. ``null`` disables cell rescaling.
    * - ``amp_dens``
-     - Range for density fluctuation amplitude.
+     - Range for density fluctuation amplitude, in g/cm³.
    * - ``per_dens``
-     - Range for density fluctuation period.
+     - Range for density fluctuation period, in ps.
 
 ML Calculator
 ~~~~~~~~~~~~~

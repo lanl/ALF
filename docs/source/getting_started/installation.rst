@@ -21,11 +21,11 @@ cluster resource configuration.
 Basic Install
 -------------
 
-Clone the repository and install ALF in editable mode:
+Clone the development branch and install ALF in editable mode:
 
 .. code-block:: bash
 
-   git clone https://github.com/lanl/ALF.git
+   git clone --branch development https://github.com/lanl/ALF.git
    cd ALF
    python -m pip install -e .
 
@@ -60,12 +60,16 @@ Install the documentation dependencies with the ``docs`` extra:
 .. code-block:: bash
 
    python -m pip install -e ".[docs]"
+   rm -f docs/source/api_documentation/alframework*.rst
    sphinx-apidoc --separate --implicit-namespaces --module-first -d 5 \
      -o docs/source/api_documentation alframework
-   sphinx-build -b html docs/source docs/_autobuild/html
+   sphinx-build -W --keep-going -b html docs/source docs/_autobuild/html
 
 The ``sphinx-apidoc`` step generates the API pages that the user guide links to.
-The generated HTML pages are written to ``docs/_autobuild/html``.
+It skips pages that already exist, so the ``rm`` step clears those from an earlier
+build, which would otherwise miss new or moved modules. Leave out ``-f`` so it
+preserves the tracked API index. The build treats warnings as errors, as CI does
+for development. The generated HTML pages are written to ``docs/_autobuild/html``.
 
 Optional Scientific Backends
 ----------------------------

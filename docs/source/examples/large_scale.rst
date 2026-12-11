@@ -44,11 +44,13 @@ and 16,384 labels per round. ALF derives the batch sizes, the builder width, ``t
 Running
 -------
 
-Download the teacher checkpoint named in ``qm_config.json``, set the environment variables that the README in
-``examples/large_scale`` lists, and start the coordinator on a login node:
+From ``examples/large_scale``, download the teacher checkpoint named in ``qm_config.json`` and set the environment
+variables listed in the `large-scale setup instructions <https://github.com/lanl/ALF/blob/development/examples/large_scale/README.md>`__.
+Then check the configuration and builder before starting the coordinator on a login node:
 
 .. code-block:: bash
 
+   python -m alframework --master master_config.json --check_config
    python -m alframework --master master_config.json --test_builder
    python -m alframework --master master_config.json
 

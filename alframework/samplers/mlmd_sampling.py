@@ -56,20 +56,20 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
         dt (float): Time step [fs].
         maxt (float): Total simulation time [ps].
         Escut (float): Maximum tolerated energy standard deviation before calling QM evaluation.
-        Fscut (float): Maximum tolareted mean standard deviation of the forces before calling QM evaluation.
+        Fscut (float): Maximum tolerated mean standard deviation of the forces before calling QM evaluation.
         Ncheck (int): Uncertainty evaluation is performed at each 'Ncheck' MD steps.
-        Tamp (float): Amplitude of the temperature fluctuation.
-        Tper (float): Period of the temperature fluctuation.
-        Tsrt (float): Initial temperature.
-        Tend (float): Final temperature.
-        Ramp (float): Amplitude fo the density fluctuation.
-        Rper (float): Period of the density fluctuation.
-        Rend (float): Final density.
+        Tamp (float): Amplitude of the temperature fluctuation [K].
+        Tper (float): Period of the temperature fluctuation [ps].
+        Tsrt (float): Initial temperature [K].
+        Tend (float): Final temperature [K].
+        Ramp (float): Amplitude of the density fluctuation [g/cm³].
+        Rper (float): Period of the density fluctuation [ps].
+        Rend (float): Final density [g/cm³].
         meta_dir (str): Path of the directory containing the metadata.
         use_potential_specific_code (str): Determines whether to use a specific interatomic potential code.
         trajectory_interval (int): Write the trajectory at every 'trajectory_interval' steps.
         distcut (float): Minimum allowed distance between two atoms in [Angstrom]
-        min_time (float): Minimum simulation time before checking for uncertanties in [ps]
+        min_time (float): Minimum simulation time before checking for uncertainties in [ps]
         velocity_initialization (str): Preserve momenta (default), or draw thermal momenta only when missing.
         random_seed: Optional seed for the independent initial-velocity draw; scalar Langevin keeps its legacy RNG.
         initial_velocity_temperature_K (float): Optional temperature for drawing momenta. Defaults to the
@@ -261,7 +261,7 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
 
 @alf_task('sampler')
 def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, current_model_id, gpus_per_node):
-    """ A simple implementation of uncertanty based MD sampling.
+    """ A simple implementation of uncertainty based MD sampling.
 
     Args:
         molecule_object (MoleculesObject): An object from the class MoleculesObject.
@@ -270,14 +270,14 @@ def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, curre
                                maxt (int): Total MD simulation time in [ps]
                                Escut (float): Energy standard deviation threshold for capturing frame
                                Fscut (float): Force standard deviation threshold for capturing frame
-                               Ncheck (int): Every 'N' steps perform uncertanty checking
-                               srt_temp (list): [min, max] for starting temperature
-                               end_temp (list): [min, max] for ending temperature
-                               amp_temp (list): [min, max] for temperature fluctuations
+                               Ncheck (int): Every 'N' steps perform uncertainty checking
+                               srt_temp (list): [min, max] for starting temperature in [K]
+                               end_temp (list): [min, max] for ending temperature in [K]
+                               amp_temp (list): [min, max] for temperature fluctuation amplitude in [K]
                                per_temp (list): [min, max] for temperature fluctuation period in [ps]
-                               end_dens (list): [min, max] ending pressure range
-                               amp_dens (list): [min, max] pressure fluctuation range
-                               per_dens (list): [min, max] pressure amplitude range
+                               end_dens (list): [min, max] for ending density in [g/cm³], or None for a fixed cell
+                               amp_dens (list): [min, max] for density fluctuation amplitude in [g/cm³], or None
+                               per_dens (list): [min, max] for density fluctuation period in [ps], or None
                                meta_dir (list): path to store sampling statistics.
                                trajectory_frequency (float): Frequency of creating trajectory files of the MD simulation.
                                trajectory_interval (int): Writes trajectory file each 'trajectory_interval' steps.

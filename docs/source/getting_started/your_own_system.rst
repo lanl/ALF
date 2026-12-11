@@ -1,9 +1,9 @@
 Adapting ALF To Your System
 ===========================
 
-Every ALF run starts from one of the examples. This page lists the changes to make, in the order
-that lets you check each one before the next. Make them in a copy of the example, and check each
-stage with its test command before moving on.
+Start from one of the examples and make the changes below in a copy of it. Use the stage checks
+to inspect structures and labels first, then check training and sampling once their inputs exist.
+See :ref:`stage-test-commands` for the prerequisites, outputs and changes each check makes to run state.
 
 1. Pick The Nearest Example
 ---------------------------
@@ -60,7 +60,8 @@ eV/Å (see :doc:`../user_guide/units`). Then label one structure:
    python -m alframework --master master_config.json --test_qm
 
 Check the energies and forces in ``qm_test.h5``, and that the calculation converged with the
-settings you intend to use in production. See :doc:`../user_guide/qm_interfaces`.
+settings you intend to use in production. This file is separate from the training shards:
+``--test_qm`` does not add its label to the training set. See :doc:`../user_guide/qm_interfaces`.
 
 4. The Model
 ------------
@@ -71,6 +72,17 @@ periodic structures, set ``cell_key`` so the model sees the cell. Size the netwo
 settings for the data you expect. See :doc:`../user_guide/ml_interfaces`, or
 :doc:`../user_guide/fine_tuning` to start from an existing model.
 
+Training needs labeled shards in the configured ``h5_dir``. On a fresh run, the pilot below builds
+and labels the bootstrap; if you already have labels, :doc:`../examples/seeded_active_learning`
+shows how to seed them. Once shards exist, check training:
+
+.. code-block:: bash
+
+   python -m alframework --master master_config.json --test_ml
+
+The check advances the run's training ID and, when training succeeds, writes a model and makes it
+the current one.
+
 5. Sampling
 -----------
 
@@ -79,6 +91,15 @@ model will be used, and the uncertainty cutoffs for the accuracy you need. Start
 the example's values, and adjust them once you see the uncertainty your models report (see
 :doc:`how_active_learning_works`). See :doc:`../user_guide/samplers` and
 :doc:`../user_guide/acquisition`.
+
+Once a trained model exists in the run, check that it loads and drives a trajectory:
+
+.. code-block:: bash
+
+   python -m alframework --master master_config.json --test_sampler
+
+Inspect the sampler metadata and any trajectory output. A trajectory can finish without selecting
+a frame for labeling; compare its recorded uncertainty with the cutoffs before changing them.
 
 6. The Loop
 -----------
@@ -108,6 +129,7 @@ and :doc:`../user_guide/parsl`.
 
 Run a short campaign first, with a small label budget. Check that labels converge, the models
 train, and trajectories select frames at a sensible rate (see :doc:`../user_guide/monitoring`).
+After the pilot stops, use the training and sampler checks above to inspect those stages separately.
 Then raise the budget and the resources. Continuing a run only needs a higher
 ``maximum_stored_labels`` and the same command. For large runs, see
 :doc:`../user_guide/running_at_scale`.

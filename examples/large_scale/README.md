@@ -34,6 +34,7 @@ export ALF_SAMPLER_RESOURCE_OPTIONS='#SBATCH --gpus-per-node=4' ALF_QM_RESOURCE_
 export ALF_ML_RESOURCE_OPTIONS='#SBATCH --gpus-per-node=4'
 # The workers' node environment: a packed environment unpacked once per node, node-local caches, no huge pages.
 export ALF_ENV_TARBALL=/shared/envs/alf.tar.gz ALF_NODE_LOCAL_CACHES=1 ALF_THP_DISABLE=1
+python -m alframework --master master_config.json --check_config
 python -m alframework --master master_config.json --test_builder
 python -m alframework --master master_config.json
 ```

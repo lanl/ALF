@@ -187,6 +187,14 @@ def driver_settings(sampler_config):
     return {"strategy": strategy, "engine": engine, "batching": batching, "threads": driver_threads(sampler_config)}
 
 
+def check_md_duration(sampler_config):
+    """Refuse a ``dt``, ``maxt`` or ``Ncheck`` no trajectory could run with, before any sampler task does. A sampler
+    task of your own that doesn't use them needn't set them."""
+    if all(key in sampler_config for key in ('dt', 'maxt', 'Ncheck')):
+        from alframework.tools.annealing import md_steps
+        md_steps(sampler_config['dt'], sampler_config['maxt'], sampler_config['Ncheck'])
+
+
 class SamplerCoordinator(BatchedSubmitter):
     """Submit sampler work; ``queue`` replaces ``sampler_task_queue``.
 
@@ -200,6 +208,7 @@ class SamplerCoordinator(BatchedSubmitter):
 
     def __init__(self, sampler_task, sampler_task_path, sampler_config, master_config=None, *, start_spool=True):
         velocity_initialization_settings(sampler_config)
+        check_md_duration(sampler_config)
         parameters = inspect.signature(sampler_task.func).parameters
         for setting, default in (('returned_metadata', 'full'), ('returned_momenta', True)):
             if sampler_config.get(setting, default) == default:
@@ -254,6 +263,7 @@ class SamplerCoordinator(BatchedSubmitter):
         for number in range(len(self._windows or ())):
             # A window that would fail later, such as gap-seeking with UDD, should stop the run now.
             driver_settings(windowed_config(sampler_config, self._windows, number))
+            check_md_duration(windowed_config(sampler_config, self._windows, number))
         self.driver = driver_settings(sampler_config)
         settings = self.driver["batching"] or {"batch_size": 1, "partial_policy": "timeout",
                                                "max_wait_seconds": 0.0}

@@ -591,3 +591,27 @@ def test_dynamics_biases_agree_on_numpy_and_torch():
         torch_result = well_atom_energies_forces(torch.as_tensor(positions), torch.as_tensor(masses), params)
         for expected, actual in zip(numpy_result, torch_result):
             np.testing.assert_allclose(actual.numpy(), expected)
+
+
+def test_the_single_structure_sampler_ends_on_its_last_checked_step_and_takes_friction_per_fs(monkeypatch):
+    """As in the multi-trajectory sampler: no steps after the check at maxt, and the same friction setting."""
+    from ase import units
+
+    module = importlib.import_module("alframework.samplers.mlmd_sampling")
+    made = []
+
+    class RecordingLangevin(FakeLangevin):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            made.append(self)
+
+    monkeypatch.setattr(module, "Langevin", RecordingLangevin)
+    atoms = Atoms("H2", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    settings = dict(dt=0.5, maxt=0.05, Escut=1e9, Fscut=1e9, Ncheck=30, Tamp=0.0, Tper=1.0, Tsrt=300.0,
+                    Tend=300.0, Ramp=None, Rper=None, Rend=None, distcut=0.1)
+    module.mlmd_sampling(MoleculesObject(atoms.copy(), "h2"), FakeUncertaintyCalculator(), **settings,
+                         friction_per_fs=0.01)
+    assert made[-1].run_calls == [1, 30, 30, 30, 9] and sum(made[-1].run_calls) == 100
+    assert made[-1].friction == pytest.approx(0.01 / units.fs)
+    module.mlmd_sampling(MoleculesObject(atoms.copy(), "h2"), FakeUncertaintyCalculator(), **settings)
+    assert made[-1].friction == 0.02

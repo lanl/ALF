@@ -589,7 +589,7 @@ def test_step_timing_is_recorded_every_100_steps(tmp_path, ncheck):
 
 
 def test_step_timing_records_a_boundary_on_the_final_step():
-    config = dict(GROUP_CONFIG, dt=0.5, maxt=0.0495, Ncheck=3, Escut=100.0, Fscut=100.0)
+    config = dict(GROUP_CONFIG, dt=0.5, maxt=0.05, Ncheck=3, Escut=100.0, Fscut=100.0)
     [result] = sample_trajectories(mixed_inputs()[:1], fake_ensemble(), config)
     meta = result.get_metadata()
     assert meta["step"] == 100
@@ -1252,3 +1252,33 @@ def test_the_batched_sampler_refuses_a_density_schedule_for_a_cluster():
     with pytest.raises(ValueError, match="Set end_dens to null for clusters"):
         sample_trajectories([MoleculesObject(SPRING_WATER.copy(), "cluster")], fake_ensemble(),
                             dict(GROUP_CONFIG, end_dens=[0.004, 0.004]))
+
+
+def test_a_trajectory_that_never_triggers_ends_on_its_last_checked_frame():
+    """The returned positions and the recorded step, time and uncertainty all describe one frame: the final one,
+    at maxt, which is checked too. Previously Ncheck more steps ran after the last check."""
+    config = dict(GROUP_CONFIG, dt=0.5, maxt=0.05, Ncheck=30, Escut=100.0, Fscut=100.0)
+    [result] = sample_trajectories(mixed_inputs()[:1], fake_ensemble(), config)
+    meta = result.get_metadata()
+    assert meta["trajectory_outcome"] == "completed"
+    assert meta["step"] == 100 and meta["simulationtime"] == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize("dt, maxt, Ncheck, final_step, checks", [
+    (0.5, 0.05, 30, 100, 5), (0.5, 0.0455, 30, 91, 4), (0.1, 0.3, 1, 3000, 3000), (2.0, 0.001, 5, 1, 1)])
+def test_md_steps_end_every_trajectory_on_a_checked_final_step(dt, maxt, Ncheck, final_step, checks):
+    from alframework.tools.annealing import check_step, md_steps
+
+    assert md_steps(dt, maxt, Ncheck) == (final_step, checks)
+    assert check_step(checks - 1, Ncheck, final_step) == final_step
+
+
+@pytest.mark.parametrize("settings, message", [({"maxt": 0}, "maxt must be a positive number"),
+                                               ({"dt": -0.5}, "dt must be a positive number"),
+                                               ({"Ncheck": 0}, "Ncheck must be a positive integer"),
+                                               ({"Ncheck": 2.5}, "Ncheck must be a positive integer")])
+def test_md_settings_no_trajectory_could_run_with_are_refused(settings, message):
+    from alframework.tools.annealing import md_steps
+
+    with pytest.raises(ValueError, match=message):
+        md_steps(**{"dt": 0.5, "maxt": 0.05, "Ncheck": 5, **settings})

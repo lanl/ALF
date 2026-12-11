@@ -54,14 +54,14 @@ from alframework.samplers.acquisition import (acquisition_settings, assess_frame
 from alframework.samplers.engines.ase import (ASEEngine, OBSERVED_PROPERTIES, _PredictedMember,
                                              _StateMeanCalculator, has_fixed_atoms)
 from alframework.samplers.engines.factory import BUILT_IN_ENGINES, engine_class as named_engine_class, make_engine
-from alframework.samplers.mlmd_sampling import NONPERIODIC_DENSITY
+from alframework.samplers.mlmd_sampling import NONPERIODIC_DENSITY, langevin_friction
 from alframework.tools.gap_seeking import adjacent_pairs, gap_seeking_settings, select_trigger
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.gpu import sampling_device, use_device
 from alframework.tools.sampler_coordinator import (apply_driver_threads, driver_settings, state_settings,
                                                   resolve_selected_state)
-from alframework.tools.annealing import annealing_schedule
+from alframework.tools.annealing import annealing_schedule, check_step as md_check_step, md_steps
 from alframework.tools.config import load_module_from_config
 from alframework.tools.tasks import alf_task
 from alframework.tools.velocities import initialize_velocities, kinetic_temperature
@@ -130,10 +130,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
     keep_running = settings['trajectory_policy'] == 'continue'
     dt, maxt, Ncheck = sampler_config['dt'], sampler_config['maxt'], sampler_config['Ncheck']
     meta_dir = sampler_config.get('meta_dir')
-    n_checks = int(np.ceil((1000 * maxt) / (dt * Ncheck)))
-    if final_frame:
-        final_step = max(1, int(np.ceil(1000 * maxt / dt)))
-        n_checks = 1 + (final_step - 1 + Ncheck - 1) // Ncheck
+    final_step, n_checks = md_steps(dt, maxt, Ncheck)
     count = len(molecule_objects)
     force_atoms = settings.get("force_atoms")
     selected_sources = settings.get("selected_force_signals", ())
@@ -272,9 +269,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
     for check in range(n_checks):
         # The step the trajectories are at: one first step, then Ncheck between checks. Eligibility (min_time), the
         # schedules and the recorded time all describe this frame.
-        check_step = check * Ncheck + 1
-        if final_frame:
-            check_step = min(check_step, final_step)
+        check_step = md_check_step(check, Ncheck, final_step)
         time_ps = check_step * dt / 1000
         for index in list(active):
             entry, schedule = state[index], schedules[index]
@@ -376,7 +371,8 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                 finish(index, 'failed', exc)
         if not active:
             break
-        advance(min(Ncheck, final_step - check_step) if final_frame else Ncheck)
+        if check_step < final_step:  # The last check is at the final step, so the trajectory ends on it.
+            advance(min(Ncheck, final_step - check_step))
     for index in list(active):
         finish(index, 'completed')
     if cohort:
@@ -798,10 +794,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
                    temperatures, rngs, sampler_config.get('MLMD_calculator_options'))
     friction_options = {}
     if 'friction_per_fs' in sampler_config:
-        gamma = sampler_config['friction_per_fs']
-        if isinstance(gamma, bool) or not np.isfinite(float(gamma)) or float(gamma) < 0:
-            raise ValueError('friction_per_fs must be finite and nonnegative')
-        friction_options['friction'] = float(gamma) / units.fs
+        friction_options['friction'] = langevin_friction(sampler_config['friction_per_fs'])
     apply_driver_threads(sampler_config)
     if engine_class is None:
         engine = make_engine(driver['engine'], *engine_args, device=device, **friction_options)

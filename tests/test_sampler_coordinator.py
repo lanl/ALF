@@ -599,3 +599,10 @@ def test_a_coordinator_harvests_samplers_once_all_finished_below_minimum_qm(tmp_
     run = run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, []), **{**LOOP, "minimum_QM": 5},
                          timeout=60)
     assert run.status["current_model_id"] >= 1
+
+
+@pytest.mark.parametrize("task, path", [(simple_mlmd_sampling_task, "mlmd"),
+                                        (batched_mlmd.mlmd_trajectories_task, "batched")])
+def test_a_sampler_refuses_a_zero_maxt_at_startup(task, path):
+    with pytest.raises(ValueError, match="maxt must be a positive number"):
+        SamplerCoordinator(task, path, dict(SAMPLER, maxt=0))

@@ -91,3 +91,25 @@ def options_for_structure(options, atoms, metadata, QM_config, properties):
             raise ValueError(f"The structure's charge and multiplicity set {key}, so input_data can't also set it.")
         system[key] = value
     return options
+
+
+def labeled_state(options, atoms):
+    """The charge and multiplicity ``pw.x`` labels a structure with, for the shard to store, as ORCA and Q-Chem
+    record theirs: what the structure doesn't give itself, ``input_data`` sets, a charge from ``tot_charge`` and a
+    multiplicity from ``tot_magnetization`` + 1. Without ``tot_magnetization`` no multiplicity is fixed, and none is
+    recorded."""
+    input_data = options.get('input_data', {})
+    state = {}
+    charge = _setting(input_data, 'system', 'tot_charge')
+    if 'charge' not in atoms.info and charge is not None:
+        if isinstance(charge, bool) or not float(charge).is_integer():
+            raise ValueError(f'input_data tot_charge {charge!r} must be a whole number, so that the labels can record '
+                             'it. Give each structure its own charge instead.')
+        state['charge'] = int(charge)
+    magnetization = _setting(input_data, 'system', 'tot_magnetization')
+    if 'mult' not in atoms.info and magnetization is not None and magnetization > -10000:  # -10000: unset in pw.x
+        if isinstance(magnetization, bool) or not float(magnetization).is_integer():
+            raise ValueError(f'input_data tot_magnetization {magnetization!r} must be a whole number, so that the '
+                             'labels can record the multiplicity. Give each structure its own mult instead.')
+        state['mult'] = abs(int(magnetization)) + 1
+    return state

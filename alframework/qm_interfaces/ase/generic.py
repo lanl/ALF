@@ -408,6 +408,8 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
         if hasattr(backend, 'options_for_structure'):
             structure_options = backend.options_for_structure(options, atoms, molecule_object.metadata, QM_config,
                                                               properties_list)
+        # A backend whose configuration can set the electronic state says which one it labels with.
+        state = backend.labeled_state(structure_options, atoms) if hasattr(backend, 'labeled_state') else {}
         calc = _calculator(calc_class, atoms, directory, structure_options, command,
                            _profile_options(QM_config, calc_class, command))
         missing = set(properties_list) - set(calc.implemented_properties)
@@ -430,6 +432,7 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
     metadata = getattr(calc, 'metadata', None)
     if isinstance(metadata, dict):
         molecule_object.update_metadata(deepcopy(metadata))
+    molecule_object.update_metadata(state)
     # The configured settings, the same for every label; per-structure settings follow from them.
     source = ase_label_source('ase_calculator_task', QM_config['ASE_calculator'], options, moments)
     if QM_config.get(CELL_SPACING) is not None:

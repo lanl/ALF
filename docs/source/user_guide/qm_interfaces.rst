@@ -482,7 +482,8 @@ its own ``ldipol``, ``idipol`` or ``dipol`` turns it off too, and setting
 ``molecule_dipole_correction: true`` beside those tags is an error.
 
 Because these settings change the labels, ALF records the molecule correction,
-the slab correction and the k-point spacing option with its value in
+the slab correction, the k-point spacing option with its value, and the ``ispin``,
+``nupdown``, ``nelect``, ``charge`` and ``magmom`` tags of ``input`` in
 ``alf_label_settings.json``, beside the label shards. It refuses to start or
 restart a run whose settings differ from the record, and a configuration
 edited during a run that would change them is refused at reload, so the run
@@ -503,7 +504,17 @@ quantum dot builder, is labeled with that charge ahead of a configured
 set ``nelect`` or the deprecated ``net_charge``. A multiplicity other than
 1 in its metadata sets ``ISPIN=2`` and ``NUPDOWN`` to the number of
 unpaired electrons, and can't be combined with ``ispin: 1`` or another
-``nupdown``; a multiplicity of 1 leaves the configured spin settings alone. A quantum dot also needs a
+``nupdown``; a multiplicity of 1 leaves the configured spin settings alone, but
+can't be combined with a nonzero ``nupdown``. A structure's charge must be an integer.
+
+A structure without its own charge or multiplicity is labeled with the state
+``input`` sets, and its label stores that state, as ORCA and Q-Chem labels do:
+the charge from ``charge``, or from ``nelect`` against the POTCARs' neutral
+electron count, and the multiplicity ``nupdown`` + 1. ``input.charge`` must be
+an integer and ``nupdown`` a nonnegative whole number. ``ispin: 2`` without
+``nupdown`` fixes no multiplicity, so none is stored, and shards read the
+default of 1. The slab dipole correction is recorded in the provenance of the
+labels it applied to: slabs from the surface builder. A quantum dot also needs a
 Γ-only mesh: leave ``kpts`` at ``[1, 1, 1]`` or unset, and don't set
 ``kspacing``, the slab spacing or the slab dipole options.
 
@@ -598,7 +609,10 @@ For each structure, ALF adds:
 * a Γ-centered mesh from ``kpoint_spacing_A_inv``, as for VASP: one point along each axis the builder
   lists in ``vacuum_axes``, and enough along the others to meet the spacing;
 * the structure's own ``charge`` and multiplicity, when the builder gives them, as ``tot_charge``, and
-  ``nspin: 2`` with ``tot_magnetization``. ``input_data`` can't set these to other values.
+  ``nspin: 2`` with ``tot_magnetization``. ``input_data`` can't set these to other values. A
+  structure without its own is labeled with the ``tot_charge`` and ``tot_magnetization`` that
+  ``input_data`` sets, which must be whole numbers, and its label stores that charge and the
+  multiplicity ``tot_magnetization`` + 1.
 
 A structure that is periodic in no direction is a molecule in a box: ``pw.x`` is still periodic, so its
 cell must hold enough vacuum, and ALF uses the Γ point alone. Without ``kpoint_spacing_A_inv``, give

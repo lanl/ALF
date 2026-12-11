@@ -123,7 +123,8 @@ def test_example_stores_vasp_free_energy_and_periodic_cells(tmp_path, monkeypatc
         result = VASP_ase_calculator_task.func(
             candidate, dict(config, slab_dipole_correction=True), str(tmp_path), coefficients)
         tags = incar(result)
-        assert result.get_metadata()['label_source']['slab_dipole_correction'] is True
+        # Recorded where it applied: on slabs, not on bulk.
+        assert result.get_metadata()['label_source'].get('slab_dipole_correction') is (None if item is cu else True)
         if item is cu:
             assert 'LDIPOL' not in tags
         else:

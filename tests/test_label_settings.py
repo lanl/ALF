@@ -52,7 +52,7 @@ def test_a_task_without_label_settings_records_nothing(tmp_path):
     assert not (tmp_path / "h5").exists()
 
 
-VASP_DEFAULTS = {"vasp_slab_dipole_correction": False, "vasp_kpoint_spacing": None}
+VASP_DEFAULTS = {"vasp_slab_dipole_correction": False, "vasp_kpoint_spacing": None, "vasp_electronic_state": {}}
 ALWAYS_EXPLICIT = set(VASP_DEFAULTS)
 
 
@@ -103,7 +103,7 @@ def test_a_record_from_before_the_new_vasp_settings_is_extended(tmp_path):
     validate_vasp_config(vasp_config(), master(tmp_path))
     label_settings.record(master(tmp_path), *vasp_label_settings(vasp_config()))
     assert recorded(tmp_path) == {**OFF, "vasp_slab_dipole_correction": True,
-                                  "vasp_kpoint_spacing": {"kpoint_spacing_A_inv": 0.2}}
+                                  "vasp_kpoint_spacing": {"kpoint_spacing_A_inv": 0.2}, "vasp_electronic_state": {}}
     with pytest.raises(ValueError, match="vasp_kpoint_spacing"):
         validate_vasp_config(vasp_config(spacing=0.5), master(tmp_path))
 

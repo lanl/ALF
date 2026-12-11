@@ -18,8 +18,8 @@ from scipy.spatial import Delaunay, QhullError, cKDTree
 from alframework.builders.ligand_placement import (
     DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LENGTH_TOLERANCE, AdsorbateSampling,
     SiteFractionSampling, adsorbates_clash, charge_metadata, check_neutral, checked_length, draw_composition,
-    draw_site_composition, eligible_surface_atoms, positive_integer, prepare_adsorbates, read_geometry,
-    reserved_adsorbate_atoms, sample_adsorbate, source_key,
+    draw_site_composition, eligible_surface_atoms, failing_anchor, positive_integer, prepare_adsorbates, read_geometry,
+    MAX_VDW_RADIUS, pair_clearance, reserved_adsorbate_atoms, sample_adsorbate, source_key, vdw_clearance,
 )
 from alframework.tools.geometry import bulk_operations, periodic_gaps, slab_has_equivalent_faces
 from alframework.tools.molecules import MoleculesObject
@@ -400,9 +400,9 @@ class _SurfaceSites:
         return 'random', np.r_[xy, z]
 
 
-def _has_image_clash(atoms, gap=0.0):
+def _has_image_clash(atoms, gap=0.0, vdw=None):
     """Whether atoms meet a periodic image. An adsorbate and its lateral image are different molecules, so they also
-    keep ``gap`` (``inter_adsorbate_gap_A``) between them."""
+    keep ``gap`` (``inter_adsorbate_gap_A``) between them, and any ``vdw_clearance``."""
     radii = covalent_radii[atoms.numbers]
     adsorbate = atoms.get_tags() == 2
     if atoms.cell[2, 2] - np.ptp(atoms.positions[:, 2]) >= 2 * radii.max():
@@ -413,10 +413,15 @@ def _has_image_clash(atoms, gap=0.0):
         atoms.pbc = _IN_PLANE
         radii = radii[adsorbate]
         adsorbate = np.ones(len(atoms), dtype=bool)
-    i, j, distance, shift = neighbor_list('ijdS', atoms, 2 * radii.max() + gap)
+    reach = 2 * radii.max() + gap if vdw is None else max(2 * radii.max() + gap, 2 * vdw * MAX_VDW_RADIUS)
+    i, j, distance, shift = neighbor_list('ijdS', atoms, reach)
     lateral = (shift[:, 2] == 0) & shift.any(axis=1) & adsorbate[i] & adsorbate[j]
     images = (shift[:, 2] != 0) | lateral
-    return bool(np.any(images & (distance < radii[i] + radii[j] + np.where(lateral, gap, 0.0) - 1e-8)))
+    clash = images & (distance < radii[i] + radii[j] + np.where(lateral, gap, 0.0) - 1e-8)
+    if vdw is not None and lateral.any():
+        numbers = atoms.numbers
+        clash[lateral] |= distance[lateral] < pair_clearance(numbers[i[lateral]], numbers[j[lateral]], gap, vdw) - 1e-8
+    return bool(np.any(clash))
 
 
 def _finish_cell(atoms, vacuum, cell_height):
@@ -453,6 +458,7 @@ class _Material:
     inter_adsorbate_gap: float
     max_placement_attempts: int
     max_arrangement_attempts: int
+    vdw: float | None = None
 
 
 def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
@@ -528,7 +534,8 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
                        (max_atoms, reserved), automatic, (symmetry, tolerance), independent)
     return _Material(name, weight, source[0], charge, slabs, automatic, face, depth, vacuum,
                      cell_height, fixed_bottom_layers, fixed_bottom_depth, adsorbates, counts, sampling,
-                     max_atoms, inter_adsorbate_gap, max_placement_attempts, max_arrangement_attempts)
+                     max_atoms, inter_adsorbate_gap, max_placement_attempts, max_arrangement_attempts,
+                     vdw=vdw_clearance(config.get('vdw_clearance')))
 
 
 def _material_pools(config, master_directory, seed):
@@ -633,10 +640,12 @@ def build_surface(moleculeid, builder_config, master_directory=None):
         area = float(np.linalg.norm(np.cross(slab.cell[0], slab.cell[1])))
         metadata.update(adsorbates=placements, surface_area_A2=area,
                         coverage_molecules_per_nm2=100 * len(placements) / area)
+        metadata['vdw_clearance'] = material.vdw or 0.0
     elif material.adsorbates:
         entry = material.adsorbates[rng.integers(len(material.adsorbates))]
         slab, placement = _add_adsorbate(slab, exposed, entry, material, rng, metadata)
         metadata.update(placement)
+        metadata['vdw_clearance'] = material.vdw or 0.0
     else:
         _finish_cell(slab, material.vacuum, material.cell_height)
         if _has_image_clash(slab):
@@ -668,27 +677,45 @@ def _add_adsorbate(slab, exposed, entry, material, rng, surface_metadata):
         material.cell_height - material.vacuum + LENGTH_TOLERANCE)
     if np.ptp(slab.positions[:, 2]) > max_span:
         _finish_cell(slab.copy(), material.vacuum, material.cell_height)  # Raises: the slab alone is too tall.
+    anchor = None
     for _ in range(material.max_placement_attempts):
         kind, site = mesh.random(rng) if named is None else named[rng.integers(len(named))]
-        adsorbate, metadata = sample_adsorbate(slab, entry, kind, site, rng, len(slab))
+        adsorbate, metadata = sample_adsorbate(slab, entry, kind, site, rng, len(slab), anchor=anchor)
+        anchor = metadata['anchor_index']
+        if _clashes_with_slab(adsorbate, slab, entry, material, metadata):
+            continue
         combined = slab + adsorbate
         if np.ptp(combined.positions[:, 2]) > max_span:
             continue  # Too tall for cell_height_A in this orientation; draw another, as several adsorbates do.
         shift = _finish_cell(combined, material.vacuum, material.cell_height)
-        if not _has_image_clash(combined, material.inter_adsorbate_gap):
+        if not _has_image_clash(combined, material.inter_adsorbate_gap, material.vdw):
             metadata['site'][2] += float(shift)
             return combined, metadata
-    raise ValueError(f'{entry.geometry.source}: no placement clears its periodic images for {surface_metadata}; '
-                     'increase the in-plane dimensions, vacuum_A or cell_height_A')
+    raise ValueError(f'{entry.geometry.source} anchored at atom {anchor} ({entry.geometry.atoms[anchor].symbol}): '
+                     f'no placement clears the slab and its periodic images for {surface_metadata}; '
+                     'increase the in-plane dimensions, vacuum_A or cell_height_A'
+                     + (f', or lower vdw_clearance ({material.vdw:g})' if material.vdw is not None else ''))
 
 
-def _has_lateral_self_clash(adsorbate, cell, gap=0.0):
-    """Whether an adsorbate comes within ``gap`` of the covalent clearance of its own lateral images."""
+def _clashes_with_slab(adsorbate, slab, entry, material, metadata):
+    """Whether an adsorbate breaks ``vdw_clearance`` against the slab. The lift already keeps the covalent
+    clearance, and the anchor keeps only that one, so with ``vdw_clearance`` 0 nothing is checked."""
+    return material.vdw is not None and adsorbates_clash(adsorbate, slab, entry.gap, vdw=material.vdw,
+                                                         bonded=(metadata['anchor_index'],))
+
+
+def _has_lateral_self_clash(adsorbate, cell, gap=0.0, vdw=None):
+    """Whether an adsorbate comes within ``gap`` of the covalent clearance of its own lateral images, or within
+    any ``vdw_clearance`` of them."""
     adsorbate.set_cell(cell)
     adsorbate.pbc = _IN_PLANE
     radii = covalent_radii[adsorbate.numbers]
-    i, j, distance, shift = neighbor_list('ijdS', adsorbate, 2 * radii.max() + gap)
-    return bool(np.any(shift.any(axis=1) & (distance < radii[i] + radii[j] + gap - LENGTH_TOLERANCE)))
+    reach = 2 * radii.max() + gap if vdw is None else max(2 * radii.max() + gap, 2 * vdw * MAX_VDW_RADIUS)
+    i, j, distance, shift = neighbor_list('ijdS', adsorbate, reach)
+    if vdw is None:
+        return bool(np.any(shift.any(axis=1) & (distance < radii[i] + radii[j] + gap - LENGTH_TOLERANCE)))
+    clearance = pair_clearance(adsorbate.numbers[i], adsorbate.numbers[j], gap, vdw)
+    return bool(np.any(shift.any(axis=1) & (distance < clearance - LENGTH_TOLERANCE)))
 
 
 def _unused_named_sites(named, occupied, cell):
@@ -700,7 +727,7 @@ def _unused_named_sites(named, occupied, cell):
     return [point for point, available in zip(named, (distances > LENGTH_TOLERANCE).all(axis=1)) if available]
 
 
-def _try_adsorbate_arrangement(slab, material, order, sites, max_span, rng):
+def _try_adsorbate_arrangement(slab, material, order, sites, max_span, rng, failures):
     combined = slab.copy()
     placements, occupied = [], []
     if np.ptp(slab.positions[:, 2]) > max_span:
@@ -715,13 +742,16 @@ def _try_adsorbate_arrangement(slab, material, order, sites, max_span, rng):
         placed = combined[len(slab):]
         start = len(combined)
         low, high = combined.positions[:, 2].min(), combined.positions[:, 2].max()
+        anchor = None
         for _ in range(material.max_placement_attempts):
             kind, site = mesh.random(rng) if named is None else named[rng.integers(len(named))]
-            adsorbate, metadata = sample_adsorbate(slab, entry, kind, site, rng, start)
+            adsorbate, metadata = sample_adsorbate(slab, entry, kind, site, rng, start, anchor=anchor)
+            anchor = metadata['anchor_index']
             z = adsorbate.positions[:, 2]
             if (max(high, z.max()) - min(low, z.min()) > max_span
-                    or adsorbates_clash(adsorbate, placed, material.inter_adsorbate_gap)
-                    or _has_lateral_self_clash(adsorbate, slab.cell, material.inter_adsorbate_gap)):
+                    or _clashes_with_slab(adsorbate, slab, entry, material, metadata)
+                    or adsorbates_clash(adsorbate, placed, material.inter_adsorbate_gap, vdw=material.vdw)
+                    or _has_lateral_self_clash(adsorbate, slab.cell, material.inter_adsorbate_gap, material.vdw)):
                 continue
             if named is not None:
                 occupied.append(site)
@@ -730,6 +760,7 @@ def _try_adsorbate_arrangement(slab, material, order, sites, max_span, rng):
             placements.append(metadata)
             break
         else:
+            failures[index, anchor] += 1
             return None
     return combined, placements
 
@@ -744,22 +775,33 @@ def _add_adsorbates(slab, exposed, material, composition, rng, surface_metadata,
              _placement_sites(slab, exposed, material.adsorbates[index], context) for index in counts}
     max_span = float('inf') if material.cell_height is None else (
         material.cell_height - material.vacuum + LENGTH_TOLERANCE)
+    failures = Counter()
     for _ in range(material.max_arrangement_attempts):
-        arrangement = _try_adsorbate_arrangement(slab, material, rng.permutation(composition), sites, max_span, rng)
+        arrangement = _try_adsorbate_arrangement(slab, material, rng.permutation(composition), sites, max_span, rng,
+                                                 failures)
         if arrangement is None:
             continue
         combined, placements = arrangement
         shift = _finish_cell(combined, material.vacuum, material.cell_height)
-        if not _has_image_clash(combined, material.inter_adsorbate_gap):
+        if not _has_image_clash(combined, material.inter_adsorbate_gap, material.vdw):
             for placement in placements:
                 placement['site'][2] += float(shift)
             return combined, placements
     detail = f' ({len(composition)} ligands on {len(shared_sites[1])} eligible sites)' if shared_sites is not None else ''
     raise ValueError(f'{context}: could not fit the requested adsorbates{detail} with the required clearance and vacuum; '
-                     'increase the in-plane dimensions or cell height, or reduce coverage')
+                     'increase the in-plane dimensions or cell height, reduce coverage, or narrow the tilts with '
+                     'max_tilt_deg'
+                     + (f', or lower vdw_clearance ({material.vdw:g})' if material.vdw is not None else '')
+                     + failing_anchor(material.adsorbates, failures))
 
 
-@alf_task('builder')
+def validate_surface_config(config, master_config=None):
+    """Check ``surface_builder_task``'s settings at startup, so a slab that can't be built fails before the run."""
+    from alframework.builders.rng import builder_seed
+    _material_pools(config, (master_config or {}).get('master_directory'), builder_seed(config))
+
+
+@alf_task('builder', validate_config=validate_surface_config)
 def surface_builder_task(moleculeid, builder_config, master_directory=None):
     """Return one unlabeled slab candidate using ALF's standard builder interface."""
     return build_surface(moleculeid, builder_config, master_directory)

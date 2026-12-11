@@ -12,8 +12,10 @@ from ase.neighborlist import natural_cutoffs, neighbor_list
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
-from alframework.builders.nanotube_builder import build_nanotube, honeycomb_sheet, roll
+from alframework.builders.nanotube_builder import build_nanotube, honeycomb_sheet, nanotube_builder_task, roll
+from alframework.tools.capabilities import validate_task_config
 from alframework.tools.surface_screen import anomaly_check_settings, prepare_surface_anomaly_check
+from tests.helpers.clearance import assert_vdw_clearance
 
 GRAPHENE = {"honeycomb": {"elements": ["C", "C"], "bond_A": 1.42}}
 
@@ -329,6 +331,47 @@ def test_nanotube_builder_ligands_clear_the_tube_each_other_and_their_images(dec
             assert (gaps >= contact[np.ix_(indices, indices)] - 1e-8).all()
 
 
+SHORT_BN_TUBE = {"honeycomb": {"elements": ["B", "N"], "bond_A": 1.45}, "chirality": [[6, 0]], "length_A": 4.0,
+                 "vacuum_A": 8.0}
+
+
+def test_nanotube_builder_keeps_ligands_their_images_and_the_wall_a_vdw_clearance_apart_by_default(ligand_file):
+    assert "vdw_clearance" not in build_nanotube("bare", SHORT_BN_TUBE).metadata["nanotube_builder"]
+    # One repeat along the axis, so each ligand also meets its own periodic images.
+    config = dict(SHORT_BN_TUBE, adsorbates=[methylamine(surface_elements=["B"])],
+                  adsorbate_sampling={"min_count": 2, "max_count": 3})
+    for index in range(6):
+        tube = build_nanotube(f"ligand-{index}", config, str(ligand_file))
+        report = tube.metadata["nanotube_builder"]
+        anchor = assert_vdw_clearance(tube.atoms, report["adsorbates"], 0.5)
+        assert anchor < 0.5  # The anchor keeps its covalent bond, closer than the clearance.
+        assert report["vdw_clearance"] == 0.5
+
+
+@pytest.mark.parametrize("value", [-0.1, 1.5, True, "0.5", float("nan")])
+def test_nanotube_builder_refuses_a_vdw_clearance_outside_zero_to_one(ligand_file, value):
+    config = dict(SHORT_BN_TUBE, adsorbates=[methylamine()], vdw_clearance=value)
+    with pytest.raises(ValueError, match=r"vdw_clearance must be a number from 0 to 1, .* not"):
+        build_nanotube("tube", config, str(ligand_file))
+
+
+def test_nanotube_builder_task_checks_its_settings_at_startup(ligand_file):
+    master = {"master_directory": str(ligand_file)}
+    config = dict(SHORT_BN_TUBE, adsorbates=[methylamine()])
+    validate_task_config(nanotube_builder_task, config, master)
+    with pytest.raises(ValueError, match=r"vdw_clearance must be a number .*, not 2"):
+        validate_task_config(nanotube_builder_task, dict(config, vdw_clearance=2), master)
+    with pytest.raises(ValueError, match=r"Unknown nanotube builder settings: \['chiralty'\]"):
+        validate_task_config(nanotube_builder_task, dict(config, chiralty=[[6, 0]]), master)
+
+
+def test_nanotube_builder_names_vdw_clearance_when_ligands_do_not_fit(ligand_file):
+    # More ligands than the twelve boron sites of one repeat.
+    config = dict(SHORT_BN_TUBE, adsorbates=[methylamine(surface_elements=["B"], count=13)], vdw_clearance=0.5)
+    with pytest.raises(ValueError, match=r"or lower vdw_clearance \(0\.5\)"):
+        build_nanotube("tube", config, str(ligand_file))
+
+
 def test_nanotube_builder_ligands_keep_the_vacuum_around_the_tube(decorated):
     for tube in decorated:
         atoms = tube.atoms
@@ -344,7 +387,7 @@ def test_nanotube_builder_tags_mark_wall_and_ligand_atoms(decorated):
 
 @pytest.mark.parametrize("kind,size", [("bridge", 2), ("hollow", 3)])
 def test_nanotube_builder_bridge_and_hollow_sites_join_neighboring_atoms(ligand_file, kind, size):
-    config = dict(TUBE, length_A=8.0, adsorbates=[methylamine(site_types=[kind], count=3)])
+    config = dict(TUBE, adsorbates=[methylamine(site_types=[kind], count=3)])
     for i in range(4):
         tube = build_nanotube(f"site-{i}", config, str(ligand_file))
         neighbors = bonded(tube.atoms)

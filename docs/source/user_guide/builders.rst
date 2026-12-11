@@ -25,6 +25,11 @@ Builder tasks run on the ``alf_sampler_executor`` Parsl executor because
 they feed candidate structures into the sampler queue. To write one of your own, see
 :doc:`extending`; ``alframework.testing.check_builder_task`` checks it in your tests.
 
+The surface, quantum dot, nanotube and molten salt builders check their
+configuration when a run starts and under ``--check_config``. A setting they
+can't use, or a structure file they can't read, stops the run before any
+structure is built, with an error that names the setting.
+
 Supported Builder Tasks
 -----------------------
 
@@ -606,8 +611,11 @@ disconnected or overlapping geometries. Each entry must specify either
 file order or in RDKit input order before hydrogens are added. Element
 selectors such as ``["N", "O"]`` make every matching input atom eligible.
 For SMILES, hydrogens added during embedding are excluded from both
-selectors. By default, each draw chooses one entry and one of its eligible
-anchor atoms. An element selector with no matching atoms raises an error.
+selectors. Each molecule draws one entry and one of its eligible anchor
+atoms, and keeps that anchor through its placement attempts, so the anchors
+appear about as often as they are drawn. A multi-adsorbate arrangement that
+starts over draws its anchors again, which slightly favors anchors that fit
+more easily. An element selector with no matching atoms raises an error.
 
 To place a fixed composition, set a positive integer ``count`` on every
 adsorbate entry. For example, add these settings to a bulk or slab config
@@ -698,9 +706,8 @@ and ``hollow``. Bridge and hollow sites join only neighboring eligible
 atoms, which are within 1.2 times their summed covalent radii or both
 that close to one shared atom. With ``surface_elements`` set to the cation
 of a binary compound, for example, each bridge spans one cation–anion–cation
-step. Both modes vary rotation and tilt (up to
-``max_tilt_deg``, default 15 degrees) and use a clearance ``gap_A``
-beyond covalent contact (default 0.1 Å). These are initial geometries for
+step. Both modes vary each molecule's rotation and tilt, as described
+below, and use a clearance ``gap_A`` beyond covalent contact (default 0.1 Å). These are initial geometries for
 relaxation. The builder records the cut, face, and placement in
 ``surface_builder`` metadata and tags interior, exposed, and adsorbate
 atoms as 0, 1, and 2, respectively.
@@ -718,6 +725,49 @@ The ``surface_builder.adsorbates`` metadata list records the site, anchor,
 and global atom indices of each placed molecule. ``surface_area_A2``
 gives the area of one face, and ``coverage_molecules_per_nm2`` gives the
 molecular count per unit area of that face.
+
+Covalent clearances alone let nonbonded atoms come close: two hydrogens on
+different molecules may sit 0.72 Å apart, about an H–H bond length.
+``vdw_clearance`` therefore also keeps atoms of different molecules at least
+that fraction of their summed van der Waals radii apart, using the
+`Alvarez radii <https://doi.org/10.1039/C3DT50599E>`_ that ASE tabulates.
+It applies between molecules, including across periodic boundaries, and
+between each molecule and the substrate, except for the anchor atom, whose
+bond keeps the covalent clearance. A placement that breaks it is drawn again
+within the attempt limits above, rather than lifted further, so anchor
+bonds keep their length. The value is a number from 0 to 1, 0.5 by default,
+and it can be set per material. The default removes the closest contacts and
+rarely costs a placement; larger values need sparser coverage or more room.
+A value of 0 keeps the covalent clearances alone. The setting affects builds
+that place adsorbates or ligands, here and in the quantum dot and nanotube
+builders, and those builds record it as ``vdw_clearance`` in their metadata.
+
+Each molecule starts with its anchor at the site and the axis from its anchor
+to its centroid along the surface normal, spun about the normal at random.
+``tilt_bins`` then sets how far that axis tilts from the normal: each draw
+picks a bin by its ``weight`` (default 1) and tilts the axis uniformly over
+the directions within the bin's ``max_tilt_deg``, from 0 to 90 degrees. The
+default is two bins of equal weight, 15 and 90 degrees, so about half the
+draws stay near upright and the rest spread over the upper hemisphere. The
+wide bin serves anchors whose own hydrogens or neighboring chain face the
+surface when the molecule stands upright, such as an amine nitrogen or the
+OH oxygen of a carboxylic acid; upright draws of those rarely clear
+``vdw_clearance``. ``max_tilt_deg`` alone sets one bin, so
+``"max_tilt_deg": 15`` keeps every draw within 15 degrees of upright. An
+entry sets one of the two keys, not both. Dense packings need molecules near
+upright, so narrow the tilts if a crowded composition fails to fit. Each
+placement records its sampled ``tilt_deg``. This entry draws three tilts in
+four within 15 degrees and the rest within 60 degrees:
+
+.. code-block:: json
+
+   {"smiles": "NCCO", "anchor_elements": ["N", "O"],
+    "tilt_bins": [{"max_tilt_deg": 15, "weight": 3}, {"max_tilt_deg": 60}]}
+
+``vdw_clearance`` set to 0 and ``max_tilt_deg`` set to 15 on each entry
+reproduce structures from ALF versions that placed adsorbates with covalent
+clearances and 15-degree tilts alone, except where an entry with several
+eligible anchors needed more than one attempt.
 
 ``max_lateral_offset_A`` samples a displacement within a disk around
 the chosen site. ``max_additional_height_A`` samples an upward
@@ -862,8 +912,8 @@ Ligands
 ~~~~~~~
 
 Ligands use the surface builder's input formats, anchors, ``count`` and
-``adsorbate_sampling`` settings, and retry limits; see `Adsorbates`_ and
-`Placement`_. By default each ligand binds atop one exposed atom
+``adsorbate_sampling`` settings, retry limits and clearances, including
+``vdw_clearance``; see `Adsorbates`_ and `Placement`_. By default each ligand binds atop one exposed atom
 (``mode: binding_sites`` with ``site_types: ["ontop"]``). Set
 ``site_types`` to any of ``ontop``, ``bridge`` and ``hollow``, or set
 ``mode: random`` for points drawn uniformly by area. The eligible exposed
@@ -871,8 +921,9 @@ atoms, optionally limited by ``surface_elements``, are triangulated as seen
 from the dot's center. Bridge and hollow sites join only neighboring atoms,
 which are bonded or share a bonded atom, so on a binary compound a cation
 bridge spans one cation–anion–cation step. Each binding site holds one
-ligand. A ligand is tilted by up to ``max_tilt_deg`` from the site's outward
-normal, then lifted along that normal until it clears the dot. The
+ligand. A ligand is tilted from the site's outward normal by its
+``tilt_bins`` or ``max_tilt_deg`` (see `Placement`_), then lifted along that
+normal until it clears the dot. The
 ``adsorbates`` metadata records each ligand's atoms, site type,
 ``site_atom_indices`` and outward normal.
 
@@ -1200,7 +1251,8 @@ sheet several atoms thick only the outer layer takes ligands. Bridge and
 hollow sites join neighboring atoms, triangulated over the unrolled wall, and
 each site's outward normal points away from the axis. On a periodic tube,
 ligands clear the tube's and each other's periodic images along the axis,
-including their own. ``site_fraction`` counts the eligible exposed atoms left
+including their own, by the same clearances. They are checked before any
+``shake``. ``site_fraction`` counts the eligible exposed atoms left
 after vacancies. After placement, a and b grow so ``vacuum_A`` stays clear
 beyond the ligands.
 

@@ -22,8 +22,8 @@ from scipy.spatial import ConvexHull, QhullError, cKDTree
 from alframework.builders.ligand_placement import (
     DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LIGAND_DEFAULTS, AdsorbateSampling,
     SiteFractionSampling, check_neutral, checked_length, draw_composition, draw_site_composition,
-    eligible_surface_atoms, place_ligands, positive_integer, prepare_adsorbates, read_geometry,
-    reserved_adsorbate_atoms, source_key,
+    eligible_surface_atoms, failing_anchor, place_ligands, positive_integer, prepare_adsorbates, read_geometry,
+    reserved_adsorbate_atoms, source_key, vdw_clearance,
 )
 from alframework.builders.point_defects import check_multiplicity, defect_requests, draw_vacancies, electronic_state
 from alframework.builders.rng import builder_seed, seeded_rng
@@ -259,6 +259,7 @@ class _Dot:
     counts: tuple | None
     sampling: AdsorbateSampling | SiteFractionSampling | None
     gap: float
+    vdw: float | None
     tries: int
     arrangements: int
     reserved: int
@@ -304,6 +305,7 @@ def _prepare_dot(config, master_directory, name=None, weight=1.0):
         vacancies=defect_requests(config.get('vacancies', []), 'vacancy', regions=_REGIONS),
         placements=placements, counts=counts, sampling=sampling,
         gap=checked_length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True),
+        vdw=vdw_clearance(config.get('vdw_clearance')),
         tries=positive_integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS),
                                'max_placement_attempts'),
         arrangements=positive_integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
@@ -379,14 +381,17 @@ def _decorate(core, normals, cutoff, dot, composition, rng, *, eligible_sites=No
             raise ValueError(f'No {list(placement.site_types)} binding sites found for {placement.geometry.source}')
         sites[index] = mesh, named
 
+    failures = Counter()
     placed = place_ligands(core, dot.placements, sites, composition, rng, gap=dot.gap, tries=dot.tries,
-                           arrangements=dot.arrangements)
+                           arrangements=dot.arrangements, vdw=dot.vdw, failures=failures)
     if placed is not None:
         return placed
     counts = Counter(dot.placements[index].geometry.source for index in composition)
     detail = f' ({len(composition)} ligands on {eligible_sites} eligible sites)' if eligible_sites is not None else ''
     raise ValueError(f'Could not place the requested quantum dot ligands {dict(counts)}{detail}; '
-                     'lower coverage or increase the dot size')
+                     'lower coverage, narrow the tilts with max_tilt_deg, or increase the dot size'
+                     + (f', or lower vdw_clearance ({dot.vdw:g})' if dot.vdw is not None else '')
+                     + failing_anchor(dot.placements, failures))
 
 
 def _rng(seed, moleculeid, operation):
@@ -402,19 +407,24 @@ def _draw(options, rng, weights=None):
     return options[int(rng.choice(len(options), p=weights))]
 
 
-def build_quantum_dot(moleculeid, builder_config, master_directory=None):
-    """Return one isolated quantum dot, with optional vacancies and ligands."""
-    if not isinstance(moleculeid, str) or not moleculeid:
-        raise ValueError('Quantum dot requires a nonempty moleculeid')
-    seed = builder_seed(builder_config)
-    pool = _dot_pool(builder_config, master_directory)
-    # Cut every parent now, so an impossible material or radius stops the run at its first build.
+def _checked_pool(config, master_directory):
+    """The prepared dots, with every parent cut, so an impossible material or radius fails before any draw."""
+    pool = _dot_pool(config, master_directory)
     for candidate in pool:
         for radius in candidate.radii or (None,):
             try:
                 _parent(candidate, radius)
             except ValueError as exc:
                 raise ValueError(f'material {candidate.name!r}: {exc}' if candidate.name else str(exc)) from exc
+    return pool
+
+
+def build_quantum_dot(moleculeid, builder_config, master_directory=None):
+    """Return one isolated quantum dot, with optional vacancies and ligands."""
+    if not isinstance(moleculeid, str) or not moleculeid:
+        raise ValueError('Quantum dot requires a nonempty moleculeid')
+    seed = builder_seed(builder_config)
+    pool = _checked_pool(builder_config, master_directory)
     dot = _draw(pool, _rng(seed, moleculeid, 'material'), [candidate.weight for candidate in pool])
     radius = _draw(dot.radii, _rng(seed, moleculeid, 'radius')) if dot.radii else None
     parent, cutoff, report = _parent(dot, radius)
@@ -454,6 +464,8 @@ def build_quantum_dot(moleculeid, builder_config, master_directory=None):
     for record in records:
         record['site'] = (np.asarray(record['site']) + shift).tolist()
     report['adsorbates'] = records
+    if dot.decorate and dot.placements:
+        report['vdw_clearance'] = dot.vdw or 0.0
     molecule = MoleculesObject(atoms, moleculeid)
     molecule.update_metadata(dict(quantum_dot_builder=report, charge=dot.charge, vacuum_axes=['a', 'b', 'c']))
     if dot.mult is not None:
@@ -461,7 +473,12 @@ def build_quantum_dot(moleculeid, builder_config, master_directory=None):
     return molecule
 
 
-@alf_task('builder')
+def validate_quantum_dot_config(config, master_config=None):
+    """Check ``quantum_dot_builder_task``'s settings at startup, so a dot that can't be built fails before the run."""
+    _checked_pool(config, (master_config or {}).get('master_directory'))
+
+
+@alf_task('builder', validate_config=validate_quantum_dot_config)
 def quantum_dot_builder_task(moleculeid, builder_config, master_directory=None):
     """Build an isolated quantum dot through ALF's standard builder interface."""
     return build_quantum_dot(moleculeid, builder_config, master_directory)

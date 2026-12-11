@@ -34,7 +34,7 @@ from scipy.spatial import Delaunay, QhullError, cKDTree
 from alframework.builders.ligand_placement import (
     DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LIGAND_DEFAULTS, AdsorbateSampling,
     SiteFractionSampling, checked_length, draw_composition, draw_site_composition, eligible_surface_atoms,
-    place_ligands, positive_integer, prepare_adsorbates,
+    failing_anchor, place_ligands, positive_integer, prepare_adsorbates, vdw_clearance,
 )
 from alframework.builders.point_defects import (
     check_multiplicity, defect_requests, draw_substitutions, draw_vacancies, electronic_state,
@@ -47,7 +47,7 @@ from alframework.tools.tasks import alf_task
 _KEYS = {'sheet_file', 'honeycomb', 'chirality', 'length_A', 'periodic', 'vacuum_A', 'termination', 'shake',
          'seed', 'max_atoms', 'bond_scale', 'min_dist_A', 'substitutions', 'vacancies', 'min_coordination',
          'adsorbates', 'adsorbate_sampling', 'surface_depth_A', 'inter_adsorbate_gap_A', 'max_placement_attempts',
-         'max_arrangement_attempts', 'decorate', 'charge', 'mult'}
+         'max_arrangement_attempts', 'decorate', 'charge', 'mult', 'vdw_clearance'}
 _DEFAULT_MIN_DIST_FRACTION = 0.75  # Of the sheet's own closest pair.
 _MAX_REPEAT_INDEX = 200
 _TERMINATION_DEFAULTS = {'element': 'H', 'bond_A': 1.09}
@@ -390,6 +390,7 @@ class _Tube:
     counts: tuple | None
     sampling: AdsorbateSampling | SiteFractionSampling | None
     gap: float
+    vdw: float | None
     tries: int
     arrangements: int
     charge: int
@@ -444,6 +445,7 @@ def _prepare_tube(config, sheet, master_directory):
         depth=checked_length(config.get('surface_depth_A', 1), 'surface_depth_A', allow_zero=True),
         decorate=decorate, placements=placements, counts=counts, sampling=sampling,
         gap=checked_length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True),
+        vdw=vdw_clearance(config.get('vdw_clearance')),
         tries=positive_integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS),
                                'max_placement_attempts'),
         arrangements=positive_integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
@@ -501,13 +503,17 @@ def _decorate(tube, wall, settings, rng, axis):
         if named == []:
             raise ValueError(f'No {list(placement.site_types)} binding sites found for {placement.geometry.source}')
         sites[index] = mesh, named
-    placed = place_ligands(tube, settings.placements, sites, composition, rng, gap=settings.gap,
-                           tries=settings.tries, arrangements=settings.arrangements, period=period)
+    failures = Counter()
+    placed = place_ligands(tube, settings.placements, sites, composition, rng, gap=settings.gap, vdw=settings.vdw,
+                           tries=settings.tries, arrangements=settings.arrangements, period=period,
+                           failures=failures)
     if placed is None:
         counts = Counter(settings.placements[index].geometry.source for index in composition)
         detail = f' ({len(composition)} ligands on {eligible_sites} eligible sites)' if eligible_sites else ''
         raise ValueError(f'Could not place the requested nanotube ligands {dict(counts)}{detail}; '
-                         'lower coverage or use a longer or wider tube')
+                         'lower coverage, narrow the tilts with max_tilt_deg, or use a longer or wider tube'
+                         + (f', or lower vdw_clearance ({settings.vdw:g})' if settings.vdw is not None else '')
+                         + failing_anchor(settings.placements, failures))
     return (*placed, coverage)
 
 
@@ -612,6 +618,8 @@ def build_nanotube(moleculeid, builder_config, master_directory=None):
                   adsorbates=records)
     if coverage is not None:
         report['site_coverage'] = coverage
+    if settings.decorate and settings.placements:
+        report['vdw_clearance'] = settings.vdw or 0.0
     molecule = MoleculesObject(tube, moleculeid)
     metadata = {'nanotube_builder': report, 'vacuum_axes': ['a', 'b'] if settings.periodic else ['a', 'b', 'c']}
     if settings.state_given:
@@ -622,7 +630,13 @@ def build_nanotube(moleculeid, builder_config, master_directory=None):
     return molecule
 
 
-@alf_task('builder')
+def validate_nanotube_config(config, master_config=None):
+    """Check ``nanotube_builder_task``'s settings at startup, so a tube that can't be built fails before the run."""
+    directory = (master_config or {}).get('master_directory')
+    _prepare_tube(config, load_sheet(config, directory), directory)
+
+
+@alf_task('builder', validate_config=validate_nanotube_config)
 def nanotube_builder_task(moleculeid, builder_config, master_directory=None):
     """Build a nanotube through ALF's standard builder interface."""
     return build_nanotube(moleculeid, builder_config, master_directory)

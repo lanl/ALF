@@ -179,7 +179,9 @@ def test_builder_preview_reports_a_surface_atom_cap_error(tmp_path, monkeypatch,
     config = dict(bulk_file="copper.extxyz", miller_indices=[[1, 1, 1]], max_atoms=1)
     preview, code = run_preview(tmp_path, monkeypatch, tasks, builder_config=config)
     assert code == 1 and preview["structures"] == []
-    assert preview["error"]["requested_ids"] == ["mol-boot-0000000000"]
+    # The builder's startup check refuses the cap before any ID is requested.
+    assert preview["requested_ids"] == preview["error"]["requested_ids"] == []
+    assert "max_atoms=1" in preview["error"]["message"]
     assert "max_atoms=1" in capsys.readouterr().err
 
 

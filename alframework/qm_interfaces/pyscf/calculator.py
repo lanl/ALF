@@ -31,6 +31,7 @@ import numpy as np
 from ase.calculators.calculator import Calculator, all_changes
 from ase.data import chemical_symbols
 
+from alframework.tools.molecules import checked_state
 from alframework.tools.config import finite_float, integer
 from alframework.qm_interfaces.pyscf.gpu4pyscf import (
     GPU4PySCFDependencyError,
@@ -157,12 +158,8 @@ def _to_gpu(mf):
 
 def _molecule_state(atoms, options):
     """Charge and multiplicity: the structure's own, if it records them, otherwise the settings'."""
-    charge = int(atoms.info.get("charge", options["charge"]))
-    mult = int(atoms.info.get("mult", options["multiplicity"]))
-    electrons = int(sum(atoms.get_atomic_numbers())) - charge
-    if mult < 1 or (electrons - (mult - 1)) % 2:
-        raise ValueError(f"Multiplicity {mult} is impossible with {electrons} electrons.")
-    return charge, mult
+    return checked_state(atoms.get_atomic_numbers(), atoms.info.get("charge", options["charge"]),
+                         atoms.info.get("mult", options["multiplicity"]), "multiplicity")
 
 
 def _system_kind(atoms):

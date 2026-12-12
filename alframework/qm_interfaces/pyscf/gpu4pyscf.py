@@ -31,7 +31,7 @@ from alframework.tools.excited_state_schema import (
     derive_state_property_table,
 )
 from alframework.tools.config import finite_float, integer
-from alframework.tools.molecules import MoleculesObject
+from alframework.tools.molecules import MoleculesObject, checked_state
 from alframework.tools.tasks import alf_task
 
 
@@ -1202,7 +1202,8 @@ def label_gpu4pyscf_excited_state_molecule(
         atomic_numbers = np.asarray(
             atoms.get_atomic_numbers(), dtype=np.int64
         )
-        if metadata.get('mult', 1) != 1 or (atomic_numbers.sum() - options['charge']) % 2:
+        _, mult = checked_state(atomic_numbers, options['charge'], metadata.get('mult', 1))
+        if mult != 1:
             raise ValueError('GPU4PySCF excited-state labeling requires an even-electron singlet')
         if coordinates.shape != (len(atoms), 3) or not np.all(
             np.isfinite(coordinates)

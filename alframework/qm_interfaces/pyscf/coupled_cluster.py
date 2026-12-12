@@ -39,6 +39,7 @@ import numpy as np
 from ase.calculators.calculator import Calculator, all_changes
 from ase.data import chemical_symbols
 
+from alframework.tools.molecules import checked_state
 from alframework.tools.config import finite_float, integer
 
 METHODS = ("mp2", "ccsd", "ccsd(t)")
@@ -148,15 +149,6 @@ def _terms(options):
             if (correction["method"], basis) not in terms:
                 terms.append((correction["method"], basis))
     return terms
-
-
-def _molecule_state(atoms, options):
-    charge = integer(atoms.info.get("charge", options["charge"]), "charge")
-    mult = integer(atoms.info.get("mult", options["multiplicity"]), "multiplicity", minimum=1)
-    electrons = int(atoms.get_atomic_numbers().sum()) - charge
-    if (electrons - (mult - 1)) % 2 or electrons < mult - 1:
-        raise ValueError(f"Multiplicity {mult} is impossible with {electrons} electrons.")
-    return charge, mult
 
 
 @contextmanager
@@ -368,7 +360,9 @@ class CoupledClusterCalculator(Calculator):
         if np.asarray(self.atoms.get_pbc()).any():
             raise ValueError("CoupledClusterCalculator labels molecules only, with no periodic direction.")
         options = self.options
-        charge, mult = _molecule_state(self.atoms, options)
+        # The structure's own charge and multiplicity, if it records them, otherwise the settings'.
+        charge, mult = checked_state(self.atoms.get_atomic_numbers(), self.atoms.info.get("charge", options["charge"]),
+                                     self.atoms.info.get("mult", options["multiplicity"]), "multiplicity")
         restricted = options["reference"] == "restricted"
         if restricted and mult != 1:
             raise ValueError(f"A restricted reference needs a singlet, not multiplicity {mult}.")

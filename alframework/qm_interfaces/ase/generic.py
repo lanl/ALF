@@ -22,8 +22,8 @@ from ase.data import chemical_symbols
 
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.label_validation import validate_geometry, validate_label
-from alframework.tools.molecules import MoleculesObject
-from alframework.tools.config import finite_float, integer, load_module_from_config
+from alframework.tools.molecules import MoleculesObject, checked_state
+from alframework.tools.config import finite_float, load_module_from_config
 from alframework.tools.tasks import alf_task
 from .kpoints import CELL_SPACING
 
@@ -42,8 +42,7 @@ def _state(atoms, charge, mult):
     """The charge and multiplicity for a molecular calculation: the atoms' own, else the configured ones."""
     if atoms.pbc.any():
         raise ValueError('The ORCA and Q-Chem tasks label nonperiodic molecules only.')
-    return (integer(atoms.info.get('charge', charge), 'charge'),
-            integer(atoms.info.get('mult', mult), 'mult', minimum=1))
+    return checked_state(atoms.numbers, atoms.info.get('charge', charge), atoms.info.get('mult', mult))
 
 
 def _check_state_reaches(calculator_class, backend, atoms):

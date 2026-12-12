@@ -1,4 +1,5 @@
-"""QM labeling interfaces: ORCA, Q-Chem, and ASE calculators.
+"""QM labeling interfaces: ORCA, Q-Chem, and ASE calculators, and the charge and multiplicity check
+(``alframework.tools.molecules.checked_state``) that every molecular labeler and the defect builders share.
 
 No QM programs run: these check input files, output parsing, and task wrappers against fixed
 outputs. Tests for further QM interfaces belong here.
@@ -302,3 +303,57 @@ def test_legacy_orca_reads_the_correlation_energy(tmp_path):
     values = generator.parse_output(str(tmp_path) + "/", "orca", 2, ["CORR_energy"])
     assert values["CORR_energy"] == pytest.approx(-0.25 * generator.E_unit)
 
+
+
+def _pyscf_state(atoms):
+    from alframework.qm_interfaces.pyscf.calculator import _molecule_state
+    return _molecule_state(atoms, {'charge': 0, 'multiplicity': 1})
+
+
+def _coupled_cluster_state(atoms):
+    pytest.importorskip('pyscf')
+    from alframework.qm_interfaces.pyscf.coupled_cluster import CoupledClusterCalculator
+    # The state is checked before PySCF builds anything, so only refusals are tested here.
+    if atoms.info.get('mult') == 3:
+        pytest.skip('An accepted state would run coupled cluster.')
+    CoupledClusterCalculator(method='ccsd', basis='sto-3g', reference='unrestricted').calculate(atoms, ['energy'])
+
+
+def _orca_and_qchem_state(atoms):
+    from alframework.qm_interfaces.ase.generic import _state
+    return _state(atoms, 0, 1)
+
+
+def _teacher_state(atoms):
+    from alframework.qm_interfaces.teacher_interface import _unsupported
+    from alframework.tools.molecules import MoleculesObject
+    from tests.helpers.teachers import ScriptedTeacher
+    molecule = MoleculesObject(atoms, 'h2')
+    molecule.update_metadata(dict(atoms.info))
+    reason = _unsupported(ScriptedTeacher({'charge_spin': True}), molecule, {'allow_periodic': False})
+    if reason:
+        raise ValueError(reason)
+
+
+def _defect_builder_state(atoms):
+    from alframework.builders.point_defects import check_multiplicity, electronic_state
+    charge, mult = electronic_state(dict(atoms.info))
+    check_multiplicity(atoms, charge, mult)
+
+
+@pytest.mark.parametrize('check', [_pyscf_state, _coupled_cluster_state, _orca_and_qchem_state, _teacher_state,
+                                   _defect_builder_state])
+@pytest.mark.parametrize('state, refusal', [
+    ({'mult': 5}, 'Multiplicity 5 is impossible with 2 electrons'),
+    ({'charge': 0.9}, 'charge must be an integer; received 0.9'),
+    ({'mult': True}, 'must be a positive integer; received True'),
+    ({'mult': 3}, None),
+])
+def test_every_molecular_labeler_and_builder_checks_charge_and_multiplicity_alike(check, state, refusal):
+    """Neutral H2 can be a singlet or a triplet; the PySCF calculator once truncated 0.9 to 0 and took True as 1."""
+    atoms = Atoms('H2', positions=[[0, 0, 0], [0, 0, 0.74]], info=state)
+    if refusal is None:
+        check(atoms)
+    else:
+        with pytest.raises(ValueError, match=refusal):
+            check(atoms)

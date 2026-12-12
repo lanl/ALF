@@ -17,7 +17,7 @@ from tests.helpers.ase_qm import executable, label_with_ase, orca_command, qchem
 from tests.helpers.labels import PROPERTIES, unlabeled_h2
 
 
-@pytest.mark.parametrize('natoms', [2, 7])
+@pytest.mark.parametrize('natoms', [2, 8])
 def test_qchem_runs_the_configured_command_with_the_molecule_s_charge_and_spin(tmp_path, natoms):
     command = executable(tmp_path, 'import sys\nfrom pathlib import Path\n'
         'assert len(sys.argv) == 3\n'

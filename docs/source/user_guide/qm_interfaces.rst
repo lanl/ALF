@@ -334,8 +334,11 @@ Q-Chem
 Charge, spin and units
    ALF copies the molecule's ``charge`` and ``mult`` metadata into the atoms given to the calculator; the
    configured ``charge`` and ``mult`` (``multiplicity`` for Q-Chem) apply when a molecule has none, and
-   otherwise 0 and 1. Both must be integers, and the multiplicity positive. The label's metadata records
-   the charge and multiplicity used, so the shard stores the same state as the calculation.
+   otherwise 0 and 1. Both must be integers, and the multiplicity positive. The multiplicity must also suit
+   the electrons, the atomic numbers' sum minus the charge: ``mult - 1`` unpaired electrons, no more than
+   there are and of the same parity. The PySCF and coupled-cluster labelers, the teacher and the defect
+   builders apply the same check. The label's metadata records the charge and multiplicity used, so the
+   shard stores the same state as the calculation.
 
    Quantum ESPRESSO applies the charge and multiplicity too (see its section), and so does
    ``VASP_ase_calculator_task``. ASE's other calculators ignore ``atoms.info``, so they refuse a structure

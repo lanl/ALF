@@ -3,7 +3,30 @@ from ase import Atoms
 import numpy as np
 import warnings
 
+from alframework.tools.config import integer
+
 MOLECULE_ID = 'molecule_id'
+
+
+def checked_state(numbers, charge, mult, mult_name='mult'):
+    """Return a structure's ``charge`` and spin multiplicity ``mult`` as integers, after checking that its
+    electrons allow them.
+
+    The electrons are the atomic numbers' sum minus the charge. A multiplicity ``2S + 1`` needs ``mult - 1``
+    unpaired electrons: no more than there are electrons, and of the same parity. Every electron is counted. An
+    effective core potential removes an even number, so the parity holds, and a backend that uses one checks the
+    valence count itself (PySCF's ``Mole.build``). Labelers of periodic cells that count valence electrons from
+    pseudopotentials, VASP and Quantum ESPRESSO, keep their own state handling. ``mult_name`` is the setting's name
+    in the error, such as ``multiplicity`` for the PySCF settings.
+    """
+    charge = integer(charge, 'charge')
+    mult = integer(mult, mult_name, minimum=1)
+    electrons = int(np.sum(numbers)) - charge
+    if electrons < 0:
+        raise ValueError(f'Charge {charge} removes more electrons than the structure has ({electrons + charge}).')
+    if electrons < mult - 1 or (electrons - (mult - 1)) % 2:
+        raise ValueError(f'Multiplicity {mult} is impossible with {electrons} electrons (charge {charge}).')
+    return charge, mult
 
 class MoleculesObject:
     """One structure: its atoms and ID, its labels once computed, whether they converged, and its metadata."""

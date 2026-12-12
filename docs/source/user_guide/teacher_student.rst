@@ -100,7 +100,8 @@ How labels are judged
    keeping them stored. A structure with an element the teacher wasn't trained on is marked
    unconverged with a reason. So is a charged or open-shell structure, for a teacher that assumes
    neutral singlets, as MACE does. UMA's ``omol`` task receives charge and multiplicity from each
-   molecule's ``charge`` and ``mult`` metadata, which default to 0 and 1. A periodic structure is
+   molecule's ``charge`` and ``mult`` metadata, which default to 0 and 1; a molecule whose electrons can't
+   have that multiplicity, such as an odd-electron singlet, is marked unconverged. A periodic structure is
    marked unconverged for ``omol``, which was trained only on non-periodic structures, unless
    ``allow_periodic`` is ``true``. If one structure breaks a batch, ALF splits the batch and
    retries, so only that structure is lost.

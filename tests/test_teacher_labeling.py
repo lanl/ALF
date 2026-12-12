@@ -179,12 +179,20 @@ def test_teacher_without_charge_and_spin_rejects_other_states(checkpoint, metada
 
 
 def test_teacher_with_charge_and_spin_receives_them(checkpoint):
-    molecules = structures(2)
+    molecules = structures(3)  # H2, H3 and H4.
     molecules[0].update_metadata({"charge": -1, "mult": 2})
+    molecules[1].update_metadata({"mult": 2})
     label(molecules, config(checkpoint, charge_spin=True))
     teacher = next(iter(ti._TEACHERS.values()))
-    assert {(info["charge"], info["spin"]) for info in teacher.infos} == {(-1, 2), (0, 1)}
+    assert {(info["charge"], info["spin"]) for info in teacher.infos} == {(-1, 2), (0, 2), (0, 1)}
     assert all(m.check_convergence() for m in molecules)
+
+
+def test_teacher_with_charge_and_spin_refuses_a_state_the_electrons_cannot_have(checkpoint):
+    molecules = structures(2)  # H2 and H3: three electrons can't be a singlet.
+    label(molecules, config(checkpoint, charge_spin=True))
+    assert [m.check_convergence() for m in molecules] == [True, False]
+    assert "Multiplicity 1 is impossible with 3 electrons" in molecules[1].get_metadata()["labeling_error"]
 
 
 def test_non_periodic_teacher_refuses_periodic_structures(checkpoint):

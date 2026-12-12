@@ -28,7 +28,9 @@ from importlib import import_module, metadata
 from pathlib import Path
 
 import numpy as np
+from alframework.tools.config import integer
 from alframework.tools.label_sources import LABEL_SOURCE
+from alframework.tools.molecules import checked_state
 from alframework.tools.tasks import alf_task
 
 TEACHER_PROPERTIES = {"energy": "system", "forces": "atomic"}
@@ -298,6 +300,13 @@ def _unsupported(teacher, molecule, settings):
         if missing:
             return f"Teacher has no parameters for atomic numbers {missing}"
     charge, mult = molecule.get_metadata().get("charge", 0), molecule.get_metadata().get("mult", 1)
+    try:
+        charge, mult = integer(charge, "charge"), integer(mult, "mult", minimum=1)
+        # A teacher that takes the state gets it for a molecule only if its electrons allow it.
+        if teacher.supports_charge_spin and not atoms.get_pbc().any():
+            checked_state(atoms.numbers, charge, mult)
+    except ValueError as error:
+        return str(error)
     if not teacher.supports_charge_spin and (charge != 0 or mult != 1):
         return f"Teacher assumes neutral singlets, but this structure has charge {charge} and multiplicity {mult}"
     return None

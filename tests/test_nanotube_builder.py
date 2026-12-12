@@ -259,7 +259,7 @@ def test_nanotube_builder_records_a_possible_multiplicity():
     assert "charge" not in build_nanotube("state", config).metadata
     doped = build_nanotube("state", dict(config, mult=2))
     assert (doped.metadata["charge"], doped.metadata["mult"]) == (0, 2)
-    with pytest.raises(ValueError, match="mult 1 is impossible"):
+    with pytest.raises(ValueError, match="Multiplicity 1 is impossible"):
         build_nanotube("state", dict(config, mult=1))
 
 

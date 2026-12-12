@@ -145,7 +145,7 @@ def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_co
         metadata = molecule_object.get_metadata()
         for key in ("charge", "mult"):
             if key in metadata:
-                atoms.info[key] = int(metadata[key])
+                atoms.info[key] = metadata[key]
         if options["backend"] == "gpu":
             device = select_gpu4pyscf_device(gpus_per_node)
         calculator = PySCFCalculator(**options)

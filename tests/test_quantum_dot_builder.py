@@ -410,7 +410,7 @@ def test_a_possible_multiplicity_is_recorded():
 
 @pytest.mark.parametrize(('charge', 'mult'), [(0, 2), (-1, 1)])
 def test_an_impossible_multiplicity_is_refused(charge, mult):
-    with pytest.raises(ValueError, match=f'mult {mult} is impossible'):
+    with pytest.raises(ValueError, match=f'Multiplicity {mult} is impossible'):
         build_quantum_dot('state', dict(BASE, bulk_file='CdSe.extxyz', charge=charge, mult=mult), BULKS)
 
 

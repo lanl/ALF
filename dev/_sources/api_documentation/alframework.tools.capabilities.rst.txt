@@ -1,0 +1,7 @@
+alframework.tools.capabilities module
+=====================================
+
+.. automodule:: alframework.tools.capabilities
+   :members:
+   :show-inheritance:
+   :undoc-members:

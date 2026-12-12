@@ -1,0 +1,681 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.ml_interfaces.hippynn.interface module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.ml_interfaces.hippynn.lightning module" href="alframework.ml_interfaces.hippynn.lightning.html" />
+    <link rel="prev" title="alframework.ml_interfaces.hippynn.final_evaluation module" href="alframework.ml_interfaces.hippynn.final_evaluation.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.ml_interfaces.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html">alframework.ml_interfaces.fine_tuning package</a></li>
+<li class="toctree-l7 current"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html">alframework.ml_interfaces.hippynn package</a><ul class="current">
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html#alframework.ml_interfaces.hippynn.HIPNN_ASE_calculator"><code class="docutils literal notranslate"><span class="pre">HIPNN_ASE_calculator()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html#alframework.ml_interfaces.hippynn.HIPNN_ASE_load_ensemble"><code class="docutils literal notranslate"><span class="pre">HIPNN_ASE_load_ensemble()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html#alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble"><code class="docutils literal notranslate"><span class="pre">load_hippynn_batched_ensemble()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html#alframework.ml_interfaces.hippynn.load_hippynn_excited_state_ensemble"><code class="docutils literal notranslate"><span class="pre">load_hippynn_excited_state_ensemble()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html#alframework.ml_interfaces.hippynn.train_HIPPYNN_ensemble_task"><code class="docutils literal notranslate"><span class="pre">train_HIPPYNN_ensemble_task()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html#alframework.ml_interfaces.hippynn.train_excited_state_HIPPYNN_ensemble_task"><code class="docutils literal notranslate"><span class="pre">train_excited_state_HIPPYNN_ensemble_task()</span></code></a></li>
+<li class="toctree-l8 current"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.hippynn.compat.html">alframework.ml_interfaces.hippynn.compat module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.hippynn.final_evaluation.html">alframework.ml_interfaces.hippynn.final_evaluation module</a></li>
+<li class="toctree-l9 current"><a class="current reference internal" href="#">alframework.ml_interfaces.hippynn.interface module</a><ul>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HIPNN_ASE_calculator"><code class="docutils literal notranslate"><span class="pre">HIPNN_ASE_calculator()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HIPNN_ASE_load_ensemble"><code class="docutils literal notranslate"><span class="pre">HIPNN_ASE_load_ensemble()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HippynnBatchedEnsemble"><code class="docutils literal notranslate"><span class="pre">HippynnBatchedEnsemble</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HippynnBatchedEnsemble.evaluate"><code class="docutils literal notranslate"><span class="pre">HippynnBatchedEnsemble.evaluate()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble"><code class="docutils literal notranslate"><span class="pre">HippynnExcitedStateEnsemble</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble.evaluate_states"><code class="docutils literal notranslate"><span class="pre">HippynnExcitedStateEnsemble.evaluate_states()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble.predict_states"><code class="docutils literal notranslate"><span class="pre">HippynnExcitedStateEnsemble.predict_states()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.VerletPairs"><code class="docutils literal notranslate"><span class="pre">VerletPairs</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.VerletPairs.get"><code class="docutils literal notranslate"><span class="pre">VerletPairs.get()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.build_excited_state_training_graph"><code class="docutils literal notranslate"><span class="pre">build_excited_state_training_graph()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.check_train_eval_fraction"><code class="docutils literal notranslate"><span class="pre">check_train_eval_fraction()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.compose_excited_state_loss"><code class="docutils literal notranslate"><span class="pre">compose_excited_state_loss()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.excited_training_device"><code class="docutils literal notranslate"><span class="pre">excited_training_device()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.filter_excited_state_training_arrays"><code class="docutils literal notranslate"><span class="pre">filter_excited_state_training_arrays()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.filter_mixed_excited_state_arrays"><code class="docutils literal notranslate"><span class="pre">filter_mixed_excited_state_arrays()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.hippynn_ase_calculator"><code class="docutils literal notranslate"><span class="pre">hippynn_ase_calculator()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.load_excited_state_h5_arrays"><code class="docutils literal notranslate"><span class="pre">load_excited_state_h5_arrays()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.load_hippynn_batched_ensemble"><code class="docutils literal notranslate"><span class="pre">load_hippynn_batched_ensemble()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.load_hippynn_checkpoint_model"><code class="docutils literal notranslate"><span class="pre">load_hippynn_checkpoint_model()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.load_hippynn_excited_state_ensemble"><code class="docutils literal notranslate"><span class="pre">load_hippynn_excited_state_ensemble()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.make_held_out_splits"><code class="docutils literal notranslate"><span class="pre">make_held_out_splits()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.model_member_seed"><code class="docutils literal notranslate"><span class="pre">model_member_seed()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.require_finite_parameters"><code class="docutils literal notranslate"><span class="pre">require_finite_parameters()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_HIPNN_model"><code class="docutils literal notranslate"><span class="pre">train_HIPNN_model()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_HIPNN_model_wrapper"><code class="docutils literal notranslate"><span class="pre">train_HIPNN_model_wrapper()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_HIPPYNN_ensemble_task"><code class="docutils literal notranslate"><span class="pre">train_HIPPYNN_ensemble_task()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_excited_state_HIPPYNN_ensemble_task"><code class="docutils literal notranslate"><span class="pre">train_excited_state_HIPPYNN_ensemble_task()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_excited_state_ensemble"><code class="docutils literal notranslate"><span class="pre">train_excited_state_ensemble()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_single_excited_state_model"><code class="docutils literal notranslate"><span class="pre">train_single_excited_state_model()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.trained_energy_key"><code class="docutils literal notranslate"><span class="pre">trained_energy_key()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.training_minimum_distances"><code class="docutils literal notranslate"><span class="pre">training_minimum_distances()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.training_record"><code class="docutils literal notranslate"><span class="pre">training_record()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.use_separate_test_set"><code class="docutils literal notranslate"><span class="pre">use_separate_test_set()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.validate_excited_state_task_options"><code class="docutils literal notranslate"><span class="pre">validate_excited_state_task_options()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.validate_excited_state_training_config"><code class="docutils literal notranslate"><span class="pre">validate_excited_state_training_config()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.validate_excited_state_training_properties"><code class="docutils literal notranslate"><span class="pre">validate_excited_state_training_properties()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.validate_filtered_split_capacity"><code class="docutils literal notranslate"><span class="pre">validate_filtered_split_capacity()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.validate_ground_state_training_config"><code class="docutils literal notranslate"><span class="pre">validate_ground_state_training_config()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.warn_without_reference_energy"><code class="docutils literal notranslate"><span class="pre">warn_without_reference_energy()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.hippynn.lightning.html">alframework.ml_interfaces.hippynn.lightning module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.hippynn.lora.html">alframework.ml_interfaces.hippynn.lora module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.hippynn.mliap.html">alframework.ml_interfaces.hippynn.mliap module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.hippynn.ntk.html">alframework.ml_interfaces.hippynn.ntk module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.hippynn.ntk_basis.html">alframework.ml_interfaces.hippynn.ntk_basis module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.ml_interfaces.ntk.html">alframework.ml_interfaces.ntk package</a></li>
+</ul>
+</li>
+<li class="toctree-l6"><a class="reference internal" href="alframework.ml_interfaces.html#submodules">Submodules</a></li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.ml_interfaces.hippynn.html">alframework.ml_interfaces.hippynn package</a></li>
+      <li class="breadcrumb-item active">alframework.ml_interfaces.hippynn.interface module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.ml_interfaces.hippynn.interface.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.ml_interfaces.hippynn.final_evaluation.html" class="btn btn-neutral float-left" title="alframework.ml_interfaces.hippynn.final_evaluation module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.ml_interfaces.hippynn.lightning.html" class="btn btn-neutral float-right" title="alframework.ml_interfaces.hippynn.lightning module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.ml_interfaces.hippynn.interface">
+<span id="alframework-ml-interfaces-hippynn-interface-module"></span><h1>alframework.ml_interfaces.hippynn.interface module<a class="headerlink" href="#module-alframework.ml_interfaces.hippynn.interface" title="Link to this heading"></a></h1>
+<p>HIPPYNN training and loading for ALF, for the ground state and for excited states.</p>
+<ul class="simple">
+<li><p><strong>Ground-state training.</strong> <a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_HIPNN_model" title="alframework.ml_interfaces.hippynn.interface.train_HIPNN_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">train_HIPNN_model()</span></code></a> trains one model from the run’s HDF5 shards: it reads and
+filters the labels, splits them (<a class="reference internal" href="alframework.tools.splits.html#alframework.tools.splits.split_counts" title="alframework.tools.splits.split_counts"><code class="xref py py-func docutils literal notranslate"><span class="pre">alframework.tools.splits.split_counts()</span></code></a>), builds the HIP-NN graph and its
+losses, and trains with HIPPYNN’s controller. <a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_HIPPYNN_ensemble_task" title="alframework.ml_interfaces.hippynn.interface.train_HIPPYNN_ensemble_task"><code class="xref py py-func docutils literal notranslate"><span class="pre">train_HIPPYNN_ensemble_task()</span></code></a> trains the ensemble on one node,
+one member per GPU; <code class="xref py py-func docutils literal notranslate"><span class="pre">train_HIPPYNN_ensemble_multinode_task()</span></code> submits one app per member, so members can span
+nodes.</p></li>
+<li><p><strong>Excited-state training.</strong> <a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.train_excited_state_HIPPYNN_ensemble_task" title="alframework.ml_interfaces.hippynn.interface.train_excited_state_HIPPYNN_ensemble_task"><code class="xref py py-func docutils literal notranslate"><span class="pre">train_excited_state_HIPPYNN_ensemble_task()</span></code></a> and its multinode form train
+shared-trunk models with one energy head per state, with losses on energies, forces and gaps
+(<a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.build_excited_state_training_graph" title="alframework.ml_interfaces.hippynn.interface.build_excited_state_training_graph"><code class="xref py py-func docutils literal notranslate"><span class="pre">build_excited_state_training_graph()</span></code></a>).</p></li>
+<li><p><strong>Loading for samplers.</strong> <a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HIPNN_ASE_load_ensemble" title="alframework.ml_interfaces.hippynn.interface.HIPNN_ASE_load_ensemble"><code class="xref py py-func docutils literal notranslate"><span class="pre">HIPNN_ASE_load_ensemble()</span></code></a> gives the single-structure samplers ASE calculators.
+<a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.load_hippynn_batched_ensemble" title="alframework.ml_interfaces.hippynn.interface.load_hippynn_batched_ensemble"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_hippynn_batched_ensemble()</span></code></a> gives the packed engines a <a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.HippynnBatchedEnsemble" title="alframework.ml_interfaces.hippynn.interface.HippynnBatchedEnsemble"><code class="xref py py-class docutils literal notranslate"><span class="pre">HippynnBatchedEnsemble</span></code></a>, which evaluates
+padded batches for every member on one device with shared Verlet pairs. <a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.load_hippynn_excited_state_ensemble" title="alframework.ml_interfaces.hippynn.interface.load_hippynn_excited_state_ensemble"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_hippynn_excited_state_ensemble()</span></code></a>
+does the same for state heads.</p></li>
+</ul>
+<p>PyTorch and HIPPYNN are imported inside functions, after a training worker has chosen its device, so importing this
+module needs neither. The module’s <code class="docutils literal notranslate"><span class="pre">__getattr__</span></code> exposes the training database class at a stable path for
+checkpoint reloads. Differences between HIPPYNN releases live in <a class="reference internal" href="alframework.ml_interfaces.hippynn.compat.html#module-alframework.ml_interfaces.hippynn.compat" title="alframework.ml_interfaces.hippynn.compat"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.compat</span></code></a>.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.HIPNN_ASE_calculator">
+<span class="sig-name descname"><span class="pre">HIPNN_ASE_calculator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">HIPNN_model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cuda:0'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.HIPNN_ASE_calculator" title="Link to this definition"></a></dt>
+<dd><p>HIPPYNN’s ASE calculator for one member. <code class="docutils literal notranslate"><span class="pre">energy_key</span></code> defaults to the key the member was trained with.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.HIPNN_ASE_load_ensemble">
+<span class="sig-name descname"><span class="pre">HIPNN_ASE_load_ensemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">HIPNN_ensemble_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cuda:0'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.HIPNN_ASE_load_ensemble" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.HippynnBatchedEnsemble">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">HippynnBatchedEnsemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cuda:0'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'forces'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hippynn_kernel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_skin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">neighbor_backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ase'</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">_member</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.HippynnBatchedEnsemble" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Padded batched evaluation of HIPPYNN ensemble members on one device.</p>
+<p>Members are evaluated one after another, in <code class="docutils literal notranslate"><span class="pre">model-*</span></code> directory order, each on the
+whole batch. (<code class="docutils literal notranslate"><span class="pre">hippynn.graphs.make_ensemble</span></code> does not preserve member order.) Periodic
+neighbors are built once per batch rebuild and shared by all members (see <code class="docutils literal notranslate"><span class="pre">VerletPairs</span></code>).</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.HippynnBatchedEnsemble.evaluate">
+<span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cells</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.HippynnBatchedEnsemble.evaluate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">HippynnExcitedStateEnsemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hippynn_kernel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Ordered member/state/system predictions; packed forces keep caller atom order.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble.evaluate_states">
+<span class="sig-name descname"><span class="pre">evaluate_states</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cells</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble.evaluate_states" title="Link to this definition"></a></dt>
+<dd><p>Return tensors E[M,K,S], F[M,K,atoms,3], without changing input order.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble.predict_states">
+<span class="sig-name descname"><span class="pre">predict_states</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms_list</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.HippynnExcitedStateEnsemble.predict_states" title="Link to this definition"></a></dt>
+<dd><p>Return state_energies[M,K,S] and a list of state_forces[M,K,atoms_i,3].</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.VerletPairs">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">VerletPairs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cutoff</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skin</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ase'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.VerletPairs" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Periodic pairs of a packed batch within <code class="docutils literal notranslate"><span class="pre">cutoff</span> <span class="pre">+</span> <span class="pre">skin</span></code>, shared by all members.</p>
+<p>The list is rebuilt when the batch’s atoms, counts, or cells change, or once any atom has moved
+more than <code class="docutils literal notranslate"><span class="pre">skin</span> <span class="pre">/</span> <span class="pre">2</span></code> since it was built; until then it still holds every pair within <code class="docutils literal notranslate"><span class="pre">cutoff</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.VerletPairs.get">
+<span class="sig-name descname"><span class="pre">get</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cells</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.VerletPairs.get" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.build_excited_state_training_graph">
+<span class="sig-name descname"><span class="pre">build_excited_state_training_graph</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">network</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions_node</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_table</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_table</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_atoms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l2_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">first_is_interacting</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mixed_molecules</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.build_excited_state_training_graph" title="Link to this definition"></a></dt>
+<dd><p>Attach state heads/gradients and construct the shared training loss.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.check_train_eval_fraction">
+<span class="sig-name descname"><span class="pre">check_train_eval_fraction</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n_train</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fraction</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.check_train_eval_fraction" title="Link to this definition"></a></dt>
+<dd><p>Raise if <code class="docutils literal notranslate"><span class="pre">fraction_train_eval</span></code> selects no training frames.</p>
+<p>HIPPYNN evaluates <code class="docutils literal notranslate"><span class="pre">int(n_train</span> <span class="pre">*</span> <span class="pre">fraction)</span></code> training frames each epoch, and fails with a bare IndexError
+when that is zero.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>n_train</strong> (<em>int</em>) – Frames in the training split.</p></li>
+<li><p><strong>fraction</strong> (<em>float</em>) – <code class="docutils literal notranslate"><span class="pre">fraction_train_eval</span></code> of the controller options.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.compose_excited_state_loss">
+<span class="sig-name descname"><span class="pre">compose_excited_state_loss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">energy_error_terms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_error_terms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l2_term</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_error_terms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_atoms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l2_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.compose_excited_state_loss" title="Link to this definition"></a></dt>
+<dd><p>Compose the fork-compatible multi-state E/F/gap/L2 objective.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.excited_training_device">
+<span class="sig-name descname"><span class="pre">excited_training_device</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">device_string</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.excited_training_device" title="Link to this definition"></a></dt>
+<dd><p>Select visible local ordinals without rewriting scheduler masks.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.filter_excited_state_training_arrays">
+<span class="sig-name descname"><span class="pre">filter_excited_state_training_arrays</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">arrays</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_table</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinates_key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dist_soft_min</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_high_energy_cut</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_high_energy_std</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_high_forces_cut</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_high_forces_std</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.filter_excited_state_training_arrays" title="Link to this definition"></a></dt>
+<dd><p>Filter fixed-composition multi-state arrays before data splitting.</p>
+<p>Multi-state masks are computed from a common survivor pool and unioned,
+making the result independent of state order. The one-state path preserves
+production’s force-then-energy cut/std sequence exactly.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.filter_mixed_excited_state_arrays">
+<span class="sig-name descname"><span class="pre">filter_mixed_excited_state_arrays</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">arrays</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_table</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frames</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">species_key</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">options</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.filter_mixed_excited_state_arrays" title="Link to this definition"></a></dt>
+<dd><p>Apply distance and outlier screens to each molecule’s unpadded data.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.hippynn_ase_calculator">
+<span class="sig-name descname"><span class="pre">hippynn_ase_calculator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">energy_node</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.hippynn_ase_calculator" title="Link to this definition"></a></dt>
+<dd><p>HIPPYNN’s ASE calculator for <code class="docutils literal notranslate"><span class="pre">energy_node</span></code>, in eV and float32, on <code class="docutils literal notranslate"><span class="pre">device</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.load_excited_state_h5_arrays">
+<span class="sig-name descname"><span class="pre">load_excited_state_h5_arrays</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">h5_train_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinates_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'coordinates'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">species_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'species'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">configured_n_atoms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">configured_possible_species</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_database</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read_workers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_inflight_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mixed_molecules</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.load_excited_state_h5_arrays" title="Link to this definition"></a></dt>
+<dd><p>Load explicit multi-state schemas through the shared restartable reader.</p>
+<p>HDF5 values already include properties_list unit conversions; do not apply
+those conversions again. Identity-aware reading is opt-in to this path.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.load_hippynn_batched_ensemble">
+<span class="sig-name descname"><span class="pre">load_hippynn_batched_ensemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cuda:0'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'forces'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hippynn_kernel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_skin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">neighbor_backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ase'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.load_hippynn_batched_ensemble" title="Link to this definition"></a></dt>
+<dd><p>Load a HIPPYNN ensemble for batched evaluation (<code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code> loader).</p>
+<p><code class="docutils literal notranslate"><span class="pre">hippynn_kernel</span></code> and <code class="docutils literal notranslate"><span class="pre">pair_skin</span></code> (Angstrom) can be set through the sampler’s
+<code class="docutils literal notranslate"><span class="pre">batched_calculator_options</span></code>. A zero <code class="docutils literal notranslate"><span class="pre">pair_skin</span></code> rebuilds the shared list at every evaluation.
+<code class="docutils literal notranslate"><span class="pre">neighbor_backend</span></code> names the search that builds the shared list, from ALF’s batched neighbor searches
+(<a class="reference internal" href="alframework.tools.geometry.html#alframework.tools.geometry.neighbor_search" title="alframework.tools.geometry.neighbor_search"><code class="xref py py-func docutils literal notranslate"><span class="pre">alframework.tools.geometry.neighbor_search()</span></code></a>): <code class="docutils literal notranslate"><span class="pre">&quot;ase&quot;</span></code> (default) or <code class="docutils literal notranslate"><span class="pre">&quot;vesin&quot;</span></code> one system at a time
+on the CPU, or TorchSim’s <code class="docutils literal notranslate"><span class="pre">&quot;torch_linked_cell&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;torch_n2&quot;</span></code> on the device, <code class="docutils literal notranslate"><span class="pre">&quot;alchemiops&quot;</span></code> on NVIDIA
+GPUs, or <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> for the fastest on-device one installed. Every one finds the same pairs. ASE avoids a
+Vesin thread-pool teardown/fork interaction seen with a site’s XALT exit hook on an HPC system.</p>
+<p><code class="docutils literal notranslate"><span class="pre">energy_key</span></code> defaults to the key each member was trained with. Forces come from the output named
+<code class="docutils literal notranslate"><span class="pre">force_key</span></code>, or, for a member without one, from the gradient of its energy.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.load_hippynn_checkpoint_model">
+<span class="sig-name descname"><span class="pre">load_hippynn_checkpoint_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">member_directory</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.load_hippynn_checkpoint_model" title="Link to this definition"></a></dt>
+<dd><p>The trained graph of one <code class="docutils literal notranslate"><span class="pre">model-*</span></code> member, from its <code class="docutils literal notranslate"><span class="pre">best_checkpoint.pt</span></code>, on the CPU.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.load_hippynn_excited_state_ensemble">
+<span class="sig-name descname"><span class="pre">load_hippynn_excited_state_ensemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hippynn_kernel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.load_hippynn_excited_state_ensemble" title="Link to this definition"></a></dt>
+<dd><p>Load molecular state heads in physical eV and eV/Angstrom units.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.make_held_out_splits">
+<span class="sig-name descname"><span class="pre">make_held_out_splits</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">database</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">valid_size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">test_size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.make_held_out_splits" title="Link to this definition"></a></dt>
+<dd><p>Split <code class="docutils literal notranslate"><span class="pre">database</span></code>’s unsplit frames into <code class="docutils literal notranslate"><span class="pre">valid</span></code> and, unless <code class="docutils literal notranslate"><span class="pre">test_size</span></code> is 0, <code class="docutils literal notranslate"><span class="pre">test</span></code> splits.</p>
+<p>Each size is a fraction of all those frames (<a class="reference internal" href="alframework.tools.splits.html#alframework.tools.splits.split_counts" title="alframework.tools.splits.split_counts"><code class="xref py py-func docutils literal notranslate"><span class="pre">alframework.tools.splits.split_counts()</span></code></a>). The caller
+puts the rest in <code class="docutils literal notranslate"><span class="pre">train</span></code>, or uses <a class="reference internal" href="#alframework.ml_interfaces.hippynn.interface.use_separate_test_set" title="alframework.ml_interfaces.hippynn.interface.use_separate_test_set"><code class="xref py py-func docutils literal notranslate"><span class="pre">use_separate_test_set()</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.model_member_seed">
+<span class="sig-name descname"><span class="pre">model_member_seed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ML_config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">int</span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.model_member_seed" title="Link to this definition"></a></dt>
+<dd><p>Return the deterministic seed assigned to an ensemble member.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.require_finite_parameters">
+<span class="sig-name descname"><span class="pre">require_finite_parameters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.require_finite_parameters" title="Link to this definition"></a></dt>
+<dd><p>Raise unless every parameter of a trained <code class="docutils literal notranslate"><span class="pre">model</span></code> is finite. HIPPYNN keeps a first epoch whose loss is NaN as
+the best one and still reports training complete, so a member that diverged at once would otherwise count as
+complete.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.train_HIPNN_model">
+<span class="sig-name descname"><span class="pre">train_HIPNN_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_train_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinates_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">species_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">charges_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dipole_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quadrupole_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">network_params</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aca_params</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">electrostatics_flag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cell_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hipnn_order</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'scalar'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">first_is_interacting</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_mae_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_rmse_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">total_energy_mae_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">total_energy_rmse_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_mae_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_rmse_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">charge_mae_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">charge_rmse_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dipole_mae_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dipole_rmse_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quadrupole_mae_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quadrupole_rmse_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">electrostatics_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rbar_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">l2_reg_loss_weight</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-06</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pairwise_inference_parameters</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">valid_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">test_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plot_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_test_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">learning_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0005</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scheduler_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">{'factor':</span> <span class="pre">0.5,</span> <span class="pre">'max_batch_size':</span> <span class="pre">128,</span> <span class="pre">'patience':</span> <span class="pre">25}</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">controller_options</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">{'batch_size':</span> <span class="pre">64,</span> <span class="pre">'eval_batch_size':</span> <span class="pre">128,</span> <span class="pre">'max_epochs':</span> <span class="pre">1000,</span> <span class="pre">'termination_patience':</span> <span class="pre">55}</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device_string</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'0'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">from_multiprocessing_nGPU</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">build_lammps_pickle</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_high_energy_cut</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_high_energy_std</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_high_forces_cut</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_high_forces_std</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_member</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_launcher</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_read_workers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_read_max_inflight_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shared_training_data</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stream_final_evaluation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">record_ntk_training_split</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.train_HIPNN_model" title="Link to this definition"></a></dt>
+<dd><p>Train one HIPPYNN model on the HDF5 data in a directory.</p>
+<p>Dataset keys must match the database names in <code class="docutils literal notranslate"><span class="pre">properties_list</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model_dir</strong> (<em>str</em>) – Directory where the HIPPYNN model will reside.</p></li>
+<li><p><strong>h5_train_dir</strong> (<em>str</em>) – Directory containing the HDF5 training data.</p></li>
+<li><p><strong>energy_key</strong> (<em>str</em>) – Energy key inside the HDF5 dataset.</p></li>
+<li><p><strong>coordinates_key</strong> (<em>str</em>) – Coordinates key inside the HDF5 dataset.</p></li>
+<li><p><strong>species_key</strong> (<em>str</em>) – Species key inside the HDF5 dataset.</p></li>
+<li><p><strong>charges_key</strong> (<em>str</em>) – Per-atom charges key. If None, partial charges are not trained to.</p></li>
+<li><p><strong>dipole_key</strong> (<em>str</em>) – Molecular dipole key. If None, dipoles are not trained to.</p></li>
+<li><p><strong>quadrupole_key</strong> (<em>str</em>) – Molecular quadrupole key. If None, quadrupoles are not trained to.</p></li>
+<li><p><strong>network_params</strong> (<em>dict</em>) – Defines the model. See the examples for details.</p></li>
+<li><p><strong>aca_params</strong> (<em>dict</em>) – Defines parameters for charge training.</p></li>
+<li><p><strong>electrostatics_flag</strong> (<em>bool</em>) – Whether electrostatics are trained with the energy and forces.
+If True, at least one of <code class="docutils literal notranslate"><span class="pre">charges_key</span></code>, <code class="docutils literal notranslate"><span class="pre">dipole_key</span></code>, or <code class="docutils literal notranslate"><span class="pre">quadrupole_key</span></code> must be set.</p></li>
+<li><p><strong>cell_key</strong> (<em>str</em>) – Cell key inside the HDF5 dataset. Leave as None if the data is not periodic.</p></li>
+<li><p><strong>force_key</strong> (<em>str</em>) – Force key inside the HDF5 dataset. Leave as None to remove force training.</p></li>
+<li><p><strong>record_ntk_training_split</strong> (<em>bool</em>) – Save the exact training rows for explicit NTK basis preparation.</p></li>
+<li><p><strong>hipnn_order</strong> (<em>str</em>) – <code class="docutils literal notranslate"><span class="pre">'scalar'</span></code> (HIP-NN), <code class="docutils literal notranslate"><span class="pre">'vector'</span></code> or <code class="docutils literal notranslate"><span class="pre">'quadradic'</span></code> (HIP-NN-TS), or <code class="docutils literal notranslate"><span class="pre">'hiphop'</span></code>
+(HIP-HOP-NN, which also reads <code class="docutils literal notranslate"><span class="pre">l_max</span></code>, <code class="docutils literal notranslate"><span class="pre">n_max</span></code> and <code class="docutils literal notranslate"><span class="pre">group_norm</span></code> from <code class="docutils literal notranslate"><span class="pre">network_params</span></code>).</p></li>
+<li><p><strong>first_is_interacting</strong> (<em>bool</em>) – Keep the interacting layers’ energy readouts at their initial scale. Either way,
+the energy head keeps a per-species reference energy, fitted by linear regression on the training split
+and frozen, so the model predicts total energies.</p></li>
+<li><p><strong>energy_mae_loss_weight</strong> (<em>float</em>) – MAE per-atom energy loss weight.</p></li>
+<li><p><strong>energy_rmse_loss_weight</strong> (<em>float</em>) – RMSE per-atom energy loss weight.</p></li>
+<li><p><strong>total_energy_mae_loss_weight</strong> (<em>float</em>) – MAE total energy loss weight. Typically only one of
+<code class="docutils literal notranslate"><span class="pre">energy_mae_loss_weight</span></code> and this weight is used, and the other is set to 0.</p></li>
+<li><p><strong>total_energy_rmse_loss_weight</strong> (<em>float</em>) – RMSE total energy loss weight. Typically only one of
+<code class="docutils literal notranslate"><span class="pre">energy_rmse_loss_weight</span></code> and this weight is used, and the other is set to 0.</p></li>
+<li><p><strong>force_mae_loss_weight</strong> (<em>float</em>) – MAE force loss weight.</p></li>
+<li><p><strong>force_rmse_loss_weight</strong> (<em>float</em>) – RMSE force loss weight.</p></li>
+<li><p><strong>charge_mae_loss_weight</strong> (<em>float</em>) – MAE charge loss weight.</p></li>
+<li><p><strong>charge_rmse_loss_weight</strong> (<em>float</em>) – RMSE charge loss weight.</p></li>
+<li><p><strong>dipole_mae_loss_weight</strong> (<em>float</em>) – MAE dipole loss weight.</p></li>
+<li><p><strong>dipole_rmse_loss_weight</strong> (<em>float</em>) – RMSE dipole loss weight.</p></li>
+<li><p><strong>quadrupole_mae_loss_weight</strong> (<em>float</em>) – MAE quadrupole loss weight.</p></li>
+<li><p><strong>quadrupole_rmse_loss_weight</strong> (<em>float</em>) – RMSE quadrupole loss weight.</p></li>
+<li><p><strong>electrostatics_weight</strong> (<em>float</em>) – Not currently used.</p></li>
+<li><p><strong>rbar_loss_weight</strong> (<em>float</em>) – Weight of rbar in the loss.</p></li>
+<li><p><strong>l2_reg_loss_weight</strong> (<em>float</em>) – Weight of L2 regularization in the loss. Typically 1e-6.</p></li>
+<li><p><strong>pairwise_inference_parameters</strong> (<em>dict</em>) – Not currently used.</p></li>
+<li><p><strong>valid_size</strong> (<em>float</em>) – Fraction of all the cleaned frames reserved for validation.</p></li>
+<li><p><strong>test_size</strong> (<em>float</em>) – Fraction of all the cleaned frames reserved for testing, when <code class="docutils literal notranslate"><span class="pre">h5_test_dir</span></code> is None.</p></li>
+<li><p><strong>plot_every</strong> (<em>int</em>) – Generate plots every this many epochs.</p></li>
+<li><p><strong>h5_test_dir</strong> (<em>str</em>) – Optional directory containing a separate test set.</p></li>
+<li><p><strong>learning_rate</strong> (<em>float</em>) – Initial optimizer learning rate.</p></li>
+<li><p><strong>scheduler_options</strong> (<em>dict</em>) – Learning-rate scheduler settings.</p></li>
+<li><p><strong>controller_options</strong> (<em>dict</em>) – Training loop settings.</p></li>
+<li><p><strong>device_string</strong> (<em>str</em>) – GPU to use, or <code class="docutils literal notranslate"><span class="pre">'from_multiprocessing'</span></code> to choose one from the worker process.</p></li>
+<li><p><strong>from_multiprocessing_nGPU</strong> (<em>int</em>) – Number of GPUs to distribute over with <code class="docutils literal notranslate"><span class="pre">'from_multiprocessing'</span></code>.</p></li>
+<li><p><strong>gpus_per_member</strong> (<em>int</em>) – GPUs this model trains on, with PyTorch Lightning data parallelism when
+above 1. The batch sizes are totals across them. Only the multi-node task supports more than 1.</p></li>
+<li><p><strong>member_nodes</strong> (<em>int</em>) – Nodes those GPUs are on, sharing them evenly. Above 1 needs <code class="docutils literal notranslate"><span class="pre">member_launcher</span></code>.</p></li>
+<li><p><strong>member_launcher</strong> (<em>list</em>) – Command, as a list of words, that starts one process on each of the
+member’s nodes, each seeing that node’s GPUs, such as <code class="docutils literal notranslate"><span class="pre">srun</span></code> with one task per node. Each
+process gets its node number from the launcher; see <code class="docutils literal notranslate"><span class="pre">hippynn.lightning.NODE_RANK_VARIABLES</span></code>.</p></li>
+<li><p><strong>h5_read_workers</strong> (<em>int</em>) – Processes that read each HDF5 file. <code class="docutils literal notranslate"><span class="pre">None</span></code> uses <code class="docutils literal notranslate"><span class="pre">ALF_H5_READ_WORKERS</span></code>, or
+decides by the file’s size. See <code class="docutils literal notranslate"><span class="pre">alframework.tools.h5_parallel.workers_for</span></code>.</p></li>
+<li><p><strong>shared_training_data</strong> (<em>bool</em>) – With <code class="docutils literal notranslate"><span class="pre">gpus_per_member</span></code> above 1, the ranks on a node map one copy of the
+split arrays instead of each loading its own. <code class="docutils literal notranslate"><span class="pre">None</span></code> uses <code class="docutils literal notranslate"><span class="pre">ALF_LIGHTNING_SHARED_DATA</span></code>.</p></li>
+<li><p><strong>stream_final_evaluation</strong> (<em>bool</em>) – With <code class="docutils literal notranslate"><span class="pre">gpus_per_member</span></code> above 1, the final test accumulates errors and
+histograms on each rank instead of gathering every prediction. <code class="docutils literal notranslate"><span class="pre">None</span></code> uses
+<code class="docutils literal notranslate"><span class="pre">ALF_LIGHTNING_STREAM_FINAL</span></code>.</p></li>
+<li><p><strong>build_lammps_pickle</strong> (<em>bool</em>) – Whether to build a pickle file for loading the network into LAMMPS
+MLIAP. Requires the LAMMPS Python interface.</p></li>
+<li><p><strong>remove_high_energy_cut</strong> (<em>float</em>) – Remove structures whose energy is farther than this from the mean.
+If None, this step is skipped.</p></li>
+<li><p><strong>remove_high_energy_std</strong> (<em>float</em>) – Remove structures whose energy is this many standard deviations
+or more above the mean. If None, this step is skipped.</p></li>
+<li><p><strong>remove_high_forces_cut</strong> (<em>float</em>) – Remove structures with a force farther than this from the mean.
+If None, this step is skipped.</p></li>
+<li><p><strong>remove_high_forces_std</strong> (<em>float</em>) – Remove structures with a force this many standard deviations or
+more above the mean. If None, this step is skipped.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.train_HIPNN_model_wrapper">
+<span class="sig-name descname"><span class="pre">train_HIPNN_model_wrapper</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">arg_dict</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.train_HIPNN_model_wrapper" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.train_HIPPYNN_ensemble_task">
+<span class="sig-name descname"><span class="pre">train_HIPPYNN_ensemble_task</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ML_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_training_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_existing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_test_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_h5_id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.train_HIPPYNN_ensemble_task" title="Link to this definition"></a></dt>
+<dd><p>Train a ground-state ensemble on one node, one member per GPU.</p>
+<p>The coordinator passes <code class="docutils literal notranslate"><span class="pre">h5_path</span></code> and <code class="docutils literal notranslate"><span class="pre">current_h5_id</span></code>, and training waits until every shard it
+stored is visible on this node, so a stale directory listing can’t silently leave one out.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.train_excited_state_HIPPYNN_ensemble_task">
+<span class="sig-name descname"><span class="pre">train_excited_state_HIPPYNN_ensemble_task</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ML_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_training_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_existing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_test_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_path</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_h5_id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.train_excited_state_HIPPYNN_ensemble_task" title="Link to this definition"></a></dt>
+<dd><p>Parsl entry point for isolated multi-state HIPPYNN ensembles.</p>
+<p>The coordinator passes <code class="docutils literal notranslate"><span class="pre">h5_path</span></code> and <code class="docutils literal notranslate"><span class="pre">current_h5_id</span></code>, and training waits until every shard it
+stored is visible on this node, so a stale directory listing can’t silently leave one out.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.train_excited_state_ensemble">
+<span class="sig-name descname"><span class="pre">train_excited_state_ensemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">ML_config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_training_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.train_excited_state_ensemble" title="Link to this definition"></a></dt>
+<dd><p>Train all model members and preserve ALF’s promotion contract.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.train_single_excited_state_model">
+<span class="sig-name descname"><span class="pre">train_single_excited_state_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_train_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ML_config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">from_multiprocessing_nGPU</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.train_single_excited_state_model" title="Link to this definition"></a></dt>
+<dd><p>Train one shared-trunk multi-state HIPPYNN model member.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.trained_energy_key">
+<span class="sig-name descname"><span class="pre">trained_energy_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.trained_energy_key" title="Link to this definition"></a></dt>
+<dd><p>The db_name of a member’s system energy, as ALF’s trainer named it.</p>
+<p>The trainer names the energy by <code class="docutils literal notranslate"><span class="pre">energy_key</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;energy&quot;</span></code> by default) and adds <code class="docutils literal notranslate"><span class="pre">&lt;energy_key&gt;peratom</span></code>, so a
+member trained with another key has exactly one output with that per-atom sibling.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.training_minimum_distances">
+<span class="sig-name descname"><span class="pre">training_minimum_distances</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">arrays</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">species_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coordinates_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cell_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dist_hard_max</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">batch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">256</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">devices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.training_minimum_distances" title="Link to this definition"></a></dt>
+<dd><p>Each structure’s minimum interatomic distance, for the low-distance filter before training.</p>
+<p>Periodic data use ALF’s batched neighbor search (the sampler’s screen,
+<code class="docutils literal notranslate"><span class="pre">tools.geometry.batched_minimum_distances</span></code>), which finds the minimum within its search radius; a structure
+with no pair that close, or every structure where no batched search is installed, gets its exact
+minimum-image minimum from <code class="docutils literal notranslate"><span class="pre">minimum_distance</span></code>. Data without a cell are measured exactly over every pair of
+real atoms (<code class="docutils literal notranslate"><span class="pre">tools.geometry.padded_minimum_distances</span></code>). Every value is the structure’s own, whatever its
+batch. (HIPPYNN’s <code class="docutils literal notranslate"><span class="pre">calculate_min_dists</span></code>, used before for data without a cell, looked only within
+<code class="docutils literal notranslate"><span class="pre">dist_hard_max</span></code> and gave a structure with no pair that close the largest distance in its batch; a filter
+below <code class="docutils literal notranslate"><span class="pre">dist_hard_max</span></code> keeps the same structures either way.) Returns a CPU tensor in the positions’ dtype.</p>
+<p><code class="docutils literal notranslate"><span class="pre">devices</span></code>, a list, shares the periodic batches among several devices, one thread each, such as the
+GPUs of a member’s node. Each structure’s value doesn’t depend on its batch, so the result is the same.
+<code class="docutils literal notranslate"><span class="pre">dist_hard_max</span></code> is accepted for callers that pass it; no search radius depends on it.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.training_record">
+<span class="sig-name descname"><span class="pre">training_record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">metric_tracker</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.training_record" title="Link to this definition"></a></dt>
+<dd><p>What a member’s hippynn metric tracker says about its training, for <code class="docutils literal notranslate"><span class="pre">training_summary.json</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">metric</span></code>: the best value of each metric on each split; <code class="docutils literal notranslate"><span class="pre">final_metric</span></code>: each split’s metrics for the
+best model, from the final test; <code class="docutils literal notranslate"><span class="pre">epoch_metric</span></code>: each epoch’s metrics, in order; <code class="docutils literal notranslate"><span class="pre">epoch_seconds</span></code>: each
+epoch’s wall time; <code class="docutils literal notranslate"><span class="pre">average_epoch_time</span></code>. Non-finite values are written as <code class="docutils literal notranslate"><span class="pre">null</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.use_separate_test_set">
+<span class="sig-name descname"><span class="pre">use_separate_test_set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">database</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_test_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">db_info</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">database_schema</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">species_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quadrupole_key</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.use_separate_test_set" title="Link to this definition"></a></dt>
+<dd><p>Train on all of <code class="docutils literal notranslate"><span class="pre">database</span></code> after its validation split, and test on the shards in <code class="docutils literal notranslate"><span class="pre">h5_test_dir</span></code>.</p>
+<p>The test arrays get the same form as the cleaned training arrays: int64 species, per-atom
+energy, float32 values, flattened quadrupoles, and only the model’s inputs and targets. They
+aren’t filtered, so the test set is measured as it is.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.validate_excited_state_task_options">
+<span class="sig-name descname"><span class="pre">validate_excited_state_task_options</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">remove_existing</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h5_test_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.validate_excited_state_task_options" title="Link to this definition"></a></dt>
+<dd><p>Reject task options that would delete or silently ignore data.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.validate_excited_state_training_config">
+<span class="sig-name descname"><span class="pre">validate_excited_state_training_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ML_config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.validate_excited_state_training_config" title="Link to this definition"></a></dt>
+<dd><p>Validate the supported multi-state training contract.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.validate_excited_state_training_properties">
+<span class="sig-name descname"><span class="pre">validate_excited_state_training_properties</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">properties_list</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.validate_excited_state_training_properties" title="Link to this definition"></a></dt>
+<dd><p>Validate flattened state targets and their HDF5 storage schemas.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.validate_filtered_split_capacity">
+<span class="sig-name descname"><span class="pre">validate_filtered_split_capacity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">structure_count</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">test_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">valid_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.validate_filtered_split_capacity" title="Link to this definition"></a></dt>
+<dd><p>Fail before HIPPYNN attempts to create an empty data split.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.validate_ground_state_training_config">
+<span class="sig-name descname"><span class="pre">validate_ground_state_training_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ML_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.validate_ground_state_training_config" title="Link to this definition"></a></dt>
+<dd><p>Check the split fractions, the declared label units and the external test set when ALF starts, rather than in
+every member after the data is read.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.hippynn.interface.warn_without_reference_energy">
+<span class="sig-name descname"><span class="pre">warn_without_reference_energy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_directory</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.hippynn.interface.warn_without_reference_energy" title="Link to this definition"></a></dt>
+<dd><p>Warn if <code class="docutils literal notranslate"><span class="pre">model</span></code> is a ground-state member that ALF trained without its reference energies.</p>
+<p>Before ALF kept the per-species reference energies in the energy head, a member trained with
+<code class="docutils literal notranslate"><span class="pre">first_is_interacting</span></code> dropped them, so its energies are offset by a composition-dependent constant. Its
+forces are unaffected.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.ml_interfaces.hippynn.final_evaluation.html" class="btn btn-neutral float-left" title="alframework.ml_interfaces.hippynn.final_evaluation module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.ml_interfaces.hippynn.lightning.html" class="btn btn-neutral float-right" title="alframework.ml_interfaces.hippynn.lightning module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

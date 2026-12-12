@@ -1,0 +1,392 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.builders.moltensalt_builder module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.builders.nanotube_builder module" href="alframework.builders.nanotube_builder.html" />
+    <link rel="prev" title="alframework.builders.ligand_placement module" href="alframework.builders.ligand_placement.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.builders.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.builders.html">alframework.builders.builders module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.defect_crystal_builder.html">alframework.builders.defect_crystal_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.external_geometry_builder.html">alframework.builders.external_geometry_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.ligand_placement.html">alframework.builders.ligand_placement module</a></li>
+<li class="toctree-l7 current"><a class="current reference internal" href="#">alframework.builders.moltensalt_builder module</a><ul>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.moltensalt_builder.atomic_system_builder"><code class="docutils literal notranslate"><span class="pre">atomic_system_builder()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.moltensalt_builder.atomic_system_task"><code class="docutils literal notranslate"><span class="pre">atomic_system_task()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.moltensalt_builder.construct_simulation_box"><code class="docutils literal notranslate"><span class="pre">construct_simulation_box()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.moltensalt_builder.create_atomic_system"><code class="docutils literal notranslate"><span class="pre">create_atomic_system()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.moltensalt_builder.to_mic"><code class="docutils literal notranslate"><span class="pre">to_mic()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.builders.moltensalt_builder.validate_atomic_system_config"><code class="docutils literal notranslate"><span class="pre">validate_atomic_system_config()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.nanotube_builder.html">alframework.builders.nanotube_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.point_defects.html">alframework.builders.point_defects module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.polymer_builder.html">alframework.builders.polymer_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.quantum_dot_builder.html">alframework.builders.quantum_dot_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html">alframework.builders.rdkit_condensed_phase_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html">alframework.builders.rdkit_molecules_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.reactive_builder.html">alframework.builders.reactive_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rng.html">alframework.builders.rng module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.surface_builder.html">alframework.builders.surface_builder module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.builders.html">alframework.builders package</a></li>
+      <li class="breadcrumb-item active">alframework.builders.moltensalt_builder module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.builders.moltensalt_builder.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.builders.ligand_placement.html" class="btn btn-neutral float-left" title="alframework.builders.ligand_placement module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.builders.nanotube_builder.html" class="btn btn-neutral float-right" title="alframework.builders.nanotube_builder module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.builders.moltensalt_builder">
+<span id="alframework-builders-moltensalt-builder-module"></span><h1>alframework.builders.moltensalt_builder module<a class="headerlink" href="#module-alframework.builders.moltensalt_builder" title="Link to this heading"></a></h1>
+<p>Charge-neutral random systems of ions or atoms, such as molten salts, for <a class="reference internal" href="#alframework.builders.moltensalt_builder.atomic_system_task" title="alframework.builders.moltensalt_builder.atomic_system_task"><code class="xref py py-func docutils literal notranslate"><span class="pre">atomic_system_task()</span></code></a>.</p>
+<p><a class="reference internal" href="#alframework.builders.moltensalt_builder.create_atomic_system" title="alframework.builders.moltensalt_builder.create_atomic_system"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_atomic_system()</span></code></a> draws how many atoms of each element a system has, so that the charges in
+<code class="docutils literal notranslate"><span class="pre">atom_charges</span></code> sum to zero. <a class="reference internal" href="#alframework.builders.moltensalt_builder.construct_simulation_box" title="alframework.builders.moltensalt_builder.construct_simulation_box"><code class="xref py py-func docutils literal notranslate"><span class="pre">construct_simulation_box()</span></code></a> places them at random in a cubic box, at least
+<code class="docutils literal notranslate"><span class="pre">min_distance</span></code> apart under periodic boundaries (<a class="reference internal" href="#alframework.builders.moltensalt_builder.to_mic" title="alframework.builders.moltensalt_builder.to_mic"><code class="xref py py-func docutils literal notranslate"><span class="pre">to_mic()</span></code></a>), and <a class="reference internal" href="#alframework.builders.moltensalt_builder.atomic_system_builder" title="alframework.builders.moltensalt_builder.atomic_system_builder"><code class="xref py py-func docutils literal notranslate"><span class="pre">atomic_system_builder()</span></code></a> returns the
+result as ASE atoms. <a class="reference internal" href="#alframework.builders.moltensalt_builder.atomic_system_task" title="alframework.builders.moltensalt_builder.atomic_system_task"><code class="xref py py-func docutils literal notranslate"><span class="pre">atomic_system_task()</span></code></a> is the builder task: it draws the box length from <code class="docutils literal notranslate"><span class="pre">box_length_range</span></code>
+and seeds every draw from <code class="docutils literal notranslate"><span class="pre">builder_config</span></code>’s <code class="docutils literal notranslate"><span class="pre">seed</span></code> and the molecule ID, so the same ID gives the same system.
+<a class="reference internal" href="#alframework.builders.moltensalt_builder.validate_atomic_system_config" title="alframework.builders.moltensalt_builder.validate_atomic_system_config"><code class="xref py py-func docutils literal notranslate"><span class="pre">validate_atomic_system_config()</span></code></a> checks its settings at startup.</p>
+<p>The charges are integer formal charges in e. Species with charge 0, such as a dissolved metal, are drawn only while
+the system is neutral, so they never balance a charge. The placement is random under one minimum distance for every
+pair, whatever the species and charges, so the structures are starting points for sampling, not equilibrated melts.
+Because the box length is drawn independently of the composition, the density varies from structure to structure;
+choose <code class="docutils literal notranslate"><span class="pre">box_length_range</span></code> for the densities to sample.</p>
+<p><a class="reference internal" href="alframework.builders.builders.html#module-alframework.builders.builders" title="alframework.builders.builders"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.builders.builders</span></code></a> imports these names too, so configurations that name
+<code class="docutils literal notranslate"><span class="pre">alframework.builders.builders.atomic_system_task</span></code> keep working.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.moltensalt_builder.atomic_system_builder">
+<span class="sig-name descname"><span class="pre">atomic_system_builder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atom_charges</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_num_atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_distance</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">box_length</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_tries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">25</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scale_coords</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rng</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.moltensalt_builder.atomic_system_builder" title="Link to this definition"></a></dt>
+<dd><p>Builds the atomic system</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>atom_charges</strong> (<em>dict</em>) – A dictionary where the keys are the atom types in the system and the corresponding values
+the charge of each atom type.</p></li>
+<li><p><strong>target_num_atoms</strong> (<em>int</em>) – Targeted total number of atoms in the system.</p></li>
+<li><p><strong>min_distance</strong> (<em>float</em>) – Minimum absolute distance between any two atoms [Angstroms].</p></li>
+<li><p><strong>box_length</strong> (<em>float</em>) – Length of the box [Angstroms]</p></li>
+<li><p><strong>max_tries</strong> (<em>int</em>) – Maximum number of cycles in the atom placing algorithm</p></li>
+<li><p><strong>scale_coords</strong> (<em>bool</em>) – Determines whether to scale the coordinates by the box length or not.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>ASE atoms object representing a random configuration of the atomic system.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(ase.Atoms)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.moltensalt_builder.atomic_system_task">
+<span class="sig-name descname"><span class="pre">atomic_system_task</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">moleculeid</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">atom_charges</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_num_atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_distance</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">box_length_range</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">builder_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.moltensalt_builder.atomic_system_task" title="Link to this definition"></a></dt>
+<dd><p>Atomic system task that will be fed to the sampler.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>moleculeid</strong> (<em>str</em>) – Unique identifier of the atomic system in the database.</p></li>
+<li><p><strong>atom_charges</strong> (<em>dict</em>) – A dictionary where the keys are the atom types in the system and the corresponding
+values are the charge of each atom type.</p></li>
+<li><p><strong>target_num_atoms</strong> (<em>int</em>) – Targeted total number of atoms in the system.</p></li>
+<li><p><strong>min_distance</strong> (<em>float</em>) – Minimum absolute distance between any two atoms [Angstroms].</p></li>
+<li><p><strong>box_length_range</strong> (<em>list</em>) – A list containing the minimum and maximum simulation box length [Angstroms].</p></li>
+<li><p><strong>builder_config</strong> (<em>dict</em>) – Optional builder settings; its <code class="docutils literal notranslate"><span class="pre">seed</span></code> (default 0) and the ID seed every draw.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A MoleculesObject representing the system.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(<a class="reference internal" href="alframework.tools.molecules.html#alframework.tools.molecules.MoleculesObject" title="alframework.tools.molecules.MoleculesObject">MoleculesObject</a>)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.moltensalt_builder.construct_simulation_box">
+<span class="sig-name descname"><span class="pre">construct_simulation_box</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atomic_system</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_distance</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">box_length</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">density</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scale_coords</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_iter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_tries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">25</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rng</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.moltensalt_builder.construct_simulation_box" title="Link to this definition"></a></dt>
+<dd><p>Constructs an initial configuration for the given atomic system respecting the imposed constraints.</p>
+<p>Given a dictionary containing the atomic species and their charges, a random configuration of the system is
+constructed respecting the constraints (desired density (g/cm^3), box length, minimum distance between atoms).
+The atoms are randomly placed in the simulation box.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>atomic_system</strong> (<em>dict</em>) – A dictionary where the keys are the atom types and the values the corresponding number
+of this atom type to be placed in the box.</p></li>
+<li><p><strong>min_distance</strong> (<em>float</em>) – Minimum absolute distance between any two atoms in Angstroms.</p></li>
+<li><p><strong>box_length</strong> (<em>float</em>) – Length of the cubic box.</p></li>
+<li><p><strong>density</strong> (<em>float</em>) – Density of the atomic system in g/cm^3.</p></li>
+<li><p><strong>scale_coords</strong> (<em>bool</em>) – Scales distances by the box length such that all coordinates are now between [0,1].</p></li>
+<li><p><strong>max_iter</strong> (<em>int</em>) – Maximum number of tries to place an atom in a specific grid.</p></li>
+<li><p><strong>max_tries</strong> (<em>int</em>) – Maximum number of tries to rerun the algorithm and try to fit the atoms that are missing to
+reach the desired number of atoms.</p></li>
+<li><p><strong>rng</strong> (<em>numpy.random.Generator</em>) – Draws every placement when given, so the same generator gives the same box.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A (N,3) array where ‘N’ is the total number of atoms in the system.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(ndarray)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.moltensalt_builder.create_atomic_system">
+<span class="sig-name descname"><span class="pre">create_atomic_system</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atom_charges</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_num_atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rng</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.moltensalt_builder.create_atomic_system" title="Link to this definition"></a></dt>
+<dd><p>Create a neutral atomic system.</p>
+<p>Sometimes it will be impossible to have exactly <code class="docutils literal notranslate"><span class="pre">target_num_atoms</span></code> atoms in the system, because of the random
+way the atoms are chosen; the count can end one below the target or a few above it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>atom_charges</strong> (<em>dict</em>) – Element symbols as keys and their integer formal charges (in e) as values.</p></li>
+<li><p><strong>target_num_atoms</strong> (<em>int</em>) – Targeted number of atoms to have in the system.</p></li>
+<li><p><strong>rng</strong> (<em>numpy.random.Generator</em>) – Draws every choice when given; otherwise Python’s global generator.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><dl class="simple">
+<dt>A dictionary where the keys are the atom types in the system and the corresponding values the number of</dt><dd><p>each atom type in the system.</p>
+</dd>
+</dl>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(dict)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.moltensalt_builder.to_mic">
+<span class="sig-name descname"><span class="pre">to_mic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">r_ij</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">box_length</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.moltensalt_builder.to_mic" title="Link to this definition"></a></dt>
+<dd><p>Impose minimum image convention (MIC) on the array containing the distances between atoms.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>r_ij</strong> (<em>ndarray</em>) – A (n_atoms, 3) matrix r_ij = r_i - r, or a (n_atoms, n_atoms, 3) array containing all r_i - r.</p></li>
+<li><p><strong>box_length</strong> (<em>float</em>) – Length of cubic cell.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Distances under MIC.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(ndarray)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.builders.moltensalt_builder.validate_atomic_system_config">
+<span class="sig-name descname"><span class="pre">validate_atomic_system_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.builders.moltensalt_builder.validate_atomic_system_config" title="Link to this definition"></a></dt>
+<dd><p>Check <code class="docutils literal notranslate"><span class="pre">atomic_system_task</span></code>’s settings at startup, so a system that can’t be built fails before the run.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.builders.ligand_placement.html" class="btn btn-neutral float-left" title="alframework.builders.ligand_placement module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.builders.nanotube_builder.html" class="btn btn-neutral float-right" title="alframework.builders.nanotube_builder module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

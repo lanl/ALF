@@ -1,0 +1,7 @@
+alframework.tools.atom\_order module
+====================================
+
+.. automodule:: alframework.tools.atom_order
+   :members:
+   :show-inheritance:
+   :undoc-members:

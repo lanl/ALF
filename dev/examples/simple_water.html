@@ -1,0 +1,763 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simple Water &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Simple Water With Batching" href="simple_water_multi_builder.html" />
+    <link rel="prev" title="Glossary" href="../user_guide/glossary.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Simple Water</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#preview-and-adjust-the-builder">Preview And Adjust The Builder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#deploy-on-slurm">Deploy On Slurm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#workflow-pattern">Workflow Pattern</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#check-the-cluster-setup">Check The Cluster Setup</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#labeling-with-pyscf-on-slurm">Labeling With PySCF On Slurm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#batched-building-and-dynamics">Batched Building And Dynamics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#expected-outputs">Expected Outputs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#master-configuration">Master Configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#queue-depth-and-resource-concurrency">Queue Depth And Resource Concurrency</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#builder-configuration">Builder Configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#sampler-configuration">Sampler Configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#orca-configuration">ORCA Configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#hippynn-configuration">HIPPYNN Configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#teacher-labels-distillation">Teacher Labels (Distillation)</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#check-the-teacher-s-labels">Check The Teacher’s Labels</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#see-what-was-recorded">See What Was Recorded</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#run-the-loop">Run The Loop</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#check-the-student-against-qm">Check The Student Against QM</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#adapting-the-example">Adapting The Example</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#ase-labeling-configuration">ASE Labeling Configuration</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Simple Water</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/examples/simple_water.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="../user_guide/glossary.html" class="btn btn-neutral float-left" title="Glossary" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="simple_water_multi_builder.html" class="btn btn-neutral float-right" title="Simple Water With Batching" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="simple-water">
+<h1>Simple Water<a class="headerlink" href="#simple-water" title="Link to this heading"></a></h1>
+<p>Start with <code class="docutils literal notranslate"><span class="pre">master_config_cpu.json</span></code> in <code class="docutils literal notranslate"><span class="pre">examples/simple_water</span></code>. It labels
+16 water dimers with PySCF, trains two small HIPPYNN models, and supports a
+short sampler check. The <a class="reference internal" href="../getting_started/quickstart.html"><span class="doc">CPU quickstart</span></a>
+walks through the commands. Run it on a workstation or inside an existing
+single-node allocation. The <code class="docutils literal notranslate"><span class="pre">config_local_cpu</span></code> Parsl configuration runs the
+tasks as local threads on the machine that starts ALF.</p>
+<p>The same directory includes Slurm profiles for larger, iterative runs with
+ORCA or PySCF. Copy the example into a fresh run directory when switching
+profiles. Each run then has its own stage-test output and campaign files.</p>
+<figure class="align-center" id="id1">
+<a class="reference internal image-reference" href="../_images/water.png"><img alt="A cluster of randomly placed water molecules created by the Builder." src="../_images/water.png" style="width: 85%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">A cluster of randomly placed water molecules created by the Builder.</span><a class="headerlink" href="#id1" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<section id="preview-and-adjust-the-builder">
+<span id="water-builder-preview"></span><h2>Preview And Adjust The Builder<a class="headerlink" href="#preview-and-adjust-the-builder" title="Link to this heading"></a></h2>
+<p>The builder decides which structures start the dataset, so it’s worth seeing
+what a configuration produces before anything is labeled. <code class="docutils literal notranslate"><span class="pre">--test_builder</span></code>
+runs the builder on the machine that starts ALF, without Parsl, QM, or a
+model, so you can try builder settings on a workstation even for a profile
+meant for Slurm. Compare the quickstart’s dimers with the solvent-filled
+clusters of the Slurm profiles:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config_cpu.json<span class="w"> </span>--test_builder<span class="w"> </span>--builder_count<span class="w"> </span><span class="m">4</span><span class="w"> </span>--builder_output_dir<span class="w"> </span>preview_cpu
+python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json<span class="w"> </span>--test_builder<span class="w"> </span>--builder_count<span class="w"> </span><span class="m">4</span><span class="w"> </span>--builder_output_dir<span class="w"> </span>preview_slurm
+</pre></div>
+</div>
+<p>Each directory holds <code class="docutils literal notranslate"><span class="pre">structures.extxyz</span></code> to open in a viewer and
+<code class="docutils literal notranslate"><span class="pre">report.json</span></code>, which records each structure’s formula, atom count, cell, and
+target and actual density. <code class="docutils literal notranslate"><span class="pre">builder_config_cpu.json</span></code> places one fixed pair
+of waters in a 5 Å cell and caps the size at 6 atoms. <code class="docutils literal notranslate"><span class="pre">builder_config.json</span></code>
+draws a 6–8 Å cell and fills it with water up to the sampled density, which
+gives 30–40 atoms.</p>
+<p>To see what a setting does, change it in a copy of the builder configuration
+and preview again. <code class="docutils literal notranslate"><span class="pre">solute_molecule_options</span></code> sets which molecules are always
+placed, <code class="docutils literal notranslate"><span class="pre">solvent_molecules</span></code> and <code class="docutils literal notranslate"><span class="pre">Rrange</span></code> set how the rest of the cell is
+filled, <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code> caps the size, and <code class="docutils literal notranslate"><span class="pre">min_dist</span></code> sets the closest allowed
+contact. For example, a <code class="docutils literal notranslate"><span class="pre">solute_molecule_options</span></code> of
+<code class="docutils literal notranslate"><span class="pre">[[&quot;water.xyz&quot;,</span> <span class="pre">&quot;water.xyz&quot;,</span> <span class="pre">&quot;water.xyz&quot;]]</span></code> with <code class="docutils literal notranslate"><span class="pre">max_atoms</span></code> 9 gives water
+trimers. A build that can’t satisfy its settings is reported in
+<code class="docutils literal notranslate"><span class="pre">report.json</span></code> with the reason. See <a class="reference internal" href="../user_guide/builders.html"><span class="doc">Builders</span></a> for every
+builder field.</p>
+</section>
+<section id="deploy-on-slurm">
+<span id="water-slurm"></span><h2>Deploy On Slurm<a class="headerlink" href="#deploy-on-slurm" title="Link to this heading"></a></h2>
+<p>Choose <code class="docutils literal notranslate"><span class="pre">master_config.json</span></code> for ORCA or <code class="docutils literal notranslate"><span class="pre">master_config_pyscf.json</span></code> for
+<a class="reference internal" href="#water-pyscf-slurm"><span class="std std-ref">Labeling With PySCF On Slurm</span></a>. Both select <code class="docutils literal notranslate"><span class="pre">parsl_configs.config_1node</span></code>, which
+uses Slurm allocations. Adapt the executor settings to the resources at
+your site before submitting work.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">orca_config.json</span></code> contains an ORCA executable path. Replace
+<code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> with the ORCA command available on your machine.</p></li>
+<li><p>Edit <code class="docutils literal notranslate"><span class="pre">parsl_configs.py</span></code> to set partitions, accounts, QoS, walltimes,
+worker environments, launchers, and worker counts. You can also point
+<code class="docutils literal notranslate"><span class="pre">parsl_configuration</span></code> to another resource config.</p></li>
+<li><p>CPU-only resources and GPU ML/sampling resources should usually be
+configured separately. In the template, ORCA/QM tasks use
+<code class="docutils literal notranslate"><span class="pre">alf_QM_executor</span></code> while HIPPYNN training and MLMD sampling use
+<code class="docutils literal notranslate"><span class="pre">alf_ML_executor</span></code> and <code class="docutils literal notranslate"><span class="pre">alf_sampler_executor</span></code>.</p></li>
+<li><p>HIPPYNN and its ML dependencies must be installed if you run ML training or
+sampling. See <a class="reference internal" href="../user_guide/ml_interfaces.html#ml-interface-common-configuration"><span class="std std-ref">Common Configuration Fields</span></a> for the ML task and
+sampler calculator settings. The builder and QM test modes can be used
+separately while bringing up the environment.</p></li>
+<li><p>Paths such as <code class="docutils literal notranslate"><span class="pre">h5store/</span></code>, <code class="docutils literal notranslate"><span class="pre">models/</span></code>, <code class="docutils literal notranslate"><span class="pre">sampling/</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">orca_scratch/</span></code> are run outputs. Use a clean working directory or
+archive old output before starting a new production run.</p></li>
+</ul>
+<p>See <a class="reference internal" href="../getting_started/first_cluster_run.html"><span class="doc">Your First Cluster Run</span></a> for a step-by-step first
+cluster run, and <a class="reference internal" href="../user_guide/parsl.html"><span class="doc">Parsl And HPC Execution</span></a> for details on how Parsl resource
+configuration maps ALF tasks onto local or HPC resources.</p>
+</section>
+<section id="workflow-pattern">
+<h2>Workflow Pattern<a class="headerlink" href="#workflow-pattern" title="Link to this heading"></a></h2>
+<dl class="simple">
+<dt>Builder stage</dt><dd><p><code class="docutils literal notranslate"><span class="pre">simple_condensed_phase_builder_task</span></code> reads <code class="docutils literal notranslate"><span class="pre">builder_config.json</span></code> and
+creates clusters of water molecules using the fragment library. In this example,
+the only fragment is <code class="docutils literal notranslate"><span class="pre">fragment_library/water.xyz</span></code>.</p>
+</dd>
+<dt>Sampler stage</dt><dd><p><code class="docutils literal notranslate"><span class="pre">simple_mlmd_sampling_task</span></code> reads <code class="docutils literal notranslate"><span class="pre">mlmd_config.json</span></code> and drives
+MLMD using a HIPPYNN ensemble. Configurations are selected
+for QM if energy or force uncertainty exceeds the configured cutoffs.</p>
+</dd>
+<dt>QM stage</dt><dd><p><code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code> reads <code class="docutils literal notranslate"><span class="pre">orca_config.json</span></code> and labels each
+structure with ASE’s ORCA calculator, which writes the input, runs ORCA and
+reads the output.</p>
+</dd>
+<dt>ML stage</dt><dd><p><code class="docutils literal notranslate"><span class="pre">train_HIPPYNN_ensemble_task</span></code> reads <code class="docutils literal notranslate"><span class="pre">hippynn_config.json</span></code> and trains a
+HIPPYNN model ensemble from the HDF5 data written by ALF. See
+<a class="reference internal" href="../user_guide/ml_interfaces.html"><span class="doc">ML Interfaces</span></a> for the general ML interface pattern.</p>
+</dd>
+</dl>
+</section>
+<section id="check-the-cluster-setup">
+<span id="water-cluster-check"></span><h2>Check The Cluster Setup<a class="headerlink" href="#check-the-cluster-setup" title="Link to this heading"></a></h2>
+<p>From the run directory, validate the workflow, preview the builder, and check
+the QM output. These commands select the ORCA profile. Use
+<code class="docutils literal notranslate"><span class="pre">master_config_pyscf.json</span></code> in their place for a PySCF run.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json<span class="w"> </span>--check_config
+python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json<span class="w"> </span>--test_builder
+python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json<span class="w"> </span>--test_qm
+</pre></div>
+</div>
+<p>Standalone builder preview runs locally. The QM, ML, and sampler checks use
+<code class="docutils literal notranslate"><span class="pre">parsl_debug_configuration</span></code> when it is set. The QM check saves its result in
+<code class="docutils literal notranslate"><span class="pre">qm_test.h5</span></code>, separately from the training data.</p>
+<p>Start the active-learning loop to label the bootstrap and train the first
+ensemble:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config.json
+</pre></div>
+</div>
+<p>ALF writes <code class="docutils literal notranslate"><span class="pre">status.txt</span></code> and then continues running the active-learning loop,
+periodically printing queue status for builder, sampler, QM, and ML tasks.
+Once training shards exist, <code class="docutils literal notranslate"><span class="pre">--test_ml</span></code> can check training on its own. Once
+the first ensemble has trained, <code class="docutils literal notranslate"><span class="pre">--test_sampler</span></code> can load it and test one
+trajectory. Stop the active run before testing against its state, or use a
+separate run directory. See <a class="reference internal" href="../user_guide/configuration.html#stage-test-commands"><span class="std std-ref">Stage Test Commands</span></a>.</p>
+</section>
+<section id="labeling-with-pyscf-on-slurm">
+<span id="water-pyscf-slurm"></span><h2>Labeling With PySCF On Slurm<a class="headerlink" href="#labeling-with-pyscf-on-slurm" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">master_config_pyscf.json</span></code> uses <code class="docutils literal notranslate"><span class="pre">pyscf_task</span></code> and the Slurm executors.
+Install the <code class="docutils literal notranslate"><span class="pre">full</span></code> extra for PySCF and HIPPYNN in the worker environments.
+<code class="docutils literal notranslate"><span class="pre">qm_config_pyscf.json</span></code> uses the ORCA profile’s ωB97X/def2-TZVP method on the
+CPU. Keep the quickstart’s B3LYP/STO-3G training labels separate from these
+cluster labels.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"backend"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cpu"</span><span class="p">,</span><span class="w"> </span><span class="nt">"xc"</span><span class="p">:</span><span class="w"> </span><span class="s2">"wb97x"</span><span class="p">,</span><span class="w"> </span><span class="nt">"basis"</span><span class="p">:</span><span class="w"> </span><span class="s2">"def2-tzvp"</span><span class="p">,</span><span class="w"> </span><span class="nt">"density_fit"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"num_threads"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
+<span class="w"> </span><span class="nt">"batching"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sequential"</span><span class="p">,</span><span class="w"> </span><span class="nt">"batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="nt">"max_wait_seconds"</span><span class="p">:</span><span class="w"> </span><span class="mf">30.0</span><span class="p">}}</span>
+</pre></div>
+</div>
+<p>For shorter setup checks, consider <code class="docutils literal notranslate"><span class="pre">&quot;basis&quot;:</span> <span class="pre">&quot;def2-svp&quot;</span></code>. Use the chosen
+reference settings consistently when building the training dataset. For GPU
+labeling, install GPU4PySCF and set <code class="docutils literal notranslate"><span class="pre">&quot;backend&quot;:</span> <span class="pre">&quot;gpu&quot;</span></code>. PySCF reports eV and eV/Å, so the
+properties have factors of 1.0, and the ground state is stored as <code class="docutils literal notranslate"><span class="pre">energy</span></code> and <code class="docutils literal notranslate"><span class="pre">forces</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="nt">"properties_list"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"E0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span><span class="w"> </span><span class="nt">"F0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"forces"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]}</span>
+</pre></div>
+</div>
+<p>The run writes to <code class="docutils literal notranslate"><span class="pre">h5store_pyscf/</span></code>, <code class="docutils literal notranslate"><span class="pre">models_pyscf/</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">status_pyscf.txt</span></code>. See <a class="reference internal" href="../user_guide/qm_interfaces.html#qm-interfaces-pyscf"><span class="std std-ref">PySCF And GPU4PySCF</span></a>.</p>
+</section>
+<section id="batched-building-and-dynamics">
+<h2>Batched Building And Dynamics<a class="headerlink" href="#batched-building-and-dynamics" title="Link to this heading"></a></h2>
+<p><a class="reference internal" href="simple_water_multi_builder.html"><span class="doc">Simple Water With Batching</span></a> builds several water structures in each builder task and runs their
+trajectories together with TorchSim, on a CPU or on GPUs.</p>
+</section>
+<section id="expected-outputs">
+<h2>Expected Outputs<a class="headerlink" href="#expected-outputs" title="Link to this heading"></a></h2>
+<p>During staged checks and full runs, expect these files and directories:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Path</p></th>
+<th class="head"><p>Purpose</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">status.txt</span></code></p></td>
+<td><p>Restart and progress state, including current model/data ids and failed
+task counters.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5store/data-*.h5</span></code></p></td>
+<td><p>Stored labeled data batches from converged QM results.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">models/model-*</span></code></p></td>
+<td><p>Directories containing trained HIPPYNN ensembles.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sampling/metadata-*.p</span></code></p></td>
+<td><p>Per-trajectory metadata, including uncertainty, temperature, density,
+and final structure information.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">orca_scratch/</span></code></p></td>
+<td><p>QM scratch directory containing per-molecule ORCA run directories.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">status_plots/</span></code></p></td>
+<td><p>Optional plots created by the configured plotting utility.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="master-configuration">
+<h2>Master Configuration<a class="headerlink" href="#master-configuration" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">master_config.json</span></code> connects the stages and controls the active-learning
+loop.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 72.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">master_directory</span></code></p></td>
+<td><p>Base directory for relative paths. <code class="docutils literal notranslate"><span class="pre">&quot;pwd&quot;</span></code> means the directory where
+ALF is launched.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">*_config_path</span></code></p></td>
+<td><p>Paths to the builder, sampler, QM, and ML JSON files.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">builder_task</span></code>, <code class="docutils literal notranslate"><span class="pre">sampler_task</span></code>, <code class="docutils literal notranslate"><span class="pre">QM_task</span></code>, <code class="docutils literal notranslate"><span class="pre">ML_task</span></code></p></td>
+<td><p>Import strings for the Python task functions ALF will submit through
+Parsl.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">properties_list</span></code></p></td>
+<td><p>Maps ALF result names to HDF5 dataset names, property scope, and unit
+conversion factor. See <a class="reference internal" href="../user_guide/units.html"><span class="doc">Units And Property Conversion</span></a> for how these
+multipliers are applied.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5_path</span></code></p></td>
+<td><p>Output pattern for stored training data, such as
+<code class="docutils literal notranslate"><span class="pre">h5store/data-0000.h5</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">model_path</span></code></p></td>
+<td><p>Output pattern for trained models, such as <code class="docutils literal notranslate"><span class="pre">models/model-0000</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">target_queued_QM</span></code>, <code class="docutils literal notranslate"><span class="pre">minimum_QM</span></code>, <code class="docutils literal notranslate"><span class="pre">retraining</span></code></p></td>
+<td><p>Queue thresholds controlling when ALF launches QM tasks, and when it stores new
+labeled data and retrains.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">parallel_samplers</span></code></p></td>
+<td><p>Target number of builder/sampler candidates ALF tries to keep active.
+This is a queue-depth target, not the number of GPUs or nodes requested.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bootstrap_set</span></code></p></td>
+<td><p>Number of initial QM labels to collect before the first model training.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">parsl_configuration</span></code></p></td>
+<td><p>Import string for the production Parsl config.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parsl_debug_configuration</span></code></p></td>
+<td><p>Import string for the smaller config used by stage test modes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">QM_scratch_dir</span></code></p></td>
+<td><p>Directory for QM input, output, and scratch subdirectories.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="queue-depth-and-resource-concurrency">
+<h2>Queue Depth And Resource Concurrency<a class="headerlink" href="#queue-depth-and-resource-concurrency" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">target_queued_QM</span></code> controls how much QM work ALF tries to keep queued, but
+it does not by itself request more CPU nodes. During bootstrap, ALF first has
+to generate structures with the builder; <code class="docutils literal notranslate"><span class="pre">parallel_samplers</span></code> controls how
+many builder/sampler candidates ALF tries to keep active. The QM executor in
+<code class="docutils literal notranslate"><span class="pre">parsl_configs.py</span></code> then controls how many queued QM tasks can actually run,
+through settings such as <code class="docutils literal notranslate"><span class="pre">max_blocks</span></code>, <code class="docutils literal notranslate"><span class="pre">nodes_per_block</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">max_workers_per_node</span></code>.</p>
+<p>For example, if the QM executor uses <code class="docutils literal notranslate"><span class="pre">nodes_per_block=1</span></code>,
+<code class="docutils literal notranslate"><span class="pre">max_blocks=10</span></code>, and <code class="docutils literal notranslate"><span class="pre">max_workers_per_node=1</span></code>, Parsl may request up to ten
+one-node QM allocations. ALF will only fill those allocations if enough
+structures have been generated and enough QM tasks are queued. Likewise,
+<code class="docutils literal notranslate"><span class="pre">gpus_per_node</span></code> tells ALF how sampler workers map onto GPUs, while the
+sampler executor’s worker and block settings determine how many sampler tasks
+can run at once.</p>
+</section>
+<section id="builder-configuration">
+<h2>Builder Configuration<a class="headerlink" href="#builder-configuration" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">builder_config.json</span></code> controls initial structure construction.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 72.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">molecule_library_path</span></code></p></td>
+<td><p>Directory containing fragment files, relative to the example directory.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">solute_molecule_options</span></code></p></td>
+<td><p>Fragment combinations that may be placed as solutes. The water example
+uses one water molecule.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">solvent_molecules</span></code></p></td>
+<td><p>Solvent fragment names and sampling weights.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cell_range</span></code></p></td>
+<td><p>Minimum and maximum box lengths for each cell direction.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Rrange</span></code></p></td>
+<td><p>Range of target densities in g/cm³. Each structure draws one uniformly.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">min_dist</span></code></p></td>
+<td><p>Closest distance allowed between atoms of different molecules when placing them.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_patience</span></code></p></td>
+<td><p>Number of placement attempts before the builder gives up.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">center_first_molecule</span></code></p></td>
+<td><p>Whether to center the first molecule, useful for solute-centered systems.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shake</span></code></p></td>
+<td><p>Each atom of a placed molecule moves by a uniform random amount of up to this many Å
+along each axis.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">periodic</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>: each structure is a cluster, not a periodic box. ORCA and the HIPPYNN student
+(<code class="docutils literal notranslate"><span class="pre">cell_key:</span> <span class="pre">null</span></code>) treat it as a cluster anyway, and this makes a teacher do the same.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sampler-configuration">
+<h2>Sampler Configuration<a class="headerlink" href="#sampler-configuration" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">mlmd_config.json</span></code> controls the ML-driven MD sampling.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 72.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dt</span></code>, <code class="docutils literal notranslate"><span class="pre">maxt</span></code></p></td>
+<td><p>MD timestep in femtoseconds and maximum simulation time in picoseconds.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Escut</span></code>, <code class="docutils literal notranslate"><span class="pre">Fscut</span></code></p></td>
+<td><p>Energy and force uncertainty thresholds for selecting configurations for
+QM labeling.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Ncheck</span></code></p></td>
+<td><p>Number of MD steps between uncertainty checks.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">srt_temp</span></code>, <code class="docutils literal notranslate"><span class="pre">end_temp</span></code></p></td>
+<td><p>Ranges for starting and ending temperatures.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">amp_temp</span></code>, <code class="docutils literal notranslate"><span class="pre">per_temp</span></code></p></td>
+<td><p>Ranges for temperature fluctuation amplitude and period.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">end_dens</span></code>, <code class="docutils literal notranslate"><span class="pre">amp_dens</span></code>, <code class="docutils literal notranslate"><span class="pre">per_dens</span></code></p></td>
+<td><p>Density target and fluctuation controls. <code class="docutils literal notranslate"><span class="pre">null</span></code> disables density
+changes in this example.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">meta_dir</span></code></p></td>
+<td><p>Directory for sampler metadata files.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code></p></td>
+<td><p>Import string for the ML ensemble calculator loader.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MLMD_calculator_options</span></code></p></td>
+<td><p>Extra calculator options, such as the soft wall potential.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trajectory_frequency</span></code>, <code class="docutils literal notranslate"><span class="pre">trajectory_interval</span></code></p></td>
+<td><p>Controls optional trajectory writing during sampling.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="orca-configuration">
+<h2>ORCA Configuration<a class="headerlink" href="#orca-configuration" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">orca_config.json</span></code> selects ASE’s <code class="docutils literal notranslate"><span class="pre">ase.calculators.orca.ORCA</span></code>.
+<code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> names the ORCA executable or a wrapper; <code class="docutils literal notranslate"><span class="pre">input.orcasimpleinput</span></code>
+sets the method, basis and <code class="docutils literal notranslate"><span class="pre">EnGrad</span></code>; <code class="docutils literal notranslate"><span class="pre">input.orcablocks</span></code> sets memory and SCF
+options. <code class="docutils literal notranslate"><span class="pre">input.charge</span></code> and <code class="docutils literal notranslate"><span class="pre">input.mult</span></code> apply to molecules whose metadata
+gives no charge or multiplicity.</p>
+<p>ASE adds the input file name to <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> and captures ORCA’s output.
+When ORCA needs its environment loaded, point <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> at a wrapper:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="ch">#!/bin/bash</span>
+<span class="nb">set</span><span class="w"> </span>-e
+<span class="nb">source</span><span class="w"> </span>/path/to/orca-environment.sh
+<span class="nb">exec</span><span class="w"> </span>/path/to/orca<span class="w"> </span><span class="s2">"</span><span class="nv">$@</span><span class="s2">"</span>
+</pre></div>
+</div>
+<p>The template runs ORCA on one core. To use more, add <code class="docutils literal notranslate"><span class="pre">%pal</span> <span class="pre">nprocs</span> <span class="pre">N</span> <span class="pre">end</span></code> to
+<code class="docutils literal notranslate"><span class="pre">orcablocks</span></code> with <code class="docutils literal notranslate"><span class="pre">N</span></code> matching the cores each QM worker has. Keep the
+energy and force multipliers in <code class="docutils literal notranslate"><span class="pre">master_config.json</span></code> at <code class="docutils literal notranslate"><span class="pre">1.0</span></code>: ASE gives
+eV and eV/Angstrom. Label one structure with <code class="docutils literal notranslate"><span class="pre">--test_qm</span></code> before a full run.
+See <a class="reference internal" href="../user_guide/qm_interfaces.html#qm-ase-orca-qchem"><span class="std std-ref">ORCA And Q-Chem Through ASE</span></a> for the checks ALF applies, and
+<a class="reference internal" href="../user_guide/qm_interfaces.html#qm-ase-workflows"><span class="std std-ref">Several ASE Calculations On One Geometry</span></a> for several calculations on one geometry.</p>
+</section>
+<section id="hippynn-configuration">
+<h2>HIPPYNN Configuration<a class="headerlink" href="#hippynn-configuration" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">hippynn_config.json</span></code> controls model architecture, training, and data
+filtering. The broader HIPPYNN and new-backend configuration pattern is
+described in <a class="reference internal" href="../user_guide/ml_interfaces.html"><span class="doc">ML Interfaces</span></a>.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 72.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">n_models</span></code></p></td>
+<td><p>Number of models in the ensemble.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_key</span></code>, <code class="docutils literal notranslate"><span class="pre">force_key</span></code>, <code class="docutils literal notranslate"><span class="pre">coordinates_key</span></code>, <code class="docutils literal notranslate"><span class="pre">species_key</span></code></p></td>
+<td><p>HDF5 dataset names used for training.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">network_params</span></code></p></td>
+<td><p>HIPPYNN architecture settings, including species, feature counts,
+distance cutoffs, and layer counts.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">*_loss_weight</span></code></p></td>
+<td><p>Relative weights for energy, force, and regularization losses.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">valid_size</span></code>, <code class="docutils literal notranslate"><span class="pre">test_size</span></code></p></td>
+<td><p>Fractions of all the data reserved for validation and test splits; training gets the rest.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">learning_rate</span></code></p></td>
+<td><p>Initial optimizer learning rate.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scheduler_options</span></code></p></td>
+<td><p>Learning-rate scheduler behavior, such as patience and decay factor.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">controller_options</span></code></p></td>
+<td><p>Training loop options, including batch size, maximum epochs, and early
+termination patience.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">device_string</span></code></p></td>
+<td><p>Device selection behavior for training tasks.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">remove_high_*</span></code></p></td>
+<td><p>Optional data filtering thresholds before training.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="teacher-labels-distillation">
+<h2>Teacher Labels (Distillation)<a class="headerlink" href="#teacher-labels-distillation" title="Link to this heading"></a></h2>
+<p>The example has a teacher configuration beside its ORCA one: <code class="docutils literal notranslate"><span class="pre">master_config_teacher.json</span></code> with
+<code class="docutils literal notranslate"><span class="pre">qm_config_teacher_mace.json</span></code>, and <code class="docutils literal notranslate"><span class="pre">qm_config_teacher_uma.json</span></code> for UMA.
+<a class="reference internal" href="../user_guide/teacher_student.html"><span class="doc">Teacher–Student Labeling (Distillation)</span></a> describes the settings and how to download the checkpoints. Put
+MACE’s small MP model at <code class="docutils literal notranslate"><span class="pre">teachers/mace-mp-0-small.model</span></code> and UMA’s at
+<code class="docutils literal notranslate"><span class="pre">teachers/checkpoints/uma-s-1p2p1.pt</span></code>, where the configurations look for them. Run each step from
+this directory. The outputs shown came from running these steps on a CPU.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">qm_config_teacher_uma.json</span></code> as <code class="docutils literal notranslate"><span class="pre">QM_config_path</span></code> in <code class="docutils literal notranslate"><span class="pre">master_config_teacher.json</span></code> to label
+with UMA. Its <code class="docutils literal notranslate"><span class="pre">task</span></code> is <code class="docutils literal notranslate"><span class="pre">omol</span></code>, for molecules and clusters, and it reads each structure’s
+<code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">mult</span></code> metadata. <code class="docutils literal notranslate"><span class="pre">omol</span></code> would refuse the structures if they were periodic, but
+the example builds clusters. Keep a UMA run’s shards apart from a MACE run’s, since ALF refuses to mix labels
+from two teachers.</p>
+<section id="check-the-teacher-s-labels">
+<h3>Check The Teacher’s Labels<a class="headerlink" href="#check-the-teacher-s-labels" title="Link to this heading"></a></h3>
+<p>Build one structure and label it, without starting the loop:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config_teacher.json<span class="w"> </span>--test_qm
+</pre></div>
+</div>
+<p>ALF prints the structure, the teacher’s results, and the same values read back from <code class="docutils literal notranslate"><span class="pre">qm_test.h5</span></code>.
+For a cluster of 12 water molecules, abridged:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>QM labeling: native batches of up to 32 structures (timeout, 30 s)
+Job Failed: 0
+Atomic Numbers: [8 1 1 8 1 1 8 1 1 ...]
+PBCs: [False False False]
+energy: -146.4834530769415
+...
+Data written to qm_test.h5:
+Species: H H H H H H H H H H H H H H H H H H H H H H H H O O O O O O O O O O O O
+energy:
+[-146.4835]
+</pre></div>
+</div>
+<p>The stored species are sorted by atomic number, and the energy is in eV, unchanged by the factor of
+1.0 in <code class="docutils literal notranslate"><span class="pre">properties_list</span></code>. The structure isn’t periodic, because the example’s builder sets
+<code class="docutils literal notranslate"><span class="pre">&quot;periodic&quot;:</span> <span class="pre">false</span></code>: ORCA and the student both treat each structure as a cluster, so the teacher
+must too.</p>
+</section>
+<section id="see-what-was-recorded">
+<h3>See What Was Recorded<a class="headerlink" href="#see-what-was-recorded" title="Link to this heading"></a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">alframework.tools.label_sources</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_label_sources</span>
+<span class="n">read_label_sources</span><span class="p">(</span><span class="s2">"qm_test.h5"</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>[{'adapter': 'TorchSimTeacher', 'teacher': 'mace-mp-0-small',
+  'checkpoint': '.../teachers/mace-mp-0-small.model',
+  'checkpoint_sha256': '2ddb079cee0e131eaaf6912ba581b394551ead283e95c99cfe78c605d10b5736',
+  'package': 'mace-torch', 'package_version': '0.3.17', 'dtype': 'float64', 'task': None,
+  'units': {'energy': 'eV', 'forces': 'eV/Å'}, ...}]
+</pre></div>
+</div>
+<p>Every shard of the run carries the same record.</p>
+</section>
+<section id="run-the-loop">
+<h3>Run The Loop<a class="headerlink" href="#run-the-loop" title="Link to this heading"></a></h3>
+<p>Set the machine settings in <code class="docutils literal notranslate"><span class="pre">parsl_configs.py</span></code>. The teacher runs on <code class="docutils literal notranslate"><span class="pre">alf_QM_executor</span></code>, so give
+that executor GPUs if you have them. Then start ALF:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework<span class="w"> </span>--master<span class="w"> </span>master_config_teacher.json
+</pre></div>
+</div>
+<p>The run writes to its own paths, so it can share the directory with the ORCA configuration:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Path</p></th>
+<th class="head"><p>Contents</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5store_teacher/data-*.h5</span></code></p></td>
+<td><p>Teacher labels, each shard with its <code class="docutils literal notranslate"><span class="pre">label_sources</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5store_teacher_held/</span></code></p></td>
+<td><p>Labels waiting for the next store; see <a class="reference internal" href="../user_guide/configuration.html#configuration-restarts"><span class="std std-ref">Restarting After A Crash</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">models_teacher/model-*/</span></code></p></td>
+<td><p>The student ensembles, each with <code class="docutils literal notranslate"><span class="pre">label_sources.json</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">status_teacher.txt</span></code></p></td>
+<td><p>Progress and restart state.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="check-the-student-against-qm">
+<h3>Check The Student Against QM<a class="headerlink" href="#check-the-student-against-qm" title="Link to this heading"></a></h3>
+<p>For QM-labeled test shards, run the ORCA configuration, <code class="docutils literal notranslate"><span class="pre">master_config.json</span></code>, or the PySCF one,
+<code class="docutils literal notranslate"><span class="pre">master_config_pyscf.json</span></code>, which needs no separate QM program, briefly into their own directory.
+Both give eV and eV/Å. Then set <code class="docutils literal notranslate"><span class="pre">h5_test_dir</span></code> as <a class="reference internal" href="../user_guide/teacher_student.html#teacher-student-check-qm"><span class="std std-ref">Checking A Student Against QM</span></a> describes.</p>
+</section>
+</section>
+<section id="adapting-the-example">
+<h2>Adapting The Example<a class="headerlink" href="#adapting-the-example" title="Link to this heading"></a></h2>
+<p>For a new system, follow <a class="reference internal" href="../getting_started/your_own_system.html"><span class="doc">Adapting ALF To Your System</span></a>: replace
+the fragment library and builder configuration, then the QM method and
+command, the model’s species and size, the sampler’s conditions and cutoffs,
+and finally the Parsl resources, checking each stage before the next.</p>
+</section>
+<section id="ase-labeling-configuration">
+<h2>ASE Labeling Configuration<a class="headerlink" href="#ase-labeling-configuration" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">orca_config.json</span></code> labels with ASE’s ORCA calculator, <code class="docutils literal notranslate"><span class="pre">ase.calculators.orca.ORCA</span></code>,
+through <code class="docutils literal notranslate"><span class="pre">ase_calculator_task</span></code>, with the calculator’s settings under <code class="docutils literal notranslate"><span class="pre">input</span></code>. ASE gives
+eV and eV/Angstrom, so the energy and force multipliers are <code class="docutils literal notranslate"><span class="pre">1.0</span></code>. It doesn’t read
+Hirshfeld charges or quadrupoles, so the example doesn’t request them. Keep its labels
+apart from any made with the legacy ORCA task, which uses other units.
+The builder makes nonperiodic clusters, since ORCA labels molecules.</p>
+<p>ORCA runs on one core unless <code class="docutils literal notranslate"><span class="pre">orcablocks</span></code> sets <code class="docutils literal notranslate"><span class="pre">%pal</span> <span class="pre">nprocs</span> <span class="pre">N</span> <span class="pre">end</span></code>; match it to the
+QM executor’s CPUs. <code class="docutils literal notranslate"><span class="pre">QM_run_command</span></code> names the ORCA executable, or a wrapper script that
+loads its environment. See <a class="reference internal" href="../user_guide/qm_interfaces.html#qm-ase-orca-qchem"><span class="std std-ref">ORCA And Q-Chem Through ASE</span></a>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../user_guide/glossary.html" class="btn btn-neutral float-left" title="Glossary" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="simple_water_multi_builder.html" class="btn btn-neutral float-right" title="Simple Water With Batching" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

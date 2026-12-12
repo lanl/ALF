@@ -1,0 +1,361 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.ml_interfaces.fine_tuning.mace module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.ml_interfaces.fine_tuning.uma module" href="alframework.ml_interfaces.fine_tuning.uma.html" />
+    <link rel="prev" title="alframework.ml_interfaces.fine_tuning.hippynn module" href="alframework.ml_interfaces.fine_tuning.hippynn.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.ml_interfaces.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l7 current"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html">alframework.ml_interfaces.fine_tuning package</a><ul class="current">
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.BASIS_FILE"><code class="docutils literal notranslate"><span class="pre">BASIS_FILE</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.NTK_DEFAULTS"><code class="docutils literal notranslate"><span class="pre">NTK_DEFAULTS</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.SPLIT_FILE"><code class="docutils literal notranslate"><span class="pre">SPLIT_FILE</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.child_environment"><code class="docutils literal notranslate"><span class="pre">child_environment()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.fine_tune_ensemble"><code class="docutils literal notranslate"><span class="pre">fine_tune_ensemble()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.fine_tune_ensemble_task"><code class="docutils literal notranslate"><span class="pre">fine_tune_ensemble_task()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.fine_tune_member"><code class="docutils literal notranslate"><span class="pre">fine_tune_member()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.fine_tune_settings"><code class="docutils literal notranslate"><span class="pre">fine_tune_settings()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.load_adapter"><code class="docutils literal notranslate"><span class="pre">load_adapter()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.member_seed"><code class="docutils literal notranslate"><span class="pre">member_seed()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.ntk_estimator_options"><code class="docutils literal notranslate"><span class="pre">ntk_estimator_options()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.ntk_settings"><code class="docutils literal notranslate"><span class="pre">ntk_settings()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.run_ntk_fit"><code class="docutils literal notranslate"><span class="pre">run_ntk_fit()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.shard_atoms"><code class="docutils literal notranslate"><span class="pre">shard_atoms()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.split_frames"><code class="docutils literal notranslate"><span class="pre">split_frames()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.validate_fine_tune_config"><code class="docutils literal notranslate"><span class="pre">validate_fine_tune_config()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#alframework.ml_interfaces.fine_tuning.write_lineage"><code class="docutils literal notranslate"><span class="pre">write_lineage()</span></code></a></li>
+<li class="toctree-l8 current"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.hippynn.html">alframework.ml_interfaces.fine_tuning.hippynn module</a></li>
+<li class="toctree-l9 current"><a class="current reference internal" href="#">alframework.ml_interfaces.fine_tuning.mace module</a><ul>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceBatchedEnsemble"><code class="docutils literal notranslate"><span class="pre">MaceBatchedEnsemble</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.command"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner.command()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.identity"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner.identity()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.member_complete"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner.member_complete()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.prepare_data"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner.prepare_data()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.record_split"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner.record_split()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.split_data"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner.split_data()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.train_member"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner.train_member()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.validate"><code class="docutils literal notranslate"><span class="pre">MaceFineTuner.validate()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.load_mace_batched_ensemble"><code class="docutils literal notranslate"><span class="pre">load_mace_batched_ensemble()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member"><code class="docutils literal notranslate"><span class="pre">mace_mliap_member()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.uma.html">alframework.ml_interfaces.fine_tuning.uma module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.uma_lora.html">alframework.ml_interfaces.fine_tuning.uma_lora module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html">alframework.ml_interfaces.hippynn package</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.ml_interfaces.ntk.html">alframework.ml_interfaces.ntk package</a></li>
+</ul>
+</li>
+<li class="toctree-l6"><a class="reference internal" href="alframework.ml_interfaces.html#submodules">Submodules</a></li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.ml_interfaces.fine_tuning.html">alframework.ml_interfaces.fine_tuning package</a></li>
+      <li class="breadcrumb-item active">alframework.ml_interfaces.fine_tuning.mace module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.ml_interfaces.fine_tuning.mace.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.ml_interfaces.fine_tuning.hippynn.html" class="btn btn-neutral float-left" title="alframework.ml_interfaces.fine_tuning.hippynn module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.ml_interfaces.fine_tuning.uma.html" class="btn btn-neutral float-right" title="alframework.ml_interfaces.fine_tuning.uma module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.ml_interfaces.fine_tuning.mace">
+<span id="alframework-ml-interfaces-fine-tuning-mace-module"></span><h1>alframework.ml_interfaces.fine_tuning.mace module<a class="headerlink" href="#module-alframework.ml_interfaces.fine_tuning.mace" title="Link to this heading"></a></h1>
+<p>MACE in ALF: fine-tune a MACE foundation model on ALF’s labels, and sample with the copies.</p>
+<p><code class="docutils literal notranslate"><span class="pre">MaceFineTuner</span></code> is the MACE adapter for <code class="docutils literal notranslate"><span class="pre">fine_tuning.fine_tune_ensemble_task</span></code>. It writes ALF’s shards
+as extended XYZ and runs MACE’s own training (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">mace.cli.run_train</span></code>) once per copy, in
+that copy’s directory, so each copy keeps MACE’s logs and checkpoints. <code class="docutils literal notranslate"><span class="pre">load_mace_batched_ensemble</span></code>
+loads the copies for the TorchSim and ALCHEMI sampling engines.</p>
+<p>Nothing here imports MACE or Torch until it’s used, so ALF runs without them installed.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceBatchedEnsemble">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">MaceBatchedEnsemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cuda:0'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'float32'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">models</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceBatchedEnsemble" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="alframework.ml_interfaces.torchsim_ensemble.html#alframework.ml_interfaces.torchsim_ensemble.TorchSimBatchedEnsemble" title="alframework.ml_interfaces.torchsim_ensemble.TorchSimBatchedEnsemble"><code class="xref py py-class docutils literal notranslate"><span class="pre">TorchSimBatchedEnsemble</span></code></a></p>
+<p>Every fine-tuned MACE copy, evaluated on a whole batch through MACE’s own TorchSim interface.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">MaceFineTuner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">settings</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Fine-tune a MACE foundation model with MACE’s own training. Settings come from <code class="docutils literal notranslate"><span class="pre">fine_tune</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">E0s</span></code> has no default, because it depends on the labels’ level of theory. MACE recommends
+isolated-atom energies (a dictionary from atomic number to energy, or a <code class="docutils literal notranslate"><span class="pre">.json</span></code> file), or else
+<code class="docutils literal notranslate"><span class="pre">&quot;estimated&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">&quot;foundation&quot;</span></code> only for labels at the foundation model’s level of theory; and
+not <code class="docutils literal notranslate"><span class="pre">&quot;average&quot;</span></code>. Without <code class="docutils literal notranslate"><span class="pre">replay_file</span></code>, copies are fine-tuned on ALF’s labels alone; with it,
+MACE’s multihead fine-tuning also trains on that local sample of the foundation model’s data, to
+limit forgetting. The other defaults follow MACE’s guidance for each of the two.</p>
+<p><code class="docutils literal notranslate"><span class="pre">lora</span></code> (with <code class="docutils literal notranslate"><span class="pre">lora_rank</span></code>, default 4, and <code class="docutils literal notranslate"><span class="pre">lora_alpha</span></code>, default 1) freezes the foundation model and
+trains low-rank adapters in it, through MACE’s own <code class="docutils literal notranslate"><span class="pre">--lora</span></code>. MACE merges them into the model’s
+weights when training ends, so the saved copy loads like any other.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ntk</span></code> fits a single-model NTK basis on each copy after training, for <code class="docutils literal notranslate"><span class="pre">ntk.mace.load_mace_ntk</span></code>.
+The block can set <code class="docutils literal notranslate"><span class="pre">energy_scale</span></code> (eV), <code class="docutils literal notranslate"><span class="pre">force_scale</span></code> (eV/Å), <code class="docutils literal notranslate"><span class="pre">sketch_dim</span></code>, <code class="docutils literal notranslate"><span class="pre">seed</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ridge_factor</span></code>, and <code class="docutils literal notranslate"><span class="pre">parameters</span></code>. <code class="docutils literal notranslate"><span class="pre">parameters</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;readouts&quot;</span></code> (the default), the readout
+layers, or <code class="docutils literal notranslate"><span class="pre">&quot;trainable&quot;</span></code>, the parameters <code class="docutils literal notranslate"><span class="pre">freeze</span></code> left trainable. LoRA is merged into the weights,
+so it allows only <code class="docutils literal notranslate"><span class="pre">&quot;readouts&quot;</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.command">
+<span class="sig-name descname"><span class="pre">command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">valid_file</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.command" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.identity">
+<span class="sig-name descname"><span class="pre">identity</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.identity" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.member_complete">
+<span class="sig-name descname"><span class="pre">member_complete</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">member_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.member_complete" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.prepare_data">
+<span class="sig-name descname"><span class="pre">prepare_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">shards</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.prepare_data" title="Link to this definition"></a></dt>
+<dd><p>Write every labeled frame in <code class="docutils literal notranslate"><span class="pre">shards</span></code> to <code class="docutils literal notranslate"><span class="pre">member_dir/train.xyz</span></code>, in eV and eV/Å.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.record_split">
+<span class="sig-name descname"><span class="pre">record_split</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.record_split" title="Link to this definition"></a></dt>
+<dd><p>Split <code class="docutils literal notranslate"><span class="pre">data</span></code> with this copy’s seed, write both parts, and record which frames each holds.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.split_data">
+<span class="sig-name descname"><span class="pre">split_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.split_data" title="Link to this definition"></a></dt>
+<dd><p>Split <code class="docutils literal notranslate"><span class="pre">data</span></code> with this copy’s seed into <code class="docutils literal notranslate"><span class="pre">train_split.xyz</span></code> and <code class="docutils literal notranslate"><span class="pre">valid_split.xyz</span></code>.</p>
+<p>ALF splits rather than MACE, so <code class="docutils literal notranslate"><span class="pre">valid_fraction</span></code> is sized as in every other trainer.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.train_member">
+<span class="sig-name descname"><span class="pre">train_member</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">member</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">environment</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.train_member" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.validate">
+<span class="sig-name descname"><span class="pre">validate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">master_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner.validate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.load_mace_batched_ensemble">
+<span class="sig-name descname"><span class="pre">load_mace_batched_ensemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cuda:0'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'float32'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.load_mace_batched_ensemble" title="Link to this definition"></a></dt>
+<dd><p>Load fine-tuned MACE copies for batched sampling (<code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code> loader).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member">
+<span class="sig-name descname"><span class="pre">mace_mliap_member</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">member_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cpu'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">outputs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member" title="Link to this definition"></a></dt>
+<dd><p>MACE’s ML-IAP Unified model for one fine-tuned copy, for <code class="docutils literal notranslate"><span class="pre">driver.engine:</span> <span class="pre">lammps</span></code> (<code class="docutils literal notranslate"><span class="pre">lammps.mliap_member</span></code>).</p>
+<p>MACE places the model on the device of LAMMPS’s KOKKOS data, or on the CPU without KOKKOS. A model with more
+than one interaction layer needs LAMMPS’s KOKKOS coupling, which exchanges the features of ghost atoms.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.ml_interfaces.fine_tuning.hippynn.html" class="btn btn-neutral float-left" title="alframework.ml_interfaces.fine_tuning.hippynn module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.ml_interfaces.fine_tuning.uma.html" class="btn btn-neutral float-right" title="alframework.ml_interfaces.fine_tuning.uma module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

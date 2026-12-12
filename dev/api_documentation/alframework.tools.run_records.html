@@ -1,0 +1,403 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.tools.run_records module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.tools.run_report module" href="alframework.tools.run_report.html" />
+    <link rel="prev" title="alframework.tools.retraining module" href="alframework.tools.retraining.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.tools.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.annealing.html">alframework.tools.annealing module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.atom_order.html">alframework.tools.atom_order module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.batching.html">alframework.tools.batching module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.bootstrap.html">alframework.tools.bootstrap module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.builder_outputs.html">alframework.tools.builder_outputs module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.builder_preview.html">alframework.tools.builder_preview module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.capabilities.html">alframework.tools.capabilities module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.capacity.html">alframework.tools.capacity module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.cohorts.html">alframework.tools.cohorts module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.config.html">alframework.tools.config module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.config_keys.html">alframework.tools.config_keys module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.data_shards.html">alframework.tools.data_shards module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.elements.html">alframework.tools.elements module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.ensemble_training.html">alframework.tools.ensemble_training module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.excited_state_schema.html">alframework.tools.excited_state_schema module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.files.html">alframework.tools.files module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.force_screen.html">alframework.tools.force_screen module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.gap_seeking.html">alframework.tools.gap_seeking module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.geometry.html">alframework.tools.geometry module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.gpu.html">alframework.tools.gpu module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.h5_parallel.html">alframework.tools.h5_parallel module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_arrays.html">alframework.tools.label_arrays module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_hdf5.html">alframework.tools.label_hdf5 module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_parts.html">alframework.tools.label_parts module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_settings.html">alframework.tools.label_settings module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_sources.html">alframework.tools.label_sources module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_validation.html">alframework.tools.label_validation module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.labeling_coordinator.html">alframework.tools.labeling_coordinator module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.legacy_ani.html">alframework.tools.legacy_ani module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.loop_timing.html">alframework.tools.loop_timing module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.memory.html">alframework.tools.memory module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.memory_sampler.html">alframework.tools.memory_sampler module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.molecular_topology.html">alframework.tools.molecular_topology module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.molecules.html">alframework.tools.molecules module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.parsl_tasks.html">alframework.tools.parsl_tasks module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.plot_style.html">alframework.tools.plot_style module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.plotting.html">alframework.tools.plotting module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.preflight.html">alframework.tools.preflight module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.progress_plots.html">alframework.tools.progress_plots module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.provenance.html">alframework.tools.provenance module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.restarts.html">alframework.tools.restarts module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.retraining.html">alframework.tools.retraining module</a></li>
+<li class="toctree-l7 current"><a class="current reference internal" href="#">alframework.tools.run_records module</a><ul>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.assign_cycles"><code class="docutils literal notranslate"><span class="pre">assign_cycles()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.block_submissions"><code class="docutils literal notranslate"><span class="pre">block_submissions()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.block_waits"><code class="docutils literal notranslate"><span class="pre">block_waits()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.coordinator_loop"><code class="docutils literal notranslate"><span class="pre">coordinator_loop()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.coordinator_memory"><code class="docutils literal notranslate"><span class="pre">coordinator_memory()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.labels_per_round"><code class="docutils literal notranslate"><span class="pre">labels_per_round()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.load_master_config"><code class="docutils literal notranslate"><span class="pre">load_master_config()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.numbered_paths"><code class="docutils literal notranslate"><span class="pre">numbered_paths()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.round_finish_times"><code class="docutils literal notranslate"><span class="pre">round_finish_times()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.run_records"><code class="docutils literal notranslate"><span class="pre">run_records()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.tasks"><code class="docutils literal notranslate"><span class="pre">tasks()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.training"><code class="docutils literal notranslate"><span class="pre">training()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.run_records.trajectories"><code class="docutils literal notranslate"><span class="pre">trajectories()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.run_report.html">alframework.tools.run_report module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.sampled_frames.html">alframework.tools.sampled_frames module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.sampler_coordinator.html">alframework.tools.sampler_coordinator module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.sampling_windows.html">alframework.tools.sampling_windows module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.scaling.html">alframework.tools.scaling module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.screen_audit.html">alframework.tools.screen_audit module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.serialization.html">alframework.tools.serialization module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.sizing.html">alframework.tools.sizing module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.splits.html">alframework.tools.splits module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.surface_screen.html">alframework.tools.surface_screen module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.task_failure_cleanup.html">alframework.tools.task_failure_cleanup module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.task_timeline.html">alframework.tools.task_timeline module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.tasks.html">alframework.tools.tasks module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.tools.html">alframework.tools.tools module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.trajectory_summary.html">alframework.tools.trajectory_summary module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.velocities.html">alframework.tools.velocities module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.worker_setup.html">alframework.tools.worker_setup module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.tools.html">alframework.tools package</a></li>
+      <li class="breadcrumb-item active">alframework.tools.run_records module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.tools.run_records.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.tools.retraining.html" class="btn btn-neutral float-left" title="alframework.tools.retraining module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.tools.run_report.html" class="btn btn-neutral float-right" title="alframework.tools.run_report module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.tools.run_records">
+<span id="alframework-tools-run-records-module"></span><h1>alframework.tools.run_records module<a class="headerlink" href="#module-alframework.tools.run_records" title="Link to this heading"></a></h1>
+<p>Read what an ALF run records about itself, as tables, for run reports (<a class="reference internal" href="alframework.tools.run_report.html#module-alframework.tools.run_report" title="alframework.tools.run_report"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.run_report</span></code></a>).</p>
+<p>Every reader returns an empty table when its record is missing, so a report shows what a run has recorded and
+says what it lacks. The records:</p>
+<ul class="simple">
+<li><p>the task timeline (<code class="docutils literal notranslate"><span class="pre">ALF_TASK_TIMELINE_DIR</span></code>, <a class="reference internal" href="alframework.tools.task_timeline.html#module-alframework.tools.task_timeline" title="alframework.tools.task_timeline"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.task_timeline</span></code></a>): one row per task;</p></li>
+<li><p>Parsl’s block submissions (<code class="docutils literal notranslate"><span class="pre">runinfo/*/submit_scripts</span></code>): when each executor asked for a block;</p></li>
+<li><p>the trajectory summary (<code class="docutils literal notranslate"><span class="pre">trajectory_summary_path</span></code>): one row per trajectory, with its model and spread;</p></li>
+<li><p>the stored labels (<code class="docutils literal notranslate"><span class="pre">h5_path</span></code>): one shard per training round;</p></li>
+<li><p>the members’ <code class="docutils literal notranslate"><span class="pre">training_summary.json</span></code> and <code class="docutils literal notranslate"><span class="pre">lightning_stats</span></code> (<code class="docutils literal notranslate"><span class="pre">model_path</span></code>): one row per member per round;</p></li>
+<li><p>the coordinator memory samples (<code class="docutils literal notranslate"><span class="pre">coordinator_memory_path</span></code>, <a class="reference internal" href="alframework.tools.memory_sampler.html#module-alframework.tools.memory_sampler" title="alframework.tools.memory_sampler"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.memory_sampler</span></code></a>);</p></li>
+<li><p>the coordinator’s loop passes (<code class="docutils literal notranslate"><span class="pre">coordinator_loop_path</span></code>, <a class="reference internal" href="alframework.tools.loop_timing.html#module-alframework.tools.loop_timing" title="alframework.tools.loop_timing"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.loop_timing</span></code></a>).</p></li>
+<li><p>the ALF version and commit of each coordinator start (<code class="docutils literal notranslate"><span class="pre">alf_versions.jsonl</span></code> beside the status file,
+<a class="reference internal" href="alframework.tools.provenance.html#module-alframework.tools.provenance" title="alframework.tools.provenance"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.provenance</span></code></a>).</p></li>
+</ul>
+<p>A task’s <em>cycle</em> is the model the run had when the task started: the latest training round finished by then
+(see <a class="reference internal" href="#alframework.tools.run_records.assign_cycles" title="alframework.tools.run_records.assign_cycles"><code class="xref py py-func docutils literal notranslate"><span class="pre">assign_cycles()</span></code></a>), the same number as a trajectory’s <code class="docutils literal notranslate"><span class="pre">model</span></code>.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.assign_cycles">
+<span class="sig-name descname"><span class="pre">assign_cycles</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">times</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">finishes</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.assign_cycles" title="Link to this definition"></a></dt>
+<dd><p>The cycle of each time in <code class="docutils literal notranslate"><span class="pre">times</span></code>: the latest training round finished by then, from <code class="docutils literal notranslate"><span class="pre">finishes</span></code> (round
+number to finish time). Before the first recorded round finished, it’s the round before it: -1 for a run that
+trained its first ensemble, 0 for one that started from a copied ensemble 0 and first trained round 1.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.block_submissions">
+<span class="sig-name descname"><span class="pre">block_submissions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">run_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.block_submissions" title="Link to this definition"></a></dt>
+<dd><p>One row per Parsl block a run asked for: <code class="docutils literal notranslate"><span class="pre">executor</span></code>, <code class="docutils literal notranslate"><span class="pre">block</span></code>, <code class="docutils literal notranslate"><span class="pre">submitted</span></code> (Unix seconds).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.block_waits">
+<span class="sig-name descname"><span class="pre">block_waits</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">blocks</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">task_table</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.block_waits" title="Link to this definition"></a></dt>
+<dd><p>For each block of an ALF executor: from its submission to the first task of its stages that started after it.</p>
+<p>That wait is the scheduler’s queue plus the block’s startup. A block whose stages ran no task after it was
+submitted has no wait (<code class="docutils literal notranslate"><span class="pre">NaN</span></code>).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.coordinator_loop">
+<span class="sig-name descname"><span class="pre">coordinator_loop</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.coordinator_loop" title="Link to this definition"></a></dt>
+<dd><p>The coordinator’s loop passes (<a class="reference internal" href="alframework.tools.loop_timing.html#module-alframework.tools.loop_timing" title="alframework.tools.loop_timing"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.loop_timing</span></code></a>), one row each; empty without them.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.coordinator_memory">
+<span class="sig-name descname"><span class="pre">coordinator_memory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.coordinator_memory" title="Link to this definition"></a></dt>
+<dd><p>The coordinator’s memory over time, per sample: <code class="docutils literal notranslate"><span class="pre">time</span></code>, <code class="docutils literal notranslate"><span class="pre">coordinator_gib</span></code> (the coordinator’s RSS) and
+<code class="docutils literal notranslate"><span class="pre">tree_gib</span></code> (PSS summed over it and its children); empty without samples.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.labels_per_round">
+<span class="sig-name descname"><span class="pre">labels_per_round</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">h5_pattern</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.labels_per_round" title="Link to this definition"></a></dt>
+<dd><p>Labels stored for each training round: one row per existing <code class="docutils literal notranslate"><span class="pre">h5_path.format(round)</span></code> shard.</p>
+<p><code class="docutils literal notranslate"><span class="pre">stored_at_budget_stop</span></code> marks the shard stored when a label budget stopped the run: no round trained on it.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.load_master_config">
+<span class="sig-name descname"><span class="pre">load_master_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">run_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'master_config.json'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.load_master_config" title="Link to this definition"></a></dt>
+<dd><p>The run’s master config, or <code class="docutils literal notranslate"><span class="pre">{}</span></code> if it has none under that name.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.numbered_paths">
+<span class="sig-name descname"><span class="pre">numbered_paths</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pattern</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.numbered_paths" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(number,</span> <span class="pre">path)</span></code> for each existing path that <code class="docutils literal notranslate"><span class="pre">pattern.format(number)</span></code> names, in order.</p>
+<p>Found by matching rather than counting up, so a round removed after the run (such as a copied starting
+ensemble) leaves a gap instead of hiding the rounds after it.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.round_finish_times">
+<span class="sig-name descname"><span class="pre">round_finish_times</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">training_table</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.round_finish_times" title="Link to this definition"></a></dt>
+<dd><p>When each training round finished: its last member’s summary.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.run_records">
+<span class="sig-name descname"><span class="pre">run_records</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">run_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timeline_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.run_records" title="Link to this definition"></a></dt>
+<dd><p>Every record of a run as a dict of tables, with the paths it read under <code class="docutils literal notranslate"><span class="pre">paths</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.tasks">
+<span class="sig-name descname"><span class="pre">tasks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">timeline_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.tasks" title="Link to this definition"></a></dt>
+<dd><p>One row per recorded task, oldest start first; an empty table without a timeline.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.training">
+<span class="sig-name descname"><span class="pre">training</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_pattern</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.training" title="Link to this definition"></a></dt>
+<dd><p>One row per member per training round, from its <code class="docutils literal notranslate"><span class="pre">training_summary.json</span></code> and <code class="docutils literal notranslate"><span class="pre">lightning_stats</span></code>.</p>
+<p>Columns include <code class="docutils literal notranslate"><span class="pre">round</span></code>, <code class="docutils literal notranslate"><span class="pre">member</span></code>, <code class="docutils literal notranslate"><span class="pre">epochs</span></code>, <code class="docutils literal notranslate"><span class="pre">average_epoch_time</span></code>, <code class="docutils literal notranslate"><span class="pre">last_epoch_time</span></code>, <code class="docutils literal notranslate"><span class="pre">finished</span></code>
+(when its record was written), <code class="docutils literal notranslate"><span class="pre">final.&lt;split&gt;.&lt;metric&gt;</span></code> (the final test of the best model) and
+<code class="docutils literal notranslate"><span class="pre">best.&lt;split&gt;.&lt;metric&gt;</span></code>. A member without a summary (written before summaries existed) still gets its epoch
+times from <code class="docutils literal notranslate"><span class="pre">lightning_stats</span></code> if those were kept.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.run_records.trajectories">
+<span class="sig-name descname"><span class="pre">trajectories</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.run_records.trajectories" title="Link to this definition"></a></dt>
+<dd><p>One row per trajectory from the trajectory summary, with numeric spreads; empty without one.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.tools.retraining.html" class="btn btn-neutral float-left" title="alframework.tools.retraining module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.tools.run_report.html" class="btn btn-neutral float-right" title="alframework.tools.run_report module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

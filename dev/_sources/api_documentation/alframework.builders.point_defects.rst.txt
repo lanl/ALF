@@ -1,0 +1,7 @@
+alframework.builders.point\_defects module
+==========================================
+
+.. automodule:: alframework.builders.point_defects
+   :members:
+   :show-inheritance:
+   :undoc-members:

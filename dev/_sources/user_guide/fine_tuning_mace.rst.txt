@@ -1,0 +1,127 @@
+Fine-Tuning MACE
+================
+
+Install ``mace-torch`` in the ML workers' environment, and ``mace-torch`` with ALF's ``torchsim``
+extra in the sampler workers' environment. The source is a MACE checkpoint file; see
+:ref:`Pretrained Models And Licenses <fine-tuning-licenses>`. ALF runs MACE's own ``mace_run_train`` for each copy, with
+defaults from MACE's fine-tuning guidance, and any of them can be changed.
+
+.. code-block:: json
+
+   {
+     "fine_tune": {
+       "adapter": "alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner",
+       "foundation_model": "foundation/mace-mp-0-small.model",
+       "n_models": 4,
+       "E0s": "estimated"
+     }
+   }
+
+The sampler loads the copies for batched MD, with ``mlmd_trajectories_task`` as the
+``sampler_task``:
+
+.. code-block:: json
+
+   "batched_calculator": "alframework.ml_interfaces.fine_tuning.mace.load_mace_batched_ensemble",
+   "batched_calculator_options": {"dtype": "float32"},
+   "driver": {"strategy": "batched", "engine": "torchsim"},
+   "batching": {"batch_size": 16, "partial_policy": "timeout", "max_wait_seconds": 5.0}
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Setting
+     - Meaning
+   * - ``E0s``
+     - As MACE recommends, in order: isolated-atom energies at your labels' level of theory, as a
+       dictionary from atomic number to energy or a ``.json`` file; else ``estimated``, which fits
+       them with the foundation model's help. ``foundation`` keeps the foundation model's, only for
+       labels at its level of theory. MACE advises against ``average`` for fine-tuning, and ALF warns
+       at startup if you choose it.
+   * - ``learning_rate``, ``max_num_epochs``
+     - MACE's ``lr`` and ``max_num_epochs``. Defaults, from MACE's recipe: 1e-3 and 6 for plain
+       fine-tuning; 1e-4 and 20 with a ``replay_file``.
+   * - ``batch_size``
+     - MACE's ``batch_size``. The default is 2.
+   * - ``valid_fraction``
+     - The fraction of labels each copy keeps aside for validation, 0.1 by default. ALF splits the
+       labels with the copy's seed, rounding to the nearest structure with at least one, as in
+       :doc:`ml_interfaces`, and passes MACE a training and a validation file.
+   * - ``dtype``
+     - Training precision, ``float64`` (the default) or ``float32``.
+   * - ``freeze``
+     - Optional. Freezes layers, as MACE's ``--freeze``.
+   * - ``lora``, ``lora_rank``, ``lora_alpha``
+     - Optional low-rank adaptation, through MACE's ``--lora``: the foundation model is frozen and
+       low-rank adapters in it are trained (defaults ``false``, 4, 1). MACE merges them into the weights when
+       training ends, so the copy loads like any other.
+   * - ``replay_file``
+     - Optional. A local file with a sample of the foundation model's training data, for MACE's
+       multihead fine-tuning; see :ref:`Forgetting And Checking A Fine-Tuned Model <fine-tuning-forgetting>`.
+   * - ``energy_dataset``, ``forces_dataset``
+     - The HDF5 datasets read from each shard. Defaults: ``energy`` and ``forces``, which must match
+       ``properties_list``.
+   * - ``ntk``
+     - Fit an NTK basis on each copy after training, for single-model acquisition. ``null`` is the
+       default. A supplied block can set ``rows``, ``energy_scale`` (eV), ``force_scale`` (eV/Å),
+       ``sketch_dim``, ``seed``, ``ridge_factor``, and ``parameters``. Defaults in the block are
+       ``["energy", "forces"]``, ``0.05``, ``0.1``, ``64``, ``0``, ``0.001``, and ``"readouts"``.
+       ``rows`` chooses what each training frame adds to the basis: ``["energy", "forces"]`` (default) or
+       ``["energy"]``, whose ``force_scale`` is unused; see :ref:`adaptive-ntk-selection`.
+   * - ``mace_options``
+     - Other ``mace_run_train`` arguments. By default, MACE's recommended ``ema`` (decay 0.999, or
+       0.9999 with replay), ``amsgrad``, ``clip_grad`` 1.0, ``weight_decay`` 0.0, ``energy_weight`` and
+       ``forces_weight`` 10, and ``scaling`` ``rms_forces_scaling``. Values you give replace these;
+       ``false`` turns a switch off. Settings ALF manages, such as ``lr`` or ``seed``, are refused here.
+
+MACE's guidance on E0s also notes that a high initial error, hundreds of meV per atom, usually
+means the reference energies don't match the labels. For a foundation model with several heads,
+such as MACE-MH, ALF passes no head choice to ``mace_run_train``, so MACE's own default applies.
+
+Each ``models/model-NNNN/model-NN`` holds ``mace.model``, which sampling loads; ``train.xyz``, the
+round's labels as extended XYZ; ``train_split.xyz`` and ``valid_split.xyz``, the split MACE trained and
+validated on; and MACE's own ``train.log``, ``logs/``, ``results/``, and ``checkpoints/``.
+
+Single-Model NTK Acquisition
+----------------------------
+
+Set ``fine_tune.n_models`` to ``1`` and supply an ``ntk`` block. ALF then writes the copy's split as
+``ntk_train.xyz`` and ``ntk_valid.xyz``, records which frames each holds in ``training_split.json``,
+and fits ``ntk_basis.npz`` on the training frames once training ends. Choose the two observation scales from reference errors on validation data.
+
+``parameters`` sets what the posterior covers. ``"readouts"`` linearizes the model in its readout
+layers, which is cheap even for a foundation model. After ordinary fine-tuning, where every weight
+changed, it approximates the posterior as if only the readouts had been trained. ``"trainable"``
+covers the parameters that ``freeze`` left trainable, which can be most of the model. MACE merges LoRA
+into the weights, so ``lora`` allows only ``"readouts"``. With a ``replay_file``, the basis uses the
+head fine-tuned on ALF's labels, not the replay ``pt_head``.
+
+Configure TorchSim with the prepared MACE loader and a named acquisition term. This fragment scores
+the exposed substrate and adsorbates of slabs from the surface builder, with an illustrative cutoff:
+
+.. code-block:: json
+
+   {
+     "driver": {"strategy": "batched", "engine": "torchsim"},
+     "batched_calculator": "alframework.ml_interfaces.ntk.mace.load_mace_ntk",
+     "batched_calculator_options": {"force_score": "selected", "energy_score": true},
+     "acquisition": {
+       "force_atoms": {"tags": [1, 2]},
+       "terms": {"site": {"uncertainty": "ntk_force_selected_max", "cutoff": 0.15}},
+       "eligibility": ["site"], "strategy": "largest"
+     }
+   }
+
+The copy scores molecules and periodic cells. The NTK sampler evaluates energies and forces with its
+own resident copy, so it doesn't need MACE's TorchSim interface. For projected whole-frame
+uncertainty, use ``force_score: "projected"`` and ``ntk_force_rms``. Keep ``training_split.json``,
+``ntk_train.xyz``, and ``ntk_basis.npz`` with ``mace.model``. For offline replay, call
+``load_mace_ntk_estimator`` with the individual copy's directory.
+
+Example
+-------
+
+:doc:`../examples/mace_fine_tuning` fine-tunes MACE-MP small on ORCA labels, starting from a bootstrap.
+
+See :doc:`fine_tuning` for what fine-tuning means in ALF, the common setup, and the lineage record.

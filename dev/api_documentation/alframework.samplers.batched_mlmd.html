@@ -1,0 +1,411 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.samplers.batched_mlmd module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.samplers.local_novelty module" href="alframework.samplers.local_novelty.html" />
+    <link rel="prev" title="alframework.samplers.adaptive_ntk module" href="alframework.samplers.adaptive_ntk.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a><ul class="current">
+<li class="toctree-l6"><a class="reference internal" href="alframework.samplers.html#subpackages">Subpackages</a></li>
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.samplers.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.ASE_ensemble_constructor.html">alframework.samplers.ASE_ensemble_constructor module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.acquisition.html">alframework.samplers.acquisition module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.adaptive_ntk.html">alframework.samplers.adaptive_ntk module</a></li>
+<li class="toctree-l7 current"><a class="current reference internal" href="#">alframework.samplers.batched_mlmd module</a><ul>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.check_evaluator_state"><code class="docutils literal notranslate"><span class="pre">check_evaluator_state()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.draw_schedule"><code class="docutils literal notranslate"><span class="pre">draw_schedule()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.metadata_settings"><code class="docutils literal notranslate"><span class="pre">metadata_settings()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.mlmd_trajectories_task"><code class="docutils literal notranslate"><span class="pre">mlmd_trajectories_task()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.returned_metadata"><code class="docutils literal notranslate"><span class="pre">returned_metadata()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.returned_momenta"><code class="docutils literal notranslate"><span class="pre">returned_momenta()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.run_mlmd_trajectories"><code class="docutils literal notranslate"><span class="pre">run_mlmd_trajectories()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.sample_trajectories"><code class="docutils literal notranslate"><span class="pre">sample_trajectories()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.task_meta_dir"><code class="docutils literal notranslate"><span class="pre">task_meta_dir()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.trajectory_seed"><code class="docutils literal notranslate"><span class="pre">trajectory_seed()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.samplers.batched_mlmd.worker_ensemble"><code class="docutils literal notranslate"><span class="pre">worker_ensemble()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.local_novelty.html">alframework.samplers.local_novelty module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.mlmd_sampling.html">alframework.samplers.mlmd_sampling module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.reactive_sampler.html">alframework.samplers.reactive_sampler module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.samplers.udd_sampling.html">alframework.samplers.udd_sampling module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.samplers.html">alframework.samplers package</a></li>
+      <li class="breadcrumb-item active">alframework.samplers.batched_mlmd module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.samplers.batched_mlmd.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.samplers.adaptive_ntk.html" class="btn btn-neutral float-left" title="alframework.samplers.adaptive_ntk module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.local_novelty.html" class="btn btn-neutral float-right" title="alframework.samplers.local_novelty module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.samplers.batched_mlmd">
+<span id="alframework-samplers-batched-mlmd-module"></span><h1>alframework.samplers.batched_mlmd module<a class="headerlink" href="#module-alframework.samplers.batched_mlmd" title="Link to this heading"></a></h1>
+<p>Multi-trajectory MLMD sampling with first-trigger returns.</p>
+<p><code class="docutils literal notranslate"><span class="pre">mlmd_trajectories_task</span></code> runs one or more independent Langevin trajectories
+in a single sampler task. It follows <code class="docutils literal notranslate"><span class="pre">mlmd_sampling</span></code> step for step:</p>
+<ul class="simple">
+<li><p>one initial MD step, then a check every <code class="docutils literal notranslate"><span class="pre">Ncheck</span></code> steps;</p></li>
+<li><p>the temperature and optional density follow <code class="docutils literal notranslate"><span class="pre">annealing_schedule</span></code>;</p></li>
+<li><p>a trajectory stops at its first eligible (uncertain) frame and returns it
+for labeling, or stops with <code class="docutils literal notranslate"><span class="pre">atoms=None</span></code> on a <code class="docutils literal notranslate"><span class="pre">distcut</span></code> violation;</p></li>
+<li><p>trajectories that never trigger return <code class="docutils literal notranslate"><span class="pre">atoms=None</span></code> after <code class="docutils literal notranslate"><span class="pre">maxt</span></code>.</p></li>
+</ul>
+<p>Each trajectory stops independently; stopped trajectories are not stepped
+again while their batch-mates continue. The task returns once, when its last
+trajectory finishes, with one <code class="docutils literal notranslate"><span class="pre">MoleculesObject</span></code> per input in input order.</p>
+<p>Eligibility and ranking come from <a class="reference internal" href="alframework.samplers.acquisition.html#module-alframework.samplers.acquisition" title="alframework.samplers.acquisition"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.samplers.acquisition</span></code></a> and
+use unbiased physical ensemble predictions, never UDD or well-potential terms.</p>
+<p>Sampler configuration additions (all other keys are those of
+<code class="docutils literal notranslate"><span class="pre">simple_mlmd_sampling_task</span></code>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="s2">"driver"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"strategy"</span><span class="p">:</span> <span class="s2">"batched"</span><span class="p">,</span> <span class="s2">"engine"</span><span class="p">:</span> <span class="s2">"ase"</span><span class="p">},</span>
+<span class="s2">"batching"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"batch_size"</span><span class="p">:</span> <span class="mi">8</span><span class="p">,</span> <span class="s2">"partial_policy"</span><span class="p">:</span> <span class="s2">"timeout"</span><span class="p">,</span> <span class="s2">"max_wait_seconds"</span><span class="p">:</span> <span class="mf">5.0</span><span class="p">},</span>
+<span class="s2">"acquisition"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"strategy"</span><span class="p">:</span> <span class="s2">"uncertainty"</span><span class="p">},</span>
+<span class="s2">"random_seed"</span><span class="p">:</span> <span class="mi">1234</span><span class="p">,</span>
+<span class="s2">"device"</span><span class="p">:</span> <span class="s2">"cpu"</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">driver.engine</span></code> <code class="docutils literal notranslate"><span class="pre">torchsim</span></code> or <code class="docutils literal notranslate"><span class="pre">alchemi</span></code> packs a task’s trajectories into
+one engine state. Either may use a batched
+ensemble loader, <code class="docutils literal notranslate"><span class="pre">&quot;batched_calculator&quot;:</span>
+<span class="pre">&quot;alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble&quot;</span></code>
+(with optional <code class="docutils literal notranslate"><span class="pre">batched_calculator_options</span></code>), in place of <code class="docutils literal notranslate"><span class="pre">ase_calculator</span></code>.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">random_seed</span></code>, each trajectory’s random stream (schedule draws,
+trajectory-file selection, Langevin noise) is derived from the seed and its
+molecule ID, so results do not depend on how trajectories are grouped. UDD is
+selected with <code class="docutils literal notranslate"><span class="pre">MLMD_calculator_options.udd_bias_weight</span></code>.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.check_evaluator_state">
+<span class="sig-name descname"><span class="pre">check_evaluator_state</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">models</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.check_evaluator_state" title="Link to this definition"></a></dt>
+<dd><p>Refuse a seed whose metadata <code class="docutils literal notranslate"><span class="pre">charge</span></code> or <code class="docutils literal notranslate"><span class="pre">mult</span></code> differs from the evaluator’s fixed state.</p>
+<p>An evaluator with <code class="docutils literal notranslate"><span class="pre">charge</span></code> and <code class="docutils literal notranslate"><span class="pre">spin</span></code> attributes (UMA <code class="docutils literal notranslate"><span class="pre">omol</span></code> copies, where <code class="docutils literal notranslate"><span class="pre">spin</span></code> is the
+spin multiplicity) applies them to every structure, because the engines don’t pass a state per
+structure. A seed recording another state would be sampled on one potential energy surface and
+labeled on another. Seeds without the keys are not checked.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.draw_schedule">
+<span class="sig-name descname"><span class="pre">draw_schedule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rng</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.draw_schedule" title="Link to this definition"></a></dt>
+<dd><p>Draw one trajectory’s schedule parameters, as <code class="docutils literal notranslate"><span class="pre">simple_mlmd_sampling_task</span></code> does.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.metadata_settings">
+<span class="sig-name descname"><span class="pre">metadata_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.metadata_settings" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(metadata_files,</span> <span class="pre">meta_dir_layout)</span></code>, checked: what a task writes to <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code>, and where.</p>
+<p><code class="docutils literal notranslate"><span class="pre">metadata_files</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;per_trajectory&quot;</span></code> (default) writes <code class="docutils literal notranslate"><span class="pre">metadata-&lt;id&gt;.p</span></code> per trajectory;
+<code class="docutils literal notranslate"><span class="pre">&quot;per_task&quot;</span></code> writes one <code class="docutils literal notranslate"><span class="pre">metadata-task-&lt;first</span> <span class="pre">id&gt;.p</span></code> per task, a list of the same dicts with a
+<code class="docutils literal notranslate"><span class="pre">moleculeid</span></code> key; <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> writes no metadata file (it still returns with each structure).
+<code class="docutils literal notranslate"><span class="pre">meta_dir_layout</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;per_task&quot;</span></code> (default) puts a task’s per-trajectory files (metadata and trajectories)
+in <code class="docutils literal notranslate"><span class="pre">task-&lt;first</span> <span class="pre">id&gt;/</span></code>; <code class="docutils literal notranslate"><span class="pre">&quot;flat&quot;</span></code> puts them in <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code> itself, for readers that expect one directory.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.mlmd_trajectories_task">
+<span class="sig-name descname"><span class="pre">mlmd_trajectories_task</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_objects</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_model_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frame_spool</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.mlmd_trajectories_task" title="Link to this definition"></a></dt>
+<dd><p>Run MLMD for several trajectories in one task.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>molecule_objects</strong> (<em>list</em>) – MoleculesObject instances to sample.</p></li>
+<li><p><strong>sampler_config</strong> (<em>dict</em>) – <code class="docutils literal notranslate"><span class="pre">simple_mlmd_sampling_task</span></code> settings plus the
+optional <code class="docutils literal notranslate"><span class="pre">driver</span></code>, <code class="docutils literal notranslate"><span class="pre">batching</span></code>, <code class="docutils literal notranslate"><span class="pre">acquisition</span></code>,
+<code class="docutils literal notranslate"><span class="pre">random_seed</span></code>, and <code class="docutils literal notranslate"><span class="pre">device</span></code> keys described in this module.</p></li>
+<li><p><strong>model_path</strong> (<em>str</em>) – Model path pattern from the master configuration.</p></li>
+<li><p><strong>current_model_id</strong> (<em>int</em>) – Model generation to sample with.</p></li>
+<li><p><strong>gpus_per_node</strong> (<em>int</em>) – GPU assignment cap when worker visibility is unmasked.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>One MoleculesObject per input. <code class="docutils literal notranslate"><span class="pre">atoms</span></code> is the selected frame
+for eligible trajectories and <code class="docutils literal notranslate"><span class="pre">None</span></code> otherwise.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(list)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.returned_metadata">
+<span class="sig-name descname"><span class="pre">returned_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.returned_metadata" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> (default) or <code class="docutils literal notranslate"><span class="pre">&quot;compact&quot;</span></code>: what metadata each returned molecule carries, checked.</p>
+<p>The coordinator holds every returned molecule until its labels are stored. <code class="docutils literal notranslate"><span class="pre">&quot;compact&quot;</span></code> leaves out
+<code class="docutils literal notranslate"><span class="pre">COMPACT_DROPPED</span></code> (the final positions and symbols again, the per-check temperature and density series,
+the composition), about two thirds of a trajectory’s metadata in memory. The metadata file keeps the full
+record, so compact needs one: <code class="docutils literal notranslate"><span class="pre">metadata_files</span></code> “per_trajectory” or “per_task”, and a <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.returned_momenta">
+<span class="sig-name descname"><span class="pre">returned_momenta</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.returned_momenta" title="Link to this definition"></a></dt>
+<dd><p>Whether each returned structure keeps its MD momenta (default True), checked.</p>
+<p>Labeling and storage don’t read them, and for 201-atom structures they are about 40% of what each
+returned structure costs the coordinator, and Parsl’s interchange, until its labels are stored.
+False returns the final positions and cell without them; the engine’s own atoms keep theirs.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.run_mlmd_trajectories">
+<span class="sig-name descname"><span class="pre">run_mlmd_trajectories</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_objects</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">engine</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">schedules</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seeds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">topology</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">surface_checks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">screen_audit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bundle_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.run_mlmd_trajectories" title="Link to this definition"></a></dt>
+<dd><p>Run trajectories in lockstep with first-trigger or final-frame selection.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">acquisition.distcut_frames</span></code> “label”, a <code class="docutils literal notranslate"><span class="pre">distcut</span></code> violation is a frame to label: under first-trigger
+selection the trajectory stops there, and under final-frame selection it runs to its duration as usual but
+labels its first such frame.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>molecule_objects</strong> (<em>list</em>) – Inputs, whose atoms are those driven by <code class="docutils literal notranslate"><span class="pre">engine</span></code>.</p></li>
+<li><p><strong>engine</strong> – An engine implementing the <a class="reference internal" href="alframework.samplers.engines.ase.html#alframework.samplers.engines.ase.ASEEngine" title="alframework.samplers.engines.ase.ASEEngine"><code class="xref py py-class docutils literal notranslate"><span class="pre">ASEEngine</span></code></a> contract.</p></li>
+<li><p><strong>schedules</strong> (<em>list</em>) – Per-trajectory <code class="docutils literal notranslate"><span class="pre">Tamp</span></code>, <code class="docutils literal notranslate"><span class="pre">Tper</span></code>, <code class="docutils literal notranslate"><span class="pre">Tsrt</span></code>, <code class="docutils literal notranslate"><span class="pre">Tend</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Ramp</span></code>, <code class="docutils literal notranslate"><span class="pre">Rper</span></code>, <code class="docutils literal notranslate"><span class="pre">Rend</span></code>.</p></li>
+<li><p><strong>sampler_config</strong> (<em>dict</em>) – <code class="docutils literal notranslate"><span class="pre">dt</span></code>, <code class="docutils literal notranslate"><span class="pre">maxt</span></code>, <code class="docutils literal notranslate"><span class="pre">Ncheck</span></code>, <code class="docutils literal notranslate"><span class="pre">Escut</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Fscut</span></code> and optional <code class="docutils literal notranslate"><span class="pre">distcut</span></code>, <code class="docutils literal notranslate"><span class="pre">min_time</span></code>, <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code>,
+<code class="docutils literal notranslate"><span class="pre">metadata_files</span></code>, <code class="docutils literal notranslate"><span class="pre">acquisition</span></code>.</p></li>
+<li><p><strong>seeds</strong> (<em>list</em>) – Optional per-trajectory seeds to record.</p></li>
+<li><p><strong>surface_checks</strong> (<em>list</em>) – Optional per-trajectory adsorbate screens prepared at step zero.</p></li>
+<li><p><strong>bundle_dir</strong> (<em>str</em>) – Where <code class="docutils literal notranslate"><span class="pre">metadata_files</span></code> “per_task” writes its one file (default <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The input <code class="docutils literal notranslate"><span class="pre">MoleculesObject</span></code> instances, updated in place.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(list)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.sample_trajectories">
+<span class="sig-name descname"><span class="pre">sample_trajectories</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_objects</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">models</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">engine_class</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.sample_trajectories" title="Link to this definition"></a></dt>
+<dd><p>Seed, schedule, and run MLMD for a group of molecules with a loaded ensemble.</p>
+<p><code class="docutils literal notranslate"><span class="pre">engine_class</span></code> overrides the configured <code class="docutils literal notranslate"><span class="pre">driver.engine</span></code> (for tests).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.task_meta_dir">
+<span class="sig-name descname"><span class="pre">task_meta_dir</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">molecule_objects</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.task_meta_dir" title="Link to this definition"></a></dt>
+<dd><p>The directory this task writes its per-trajectory files (metadata, trajectories) to.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">meta_dir_layout</span></code> “per_task”, a subdirectory <code class="docutils literal notranslate"><span class="pre">task-&lt;first</span> <span class="pre">molecule</span> <span class="pre">id&gt;</span></code> of <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code>, so that the
+tasks of a large run don’t all create files in one directory at once, which a parallel filesystem
+serializes (on Lustre at 8 nodes, a task waited about 7 minutes to write its files). It is made only when
+the task may write such files.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.trajectory_seed">
+<span class="sig-name descname"><span class="pre">trajectory_seed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">random_seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.trajectory_seed" title="Link to this definition"></a></dt>
+<dd><p>Return a hex seed for one trajectory.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">random_seed</span></code> the seed depends only on it and the molecule ID;
+otherwise it is drawn from OS entropy (and recorded in metadata).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.samplers.batched_mlmd.worker_ensemble">
+<span class="sig-name descname"><span class="pre">worker_ensemble</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.samplers.batched_mlmd.worker_ensemble" title="Link to this definition"></a></dt>
+<dd><p>Load the sampler’s ensemble, or return the one this worker already loaded for the same model.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.samplers.adaptive_ntk.html" class="btn btn-neutral float-left" title="alframework.samplers.adaptive_ntk module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.local_novelty.html" class="btn btn-neutral float-right" title="alframework.samplers.local_novelty module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,7 @@
+alframework.builders.polymer\_builder module
+============================================
+
+.. automodule:: alframework.builders.polymer_builder
+   :members:
+   :show-inheritance:
+   :undoc-members:

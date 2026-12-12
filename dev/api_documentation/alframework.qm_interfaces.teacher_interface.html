@@ -1,0 +1,387 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.qm_interfaces.teacher_interface module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.samplers package" href="alframework.samplers.html" />
+    <link rel="prev" title="alframework.qm_interfaces.pyseqm_interface module" href="alframework.qm_interfaces.pyseqm_interface.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a><ul class="current">
+<li class="toctree-l6"><a class="reference internal" href="alframework.qm_interfaces.html#subpackages">Subpackages</a></li>
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.qm_interfaces.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.qm_interfaces.pyseqm_interface.html">alframework.qm_interfaces.pyseqm_interface module</a></li>
+<li class="toctree-l7 current"><a class="current reference internal" href="#">alframework.qm_interfaces.teacher_interface module</a><ul>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.AseTeacher"><code class="docutils literal notranslate"><span class="pre">AseTeacher</span></code></a><ul>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.AseTeacher.adapter"><code class="docutils literal notranslate"><span class="pre">AseTeacher.adapter</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.AseTeacher.evaluate"><code class="docutils literal notranslate"><span class="pre">AseTeacher.evaluate()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.TorchSimTeacher"><code class="docutils literal notranslate"><span class="pre">TorchSimTeacher</span></code></a><ul>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.TorchSimTeacher.adapter"><code class="docutils literal notranslate"><span class="pre">TorchSimTeacher.adapter</span></code></a></li>
+<li class="toctree-l9"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.TorchSimTeacher.evaluate"><code class="docutils literal notranslate"><span class="pre">TorchSimTeacher.evaluate()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.label_with_teacher"><code class="docutils literal notranslate"><span class="pre">label_with_teacher()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.load_mace_teacher"><code class="docutils literal notranslate"><span class="pre">load_mace_teacher()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.load_teacher"><code class="docutils literal notranslate"><span class="pre">load_teacher()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.load_uma_teacher"><code class="docutils literal notranslate"><span class="pre">load_uma_teacher()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.teacher_batch_task"><code class="docutils literal notranslate"><span class="pre">teacher_batch_task()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.teacher_label_settings"><code class="docutils literal notranslate"><span class="pre">teacher_label_settings()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.teacher_settings"><code class="docutils literal notranslate"><span class="pre">teacher_settings()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.teacher_task"><code class="docutils literal notranslate"><span class="pre">teacher_task()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.uma_task_supports_periodic"><code class="docutils literal notranslate"><span class="pre">uma_task_supports_periodic()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.qm_interfaces.teacher_interface.validate_teacher_config"><code class="docutils literal notranslate"><span class="pre">validate_teacher_config()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+      <li class="breadcrumb-item active">alframework.qm_interfaces.teacher_interface module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.qm_interfaces.teacher_interface.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.qm_interfaces.pyseqm_interface.html" class="btn btn-neutral float-left" title="alframework.qm_interfaces.pyseqm_interface module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.html" class="btn btn-neutral float-right" title="alframework.samplers package" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.qm_interfaces.teacher_interface">
+<span id="alframework-qm-interfaces-teacher-interface-module"></span><h1>alframework.qm_interfaces.teacher_interface module<a class="headerlink" href="#module-alframework.qm_interfaces.teacher_interface" title="Link to this heading"></a></h1>
+<p>Label structures with a foundation model, such as MACE or UMA, in place of QM.</p>
+<p>A teacher is a pretrained checkpoint as its authors publish it; a model ALF has fine-tuned is used directly,
+not as a teacher. A teacher whose task was trained only on non-periodic structures (UMA’s <code class="docutils literal notranslate"><span class="pre">omol</span></code>) refuses
+periodic ones unless <code class="docutils literal notranslate"><span class="pre">teacher.allow_periodic</span></code> is true.</p>
+<p>Select <code class="docutils literal notranslate"><span class="pre">teacher_batch_task</span></code> (with <code class="docutils literal notranslate"><span class="pre">&quot;batching&quot;:</span> <span class="pre">{&quot;mode&quot;:</span> <span class="pre">&quot;native&quot;}</span></code>) or <code class="docutils literal notranslate"><span class="pre">teacher_task</span></code> as the
+<code class="docutils literal notranslate"><span class="pre">QM_task</span></code>, and describe the teacher in the QM configuration’s <code class="docutils literal notranslate"><span class="pre">teacher</span></code> block:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="s2">"teacher"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"loader"</span><span class="p">:</span> <span class="s2">"alframework.qm_interfaces.teacher_interface.load_mace_teacher"</span><span class="p">,</span>
+             <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"mace-mp-0-small"</span><span class="p">,</span> <span class="s2">"checkpoint"</span><span class="p">:</span> <span class="s2">"/models/mace-mp-0-small.model"</span><span class="p">,</span>
+             <span class="s2">"dtype"</span><span class="p">:</span> <span class="s2">"float64"</span><span class="p">},</span>
+ <span class="s2">"batching"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"mode"</span><span class="p">:</span> <span class="s2">"native"</span><span class="p">,</span> <span class="s2">"batch_size"</span><span class="p">:</span> <span class="mi">32</span><span class="p">}}</span>
+</pre></div>
+</div>
+<p>A loader is called as <code class="docutils literal notranslate"><span class="pre">loader(settings,</span> <span class="pre">device)</span></code> and returns a teacher: an object with
+<code class="docutils literal notranslate"><span class="pre">evaluate(atoms_list)</span></code> returning energies in eV and forces in eV/Å, in input order, plus
+<code class="docutils literal notranslate"><span class="pre">package</span></code>, <code class="docutils literal notranslate"><span class="pre">supported_numbers</span></code> (or <code class="docutils literal notranslate"><span class="pre">None</span></code>), <code class="docutils literal notranslate"><span class="pre">supports_charge_spin</span></code>, and optionally
+<code class="docutils literal notranslate"><span class="pre">supports_periodic</span></code> (<code class="docutils literal notranslate"><span class="pre">True</span></code> if absent). Labels count as
+converged when they are finite. Every labeled molecule records the teacher as its
+<code class="docutils literal notranslate"><span class="pre">label_source</span></code>, which storage writes onto the HDF5 shard; see <a class="reference internal" href="alframework.tools.label_sources.html#module-alframework.tools.label_sources" title="alframework.tools.label_sources"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.label_sources</span></code></a>.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.AseTeacher">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">AseTeacher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">calculator</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">package</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">supported_numbers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">supports_charge_spin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">supports_periodic</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.AseTeacher" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Evaluate one structure at a time with an ASE calculator.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.AseTeacher.adapter">
+<span class="sig-name descname"><span class="pre">adapter</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'ase'</span></span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.AseTeacher.adapter" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.AseTeacher.evaluate">
+<span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms_list</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.AseTeacher.evaluate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.TorchSimTeacher">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">TorchSimTeacher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">package</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">supported_numbers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">supports_charge_spin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">supports_periodic</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.TorchSimTeacher" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Evaluate a batch in one forward pass of a TorchSim model.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.TorchSimTeacher.adapter">
+<span class="sig-name descname"><span class="pre">adapter</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'torchsim'</span></span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.TorchSimTeacher.adapter" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.TorchSimTeacher.evaluate">
+<span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms_list</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.TorchSimTeacher.evaluate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.label_with_teacher">
+<span class="sig-name descname"><span class="pre">label_with_teacher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_objects</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">QM_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_directory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.label_with_teacher" title="Link to this definition"></a></dt>
+<dd><p>Label molecules with the configured teacher, returning them in input order.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>molecule_objects</strong> (<em>list</em>) – MoleculesObject instances to label.</p></li>
+<li><p><strong>QM_config</strong> (<em>dict</em>) – The QM configuration, with its <code class="docutils literal notranslate"><span class="pre">teacher</span></code> block.</p></li>
+<li><p><strong>properties_list</strong> (<em>dict</em>) – ALF’s property table, checked against what a teacher provides.</p></li>
+<li><p><strong>gpus_per_node</strong> (<em>int</em>) – Caps automatic GPU choice, as for samplers.</p></li>
+<li><p><strong>master_directory</strong> (<em>str</em>) – Resolves a relative checkpoint path.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The same molecules, each labeled or marked unconverged with a <code class="docutils literal notranslate"><span class="pre">qm_error</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>(list)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.load_mace_teacher">
+<span class="sig-name descname"><span class="pre">load_mace_teacher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">settings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.load_mace_teacher" title="Link to this definition"></a></dt>
+<dd><p>A MACE model, through MACE’s own TorchSim interface. MACE models assume neutral singlets.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.load_teacher">
+<span class="sig-name descname"><span class="pre">load_teacher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">settings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.load_teacher" title="Link to this definition"></a></dt>
+<dd><p>Return this worker’s teacher for these settings and this version of its checkpoint, loading it the first
+time. A checkpoint replaced at the same path is loaded again, so the model and its recorded hash agree.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.load_uma_teacher">
+<span class="sig-name descname"><span class="pre">load_uma_teacher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">settings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.load_uma_teacher" title="Link to this definition"></a></dt>
+<dd><p>A UMA model, through fairchem’s own TorchSim interface. <code class="docutils literal notranslate"><span class="pre">task</span></code> picks the UMA head.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.teacher_batch_task">
+<span class="sig-name descname"><span class="pre">teacher_batch_task</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_objects</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">QM_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_directory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.teacher_batch_task" title="Link to this definition"></a></dt>
+<dd><p>Label a batch with one forward pass of the configured teacher, for <code class="docutils literal notranslate"><span class="pre">&quot;mode&quot;:</span> <span class="pre">&quot;native&quot;</span></code> batching.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.teacher_label_settings">
+<span class="sig-name descname"><span class="pre">teacher_label_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">QM_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.teacher_label_settings" title="Link to this definition"></a></dt>
+<dd><p>The teacher’s label settings (<a class="reference internal" href="alframework.tools.label_settings.html#module-alframework.tools.label_settings" title="alframework.tools.label_settings"><code class="xref py py-mod docutils literal notranslate"><span class="pre">alframework.tools.label_settings</span></code></a>): its checkpoint hash, task and loader,
+so a restart or a reload can’t switch teachers within one run. With <code class="docutils literal notranslate"><span class="pre">allow_mixed_labels</span></code> the run may mix
+labelers, and records that instead.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.teacher_settings">
+<span class="sig-name descname"><span class="pre">teacher_settings</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">QM_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_directory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.teacher_settings" title="Link to this definition"></a></dt>
+<dd><p>Return the validated <code class="docutils literal notranslate"><span class="pre">teacher</span></code> block, with the checkpoint as an absolute path.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.teacher_task">
+<span class="sig-name descname"><span class="pre">teacher_task</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">molecule_object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">QM_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties_list</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_directory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.teacher_task" title="Link to this definition"></a></dt>
+<dd><p>Label one structure with the configured teacher. Also used by <code class="docutils literal notranslate"><span class="pre">&quot;mode&quot;:</span> <span class="pre">&quot;sequential&quot;</span></code> batching.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.uma_task_supports_periodic">
+<span class="sig-name descname"><span class="pre">uma_task_supports_periodic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">task</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.uma_task_supports_periodic" title="Link to this definition"></a></dt>
+<dd><p>Whether a UMA task was trained on periodic structures. fairchem’s <code class="docutils literal notranslate"><span class="pre">omol</span></code> data are all aperiodic.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.qm_interfaces.teacher_interface.validate_teacher_config">
+<span class="sig-name descname"><span class="pre">validate_teacher_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">QM_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">master_config</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.qm_interfaces.teacher_interface.validate_teacher_config" title="Link to this definition"></a></dt>
+<dd><p>Check a teacher configuration when ALF starts, so that a mistake doesn’t fail every task.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>QM_config</strong> (<em>dict</em>) – The QM configuration, with its <code class="docutils literal notranslate"><span class="pre">teacher</span></code> block.</p></li>
+<li><p><strong>master_config</strong> (<em>dict</em>) – For <code class="docutils literal notranslate"><span class="pre">properties_list</span></code>, <code class="docutils literal notranslate"><span class="pre">master_directory</span></code>, and <code class="docutils literal notranslate"><span class="pre">h5_dir</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.qm_interfaces.pyseqm_interface.html" class="btn btn-neutral float-left" title="alframework.qm_interfaces.pyseqm_interface module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.samplers.html" class="btn btn-neutral float-right" title="alframework.samplers package" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,7 @@
+alframework.benchmark.recommend module
+======================================
+
+.. automodule:: alframework.benchmark.recommend
+   :members:
+   :show-inheritance:
+   :undoc-members:

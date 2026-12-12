@@ -1,0 +1,7 @@
+alframework.qm\_interfaces.ase.qchem module
+===========================================
+
+.. automodule:: alframework.qm_interfaces.ase.qchem
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -1,0 +1,7 @@
+alframework.qm\_interfaces.pyscf.gpu4pyscf module
+=================================================
+
+.. automodule:: alframework.qm_interfaces.pyscf.gpu4pyscf
+   :members:
+   :show-inheritance:
+   :undoc-members:

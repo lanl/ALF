@@ -1,0 +1,583 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.ml_interfaces.ntk.estimator module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.ml_interfaces.ntk.mace module" href="alframework.ml_interfaces.ntk.mace.html" />
+    <link rel="prev" title="alframework.ml_interfaces.ntk.adapter module" href="alframework.ml_interfaces.ntk.adapter.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.ml_interfaces.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html">alframework.ml_interfaces.fine_tuning package</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html">alframework.ml_interfaces.hippynn package</a></li>
+<li class="toctree-l7 current"><a class="reference internal" href="alframework.ml_interfaces.ntk.html">alframework.ml_interfaces.ntk package</a><ul class="current">
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.NTKASECalculator"><code class="docutils literal notranslate"><span class="pre">NTKASECalculator</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.NTKAdapter"><code class="docutils literal notranslate"><span class="pre">NTKAdapter</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.NTKEstimator"><code class="docutils literal notranslate"><span class="pre">NTKEstimator</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.NTKPackedEvaluator"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.Posterior"><code class="docutils literal notranslate"><span class="pre">Posterior</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.RowRequest"><code class="docutils literal notranslate"><span class="pre">RowRequest</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.Sketch"><code class="docutils literal notranslate"><span class="pre">Sketch</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.Structure"><code class="docutils literal notranslate"><span class="pre">Structure</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.compute_rows"><code class="docutils literal notranslate"><span class="pre">compute_rows()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.reported_uncertainty"><code class="docutils literal notranslate"><span class="pre">reported_uncertainty()</span></code></a></li>
+<li class="toctree-l8 current"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.adapter.html">alframework.ml_interfaces.ntk.adapter module</a></li>
+<li class="toctree-l9 current"><a class="current reference internal" href="#">alframework.ml_interfaces.ntk.estimator module</a><ul>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator"><code class="docutils literal notranslate"><span class="pre">GroundStateNTKPackedEvaluator</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.enable_ntk_rows"><code class="docutils literal notranslate"><span class="pre">GroundStateNTKPackedEvaluator.enable_ntk_rows()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.evaluate"><code class="docutils literal notranslate"><span class="pre">GroundStateNTKPackedEvaluator.evaluate()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.observe_uncertainty"><code class="docutils literal notranslate"><span class="pre">GroundStateNTKPackedEvaluator.observe_uncertainty()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.reports_ntk_rows"><code class="docutils literal notranslate"><span class="pre">GroundStateNTKPackedEvaluator.reports_ntk_rows</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKASECalculator"><code class="docutils literal notranslate"><span class="pre">NTKASECalculator</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKASECalculator.calculate"><code class="docutils literal notranslate"><span class="pre">NTKASECalculator.calculate()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKASECalculator.implemented_properties"><code class="docutils literal notranslate"><span class="pre">NTKASECalculator.implemented_properties</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator"><code class="docutils literal notranslate"><span class="pre">NTKEstimator</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.candidate_rows"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.candidate_rows()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.device"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.device</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.dtype"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.dtype</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.energy_only"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.energy_only</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.from_basis"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.from_basis()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.metadata"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.metadata</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.pick_kinds"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.pick_kinds</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.predict"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.predict()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.predict_energy_forces"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.predict_energy_forces()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.ridge"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.ridge</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.save_basis"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.save_basis()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.score"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.score()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.score_forces"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.score_forces()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.state_names"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.state_names</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.structure_from_atoms"><code class="docutils literal notranslate"><span class="pre">NTKEstimator.structure_from_atoms()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.evaluate"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.evaluate()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.evaluate_states"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.evaluate_states()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.n_models"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.n_models</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.ntk_payload_kinds"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.ntk_payload_kinds</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.ntk_pick_kinds"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.ntk_pick_kinds</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.observe_uncertainty"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.observe_uncertainty()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.observe_uncertainty_batch"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.observe_uncertainty_batch()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.predict_states"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.predict_states()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.reports_ntk_rows"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator.reports_ntk_rows</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.read_basis_metadata"><code class="docutils literal notranslate"><span class="pre">read_basis_metadata()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.reported_uncertainty"><code class="docutils literal notranslate"><span class="pre">reported_uncertainty()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.mace.html">alframework.ml_interfaces.ntk.mace module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.posterior.html">alframework.ml_interfaces.ntk.posterior module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.rows.html">alframework.ml_interfaces.ntk.rows module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.sketch.html">alframework.ml_interfaces.ntk.sketch module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.uma.html">alframework.ml_interfaces.ntk.uma module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l6"><a class="reference internal" href="alframework.ml_interfaces.html#submodules">Submodules</a></li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.ml_interfaces.ntk.html">alframework.ml_interfaces.ntk package</a></li>
+      <li class="breadcrumb-item active">alframework.ml_interfaces.ntk.estimator module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.ml_interfaces.ntk.estimator.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.ml_interfaces.ntk.adapter.html" class="btn btn-neutral float-left" title="alframework.ml_interfaces.ntk.adapter module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.ml_interfaces.ntk.mace.html" class="btn btn-neutral float-right" title="alframework.ml_interfaces.ntk.mace module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.ml_interfaces.ntk.estimator">
+<span id="alframework-ml-interfaces-ntk-estimator-module"></span><h1>alframework.ml_interfaces.ntk.estimator module<a class="headerlink" href="#module-alframework.ml_interfaces.ntk.estimator" title="Link to this heading"></a></h1>
+<p>Fit an NTK posterior for one frozen potential and report its uncertainty to ALF.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">GroundStateNTKPackedEvaluator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">estimator</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inference</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_score</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'projected'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">8</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_score</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pick_force_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">8</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator" title="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator"><code class="xref py py-class docutils literal notranslate"><span class="pre">NTKPackedEvaluator</span></code></a></p>
+<p>Ordinary one-member dynamics with NTK acquisition checks.</p>
+<p>For adaptive selection, <a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.enable_ntk_rows" title="alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.enable_ntk_rows"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_ntk_rows()</span></code></a> makes each check also report <code class="docutils literal notranslate"><span class="pre">ntk_rows</span></code>: the energy row,
+and for a basis fitted on forces, <code class="docutils literal notranslate"><span class="pre">pick_force_probes</span></code> force projections, from the same derivative pass
+as the force scores.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.enable_ntk_rows">
+<span class="sig-name descname"><span class="pre">enable_ntk_rows</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.enable_ntk_rows" title="Link to this definition"></a></dt>
+<dd><p>Report <code class="docutils literal notranslate"><span class="pre">ntk_rows</span></code> at every acquisition check, for adaptive selection.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.evaluate">
+<span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cells</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.evaluate" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.observe_uncertainty">
+<span class="sig-name descname"><span class="pre">observe_uncertainty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cell</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_atom_indices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.observe_uncertainty" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.reports_ntk_rows">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">reports_ntk_rows</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.GroundStateNTKPackedEvaluator.reports_ntk_rows" title="Link to this definition"></a></dt>
+<dd><p>A basis of one state, of energy rows or energy and force rows, reports pick rows of its own kinds.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKASECalculator">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">NTKASECalculator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">estimator</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">selected_state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">crossing_gap_eV</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.1</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">scores</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKASECalculator" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Calculator</span></code></p>
+<p>Report one fitted estimator through ALF’s ASE uncertainty contract.</p>
+<p>Energy and forces are those of <code class="docutils literal notranslate"><span class="pre">selected_state</span></code>. <code class="docutils literal notranslate"><span class="pre">scores</span></code> are passed to <a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.score" title="alframework.ml_interfaces.ntk.estimator.NTKEstimator.score"><code class="xref py py-meth docutils literal notranslate"><span class="pre">NTKEstimator.score()</span></code></a>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKASECalculator.calculate">
+<span class="sig-name descname"><span class="pre">calculate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">properties</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('energy',)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">system_changes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">['positions',</span> <span class="pre">'numbers',</span> <span class="pre">'cell',</span> <span class="pre">'pbc',</span> <span class="pre">'initial_charges',</span> <span class="pre">'initial_magmoms']</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKASECalculator.calculate" title="Link to this definition"></a></dt>
+<dd><p>Do the calculation.</p>
+<dl class="simple">
+<dt>properties: list of str</dt><dd><p>List of what needs to be calculated.  Can be any combination
+of ‘energy’, ‘forces’, ‘stress’, ‘dipole’, ‘charges’, ‘magmom’
+and ‘magmoms’.</p>
+</dd>
+<dt>system_changes: list of str</dt><dd><p>List of what has changed since last calculation.  Can be
+any combination of these six: ‘positions’, ‘numbers’, ‘cell’,
+‘pbc’, ‘initial_charges’ and ‘initial_magmoms’.</p>
+</dd>
+</dl>
+<p>Subclasses need to implement this, but can ignore properties
+and system_changes if they want.  Calculated properties should
+be inserted into results dictionary like shown in this dummy
+example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="bp">self</span><span class="o">.</span><span class="n">results</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'energy'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+                <span class="s1">'forces'</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">atoms</span><span class="p">),</span> <span class="mi">3</span><span class="p">)),</span>
+                <span class="s1">'stress'</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">6</span><span class="p">),</span>
+                <span class="s1">'dipole'</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span>
+                <span class="s1">'charges'</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">atoms</span><span class="p">)),</span>
+                <span class="s1">'magmom'</span><span class="p">:</span> <span class="mf">0.0</span><span class="p">,</span>
+                <span class="s1">'magmoms'</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">atoms</span><span class="p">))}</span>
+</pre></div>
+</div>
+<p>The subclass implementation should first call this
+implementation to set the atoms attribute and create any missing
+directories.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKASECalculator.implemented_properties">
+<span class="sig-name descname"><span class="pre">implemented_properties</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">['energy',</span> <span class="pre">'forces']</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKASECalculator.implemented_properties" title="Link to this definition"></a></dt>
+<dd><p>Properties calculator can handle (energy, forces, …)</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">NTKEstimator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">adapter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">training_geometries</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_scale</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_scale</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hessian_scale</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hessian_fit_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sketch_dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">64</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ridge</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ridge_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.001</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">engine</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe_seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sketch_store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fit_provenance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction_batch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A sketched NTK posterior fit on the training geometries of one frozen potential.</p>
+<p>Each training geometry adds the rows its training loss supervised, divided by that quantity’s
+observation scale. Use the trained model’s validation RMSE of each quantity as its scale.</p>
+<ul class="simple">
+<li><p>Energy rows of every state, divided by <code class="docutils literal notranslate"><span class="pre">energy_scale</span></code> (eV). An energy-only fit is the AdaptNTK basis.</p></li>
+<li><p>Force-component rows, when <code class="docutils literal notranslate"><span class="pre">force_scale</span></code> (eV/Å) is given.</p></li>
+<li><p>Hessian-vector-product rows, when <code class="docutils literal notranslate"><span class="pre">hessian_scale</span></code> (eV/Å²) is given and the geometry has Hessian
+supervision. <code class="docutils literal notranslate"><span class="pre">atoms.info[&quot;hessian_probes&quot;]</span></code> <code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">N,</span> <span class="pre">3]</span></code> gives the fixed probes of
+Projected Hessian Learning’s fixed scheme. <code class="docutils literal notranslate"><span class="pre">atoms.info[&quot;hessian&quot;]</span></code> marks a stored full Hessian,
+for the randomized scheme or full-Hessian training. Its information is estimated from
+<code class="docutils literal notranslate"><span class="pre">hessian_fit_probes</span></code> fresh Gaussian probes, using E[v vᵀ] = I. <code class="docutils literal notranslate"><span class="pre">atoms.info[&quot;hessian_states&quot;]</span></code>
+names the states whose Hessians were supervised, by default the first state.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">fit_provenance</span></code> optionally records JSON-serializable details about the training data and fit
+in the saved basis and its checksum. Refit when the model changes. Scores are raw posterior
+standard deviations; calibrate them against errors before using them as error estimates.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.candidate_rows">
+<span class="sig-name descname"><span class="pre">candidate_rows</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">8</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.candidate_rows" title="Link to this definition"></a></dt>
+<dd><p>The rows an adaptive pick of <code class="docutils literal notranslate"><span class="pre">state</span></code> would add, whitened, with their scales: the energy row, and
+for a basis with force rows, <code class="docutils literal notranslate"><span class="pre">force_probes</span></code> Gaussian force projections.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.device">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">device</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.device" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.dtype">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dtype</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.dtype" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.energy_only">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">energy_only</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.energy_only" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.from_basis">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_basis</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">adapter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">engine</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">probe_seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">direction_batch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.from_basis" title="Link to this definition"></a></dt>
+<dd><p>Restore a saved fit for <code class="docutils literal notranslate"><span class="pre">adapter</span></code>, which must hold the same model snapshot.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.metadata">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">metadata</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.metadata" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.pick_kinds">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">pick_kinds</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.pick_kinds" title="Link to this definition"></a></dt>
+<dd><p>those of the basis. Adaptive selection takes bases of energy rows,
+or energy and force rows; a basis with Hessian rows has none.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The row kinds an adaptive pick adds</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.predict">
+<span class="sig-name descname"><span class="pre">predict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">options</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.predict" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.predict_energy_forces">
+<span class="sig-name descname"><span class="pre">predict_energy_forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.predict_energy_forces" title="Link to this definition"></a></dt>
+<dd><p>Predictions and force-component scores, without the state axis for a one-state model.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.ridge">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ridge</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.ridge" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.save_basis">
+<span class="sig-name descname"><span class="pre">save_basis</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.save_basis" title="Link to this definition"></a></dt>
+<dd><p>Atomically save the information matrix, ridge, and provenance, without model weights.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.score">
+<span class="sig-name descname"><span class="pre">score</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">structure</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">forces</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hessian_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hvp_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gap_pairs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.score" title="Link to this definition"></a></dt>
+<dd><p>Predictions and raw posterior standard deviations for one <code class="xref py py-class docutils literal notranslate"><span class="pre">Structure</span></code>.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">forces</span></code>: rows for every force component, which give per-atom scores.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">force_probes</span></code>, <code class="docutils literal notranslate"><span class="pre">hessian_probes</span></code>: k Gaussian projections that estimate the RMS force and
+Hessian-element uncertainty, with about k rows each.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hvp_probes</span></code>: rows for H v, giving per-atom Hessian scores. That’s 3N rows per probe.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gap_pairs</span></code>: ordered state pairs for <code class="docutils literal notranslate"><span class="pre">gap</span></code> and <code class="docutils literal notranslate"><span class="pre">gap_uncertainty_score</span></code>. The
+default reports adjacent pairs. Explicit pairs are returned in <code class="docutils literal notranslate"><span class="pre">gap_pairs</span></code>.</p></li>
+</ul>
+<p>Outputs have a leading state axis.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.score_forces">
+<span class="sig-name descname"><span class="pre">score_forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">structure</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">atom_indices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">include_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pick_force_probes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.score_forces" title="Link to this definition"></a></dt>
+<dd><p>Score exact forces (optionally on selected atoms) or estimate the frame RMS with probes.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">include_energy</span></code>, also score each state’s total energy using the same basis and row request.
+With <code class="docutils literal notranslate"><span class="pre">pick_force_probes</span></code>, the same derivative pass also returns <code class="docutils literal notranslate"><span class="pre">ntk_rows</span></code> for adaptive selection of
+<code class="docutils literal notranslate"><span class="pre">state</span></code> (see <a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.candidate_rows" title="alframework.ml_interfaces.ntk.estimator.NTKEstimator.candidate_rows"><code class="xref py py-meth docutils literal notranslate"><span class="pre">candidate_rows()</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.state_names">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">state_names</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.state_names" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKEstimator.structure_from_atoms">
+<span class="sig-name descname"><span class="pre">structure_from_atoms</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKEstimator.structure_from_atoms" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">NTKPackedEvaluator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">estimator</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_diagnostics</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">selected_state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">crossing_gap_eV</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.1</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">scores</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One fitted snapshot for packed MD forces, with NTK scores only at acquisition checks.</p>
+<p>An energy-only (AdaptNTK) estimator reports the <code class="docutils literal notranslate"><span class="pre">ntk_rows</span></code> payload for adaptive cohort selection.
+<code class="docutils literal notranslate"><span class="pre">force_diagnostics</span></code> can add the per-atom force scores of a second estimator on the same model,
+device, and precision. Any other estimator reports the scores selected by <code class="docutils literal notranslate"><span class="pre">scores</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.evaluate">
+<span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cells</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.evaluate" title="Link to this definition"></a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">systems]</span></code> energies and <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">atoms,</span> <span class="pre">3]</span></code> forces of the selected state, unscored.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.evaluate_states">
+<span class="sig-name descname"><span class="pre">evaluate_states</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cells</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.evaluate_states" title="Link to this definition"></a></dt>
+<dd><p>Return unscored physical predictions with axes <code class="docutils literal notranslate"><span class="pre">[member,</span> <span class="pre">state,</span> <span class="pre">system</span> <span class="pre">or</span> <span class="pre">atom,</span> <span class="pre">...]</span></code>.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.n_models">
+<span class="sig-name descname"><span class="pre">n_models</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.n_models" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.ntk_payload_kinds">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ntk_payload_kinds</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.ntk_payload_kinds" title="Link to this definition"></a></dt>
+<dd><p>The row kinds each <code class="docutils literal notranslate"><span class="pre">ntk_rows</span></code> payload carries.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.ntk_pick_kinds">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ntk_pick_kinds</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.ntk_pick_kinds" title="Link to this definition"></a></dt>
+<dd><p>The row kinds each adaptive pick adds.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.observe_uncertainty">
+<span class="sig-name descname"><span class="pre">observe_uncertainty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cell</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.observe_uncertainty" title="Link to this definition"></a></dt>
+<dd><p>Return scores, and any energy row or atom diagnostics, for one structure.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.observe_uncertainty_batch">
+<span class="sig-name descname"><span class="pre">observe_uncertainty_batch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cells</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energies</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">forces</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">force_atom_indices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.observe_uncertainty_batch" title="Link to this definition"></a></dt>
+<dd><p>Score every active structure at an acquisition check, in batch order.</p>
+<p>This is one call per check, so the packed engine can retry structures one at a time if a batch
+fails. Each structure’s rows are still computed separately.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.predict_states">
+<span class="sig-name descname"><span class="pre">predict_states</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">atoms_list</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.predict_states" title="Link to this definition"></a></dt>
+<dd><p>Return unscored molecular predictions for ASE’s state-aware sampler.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.reports_ntk_rows">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">reports_ntk_rows</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.reports_ntk_rows" title="Link to this definition"></a></dt>
+<dd><p>only an
+energy-only (AdaptNTK) estimator of one state does.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Whether <a class="reference internal" href="#alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.observe_uncertainty" title="alframework.ml_interfaces.ntk.estimator.NTKPackedEvaluator.observe_uncertainty"><code class="xref py py-meth docutils literal notranslate"><span class="pre">observe_uncertainty()</span></code></a> reports the <code class="docutils literal notranslate"><span class="pre">ntk_rows</span></code> adaptive selection needs</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.read_basis_metadata">
+<span class="sig-name descname"><span class="pre">read_basis_metadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.read_basis_metadata" title="Link to this definition"></a></dt>
+<dd><p>The provenance recorded in a saved NTK basis, for example its precision.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.estimator.reported_uncertainty">
+<span class="sig-name descname"><span class="pre">reported_uncertainty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">result</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state_names</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_atoms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">periodic</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">crossing_gap_eV</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.1</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.estimator.reported_uncertainty" title="Link to this definition"></a></dt>
+<dd><p>ALF score names: scalars for acquisition, and atom arrays for selected frames.</p>
+<p>A model with several states also reports <code class="docutils literal notranslate"><span class="pre">ntk_near_crossing_&lt;state&gt;</span></code>. That’s 1.0 when a predicted gap
+next to the state is below <code class="docutils literal notranslate"><span class="pre">crossing_gap_eV</span></code>, where adiabatic Hessian scores grow like 1/gap. The
+gap scores (<code class="docutils literal notranslate"><span class="pre">ntk_dE01</span></code>, …) stay meaningful there.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.ml_interfaces.ntk.adapter.html" class="btn btn-neutral float-left" title="alframework.ml_interfaces.ntk.adapter module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.ml_interfaces.ntk.mace.html" class="btn btn-neutral float-right" title="alframework.ml_interfaces.ntk.mace module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

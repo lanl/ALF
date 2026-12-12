@@ -1,0 +1,35 @@
+.wy-nav-content {
+    max-width: 1200px;
+}
+
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+    white-space: normal;
+}
+
+@media screen and (max-width: 1200px) {
+    .wy-nav-content {
+        max-width: none;
+    }
+}
+
+/* Rendered builder structures: side-by-side images with captions below, no table borders or stripes. */
+.rst-content table.docutils.builder-gallery,
+.rst-content table.docutils.builder-gallery td {
+    border: none !important;
+    background: none !important;
+    text-align: center;
+    vertical-align: bottom;
+}
+
+.rst-content table.docutils.builder-gallery img {
+    max-height: 300px;
+    width: auto;
+    max-width: 100%;
+}
+
+.rst-content table.docutils.builder-gallery tr:last-child td {
+    vertical-align: top;
+    font-size: 90%;
+    font-style: italic;
+}

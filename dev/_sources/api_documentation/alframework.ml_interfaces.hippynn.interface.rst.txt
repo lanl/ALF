@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.hippynn.interface module
+===================================================
+
+.. automodule:: alframework.ml_interfaces.hippynn.interface
+   :members:
+   :show-inheritance:
+   :undoc-members:

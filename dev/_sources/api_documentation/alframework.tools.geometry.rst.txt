@@ -1,0 +1,7 @@
+alframework.tools.geometry module
+=================================
+
+.. automodule:: alframework.tools.geometry
+   :members:
+   :show-inheritance:
+   :undoc-members:

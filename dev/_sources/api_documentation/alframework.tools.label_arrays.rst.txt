@@ -1,0 +1,7 @@
+alframework.tools.label\_arrays module
+======================================
+
+.. automodule:: alframework.tools.label_arrays
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -1,0 +1,860 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Excited States &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Teacher–Student Labeling (Distillation)" href="teacher_student.html" />
+    <link rel="prev" title="Monitoring A Run" href="monitoring.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Excited States</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#property-names">Property Names</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#labeling-with-gpu4pyscf">Labeling With GPU4PySCF</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#implicit-solvent">Implicit Solvent</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#labeling-with-pyseqm">Labeling With PySEQM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#training">Training</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#what-training-writes">What Training Writes</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#sampling-on-a-selected-state">Sampling On A Selected State</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#gap-seeking">Gap-Seeking</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#uncertainty-from-one-model">Uncertainty From One Model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#progress-plots">Progress Plots</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#excited-state-api-links">Excited-State API Links</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Excited States</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/excited_states.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="monitoring.html" class="btn btn-neutral float-left" title="Monitoring A Run" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="teacher_student.html" class="btn btn-neutral float-right" title="Teacher–Student Labeling (Distillation)" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="excited-states">
+<h1>Excited States<a class="headerlink" href="#excited-states" title="Link to this heading"></a></h1>
+<p>ALF can run active learning over several electronic states of a molecule: it
+labels every state with QM, trains one HIPPYNN ensemble with a head per state, and
+runs dynamics on a chosen state.</p>
+<p>Excited-state workflows use nonperiodic molecules. By default, all training
+structures must have the same atomic numbers in the same order. Enable
+<code class="docutils literal notranslate"><span class="pre">mixed_molecules</span></code> to train on several molecular compositions, including
+different atom counts. The stages fit together like this:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 78.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Stage</p></th>
+<th class="head"><p>Task</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Initial geometries</p></td>
+<td><p>Any builder. <code class="docutils literal notranslate"><span class="pre">alframework.builders.external_geometry_builder.external_geometry_builder_task</span></code>
+imports existing geometries without their old labels; see <a class="reference internal" href="builders.html"><span class="doc">Builders</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>QM labels</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task</span></code>,
+<code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyseqm_interface.pyseqm_excited_state_task</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">alframework.qm_interfaces.pyseqm_interface.pyseqm_excited_state_batch_task</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Training</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.ml_interfaces.hippynn.train_excited_state_HIPPYNN_ensemble_task</span></code>,
+or <code class="docutils literal notranslate"><span class="pre">train_excited_state_HIPPYNN_ensemble_multinode_task</span></code> to train across several
+nodes; see <a class="reference internal" href="running_at_scale.html#ml-multinode-training"><span class="std std-ref">Training Across Several Nodes</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Sampling</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alframework.samplers.batched_mlmd.mlmd_trajectories_task</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>The snippets below are fragments. For complete runs, see
+<a class="reference internal" href="../examples/acac_excited_pyseqm.html"><span class="doc">Excited-State Acetylacetone With PySEQM</span></a>, which uses PySEQM, and
+<a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html"><span class="doc">Excited-State Cycloparaphenylene With GPU4PySCF</span></a>, which uses GPU4PySCF with an optional
+solvent. The <a class="reference external" href="https://github.com/lanl/ALF/tree/development/examples/molecular_excited_states">SMILES-panel example</a>
+uses the mixed-molecule training mode.</p>
+<section id="property-names">
+<h2>Property Names<a class="headerlink" href="#property-names" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">properties_list</span></code> in the master config declares the states, using these names:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"properties_list"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"E0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"E0"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"E1"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"E1"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"F0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"F0"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"F1"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"F1"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"dE01"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"dE01"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 64.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Key</p></th>
+<th class="head"><p>Scope</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">E0</span></code>, <code class="docutils literal notranslate"><span class="pre">E1</span></code>, …</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">system</span></code></p></td>
+<td><p>Total energy of each state. Numbering must start at 0 with no gaps, and all
+states must use the same conversion factor.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">F0</span></code>, <code class="docutils literal notranslate"><span class="pre">F1</span></code>, …</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">atomic</span></code></p></td>
+<td><p>Forces on each state. QM labeling, training, and sampling all need one for
+every state.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dE01</span></code>, <code class="docutils literal notranslate"><span class="pre">dE12</span></code>, …</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">system</span></code></p></td>
+<td><p>Optional energy gap from the lower state to the upper state. Use the form
+<code class="docutils literal notranslate"><span class="pre">dE0_10</span></code> only when a state number has two digits; <code class="docutils literal notranslate"><span class="pre">dE1_2</span></code> is refused at
+startup, since ALF computes it as <code class="docutils literal notranslate"><span class="pre">dE12</span></code>. Gaps must use the same
+conversion factor as the state energies.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">nacr</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pair_atomic</span></code></p></td>
+<td><p>Optional nonadiabatic coupling vectors, from GPU4PySCF only. They are stored
+but not used in training.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">transition_dipoles</span></code>, <code class="docutils literal notranslate"><span class="pre">oscillator_strengths</span></code>, <code class="docutils literal notranslate"><span class="pre">absolute_state_energies</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">system</span></code></p></td>
+<td><p>Optional optical outputs, from GPU4PySCF only. Dipoles are in atomic units, and
+absolute energies are in eV with no offset removed. They are stored but not
+used in training.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">vertical_excitation_energies</span></code>, <code class="docutils literal notranslate"><span class="pre">vertical_transition_dipoles</span></code>,
+<code class="docutils literal notranslate"><span class="pre">vertical_oscillator_strengths</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">system</span></code></p></td>
+<td><p>Optional vertical spectrum, from GPU4PySCF only; see
+<a class="reference internal" href="#excited-states-solvent"><span class="std std-ref">Implicit Solvent</span></a>. The energies must use the same conversion factor
+as the state energies. They are stored but not used in training.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Both labelers report eV and eV/Angstrom, so the conversion factors above are
+<code class="docutils literal notranslate"><span class="pre">1.0</span></code>. See <a class="reference internal" href="units.html"><span class="doc">Units And Property Conversion</span></a> for how those factors work.</p>
+<p>The key names the state, and the first element is the name of the shard’s dataset. They are
+usually the same, but needn’t be; see <a class="reference internal" href="configuration.html#configuration-property-names"><span class="std std-ref">Property Names</span></a>.</p>
+</section>
+<section id="labeling-with-gpu4pyscf">
+<h2>Labeling With GPU4PySCF<a class="headerlink" href="#labeling-with-gpu4pyscf" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">pyscf_task</span></code> also labels singlet excited states with TDA, on the CPU with PySCF or on a GPU, for
+molecules; see <a class="reference internal" href="qm_interfaces.html#qm-interfaces-pyscf"><span class="std std-ref">PySCF And GPU4PySCF</span></a>. It gives state energies, forces, and gaps. The task below adds
+nonadiabatic couplings, optical properties, and implicit solvent, on the GPU.</p>
+<p><code class="docutils literal notranslate"><span class="pre">gpu4pyscf_excited_state_task</span></code> runs singlet TDDFT within the Tamm-Dancoff
+approximation (TDA) for one molecule per task, on a GPU. It needs a CuPy build
+matching the worker’s CUDA runtime, and each QM worker must see exactly one GPU, as
+its local device 0; see <a class="reference internal" href="parsl.html#parsl-gpu4pyscf-workers"><span class="std std-ref">GPU4PySCF Workers</span></a>. To pack several molecules into
+a job, use <code class="docutils literal notranslate"><span class="pre">&quot;mode&quot;:</span> <span class="pre">&quot;sequential&quot;</span></code>; see <a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>.</p>
+<p>The number of states in <code class="docutils literal notranslate"><span class="pre">properties_list</span></code> must equal <code class="docutils literal notranslate"><span class="pre">nroots</span> <span class="pre">+</span> <span class="pre">1</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">nroots:</span> <span class="pre">0</span></code> is a ground-state DFT calculation: the SCF energy and its gradient, with no TDA. It
+labels only <code class="docutils literal notranslate"><span class="pre">E0</span></code> and <code class="docutils literal notranslate"><span class="pre">F0</span></code>, and refuses gaps, couplings, and optical properties. To train a
+ground-state model or fine-tune on these labels, store them under the names those readers use:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"properties_list"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"E0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">    </span><span class="nt">"F0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"forces"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 20.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">xc</span></code>, <code class="docutils literal notranslate"><span class="pre">basis</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cam-b3lyp</span></code>, <code class="docutils literal notranslate"><span class="pre">6-31g*</span></code></p></td>
+<td><p>Functional and basis set.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">charge</span></code>, <code class="docutils literal notranslate"><span class="pre">multiplicity</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
+<td><p>Molecular charge. Multiplicity must be <code class="docutils literal notranslate"><span class="pre">1</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">nroots</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">5</span></code></p></td>
+<td><p>Number of excited states. <code class="docutils literal notranslate"><span class="pre">0</span></code> gives a ground-state calculation.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">density_fit</span></code>, <code class="docutils literal notranslate"><span class="pre">auxbasis</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+<td><p>Density fitting and its auxiliary basis.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">grids_level</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">3</span></code></p></td>
+<td><p>DFT integration grid level.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ground_state_grid_response</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+<td><p>Include the integration grid’s response in the S0 forces only, on CPU and GPU.
+Excited-state forces never include it, so with <code class="docutils literal notranslate"><span class="pre">true</span></code> S0 and the excited
+states use slightly different conventions. Leave it off to match datasets made
+without it. Recorded in each label’s metadata.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scf_conv_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">scf_max_cycle</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1e-10</span></code>, <code class="docutils literal notranslate"><span class="pre">100</span></code></p></td>
+<td><p>SCF convergence.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tda_conv_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">tda_max_cycle</span></code>, <code class="docutils literal notranslate"><span class="pre">tda_lindep</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1e-8</span></code>, <code class="docutils literal notranslate"><span class="pre">200</span></code>, <code class="docutils literal notranslate"><span class="pre">1e-20</span></code></p></td>
+<td><p>TDA convergence.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cphf_conv_tol</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1e-8</span></code></p></td>
+<td><p>Convergence of the coupled-perturbed equations for gradients.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">num_threads</span></code>, <code class="docutils literal notranslate"><span class="pre">max_memory_mb</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">8</span></code>, <code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+<td><p>CPU threads and memory limit.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_offset_eV</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0.0</span></code></p></td>
+<td><p>Value subtracted from every state energy.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">compute_nacr</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+<td><p>Also compute excited-excited coupling vectors. Requires <code class="docutils literal notranslate"><span class="pre">nroots</span></code> of at
+least 2 and a <code class="docutils literal notranslate"><span class="pre">nacr</span></code> entry in <code class="docutils literal notranslate"><span class="pre">properties_list</span></code>. ALF records the state
+pair order in an HDF5 dataset named <code class="docutils literal notranslate"><span class="pre">nac_pairs</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">solvent</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+<td><p>Optional implicit solvent; see <a class="reference internal" href="#excited-states-solvent"><span class="std std-ref">Implicit Solvent</span></a>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Large molecules need a lot of GPU memory, and native cuTENSOR to stay within it; see
+<a class="reference internal" href="../getting_started/installation.html"><span class="doc">Installation</span></a>. Memory grows with the number of atoms, the basis,
+and the number of states, and couplings add more. Before a production run, label the
+largest geometry with <code class="docutils literal notranslate"><span class="pre">--test_qm</span></code> and watch its peak GPU memory;
+<a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html"><span class="doc">Excited-State Cycloparaphenylene With GPU4PySCF</span></a> shows how to size a run.</p>
+<section id="implicit-solvent">
+<span id="excited-states-solvent"></span><h3>Implicit Solvent<a class="headerlink" href="#implicit-solvent" title="Link to this heading"></a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">solvent</span></code> adds a C-PCM solvent to GPU4PySCF labels. Setting <code class="docutils literal notranslate"><span class="pre">{&quot;enabled&quot;:</span> <span class="pre">true}</span></code>
+alone gives dichloromethane:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"solvent"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"enabled"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"dichloromethane"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"static_dielectric"</span><span class="p">:</span><span class="w"> </span><span class="mf">9.02</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"optical_dielectric"</span><span class="p">:</span><span class="w"> </span><span class="mf">2.03</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 36.0%" />
+<col style="width: 20.0%" />
+<col style="width: 44.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">enabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code> runs in the gas phase. ALF rejects an empty <code class="docutils literal notranslate"><span class="pre">solvent</span></code> block, so a
+mistake can’t silently label in vacuum.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dichloromethane</span></code></p></td>
+<td><p>Descriptive label, recorded in each molecule’s metadata. It doesn’t set any
+physical values, so also set the dielectrics for another solvent.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">static_dielectric</span></code>, <code class="docutils literal notranslate"><span class="pre">optical_dielectric</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">9.02</span></code>, <code class="docutils literal notranslate"><span class="pre">2.03</span></code></p></td>
+<td><p>Must satisfy <code class="docutils literal notranslate"><span class="pre">static_dielectric</span> <span class="pre">&gt;=</span> <span class="pre">optical_dielectric</span> <span class="pre">&gt;=</span> <span class="pre">1</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">method</span></code>, <code class="docutils literal notranslate"><span class="pre">surface_discretization_method</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">C-PCM</span></code>, <code class="docutils literal notranslate"><span class="pre">SWIG</span></code></p></td>
+<td><p>The only supported values.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lebedev_order</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">29</span></code></p></td>
+<td><p>Cavity surface grid. Must be an order that PySCF supports.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">vdw_scale</span></code>, <code class="docutils literal notranslate"><span class="pre">pcm_conv_tol</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1.2</span></code>, <code class="docutils literal notranslate"><span class="pre">1e-7</span></code></p></td>
+<td><p>Cavity radius scale and PCM tolerance.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Two kinds of results come from a solvent calculation:</p>
+<ul class="simple">
+<li><p><strong>State energies, forces, couplings, and the ordinary optical properties</strong> use
+equilibrium linear-response PCM. These are linear-response energies, not
+state-specific PCM energies. Each coupling pair is solved separately.</p></li>
+<li><p><strong>The ``vertical_*`` properties</strong> come from a separate nonequilibrium TDA solve using
+the optical dielectric. Their roots are ordered on their own, so a vertical root
+isn’t guaranteed to be the same state as the equilibrium root with that number.
+<code class="docutils literal notranslate"><span class="pre">energy_offset_eV</span></code> doesn’t apply to excitation energies.</p></li>
+</ul>
+<p>ALF computes the extra solve only if <code class="docutils literal notranslate"><span class="pre">properties_list</span></code> asks for a <code class="docutils literal notranslate"><span class="pre">vertical_*</span></code>
+property. In the gas phase, these properties come from the same TDA solve as the
+state energies. Solvent calculations take longer than gas-phase ones.</p>
+</section>
+</section>
+<section id="labeling-with-pyseqm">
+<h2>Labeling With PySEQM<a class="headerlink" href="#labeling-with-pyseqm" title="Link to this heading"></a></h2>
+<p>The PySEQM tasks run AM1 with configuration interaction singles (CIS). They support
+neutral, closed-shell molecules only.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">pyseqm_excited_state_batch_task</span></code> solves several molecules in one call. Use it
+with <code class="docutils literal notranslate"><span class="pre">&quot;mode&quot;:</span> <span class="pre">&quot;native&quot;</span></code>; see <a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pyseqm_excited_state_task</span></code> labels one molecule per task.</p></li>
+</ul>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"method"</span><span class="p">:</span><span class="w"> </span><span class="s2">"AM1"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"device"</span><span class="p">:</span><span class="w"> </span><span class="s2">"cuda"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"cis_tol"</span><span class="p">:</span><span class="w"> </span><span class="mf">1e-8</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"batching"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"native"</span><span class="p">,</span><span class="w"> </span><span class="nt">"batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">64</span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 20.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">method</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">AM1</span></code></p></td>
+<td><p>Must be <code class="docutils literal notranslate"><span class="pre">AM1</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">device</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cpu</span></code></p></td>
+<td><p>Torch device. For GPU labeling, place <code class="docutils literal notranslate"><span class="pre">alf_QM_executor</span></code> on GPU nodes.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cis_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">scf_eps</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1e-8</span></code>, <code class="docutils literal notranslate"><span class="pre">1e-10</span></code></p></td>
+<td><p>CIS and SCF tolerances. The SCF tolerance used is at most a tenth of
+<code class="docutils literal notranslate"><span class="pre">cis_tol</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">timeout_seconds</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">300</span></code></p></td>
+<td><p>Time limit for one PySEQM solve.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">num_threads</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1</span></code></p></td>
+<td><p>CPU threads.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_offset_eV</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0.0</span></code></p></td>
+<td><p>Value subtracted from every state energy.</p></td>
+</tr>
+</tbody>
+</table>
+<p>PySEQM only accepts <code class="docutils literal notranslate"><span class="pre">E#</span></code>, <code class="docutils literal notranslate"><span class="pre">F#</span></code>, and <code class="docutils literal notranslate"><span class="pre">dE#</span></code> properties. With only <code class="docutils literal notranslate"><span class="pre">E0</span></code> and <code class="docutils literal notranslate"><span class="pre">F0</span></code>,
+it runs a ground-state AM1 calculation instead of CIS. Within a batch, ALF only solves molecules with the same atoms together,
+so a mixed batch runs as several smaller solves. If a batch solve fails, ALF retries
+each member alone, and only converged members are stored.</p>
+</section>
+<section id="training">
+<h2>Training<a class="headerlink" href="#training" title="Link to this heading"></a></h2>
+<p>Point the master config at the excited-state trainer. It reads the states from
+<code class="docutils literal notranslate"><span class="pre">properties_list</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ML_task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.hippynn.train_excited_state_HIPPYNN_ensemble_task"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"ML_config_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"hippynn_config.json"</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Its ML config follows the ground-state options in <a class="reference internal" href="ml_interfaces.html"><span class="doc">ML Interfaces</span></a>, with these
+differences:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cell_key</span></code></p></td>
+<td><p>Must be <code class="docutils literal notranslate"><span class="pre">null</span></code>, since training is nonperiodic.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">train_forces</span></code>, <code class="docutils literal notranslate"><span class="pre">export_force_gradients</span></code></p></td>
+<td><p>Must be <code class="docutils literal notranslate"><span class="pre">true</span></code> (the default), so that sampling can use forces from every
+state.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">network_choice</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0</span></code> for HipNN or <code class="docutils literal notranslate"><span class="pre">1</span></code> for HipHopNN (the default).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">energy_weight</span></code>, <code class="docutils literal notranslate"><span class="pre">force_weight</span></code>, <code class="docutils literal notranslate"><span class="pre">l2_weight</span></code></p></td>
+<td><p>Loss weights.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_targets</span></code></p></td>
+<td><p>Optional gap training, such as <code class="docutils literal notranslate"><span class="pre">{&quot;enabled&quot;:</span> <span class="pre">true,</span> <span class="pre">&quot;weight&quot;:</span> <span class="pre">1.0,</span> <span class="pre">&quot;pairs&quot;:</span>
+<span class="pre">[[0,</span> <span class="pre">1]]}</span></code>. Each gap needs a <code class="docutils literal notranslate"><span class="pre">dE##</span></code> property, and gaps are derived from
+the state heads rather than trained as separate heads.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">split</span></code></p></td>
+<td><p>Optional. <code class="docutils literal notranslate"><span class="pre">{&quot;method&quot;:</span> <span class="pre">&quot;gap_stratified&quot;,</span> <span class="pre">&quot;bins&quot;:</span> <span class="pre">20,</span> <span class="pre">&quot;pairs&quot;:</span> <span class="pre">[[1,</span> <span class="pre">2]]}</span></code> balances the
+train, validation, and test splits on the energy gap: frames are ranked by the smallest
+|E_j − E_i| over <code class="docutils literal notranslate"><span class="pre">pairs</span></code> (default: every adjacent pair) and grouped into equal-count bins.
+ALF distributes the requested held-out frame counts across the bins and retains at least one
+frame per split, including for small datasets. The default is <code class="docutils literal notranslate"><span class="pre">{&quot;method&quot;:</span> <span class="pre">&quot;random&quot;}</span></code>.
+A checkpoint restart reuses the saved split.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">optimizer</span></code></p></td>
+<td><p>Must be <code class="docutils literal notranslate"><span class="pre">AdamW</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">batch_size</span></code>, <code class="docutils literal notranslate"><span class="pre">eval_batch_size</span></code>, <code class="docutils literal notranslate"><span class="pre">max_epochs</span></code>, <code class="docutils literal notranslate"><span class="pre">termination_patience</span></code></p></td>
+<td><p>Training loop settings, set directly rather than through
+<code class="docutils literal notranslate"><span class="pre">controller_options</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">exports</span></code></p></td>
+<td><p>Optional plot output, such as <code class="docutils literal notranslate"><span class="pre">{&quot;pdf&quot;:</span> <span class="pre">true,</span> <span class="pre">&quot;png&quot;:</span> <span class="pre">true}</span></code>. CSV export is
+not supported.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hippynn_kernel</span></code></p></td>
+<td><p>HIPPYNN kernel implementation. The default is <code class="docutils literal notranslate"><span class="pre">auto</span></code>, HIPPYNN’s own choice of the fastest
+available (Triton on ROCm); <code class="docutils literal notranslate"><span class="pre">pytorch</span></code>, <code class="docutils literal notranslate"><span class="pre">triton</span></code>, <code class="docutils literal notranslate"><span class="pre">numba</span></code>, <code class="docutils literal notranslate"><span class="pre">cupy</span></code> or <code class="docutils literal notranslate"><span class="pre">sparse</span></code> select one.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mixed_molecules</span></code></p></td>
+<td><p>Train one model on several molecules with different atom counts, as the
+molecular collection builder supplies them. See <a class="reference internal" href="builders.html#builders-rdkit-collection"><span class="std std-ref">Preparing A SMILES Collection With RDKit</span></a>
+for preparing the seed files and topology references from a SMILES panel. The default, <code class="docutils literal notranslate"><span class="pre">false</span></code>,
+requires one atomic-number sequence. Mixed training leaves <code class="docutils literal notranslate"><span class="pre">n_atoms</span></code> unset and needs
+<code class="docutils literal notranslate"><span class="pre">first_is_interacting</span></code> false. <code class="docutils literal notranslate"><span class="pre">possible_species</span></code> must start with the padding species
+<code class="docutils literal notranslate"><span class="pre">0</span></code> and list every element; by default it is <code class="docutils literal notranslate"><span class="pre">0</span></code> and the elements in the shards.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The trainer never deletes or overwrites model data, so it doesn’t support
+<code class="docutils literal notranslate"><span class="pre">remove_existing</span></code>. It also doesn’t support <code class="docutils literal notranslate"><span class="pre">h5_test_dir</span></code>; use <code class="docutils literal notranslate"><span class="pre">valid_size</span></code> and
+<code class="docutils literal notranslate"><span class="pre">test_size</span></code>, fractions of all the frames left after filtering, to hold out data.</p>
+<section id="what-training-writes">
+<h3>What Training Writes<a class="headerlink" href="#what-training-writes" title="Link to this heading"></a></h3>
+<p>Each training creates one directory per ensemble, set by <code class="docutils literal notranslate"><span class="pre">model_path</span></code>, with a <code class="docutils literal notranslate"><span class="pre">model-*</span></code>
+directory per member. Each member directory contains:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 66.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>File</p></th>
+<th class="head"><p>Contents</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">experiment_structure.pt</span></code>, <code class="docutils literal notranslate"><span class="pre">best_model.pt</span></code></p></td>
+<td><p>The model graph and best weights, which sampling loads.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">best_checkpoint.pt</span></code></p></td>
+<td><p>The best model with its training state, including the training database.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">training_log.txt</span></code></p></td>
+<td><p>The training log. ALF treats <code class="docutils literal notranslate"><span class="pre">Training</span> <span class="pre">complete</span></code> in it as a sign that the member
+finished, once its trained parameters are all finite.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">training_summary.json</span></code></p></td>
+<td><p>The full record of the member: its seed, device, states, metrics, epochs, and split
+counts, and its data, including every training frame’s file, group, frame number, and ID.
+Because it lists every frame, it grows with the dataset.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">training_input_manifest.json</span></code></p></td>
+<td><p>What the member trained on: the HDF5 files and their hashes, every frame, the frames
+filtered out, and the train, validation, and test splits.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">member_composition.json</span></code></p></td>
+<td><p>Only the member’s atomic numbers. Sampling reads this on every task, so it doesn’t have
+to read the whole summary. Models without this file use the summary instead.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">training_metrics.pt</span></code>, <code class="docutils literal notranslate"><span class="pre">training_metrics.pkl</span></code>, <code class="docutils literal notranslate"><span class="pre">plots/</span></code></p></td>
+<td><p>The metric history and any training plots.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">training_error.json</span></code></p></td>
+<td><p>Why the member failed. It’s only written after a failure.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Keep <code class="docutils literal notranslate"><span class="pre">training_summary.json</span></code> and <code class="docutils literal notranslate"><span class="pre">training_input_manifest.json</span></code> with any results you
+publish or compare, because together they record how a model was made.</p>
+</section>
+</section>
+<section id="sampling-on-a-selected-state">
+<h2>Sampling On A Selected State<a class="headerlink" href="#sampling-on-a-selected-state" title="Link to this heading"></a></h2>
+<p>Excited-state sampling uses <code class="docutils literal notranslate"><span class="pre">mlmd_trajectories_task</span></code> with
+<code class="docutils literal notranslate"><span class="pre">&quot;model_mode&quot;:</span> <span class="pre">&quot;excited_state&quot;</span></code>. A trajectory moves on the ensemble-mean forces of
+its selected state, and <code class="docutils literal notranslate"><span class="pre">Es</span></code> and <code class="docutils literal notranslate"><span class="pre">Fs</span></code> uncertainty is measured on that state.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"model_mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"excited_state"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"state_selection"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"batch_cycle"</span><span class="p">,</span><span class="w"> </span><span class="nt">"states"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]},</span>
+<span class="w">  </span><span class="nt">"gap_uncertainty"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"pair"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]},</span>
+<span class="w">  </span><span class="nt">"gap_std_cut"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"batched_calculator"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.hippynn.load_hippynn_excited_state_ensemble"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"batched_calculator_options"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"properties_list"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"E0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"E0"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"E1"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"E1"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"F0"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"F0"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"F1"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"F1"</span><span class="p">,</span><span class="w"> </span><span class="s2">"atomic"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"dE01"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"dE01"</span><span class="p">,</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">]</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"driver"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"strategy"</span><span class="p">:</span><span class="w"> </span><span class="s2">"batched"</span><span class="p">,</span><span class="w"> </span><span class="nt">"engine"</span><span class="p">:</span><span class="w"> </span><span class="s2">"torchsim"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"batching"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">32</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"acquisition"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"eligibility"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"energy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"force_mean"</span><span class="p">,</span><span class="w"> </span><span class="s2">"force_max"</span><span class="p">,</span><span class="w"> </span><span class="s2">"gap"</span><span class="p">]}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">model_mode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;excited_state&quot;</span></code> turns this on. The default is <code class="docutils literal notranslate"><span class="pre">&quot;ground_state&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">state_selection</span></code></p></td>
+<td><p>Which state each trajectory uses. <code class="docutils literal notranslate"><span class="pre">{&quot;mode&quot;:</span> <span class="pre">&quot;fixed&quot;,</span> <span class="pre">&quot;state&quot;:</span> <span class="pre">1}</span></code> uses one
+state. <code class="docutils literal notranslate"><span class="pre">{&quot;mode&quot;:</span> <span class="pre">&quot;batch_cycle&quot;,</span> <span class="pre">&quot;states&quot;:</span> <span class="pre">[0,</span> <span class="pre">1]}</span></code> assigns the listed
+states in turn as structures are admitted. Add <code class="docutils literal notranslate"><span class="pre">&quot;block_size&quot;:</span> <span class="pre">N</span></code> to give each
+state to N structures in a row; see <a class="reference internal" href="batching.html#batching-excited-state-batches"><span class="std std-ref">Excited-State Batches</span></a>. A
+<code class="docutils literal notranslate"><span class="pre">selected_state</span></code> value in a molecule’s metadata takes priority over either.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">batched_calculator</span></code>, <code class="docutils literal notranslate"><span class="pre">batched_calculator_options</span></code></p></td>
+<td><p>The model loader, which must provide every state. Options must include the
+<code class="docutils literal notranslate"><span class="pre">properties_list</span></code> used in training, and can include <code class="docutils literal notranslate"><span class="pre">hippynn_kernel</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_uncertainty</span></code></p></td>
+<td><p>Optional. <code class="docutils literal notranslate"><span class="pre">pair</span></code> names one lower and one upper state, and ALF records the
+standard deviation of their gap for each frame as <code class="docutils literal notranslate"><span class="pre">gap_std</span></code>. Use
+<code class="docutils literal notranslate"><span class="pre">{&quot;pairs&quot;:</span> <span class="pre">&quot;adjacent&quot;}</span></code> instead to watch every adjacent pair (S0-S1, S1-S2, …)
+under one <code class="docutils literal notranslate"><span class="pre">gap_std_cut</span></code>: <code class="docutils literal notranslate"><span class="pre">gap_std</span></code> is then the largest of their spreads, and
+<code class="docutils literal notranslate"><span class="pre">gap_std_lower_state</span></code> names the lower state of that pair.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_std_cut</span></code></p></td>
+<td><p>Cutoff for the <code class="docutils literal notranslate"><span class="pre">gap</span></code> acquisition term. To trigger labeling on gap
+uncertainty, also add <code class="docutils literal notranslate"><span class="pre">&quot;gap&quot;</span></code> to <code class="docutils literal notranslate"><span class="pre">acquisition.eligibility</span></code>. See
+<a class="reference internal" href="acquisition.html"><span class="doc">Acquisition</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MLMD_calculator_options</span></code></p></td>
+<td><p>Optional <code class="docutils literal notranslate"><span class="pre">well_params</span></code> and <code class="docutils literal notranslate"><span class="pre">udd_bias_weight</span></code>, as in <a class="reference internal" href="samplers.html"><span class="doc">Samplers</span></a>. They
+act on the selected state’s member energies and forces. Screening and
+uncertainty still read unbiased predictions.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Limits:</p>
+<ul class="simple">
+<li><p>Each sampler task holds one state, so ALF batches trajectories by state.</p></li>
+<li><p>Structures must be nonperiodic.</p></li>
+</ul>
+<p>Cohorts can also be kept separate for each state, with
+<code class="docutils literal notranslate"><span class="pre">selection.group_by_selected_state</span></code>; see <a class="reference internal" href="acquisition.html"><span class="doc">Acquisition</span></a>. To end trajectories that
+break a bond or develop unphysical forces on any state, see
+<a class="reference internal" href="samplers.html#samplers-runtime-screens"><span class="std std-ref">Runtime Screens</span></a>.</p>
+</section>
+<section id="gap-seeking">
+<h2>Gap-Seeking<a class="headerlink" href="#gap-seeking" title="Link to this heading"></a></h2>
+<p>Gap-seeking samples geometries near a state crossing. Once a trajectory’s gap to an
+adjacent state is small enough, it permanently leaves its selected state and moves on a
+penalty surface for that pair, which pushes it toward the crossing. The surface is the
+one from Levine, Coe, and Martinez.</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"gap_seeking"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"enabled"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"trigger_gap_threshold_eV"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.05</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"sigma"</span><span class="p">:</span><span class="w"> </span><span class="mf">3.5</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"alpha_eV"</span><span class="p">:</span><span class="w"> </span><span class="mf">0.05</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>For states <span class="math notranslate nohighlight">\(i\)</span> and <span class="math notranslate nohighlight">\(j\)</span>, with ensemble-mean energies <span class="math notranslate nohighlight">\(E_i\)</span> and
+<span class="math notranslate nohighlight">\(E_j\)</span> and <span class="math notranslate nohighlight">\(\Delta E = E_j - E_i\)</span>, the surface is:</p>
+<div class="math notranslate nohighlight">
+\[E_\mathrm{gap} = \frac{E_i + E_j}{2}
++ \sigma \frac{\Delta E^2}{\sqrt{\Delta E^2 + 10^{-12}} + \alpha}\]</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 66.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">enabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code> turns this on. The default is <code class="docutils literal notranslate"><span class="pre">false</span></code>. It requires
+<code class="docutils literal notranslate"><span class="pre">&quot;model_mode&quot;:</span> <span class="pre">&quot;excited_state&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trigger_gap_threshold_eV</span></code></p></td>
+<td><p>Required. A trajectory switches when its gap, in eV, is at or below this value.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">alpha_eV</span></code></p></td>
+<td><p>Required. <span class="math notranslate nohighlight">\(\sigma\)</span> and <span class="math notranslate nohighlight">\(\alpha\)</span> in the surface above.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mode</span></code>, <code class="docutils literal notranslate"><span class="pre">switch_policy</span></code>, <code class="docutils literal notranslate"><span class="pre">candidate_pairs</span></code></p></td>
+<td><p>Optional. The only supported values are <code class="docutils literal notranslate"><span class="pre">levine_coe_martinez_switch</span></code>,
+<code class="docutils literal notranslate"><span class="pre">stay_fixed</span></code>, and <code class="docutils literal notranslate"><span class="pre">adjacent</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>How it runs:</p>
+<ul class="simple">
+<li><p><strong>Check:</strong> at each <code class="docutils literal notranslate"><span class="pre">Ncheck</span></code>, after the usual screening and uncertainty checks, each
+trajectory still running looks at the adjacent pairs containing its selected state,
+and takes the smallest absolute gap. On a tie, it takes the lower pair.</p></li>
+<li><p><strong>Switch:</strong> only that trajectory switches, and it never switches back, even if the gap
+grows again. Each trajectory can pick its own pair.</p></li>
+<li><p><strong>What changes:</strong> only the forces that move the trajectory. Screening, <code class="docutils literal notranslate"><span class="pre">Es</span></code>, <code class="docutils literal notranslate"><span class="pre">Fs</span></code>,
+and the rest of acquisition still read unbiased predictions on the selected state.</p></li>
+<li><p><strong>Wells:</strong> <code class="docutils literal notranslate"><span class="pre">well_params</span></code> adds on top of the surface. ALF stops at startup if
+<code class="docutils literal notranslate"><span class="pre">udd_bias_weight</span></code> is also set, because UDD’s bias describes the selected state.</p></li>
+<li><p><strong>Starting later:</strong> to begin with ordinary sampling and turn this on after enough
+labels are stored, see <a class="reference internal" href="samplers.html#samplers-sampling-windows"><span class="std std-ref">Sampling Windows</span></a>.</p></li>
+<li><p><strong>Records:</strong> each molecule’s metadata has <code class="docutils literal notranslate"><span class="pre">gap_seeking_current_mode</span></code> and
+<code class="docutils literal notranslate"><span class="pre">gap_seeking_switched</span></code>, plus <code class="docutils literal notranslate"><span class="pre">gap_seeking_pair</span></code> and the trigger gap, step, and time
+once it has switched. Frames sampled after a switch carry the same fields.</p></li>
+</ul>
+</section>
+<section id="uncertainty-from-one-model">
+<h2>Uncertainty From One Model<a class="headerlink" href="#uncertainty-from-one-model" title="Link to this heading"></a></h2>
+<p>An excited-state HIPPYNN member can report its own NTK uncertainty in the state-aware sampler. Use
+<code class="docutils literal notranslate"><span class="pre">&quot;model_mode&quot;:</span> <span class="pre">&quot;excited_state&quot;</span></code> and the same <code class="docutils literal notranslate"><span class="pre">state_selection</span></code> settings as for ensemble sampling.
+For the model loader, use <code class="docutils literal notranslate"><span class="pre">&quot;batched_calculator&quot;:</span>
+<span class="pre">&quot;alframework.ml_interfaces.hippynn.ntk.load_hippynn_excited_state_ntk&quot;</span></code> with <code class="docutils literal notranslate"><span class="pre">batched_calculator_options</span></code>
+giving <code class="docutils literal notranslate"><span class="pre">properties_list</span></code> and <code class="docutils literal notranslate"><span class="pre">scores</span></code> (see <a class="reference internal" href="uncertainty_sources.html"><span class="doc">Uncertainty Sources</span></a>). Use named NTK acquisition terms,
+such as <code class="docutils literal notranslate"><span class="pre">ntk_dE12</span></code>. ASE, TorchSim, and ALCHEMI evaluate these scores at acquisition checks. On its first
+load, ALF fits the posterior on the exact training split in the member’s <code class="docutils literal notranslate"><span class="pre">training_input_manifest.json</span></code>.
+It saves <code class="docutils literal notranslate"><span class="pre">ntk_basis.npz</span></code> in the member directory and reuses it when the model, training split, and fit
+settings match. An older cache without a recorded split is rebuilt from the manifest. If the training
+shards moved, pass their paths in manifest order as <code class="docutils literal notranslate"><span class="pre">batched_calculator_options.shards</span></code>. ALF verifies
+the file checksums.</p>
+</section>
+<section id="progress-plots">
+<h2>Progress Plots<a class="headerlink" href="#progress-plots" title="Link to this heading"></a></h2>
+<p>Progress plots work with excited-state runs, and draw one set per selected state when a run has
+more than one. Screens usually end these trajectories, so the <code class="docutils literal notranslate"><span class="pre">outcomes</span></code> plot is often the most
+useful. See <a class="reference internal" href="monitoring.html#samplers-progress-plots"><span class="std std-ref">Progress Plots</span></a>.</p>
+</section>
+<section id="excited-state-api-links">
+<h2>Excited-State API Links<a class="headerlink" href="#excited-state-api-links" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="../api_documentation/alframework.tools.excited_state_schema.html"><span class="doc">Excited-state schema module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.pyscf.gpu4pyscf.html"><span class="doc">GPU4PySCF interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.qm_interfaces.pyseqm_interface.html"><span class="doc">PySEQM interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.hippynn.interface.html"><span class="doc">HIPPYNN interface module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.ml_interfaces.hippynn.ntk.html"><span class="doc">HIPPYNN NTK module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.samplers.batched_mlmd.html"><span class="doc">Multi-trajectory MLMD module</span></a></p></li>
+<li><p><a class="reference internal" href="../api_documentation/alframework.tools.gap_seeking.html"><span class="doc">Gap-seeking module</span></a></p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="monitoring.html" class="btn btn-neutral float-left" title="Monitoring A Run" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="teacher_student.html" class="btn btn-neutral float-right" title="Teacher–Student Labeling (Distillation)" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

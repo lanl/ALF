@@ -1,0 +1,17 @@
+alframework.benchmark package
+=============================
+
+.. automodule:: alframework.benchmark
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 5
+
+   alframework.benchmark.cases
+   alframework.benchmark.recommend
+   alframework.benchmark.systems

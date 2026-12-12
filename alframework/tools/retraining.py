@@ -23,6 +23,8 @@ the run keeps its previous settings.
 import math
 import numbers
 
+from alframework.tools.config import integer
+
 RETRAINING = 'retraining'
 OLDER_THRESHOLD = 'save_h5_threshold'
 COUNTS = ('labels', 'sampled')
@@ -55,9 +57,7 @@ def retraining_settings(master_config, *, required=True):
     unknown = sorted(set(block) - set(RETRAINING_KEYS))
     if unknown:
         raise ValueError(f'Unknown {RETRAINING} keys {unknown}; it takes {list(RETRAINING_KEYS)}.')
-    after = block.get('after')
-    if isinstance(after, bool) or not isinstance(after, int) or after < 1:
-        raise ValueError(f'{RETRAINING}.after must be a positive integer; received {after!r}.')
+    after = integer(block.get('after'), f'{RETRAINING}.after', minimum=1)
     counts = block.get('counts', 'labels')
     if counts not in COUNTS:
         raise ValueError(f'{RETRAINING}.counts must be one of {list(COUNTS)}; received {counts!r}.')

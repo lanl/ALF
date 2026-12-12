@@ -39,6 +39,9 @@ import numpy as np
 from ase.calculators.calculator import Calculator, all_changes
 from ase.data import chemical_symbols
 
+from alframework.tools.molecules import checked_state
+from alframework.tools.config import finite_float, integer
+
 METHODS = ("mp2", "ccsd", "ccsd(t)")
 REFERENCES = ("unrestricted", "restricted")
 PROPERTIES = ("energy", "free_energy", "forces")
@@ -60,20 +63,6 @@ class CoupledClusterError(ValueError):
 
 class CoupledClusterScreenError(CoupledClusterError):
     """A structure a filter refused, near the Coulson-Fischer point or with an unreliable correction."""
-
-
-def _positive_number(value, name):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-        raise ValueError(f"{name} must be a positive number.")
-    return float(value)
-
-
-def _integer(value, name, minimum=None):
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
-        raise ValueError(f"{name} must be an integer.")
-    if minimum is not None and value < minimum:
-        raise ValueError(f"{name} must be at least {minimum}.")
-    return int(value)
 
 
 def _method(value, name):
@@ -117,36 +106,38 @@ def validate_coupled_cluster_settings(settings: dict[str, Any] | None) -> dict[s
         if entry["basis"] == entry["from_basis"]:
             raise ValueError(f"{name} subtracts the same basis set it adds, which changes nothing.")
         if correction.get("max_force_eV_A") is not None:
-            entry["max_force_eV_A"] = _positive_number(correction["max_force_eV_A"], f"{name}.max_force_eV_A")
+            entry["max_force_eV_A"] = finite_float(correction["max_force_eV_A"], f"{name}.max_force_eV_A",
+                                                   positive=True)
         checked.append(entry)
     options["corrections"] = checked
     if not isinstance(options["frozen_core"], bool):
         raise ValueError("frozen_core must be true or false.")
-    options["stability_max_follow"] = _integer(options["stability_max_follow"], "stability_max_follow", 0)
+    options["stability_max_follow"] = integer(options["stability_max_follow"], "stability_max_follow", minimum=0)
     if options["max_spin_contamination_difference"] is not None:
-        options["max_spin_contamination_difference"] = _positive_number(
-            options["max_spin_contamination_difference"], "max_spin_contamination_difference")
+        options["max_spin_contamination_difference"] = finite_float(
+            options["max_spin_contamination_difference"], "max_spin_contamination_difference", positive=True)
     check = options["restricted_check"]
     if not isinstance(check, dict) or set(check) - set(RESTRICTED_CHECK_DEFAULTS):
         raise ValueError(f"restricted_check may give {sorted(RESTRICTED_CHECK_DEFAULTS)}.")
     check = dict(RESTRICTED_CHECK_DEFAULTS, **check)
     if not isinstance(check["enabled"], bool):
         raise ValueError("restricted_check.enabled must be true or false.")
-    check["energy_window_eV"] = _positive_number(check["energy_window_eV"], "restricted_check.energy_window_eV")
-    check["max_force_difference_eV_A"] = _positive_number(check["max_force_difference_eV_A"],
-                                                          "restricted_check.max_force_difference_eV_A")
+    check["energy_window_eV"] = finite_float(check["energy_window_eV"], "restricted_check.energy_window_eV",
+                                             positive=True)
+    check["max_force_difference_eV_A"] = finite_float(check["max_force_difference_eV_A"],
+                                                      "restricted_check.max_force_difference_eV_A", positive=True)
     options["restricted_check"] = check
-    options["charge"] = _integer(options["charge"], "charge")
-    options["multiplicity"] = _integer(options["multiplicity"], "multiplicity", 1)
+    options["charge"] = integer(options["charge"], "charge")
+    options["multiplicity"] = integer(options["multiplicity"], "multiplicity", minimum=1)
     if options["reference"] == "restricted" and options["multiplicity"] != 1:
         raise ValueError("A restricted reference needs a singlet; use reference 'unrestricted'.")
     for key in ("scf_conv_tol", "cc_conv_tol", "cc_conv_tol_normt", "lambda_conv_tol"):
-        options[key] = _positive_number(options[key], key)
+        options[key] = finite_float(options[key], key, positive=True)
     for key in ("scf_max_cycle", "cc_max_cycle", "num_threads"):
-        options[key] = _integer(options[key], key, 1)
-    options["verbosity"] = _integer(options["verbosity"], "verbosity", 0)
+        options[key] = integer(options[key], key, minimum=1)
+    options["verbosity"] = integer(options["verbosity"], "verbosity", minimum=0)
     if options["max_memory_mb"] is not None:
-        options["max_memory_mb"] = _positive_number(options["max_memory_mb"], "max_memory_mb")
+        options["max_memory_mb"] = finite_float(options["max_memory_mb"], "max_memory_mb", positive=True)
     return options
 
 
@@ -158,15 +149,6 @@ def _terms(options):
             if (correction["method"], basis) not in terms:
                 terms.append((correction["method"], basis))
     return terms
-
-
-def _molecule_state(atoms, options):
-    charge = _integer(atoms.info.get("charge", options["charge"]), "charge")
-    mult = _integer(atoms.info.get("mult", options["multiplicity"]), "multiplicity", 1)
-    electrons = int(atoms.get_atomic_numbers().sum()) - charge
-    if (electrons - (mult - 1)) % 2 or electrons < mult - 1:
-        raise ValueError(f"Multiplicity {mult} is impossible with {electrons} electrons.")
-    return charge, mult
 
 
 @contextmanager
@@ -378,7 +360,9 @@ class CoupledClusterCalculator(Calculator):
         if np.asarray(self.atoms.get_pbc()).any():
             raise ValueError("CoupledClusterCalculator labels molecules only, with no periodic direction.")
         options = self.options
-        charge, mult = _molecule_state(self.atoms, options)
+        # The structure's own charge and multiplicity, if it records them, otherwise the settings'.
+        charge, mult = checked_state(self.atoms.get_atomic_numbers(), self.atoms.info.get("charge", options["charge"]),
+                                     self.atoms.info.get("mult", options["multiplicity"]), "multiplicity")
         restricted = options["reference"] == "restricted"
         if restricted and mult != 1:
             raise ValueError(f"A restricted reference needs a singlet, not multiplicity {mult}.")

@@ -19,6 +19,11 @@ from tests.helpers.ase_qm import EMT_CONFIG, label_with_ase
 from tests.helpers.labels import PROPERTIES, unlabeled_h2
 
 
+class UnconvergedEMT(EMT):
+    """EMT that reports a failed calculation."""
+    converged = False
+
+
 @pytest.mark.parametrize('nested', [False, True])
 def test_an_in_process_calculator_labels_without_a_command(tmp_path, nested):
     config = dict(EMT_CONFIG, input={'asap_cutoff': True}) if nested else dict(EMT_CONFIG, asap_cutoff=True)
@@ -193,6 +198,8 @@ def test_pyscf_through_the_generic_task_matches_pyscf_task(tmp_path):
     np.testing.assert_allclose(generic.get_results()['forces'], specialized.get_results()['F0'], atol=1e-9)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize('batched', [False, True])
 def test_the_coordinator_replaces_a_failed_ase_label_and_a_restart_keeps_its_shards(tmp_path, monkeypatch, batched):
     import json
@@ -233,6 +240,7 @@ def test_the_coordinator_replaces_a_failed_ase_label_and_a_restart_keeps_its_sha
     assert shards == {path.name: path.read_bytes() for path in (tmp_path / 'h5').glob('*.h5')}
 
 
+@pytest.mark.slow
 def test_startup_checks_survive_the_plain_decorator_the_docs_build_uses():
     # docs/source/conf.py replaces Parsl's python_app with a decorator that returns the plain function.
     subprocess.run([sys.executable, '-B', '-c', '''
@@ -344,9 +352,7 @@ def test_scratch_is_removed_after_a_good_label_when_asked(tmp_path):
 
 
 def test_scratch_is_kept_after_a_failed_label(tmp_path, monkeypatch):
-    class Unconverged(EMT):
-        converged = False
-    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: Unconverged)
+    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: UnconvergedEMT)
     config = dict(EMT_CONFIG, remove_scratch_on_success=True)
     assert not label_with_ase(unlabeled_h2(), config, str(tmp_path), PROPERTIES).check_convergence()
     assert (tmp_path / 'h2').is_dir()
@@ -376,9 +382,7 @@ def test_a_label_records_its_calculator_and_settings_as_its_source(tmp_path):
 
 
 def test_a_failed_label_records_no_source(tmp_path, monkeypatch):
-    class Unconverged(EMT):
-        converged = False
-    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: Unconverged)
+    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: UnconvergedEMT)
     molecule = label_with_ase(unlabeled_h2(), EMT_CONFIG, str(tmp_path), PROPERTIES)
     assert 'label_source' not in molecule.get_metadata()
 

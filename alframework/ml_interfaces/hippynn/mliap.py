@@ -48,9 +48,11 @@ def hippynn_mliap_member(member_directory, device='cpu', outputs=()):
     import torch
     from hippynn.interfaces.lammps_interface import MLIAPInterface
 
-    from alframework.ml_interfaces.hippynn.interface import load_hippynn_checkpoint_model, trained_energy_key
+    from alframework.ml_interfaces.hippynn.interface import (load_hippynn_checkpoint_model, trained_energy_key,
+                                                             warn_without_reference_energy)
 
     model = load_hippynn_checkpoint_model(member_directory)
+    warn_without_reference_energy(model, member_directory)
     target = lammps_energy_target(node_from_name(model, trained_energy_key(model)))
     options = {}
     accepted = inspect.signature(MLIAPInterface.__init__).parameters

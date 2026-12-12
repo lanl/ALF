@@ -19,7 +19,7 @@ from alframework.tools.plotting import analysis_plot
 from alframework.tools.sampler_coordinator import SamplerCoordinator
 from alframework.tools.config import build_input_dict, load_config_file
 from alframework.tools.trajectory_summary import COLUMNS, TrajectorySummary, read_trajectory_summary, trajectory_row
-from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
+from tests.helpers.driver import MODEL_PATTERN, fixed_label, run_alf_driver
 from tests.helpers.molecules import WATER
 
 BATCHED = dict(trajectory_outcome="rejected", screen_reject_reason="physical_force", selected_state=np.int64(1),
@@ -167,6 +167,8 @@ def test_coordinator_failed_summary_does_not_change_the_results(tmp_path):
     assert coordinator(single_sampler, trajectory_summary_path=str(tmp_path / "file" / "s.jsonl")).harvest(results) == results
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_summary_and_plots_through_the_real_coordinator_without_meta_dir(tmp_path, monkeypatch):
     @python_app(executors=["alf_builder_executor"])
     def builder(moleculeid):
@@ -174,9 +176,7 @@ def test_summary_and_plots_through_the_real_coordinator_without_meta_dir(tmp_pat
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):

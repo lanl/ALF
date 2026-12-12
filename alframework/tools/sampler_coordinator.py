@@ -31,7 +31,7 @@ from alframework.samplers.acquisition import cohort_selection
 from alframework.tools.batching import (
     BatchedSubmitter, SampledFrameQueue, StartupSettings, batching_settings, check_full_only, default_batch_key,
 )
-from alframework.tools.config import stored_label_budget
+from alframework.tools.config import integer, stored_label_budget
 from alframework.tools.sampled_frames import FrameRetirement, data_by_reference_settings
 from alframework.tools.capabilities import require
 from alframework.tools.cohorts import CohortPool
@@ -68,7 +68,7 @@ def state_settings(config):
         if not isinstance(states, (list, tuple)) or not states:
             raise ValueError('State selection requires a nonempty state list')
         for state in states:
-            _state_index(state)
+            integer(state, 'state_selection state', minimum=0)
         if len(set(states)) != len(states):
             raise ValueError('State cycling cannot contain duplicate states')
         unknown = set(policy) - {'mode', 'state', 'states', 'block_size'}
@@ -78,8 +78,7 @@ def state_settings(config):
             block = policy['block_size']
             if policy['mode'] != 'batch_cycle':
                 raise ValueError('state_selection.block_size requires batch_cycle mode')
-            if isinstance(block, bool) or not isinstance(block, int) or block < 1:
-                raise ValueError('state_selection.block_size must be a positive integer')
+            integer(block, 'state_selection.block_size', minimum=1)
     pair = None
     if 'gap_uncertainty' in config:
         gap = config['gap_uncertainty']
@@ -92,23 +91,18 @@ def state_settings(config):
         if not isinstance(pair, (tuple, list)) or len(pair) != 2:
             raise ValueError('gap_uncertainty requires a pair of ordered states')
         for state in pair:
-            _state_index(state)
+            integer(state, 'gap_uncertainty pair state', minimum=0)
         if pair[0] >= pair[1]:
             raise ValueError('Gap pair must be lower state followed by upper state')
     return dict(policy=policy, gap_pair=pair, gap_seeking=seeking)
-
-
-def _state_index(value):
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError('Selected state must be a nonnegative integer')
-    return value
 
 
 def resolve_selected_state(molecule, settings, ordinal=None):
     metadata = molecule.get_metadata()
     policy = settings['policy']
     if 'selected_state' in metadata:
-        state, source = _state_index(metadata['selected_state']), metadata.get('selected_state_source', 'metadata')
+        state = integer(metadata['selected_state'], 'Selected state', minimum=0)
+        source = metadata.get('selected_state_source', 'metadata')
     elif policy is None:
         raise ValueError('Excited-state sampling requires selected_state metadata or state_selection')
     elif policy['mode'] == 'fixed':

@@ -42,6 +42,14 @@ SMALL_WORDS = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "into", 
                "the", "to", "vs", "with"}
 
 
+def state_number(value):
+    """A state number as an integer when it is one (a column with gaps reads as floats), else as it is."""
+    try:
+        return int(value) if float(value).is_integer() else value
+    except (TypeError, ValueError):
+        return value
+
+
 def title_case(text):
     """``text`` in Title Case: each word capitalized except short joining words after the first; words that
     already hold capitals or digits (QM, GPU, E0_RMSE, ps) are left as they are."""
@@ -108,32 +116,6 @@ def label_end(axis, x, y, text, color, dy=0):
     finite = np.flatnonzero(np.isfinite(x) & np.isfinite(y))
     if finite.size:
         axis.annotate(text, (x[finite[-1]], y[finite[-1]]), xytext=(5, dy), textcoords="offset points",
-                      va="center", fontsize=NOTE, color=color, annotation_clip=False)
-
-
-def label_ends(axis, series, gap=12.0):
-    """Label several lines at their last finite points, pushed apart vertically so no two labels overlap.
-
-    ``series``: ``(x, y, text, color)`` for each line. ``gap``: the least distance between labels, in points."""
-    ends = []
-    for x, y, text, color in series:
-        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-        finite = np.flatnonzero(np.isfinite(x) & np.isfinite(y))
-        if finite.size:
-            ends.append((x[finite[-1]], y[finite[-1]], text, color))
-    if not ends:
-        return
-    axis.figure.canvas.draw_idle()
-    to_points = 72.0 / axis.figure.dpi
-    heights = [axis.transData.transform((x, y))[1] * to_points for x, y, _, _ in ends]
-    order = np.argsort(heights)
-    placed = np.array(heights, dtype=float)[order]
-    for index in range(1, len(placed)):  # Push each label up past the one below it.
-        placed[index] = max(placed[index], placed[index - 1] + gap)
-    placed -= max(0.0, (placed[-1] - np.array(heights)[order][-1]) / 2)  # Then center the stack on the lines.
-    for rank, index in enumerate(order):
-        x, y, text, color = ends[index]
-        axis.annotate(text, (x, y), xytext=(5, placed[rank] - heights[index]), textcoords="offset points",
                       va="center", fontsize=NOTE, color=color, annotation_clip=False)
 
 

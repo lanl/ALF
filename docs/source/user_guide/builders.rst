@@ -576,7 +576,9 @@ attaches ASE ``FixAtoms`` and records ``fixed_substrate_indices`` in the
 structure metadata. Scalar ASE and batched ASE, TorchSim, and ALCHEMI
 honor the constraint. Set ``end_dens: null`` and
 ``translate_to_center: false`` to keep the cell and fixed positions.
-Static VASP labels retain forces on the fixed atoms.
+Labels keep the energy and forces on the fixed atoms: static VASP labels,
+the generic and workflow ASE labelers and the teacher all label a copy of
+the structure without its constraints, and the structure keeps them.
 
 Face Symmetry And Protected Bonds
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

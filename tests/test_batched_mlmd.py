@@ -26,15 +26,15 @@ from alframework.samplers.batched_mlmd import (
     ASEEngine,
     run_mlmd_trajectories,
     sample_trajectories,
-    trajectory_rng,
     trajectory_seed,
 )
 from alframework.samplers.mlmd_sampling import mlmd_sampling
 from alframework.tools.cohorts import CohortPool
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.annealing import annealing_schedule
+from alframework.tools.velocities import seeded_rng
 from tests.helpers.engines import require_engine
-from tests.helpers.fakes import FixedCalculator, PairSpringCalculator, QuadraticStateEnsemble, QuadraticStateMember
+from tests.helpers.fakes import FixedCalculator, PairSpringCalculator, QuadraticStateEnsemble, StateMember
 from tests.helpers.fakes import spring_ensemble as fake_ensemble
 from tests.helpers.molecules import SPRING_WATER
 
@@ -68,6 +68,7 @@ def run_new(atoms_list, config, schedules, rngs, models=None):
     return run_mlmd_trajectories(molecules, engine, schedules, config), engine
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("engine", ["ase", "torchsim", "alchemi"])
 def test_selected_ensemble_forces_follow_trajectory_masks_and_cohort_frame(engine):
     require_engine(engine)
@@ -155,6 +156,7 @@ def test_scalar_ase_acquisition_records_selected_ensemble_forces():
     np.testing.assert_allclose(meta["selected_force_uncertainty"][signal], [5.0, 0.2])
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_single_trajectory_matches_legacy_mlmd_sampling(case):
     config, schedule = CASES[case]
@@ -237,6 +239,7 @@ def sample_in_groups(groups):
     return results
 
 
+@pytest.mark.slow
 def test_batching_does_not_change_results():
     inputs = mixed_inputs()
     reference = sample_in_groups([[m] for m in inputs])
@@ -304,7 +307,7 @@ def test_final_frame_uses_exact_duration_and_keeps_first_violation_in_metadata(t
     assert not np.array_equal(first["first_threshold_violation"]["positions"], first["positions"])
     assert last["first_threshold_violation"]["step"] == 8
     assert "first_threshold_violation" not in clean
-    for molecule, record in zip(results[:3], (first, last, clean)):
+    for molecule, record in zip(results[:3], (first, last, clean), strict=True):
         assert record["trajectory_outcome"] == "eligible"
         assert record["step"] == 8 and record["simulationtime"] == pytest.approx(config["maxt"])
         np.testing.assert_allclose(molecule.get_atoms().get_positions(wrap=True), record["positions"])
@@ -491,7 +494,7 @@ def test_udd_bias_does_not_affect_screening():
 def test_each_trajectory_gets_its_own_reproducible_seed():
     assert trajectory_seed("a", 1) == trajectory_seed("a", 1) != trajectory_seed("b", 1)
     assert trajectory_seed("a", None) != trajectory_seed("a", None)
-    assert trajectory_rng(trajectory_seed("a", 1)).rand() == trajectory_rng(trajectory_seed("a", 1)).rand()
+    assert seeded_rng(trajectory_seed("a", 1)).rand() == seeded_rng(trajectory_seed("a", 1)).rand()
 
 
 def test_metadata_files_are_written_per_trajectory(tmp_path):
@@ -567,6 +570,7 @@ def test_trajectory_files_still_go_to_the_task_directory_without_metadata_files(
     assert sorted(p.suffix for p in task.iterdir()) == [".traj", ".traj"]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("ncheck", [1, 5, 7, 10, 125])
 def test_step_timing_is_recorded_every_100_steps(tmp_path, ncheck):
     """Timing analyses read delta_realtime_step_<n> (the 100 steps ending at step n) from these files."""
@@ -607,6 +611,7 @@ def test_step_timing_does_not_record_unfinished_intervals():
     assert "delta_realtime_step_200" not in meta
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("ncheck", [5, 7, 125])
 def test_timing_boundaries_preserve_dynamics_and_selected_frames(monkeypatch, ncheck):
     config = dict(GROUP_CONFIG, dt=0.5, maxt=0.125, Ncheck=ncheck, Escut=-1.0, min_time=0.10)
@@ -617,7 +622,7 @@ def test_timing_boundaries_preserve_dynamics_and_selected_frames(monkeypatch, nc
     timed = run()
     monkeypatch.setattr(batched_mlmd, "STEP_TIMING_INTERVAL", 10**9)
     unsplit = run()
-    for actual, expected in zip(timed, unsplit):
+    for actual, expected in zip(timed, unsplit, strict=True):
         actual, expected = actual.get_metadata(), expected.get_metadata()
         for key in ("step", "frame_id", "trajectory_outcome", "Es", "Fs"):
             assert actual[key] == expected[key], key
@@ -656,7 +661,7 @@ def test_step_timing_waits_for_device_work_and_uses_a_monotonic_clock(monkeypatc
 def test_a_frame_is_checked_at_the_time_it_has_reached(min_time):
     """The first check sees step 1, 0.5 fs in: min_time 0.5 fs selects it, as min_time 0 does, in both samplers."""
     config = dict(BASE, dt=0.5, maxt=0.0025, Ncheck=5, Escut=-1.0, min_time=min_time)
-    [new], _ = run_new([SPRING_WATER], config, [SCHEDULE], [trajectory_rng(trajectory_seed(0, "m"))])
+    [new], _ = run_new([SPRING_WATER], config, [SCHEDULE], [seeded_rng(trajectory_seed(0, "m"))])
     meta = new.get_metadata()
     assert meta["trajectory_outcome"] == "eligible" and meta["step"] == 1
     assert meta["simulationtime"] == pytest.approx(0.0005)
@@ -664,6 +669,7 @@ def test_a_frame_is_checked_at_the_time_it_has_reached(min_time):
     assert legacy.get_atoms() is not None and legacy.get_metadata()["simulationtime"] == pytest.approx(0.0005)
 
 
+@pytest.mark.slow
 def test_fom_settings_label_the_frame_after_the_full_trajectory():
     """Labeling every trajectory after its full length: ALF does it with cutoffs that always trigger and
     min_time between its last two checks, which see steps 199 and 200, at 0.0995 and 0.1 ps (maxt)."""
@@ -680,6 +686,8 @@ def test_fom_settings_label_the_frame_after_the_full_trajectory():
     assert molecules[0].get_metadata()["trajectory_outcome"] == "completed", "min_time past maxt labels nothing"
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_trained_hippynn_gives_same_results_batched(trained_ensemble):
 
     models = HIPNN_ASE_load_ensemble(str(trained_ensemble), device="cpu")
@@ -707,6 +715,7 @@ def test_trained_hippynn_gives_same_results_batched(trained_ensemble):
         return out
 
     single, batched = run([[m] for m in inputs]), run([inputs])
+    assert set(single) == set(batched) == {m.get_moleculeid() for m in inputs}
     for name in single:
         for key in ("trajectory_outcome", "step", "Es", "Fs", "Fsmax"):
             assert single[name][key] == batched[name][key], (name, key)
@@ -721,7 +730,8 @@ def test_excited_ase_sampling_follows_the_selected_state(gap):
     models = SelectedStateEvaluator(QuadraticStateEnsemble(), 1, [1, 2])
     engine = ASEEngine([a], models, 0.25, [0.0], [np.random.RandomState(1)])
     expected = models.predict([a])
-    np.testing.assert_allclose(a.get_forces(apply_constraint=False), expected["forces"][0].mean(0))
+    # State 1's force constants are 1.0 and 1.2 for the two members, so the mean force is -2 * 1.1 * x.
+    np.testing.assert_allclose(a.get_forces(apply_constraint=False), -2.2 * a.positions)
     assert ensemble_statistics(engine.observe(0)["prediction"]) == ensemble_statistics(expected)
     molecule = MoleculesObject(a.copy(), "excited")
     molecule.update_metadata(dict(selected_state=1, source="fixture"))
@@ -770,13 +780,14 @@ SELECTED_STATE_BIAS = {
 }
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("options", SELECTED_STATE_BIAS.values(), ids=SELECTED_STATE_BIAS.keys())
 def test_ase_selected_state_bias_matches_mlmd_calculator(options):
     pytest.importorskip("torch")
     atoms = SPRING_WATER.copy()
     models = SelectedStateEvaluator(QuadraticStateEnsemble(), 1)
     ASEEngine([atoms], models, 0.25, [0.0], [np.random.RandomState(1)], calculator_options=options)
-    reference = MLMD_calculator([QuadraticStateMember(member, 1) for member in range(2)], **copy.deepcopy(options))
+    reference = MLMD_calculator([StateMember(member, 1) for member in range(2)], **copy.deepcopy(options))
     reference.calculate(atoms, properties=["energy", "forces"])
     np.testing.assert_allclose(atoms.get_forces(apply_constraint=False), reference.results["forces"], atol=1e-10)
     assert atoms.get_potential_energy() == pytest.approx(reference.results["energy"])
@@ -1104,7 +1115,7 @@ def test_compact_returned_metadata_leaves_out_only_what_the_file_keeps(tmp_path)
         with open(bundle, "rb") as handle:
             records[mode] = pickle.load(handle)
     assert [set(r) for r in records["compact"]] == [set(r) for r in records["full"]], "the file keeps every field"
-    for full, compact, record in zip(results["full"], results["compact"], records["compact"]):
+    for full, compact, record in zip(results["full"], results["compact"], records["compact"], strict=True):
         full_fields = set(full.get_metadata())
         assert full_fields - set(compact.get_metadata()) == full_fields.intersection(batched_mlmd.COMPACT_DROPPED)
         for key in ("positions", "temps", "chemical_symbols"):
@@ -1143,7 +1154,7 @@ def test_returned_momenta_false_drops_only_the_momenta(tmp_path):
         molecules = [MoleculesObject(m.get_atoms().copy(), m.get_moleculeid()) for m in mixed_inputs()[:2]]
         results[keep] = sample_trajectories(molecules, fake_ensemble(), dict(GROUP_CONFIG, returned_momenta=keep))
     assert any(m.get_atoms() is not None for m in results[True]), "at least one structure returns for labeling"
-    for kept, dropped in zip(results[True], results[False]):
+    for kept, dropped in zip(results[True], results[False], strict=True):
         assert (kept.get_atoms() is None) == (dropped.get_atoms() is None)
         if kept.get_atoms() is None:
             continue
@@ -1165,6 +1176,7 @@ def test_returned_momenta_is_checked_before_any_task_runs(tmp_path):
 
 
 
+@pytest.mark.science
 @pytest.mark.parametrize('frozen', [False, True])
 def test_the_ase_engine_keeps_fixed_atoms_or_holds_the_center_of_mass(frozen):
     from ase.constraints import FixAtoms
@@ -1212,6 +1224,32 @@ def test_the_batched_sampler_refuses_a_changing_cell_with_fixed_atoms():
 def test_the_batched_sampler_refuses_to_center_fixed_atoms():
     with pytest.raises(ValueError, match="translate_to_center=false"):
         sample_trajectories([anchored_water()], fake_ensemble(), dict(GROUP_CONFIG, translate_to_center=True))
+
+
+class FixedStateSprings(list):
+    """Spring ensemble with the ``charge`` and ``spin`` attributes of a fixed-state UMA ``omol`` evaluator."""
+
+    charge, spin = 0, 1
+
+
+def water_in_state(name, **state):
+    molecule = MoleculesObject(SPRING_WATER.copy(), name)
+    molecule.update_metadata(state)
+    return molecule
+
+
+@pytest.mark.parametrize("state", [{"charge": -1}, {"mult": 3}, {"charge": 1, "mult": 2}])
+def test_the_batched_sampler_refuses_seeds_in_another_state_than_its_fixed_state_evaluator(state):
+    seeds = [water_in_state("neutral", charge=0, mult=1), water_in_state("other", **state)]
+    with pytest.raises(ValueError, match="other records .* batched_calculator_options"):
+        sample_trajectories(seeds, FixedStateSprings(fake_ensemble()), GROUP_CONFIG)
+
+
+def test_the_batched_sampler_samples_seeds_in_its_fixed_state_evaluators_state_or_without_one():
+    seeds = [water_in_state("neutral", charge=0, mult=1), water_in_state("unrecorded")]
+    returned = sample_trajectories(seeds, FixedStateSprings(fake_ensemble()), GROUP_CONFIG)
+    assert [molecule.get_moleculeid() for molecule in returned] == ["neutral", "unrecorded"]
+    assert all(molecule.get_metadata()["step"] > 0 for molecule in returned), "both seeds ran dynamics"
 
 
 def test_an_engine_of_your_own_is_named_by_its_import_path():
@@ -1273,8 +1311,8 @@ def test_md_steps_end_every_trajectory_on_a_checked_final_step(dt, maxt, Ncheck,
     assert check_step(checks - 1, Ncheck, final_step) == final_step
 
 
-@pytest.mark.parametrize("settings, message", [({"maxt": 0}, "maxt must be a positive number"),
-                                               ({"dt": -0.5}, "dt must be a positive number"),
+@pytest.mark.parametrize("settings, message", [({"maxt": 0}, "maxt must be a finite positive number in ps"),
+                                               ({"dt": -0.5}, "dt must be a finite positive number in fs"),
                                                ({"Ncheck": 0}, "Ncheck must be a positive integer"),
                                                ({"Ncheck": 2.5}, "Ncheck must be a positive integer")])
 def test_md_settings_no_trajectory_could_run_with_are_refused(settings, message):

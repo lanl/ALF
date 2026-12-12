@@ -38,9 +38,14 @@ import pandas as pd
 from alframework.tools.plot_style import GRID, MUTED, NOTE, RC, SHADE as QUEUE_SHADE, TEXT, series_colors, title_case
 from alframework.tools.plot_style import figure as _figure, key, label_end as _label_end, panel as _panel
 from alframework.tools.files import write_bytes_atomic
-from alframework.tools.plot_style import save
+from alframework.tools.plot_style import save, state_number
 from alframework.tools.run_records import load_master_config, run_records
 from alframework.tools.trajectory_summary import OWN_UNCERTAINTY_PREFIX
+
+#: Horizontal box plots. Matplotlib 3.10 added ``orientation`` and deprecated ``vert`` in 3.11.
+HORIZONTAL_BOXES = (dict(orientation="horizontal")
+                    if tuple(int(part) for part in matplotlib.__version__.split(".")[:2]) >= (3, 10)
+                    else dict(vert=False))
 
 # Stages in pipeline order, each with a fixed color from the reference palette.
 STAGES = (("builder", "Builders", "#898781"), ("sampler", "Sampling", "#2a78d6"), ("QM", "QM labeling", "#eb6834"),
@@ -132,14 +137,6 @@ SPREADS = (("Es", "Energy spread", "eV"), ("Fs", "Mean force spread", "eV/Å"), 
            ("gap_std", "Gap spread", "eV"))
 
 
-def _whole(value):
-    """A state number as an integer when it is one (a column with gaps reads as floats), else as it is."""
-    try:
-        return int(value) if float(value).is_integer() else value
-    except (TypeError, ValueError):
-        return value
-
-
 def _peak(group, name):
     return group[f"peak_{name}"].where(group[f"peak_{name}"].notna(), group[name])
 
@@ -154,7 +151,7 @@ def spread_per_cycle(trajectories, tasks=None):
     per selected state when a run has several, the gap spread per pair of states when the pair is recorded, and the
     sampling GPU-hours per candidate when the task timeline has the cycle's sampler tasks."""
     rows = []
-    states = sorted({_whole(state) for state in trajectories["state"].dropna().unique()}, key=str) \
+    states = sorted({state_number(state) for state in trajectories["state"].dropna().unique()}, key=str) \
         if "state" in trajectories else []
     for model, group in trajectories.groupby("model"):
         outcomes = group["outcome"].dropna()
@@ -171,7 +168,7 @@ def spread_per_cycle(trajectories, tasks=None):
         if len(states) > 1:
             row["states"] = {}
             for state in states:
-                part = group[group["state"].map(_whole) == state]
+                part = group[group["state"].map(state_number) == state]
                 if len(part):
                     known = part["outcome"].dropna()
                     row["states"][str(state)] = dict(
@@ -559,8 +556,8 @@ def plot_health(records, out_dir, written):
     for axis, panel in zip(axes, panels):
         if panel == "gpu":
             stages = [stage for stage, _, _ in STAGES if (gpu["stage"] == stage).any()]
-            boxes = axis.boxplot([gpu.loc[gpu["stage"] == stage, "gpu_peak_gb"] for stage in stages], vert=False,
-                                 widths=0.5, patch_artist=True, tick_labels=[STAGE_NAME[stage] for stage in stages],
+            boxes = axis.boxplot([gpu.loc[gpu["stage"] == stage, "gpu_peak_gb"] for stage in stages],
+                                 **HORIZONTAL_BOXES, widths=0.5, patch_artist=True, tick_labels=[STAGE_NAME[stage] for stage in stages],
                                  whis=(0, 100), medianprops=dict(lw=2), whiskerprops=dict(color=MUTED),
                                  capprops=dict(color=MUTED))
             for box, median, stage in zip(boxes["boxes"], boxes["medians"], stages):
@@ -723,8 +720,11 @@ def write_report(run_dir, out_dir=None, master_config_path=None, timeline_dir=No
     """Write the report's figures and ``run_report.json`` for the run in ``run_dir``. Returns the files written."""
     run_dir = os.path.abspath(run_dir)
     out_dir = out_dir or os.path.join(run_dir, "run_report")
-    master = (json.loads(open(master_config_path).read()) if master_config_path
-              else load_master_config(run_dir))
+    if master_config_path:
+        with open(master_config_path) as handle:
+            master = json.load(handle)
+    else:
+        master = load_master_config(run_dir)
     records = run_records(run_dir, master, timeline_dir)
     records["gpus_per_node"] = master.get("gpus_per_node")
     os.makedirs(out_dir, exist_ok=True)

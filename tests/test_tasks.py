@@ -73,6 +73,7 @@ def test_alf_task_applies_the_standard_stack(tmp_path, monkeypatch):
     assert (record['stage'], record['task'], record['outcome']) == ('sampler', 'my_sampler_task', 'ok')
 
 
+@pytest.mark.integration
 def test_an_alf_task_runs_on_its_roles_executor_and_records_its_call(tmp_path, monkeypatch):
     monkeypatch.setenv('ALF_TASK_TIMELINE_DIR', str(tmp_path / 'timeline'))
     with loaded_parsl(tmp_path, 'alf_QM_executor'):

@@ -26,23 +26,3 @@ def canonical_orders(values, n_frames, n_atoms, *, context="topology_atom_ids"):
     for row in ids:
         validated_atom_ids(row, n_atoms, context=context)
     return np.argsort(ids, axis=1, kind="stable")
-
-
-def canonicalize_tagged_atoms(atoms):
-    """Return a canonical copy when a real identity mapping is present."""
-    if TOPOLOGY_ATOM_IDS not in atoms.arrays:
-        return atoms
-    ids = validated_atom_ids(atoms.arrays[TOPOLOGY_ATOM_IDS], len(atoms))
-    return atoms[np.argsort(ids, kind="stable")]
-
-
-def attach_topology_ids(atoms, reference_numbers):
-    """Tag an already reference-ordered structure in a topology-aware extension."""
-    if not np.array_equal(atoms.numbers, reference_numbers):
-        raise ValueError("Cannot attach topology IDs outside reference atomic-number order.")
-    if TOPOLOGY_ATOM_IDS in atoms.arrays:
-        ids = validated_atom_ids(atoms.arrays[TOPOLOGY_ATOM_IDS], len(atoms))
-        if not np.array_equal(ids, np.arange(len(atoms))):
-            raise ValueError("Normalize supplied topology IDs before attaching canonical IDs.")
-    else:
-        atoms.set_array(TOPOLOGY_ATOM_IDS, np.arange(len(atoms), dtype=np.int64))

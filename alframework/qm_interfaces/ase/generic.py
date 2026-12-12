@@ -22,10 +22,10 @@ from ase.data import chemical_symbols
 
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.label_validation import validate_geometry, validate_label
-from alframework.tools.molecules import MoleculesObject
-from alframework.tools.config import load_module_from_config
+from alframework.tools.molecules import MoleculesObject, checked_state
+from alframework.tools.config import finite_float, load_module_from_config
 from alframework.tools.tasks import alf_task
-from .kpoints import CELL_SPACING, checked_spacing
+from .kpoints import CELL_SPACING
 
 # QM_config keys that are ALF settings, never calculator options.
 ALF_SETTINGS = {'ASE_calculator', 'QM_run_command', 'batching', 'input', 'initial_magnetic_moments',
@@ -38,21 +38,11 @@ STATE_KEYS = ('charge', 'mult')
 ERROR_KEYS = ('qm_error', 'qm_error_type', 'qm_failed_stage')
 
 
-def _integer(value, name, minimum=None):
-    """Return ``value`` as an int, refusing booleans, floats and anything below ``minimum``."""
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
-        raise ValueError(f'{name} must be an integer.')
-    if minimum is not None and value < minimum:
-        raise ValueError(f'{name} must be at least {minimum}.')
-    return int(value)
-
-
 def _state(atoms, charge, mult):
     """The charge and multiplicity for a molecular calculation: the atoms' own, else the configured ones."""
     if atoms.pbc.any():
         raise ValueError('The ORCA and Q-Chem tasks label nonperiodic molecules only.')
-    return (_integer(atoms.info.get('charge', charge), 'charge'),
-            _integer(atoms.info.get('mult', mult), 'mult', 1))
+    return checked_state(atoms.numbers, atoms.info.get('charge', charge), atoms.info.get('mult', mult))
 
 
 def _check_state_reaches(calculator_class, backend, atoms):
@@ -247,7 +237,7 @@ def _configuration(QM_config, properties=None):
         if not getattr(backend, 'KPOINT_SPACING', False):
             raise ValueError(f'{CELL_SPACING} applies to Quantum ESPRESSO here, and to VASP through '
                              'VASP_ase_calculator_task; give other calculators their k-points in input.')
-        checked_spacing(config[CELL_SPACING])
+        finite_float(config[CELL_SPACING], CELL_SPACING, positive=True, unit='in 1/Å')
         if any(options.get(key) is not None for key in ('kpts', 'kspacing')):
             raise ValueError(f'{CELL_SPACING} cannot be combined with kpts or kspacing.')
     return calculator_class, options, command, moments
@@ -264,6 +254,30 @@ def ase_label_source(labeler, calculator, options, moments=None):
     if moments is not None:
         source['initial_magnetic_moments'] = deepcopy(moments)
     return source
+
+
+def method_record(config):
+    """The calculator and the settings that set what its labels mean, as JSON: the configured ``ASE_calculator``,
+    its options without those that only set how it runs (a backend's ``method_options``, such as Q-Chem's ``np``),
+    ``initial_magnetic_moments`` and ``kpoint_spacing_A_inv``. ``QM_run_command``, ``profile`` and ALF's own
+    settings name machines and files, so they're left out."""
+    import json
+
+    calculator_class, options, _, moments = _configuration(config)
+    backend = _backend(calculator_class)
+    method = backend.method_options(deepcopy(options)) if hasattr(backend, 'method_options') else options
+    record = {'calculator': config['ASE_calculator'].strip(), 'input': method}
+    if moments is not None:
+        record['initial_magnetic_moments'] = moments
+    if config.get(CELL_SPACING) is not None:
+        record[CELL_SPACING] = config[CELL_SPACING]
+    return json.loads(json.dumps(record, sort_keys=True, default=str))
+
+
+def ase_label_settings(QM_config):
+    """What sets an ``ase_calculator_task`` label's meaning, for :mod:`alframework.tools.label_settings`: its
+    :func:`method_record`, as ``ase_method``. It comes from the configuration itself, so it counts as explicit."""
+    return {'ase_method': method_record(QM_config)}, {'ase_method'}
 
 
 def validate_ase_config(QM_config, master_config=None):
@@ -313,8 +327,13 @@ def molecule_directory(molecule_object, scratch):
 
 
 def _working_atoms(molecule_object, moments=None):
-    """A copy of the geometry to calculate on, carrying the molecule's charge, multiplicity and initial moments."""
+    """A copy of the geometry to calculate on, carrying the molecule's charge, multiplicity and initial moments.
+
+    The copy has no constraints. A builder's ``FixAtoms`` belongs to sampling; a label is a single point that needs
+    the forces on every atom, and Quantum ESPRESSO, for one, would zero fixed atoms' forces through ``if_pos``.
+    """
     atoms = molecule_object.get_atoms().copy()
+    atoms.set_constraint()
     atoms.info = deepcopy(atoms.info)
     for key in STATE_KEYS:
         if key in molecule_object.metadata:
@@ -379,6 +398,27 @@ def _checked_results(calc, atoms, molecule_object, properties_list):
     return candidate.get_results()
 
 
+def record_failure(molecule_object, error, stage, **metadata):
+    """Leave ``molecule_object`` unconverged, with ``error`` and the ``stage`` it happened at in ``qm_error``,
+    ``qm_error_type`` and ``qm_failed_stage``, and any further ``metadata``."""
+    molecule_object.update_metadata({'qm_error': f'{type(error).__name__}: {error}',
+                                     'qm_error_type': type(error).__name__, 'qm_failed_stage': stage, **metadata})
+    return molecule_object
+
+
+def finish_label(molecule_object, results, metadata, QM_config, directory, clear=()):
+    """Store a good label: its ``results`` and ``metadata``, the converged flag, and no error from an earlier attempt
+    (``ERROR_KEYS`` and the ``clear`` keys). Remove the scratch ``directory`` when the configuration asks."""
+    molecule_object.store_results(results)
+    molecule_object.update_metadata(metadata)
+    molecule_object.set_converged_flag(True)
+    for key in (*ERROR_KEYS, *clear):
+        molecule_object.metadata.pop(key, None)
+    if _remove_scratch(QM_config):
+        remove_scratch_directory(directory)
+    return molecule_object
+
+
 def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, directory=None, input_files=()):
     """Run one fresh ASE calculation in this process; the workflow task calls it once per stage.
 
@@ -418,35 +458,24 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
         stage = 'calculation'
         calc.calculate(atoms=atoms, properties=list(properties_list), system_changes=all_changes)
         if hasattr(backend, 'check_completed'):
-            backend.check_completed(calc)
+            backend.check_completed(calc, atoms)
         stage = 'validation'
         _check_converged(calc)
         _check_same_geometry(atoms, molecule_object.get_atoms())
         results = _checked_results(calc, atoms, molecule_object, properties_list)
     except Exception as error:
-        molecule_object.update_metadata({'qm_error': f'{type(error).__name__}: {error}',
-                                         'qm_error_type': type(error).__name__, 'qm_failed_stage': stage})
-        return molecule_object
-    molecule_object.store_results(results)
+        return record_failure(molecule_object, error, stage)
     # ORCA and Q-Chem record the charge and multiplicity they used, so the shard stores the same state.
     metadata = getattr(calc, 'metadata', None)
-    if isinstance(metadata, dict):
-        molecule_object.update_metadata(deepcopy(metadata))
-    molecule_object.update_metadata(state)
+    metadata = deepcopy(metadata) if isinstance(metadata, dict) else {}
     # The configured settings, the same for every label; per-structure settings follow from them.
     source = ase_label_source('ase_calculator_task', QM_config['ASE_calculator'], options, moments)
     if QM_config.get(CELL_SPACING) is not None:
         source[CELL_SPACING] = QM_config[CELL_SPACING]
-    molecule_object.update_metadata({LABEL_SOURCE: source})
-    molecule_object.set_converged_flag(True)
-    for key in ERROR_KEYS:
-        molecule_object.metadata.pop(key, None)
-    if _remove_scratch(QM_config):
-        remove_scratch_directory(directory)
-    return molecule_object
+    return finish_label(molecule_object, results, {**metadata, **state, LABEL_SOURCE: source}, QM_config, directory)
 
 
-@alf_task('QM', validate_config=validate_ase_config)
+@alf_task('QM', validate_config=validate_ase_config, label_settings=ase_label_settings)
 def ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, properties_list):
     """Label one molecule through upstream ASE and ALF's shared validation."""
     return label_one(molecule_object, QM_config, QM_scratch_dir, properties_list)

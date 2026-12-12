@@ -13,6 +13,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from alframework.ml_interfaces.fine_tuning import NTK_DEFAULTS, run_ntk_fit
+from alframework.tools.config import finite_float, integer
+
 E0_CHOICES = ('foundation', 'average')
 ARGUMENTS = 'fine_tune_args.json'
 LOG = 'fine_tune.log'
@@ -25,7 +28,6 @@ DEFAULTS = dict(learning_rate=1e-4, scheduler_options={}, controller_options={},
                 record_ntk_training_split=False, ntk=None)
 CONTROLLER_DEFAULTS = dict(batch_size=32, eval_batch_size=64, max_epochs=200, termination_patience=51)
 SCHEDULER_DEFAULTS = dict(max_batch_size=64, patience=20, factor=0.5)
-NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3)
 
 
 class HippynnFineTuner:
@@ -45,6 +47,9 @@ class HippynnFineTuner:
     linearizes it in exactly what LoRA trained.
     """
 
+    #: Settings that name files inside each source member's directory, not paths from the master directory.
+    MODEL_FILES = ('structure_file', 'checkpoint_file')
+
     def __init__(self, settings):
         settings = {**DEFAULTS, **dict(settings)}
         settings['controller_options'] = {**CONTROLLER_DEFAULTS, **dict(settings['controller_options'] or {})}
@@ -52,9 +57,7 @@ class HippynnFineTuner:
         if settings.get('E0s') not in E0_CHOICES:
             raise ValueError(f"fine_tune.E0s is required for HIPPYNN: one of {E0_CHOICES}. 'foundation' keeps the "
                              "model's atomic energies, and 'average' refits them to the labels.")
-        rate = settings['learning_rate']
-        if isinstance(rate, bool) or not isinstance(rate, (int, float)) or rate <= 0:
-            raise ValueError(f'fine_tune.learning_rate must be a positive number, not {rate!r}.')
+        finite_float(settings['learning_rate'], 'fine_tune.learning_rate', positive=True)
         from alframework.tools.splits import check_split_fractions
         try:
             check_split_fractions(settings['valid_size'],
@@ -66,11 +69,8 @@ class HippynnFineTuner:
             raise ValueError('fine_tune.freeze must be a list of node names or parameter-name prefixes.')
         if not isinstance(settings['lora'], bool):
             raise ValueError('fine_tune.lora must be true or false.')
-        rank, alpha = settings['lora_rank'], settings['lora_alpha']
-        if isinstance(rank, bool) or not isinstance(rank, int) or rank < 1:
-            raise ValueError('fine_tune.lora_rank must be a positive integer.')
-        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or alpha <= 0:
-            raise ValueError('fine_tune.lora_alpha must be a positive number.')
+        integer(settings['lora_rank'], 'fine_tune.lora_rank', minimum=1)
+        finite_float(settings['lora_alpha'], 'fine_tune.lora_alpha', positive=True)
         targets = settings['lora_targets']
         if targets is not None and (not isinstance(targets, list) or not all(isinstance(t, str) and t for t in targets)):
             raise ValueError('fine_tune.lora_targets must be a list of node names, or null for every network node.')
@@ -159,19 +159,12 @@ class HippynnFineTuner:
             tail = source.read_text(errors='replace').strip().splitlines()[-3:]
             raise RuntimeError(f'HIPPYNN fine-tuning in {member_dir} exited with {finished.returncode}: ' + ' | '.join(tail))
         if self.settings['ntk'] is not None:
-            fit_device = 'cuda:0' if device == 'cuda' else device
             command = [sys.executable, '-m', 'alframework.ml_interfaces.hippynn.ntk_basis', 'prepare',
-                       str(Path(member_dir).resolve()), '--device', fit_device]
+                       str(Path(member_dir).resolve())]
             for key, value in self.settings['ntk'].items():
                 if key != 'rows' and value is not None:  # Without force rows, prepare omits --force-scale.
                     command.extend((f'--{key.replace("_", "-")}', str(value)))
-            log = Path(member_dir) / 'ntk_fit.log'
-            with log.open('w') as handle:
-                finished = subprocess.run(command, cwd=member_dir, env=environment, stdout=handle,
-                                          stderr=subprocess.STDOUT)
-            if finished.returncode:
-                tail = log.read_text(errors='replace').strip().splitlines()[-5:]
-                raise RuntimeError(f'HIPPYNN NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
+            run_ntk_fit('HIPPYNN', [*command, '--device'], member_dir, device, environment)
 
     def member_complete(self, member_dir):
         member_dir = Path(member_dir)

@@ -2,14 +2,10 @@
 
 import numpy as np
 
+from alframework.tools.config import finite_float
+
 SCHEMA = 'alf.physical_force_screen.v1'
 SOURCE = 'physical_ensemble_mean'
-
-
-def validated_force_cutoff(value):
-    if isinstance(value, bool) or not np.isfinite(float(value)) or float(value) <= 0:
-        raise ValueError('max_force_cutoff must be finite and positive')
-    return float(value)
 
 
 def physical_force_diagnostics(prediction, system=0):
@@ -39,7 +35,8 @@ def physical_force_diagnostics(prediction, system=0):
 def physical_force_exceeds(diagnostics, cutoff):
     if diagnostics.get('schema') != SCHEMA or diagnostics.get('source') != SOURCE:
         raise ValueError('Force cutoff requires physical-model schema/source markers')
-    return not np.isfinite(diagnostics['Fmeanmax']) or diagnostics['Fmeanmax'] > validated_force_cutoff(cutoff)
+    cutoff = finite_float(cutoff, 'max_force_cutoff', positive=True, unit='in eV/Å')
+    return not np.isfinite(diagnostics['Fmeanmax']) or diagnostics['Fmeanmax'] > cutoff
 
 
 def force_screen_metadata(diagnostics):

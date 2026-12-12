@@ -7,6 +7,9 @@ import pytest
 
 from alframework.tools.molecules import MoleculesObject
 
+#: Forces in eV/Å with a different value on every atom and axis.
+FORCES = np.array([[0.1, -0.2, 0.3], [-0.4, 0.5, -0.6], [0.7, 0.8, -0.9]])
+
 
 @pytest.mark.parametrize("matches", [0, 1, 2])
 def test_vasp_labels_converge_only_on_one_ediff_message_and_use_the_molecule_s_kpoints(
@@ -27,7 +30,7 @@ def test_vasp_labels_converge_only_on_one_ediff_message_and_use_the_molecule_s_k
             assert properties == ["energy", "forces"]
             self.directory.mkdir(parents=True)
             (self.directory / "OUTCAR").write_text("aborting loop because EDIFF is reached\n" * matches)
-            self.results = {"energy": -1.0, "forces": np.zeros((len(atoms), 3))}
+            self.results = {"energy": -7.25, "forces": FORCES[:len(atoms)].copy()}
 
     monkeypatch.setattr(ase.calculators.vasp, "Vasp", ControlledVasp)
     h2_atoms.set_cell([6, 6, 6])
@@ -40,6 +43,8 @@ def test_vasp_labels_converge_only_on_one_ediff_message_and_use_the_molecule_s_k
     assert calls == [("controlled-vasp", {"encut": 400, "kpts": [2, 2, 2]})]
     assert config["input"]["kpts"] == [1, 1, 1], "the configuration is not changed"
     if matches == 1:
+        assert result.get_results()["energy"] == -7.25  # ASE's VASP reader gives eV and eV/Å, stored as they are.
+        np.testing.assert_array_equal(result.get_results()["forces"], FORCES[:2])
         # The source is the configuration, the same for every label, not the molecule's own k-points.
         assert result.get_metadata()["label_source"] == {
             "labeler": "VASP_ase_calculator_task", "calculator": "ase.calculators.vasp.Vasp",

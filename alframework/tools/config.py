@@ -59,22 +59,21 @@ def load_config_file(path, master_directory=None, *, working_directory=None):
     return config
 
 
-def _resolve_dotted_name(name):
-    components = name.split('.')
-    return getattr(import_module('.'.join(components[:-1])), components[-1])
-
-
 def load_module_from_string(module_field):
-    """Resolve a Python attribute from its fully qualified name.
+    """Resolve a Python attribute from its fully qualified name. Every configured task, loader, adapter and engine
+    is imported here, so that ``alframework._moved_modules`` redirects old paths for all of them.
 
     Args:
-        module_field (str): Dotted path to the attribute.
+        module_field (str): Dotted path to the attribute, such as ``alframework.samplers.engines.ase.ASEEngine``.
 
     Returns:
         object: The resolved attribute, typically a workflow task or loader.
 
     """
-    return _resolve_dotted_name(module_field)
+    if not isinstance(module_field, str) or '.' not in module_field.strip('.'):
+        raise ValueError(f'{module_field!r} is not a dotted Python name such as package.module.attribute.')
+    module, name = module_field.rsplit('.', 1)
+    return getattr(import_module(module), name)
 
 
 def load_module_from_config(config, module_field):
@@ -88,7 +87,7 @@ def load_module_from_config(config, module_field):
         object: The resolved attribute, typically a workflow task or loader.
 
     """
-    return _resolve_dotted_name(config[module_field])
+    return load_module_from_string(config[module_field])
 
 
 # The task configurations a master configuration names, by the key that holds each one's path.
@@ -175,13 +174,70 @@ def build_input_dict(function, dictionary_list, use_local_space=False, raise_on_
     return return_dictionary
 
 
+def _rule(noun, minimum, maximum, positive=False, unit=None):
+    """Describe the accepted values for an error message, such as ``a positive integer``."""
+    article = 'a finite' if noun == 'number' else 'a'
+    if positive or (noun == 'integer' and minimum == 1 and maximum is None):
+        text, minimum = f'{article} positive {noun}', (minimum if positive else None)
+    elif minimum == 0 and maximum is None:
+        text, minimum = f'{article} nonnegative {noun}', None
+    else:
+        text = 'an integer' if noun == 'integer' else 'a finite number'
+    if minimum is not None and maximum is not None:
+        text += f' from {minimum} to {maximum}'
+    elif minimum is not None:
+        text += f' of at least {minimum}'
+    elif maximum is not None:
+        text += f' of at most {maximum}'
+    return f'{text} {unit}' if unit else text
+
+
+def integer(value, name, minimum=None, maximum=None):
+    """Return a configured whole number as an ``int``.
+
+    Python and NumPy integers are accepted; booleans, floats (``2.0`` included) and strings are not. ``minimum``
+    and ``maximum`` are inclusive. ``name`` is the setting as users write it, such as ``fine_tune.ntk.rows``,
+    and the error names it together with the value received.
+    """
+    if (isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer))
+            or (minimum is not None and value < minimum) or (maximum is not None and value > maximum)):
+        raise ValueError(f'{name} must be {_rule("integer", minimum, maximum)}; received {value!r}.')
+    return int(value)
+
+
+def finite_float(value, name, minimum=None, maximum=None, *, positive=False, unit=None):
+    """Return a configured real number as a finite ``float``.
+
+    Python and NumPy integers and floats are accepted; booleans, strings, NaN and infinity are not.
+    ``minimum`` and ``maximum`` are inclusive; ``positive=True`` requires a value above zero. ``unit``, such as
+    ``'in eV/A'``, completes the error message.
+    """
+    number = (float(value) if isinstance(value, (int, float, np.integer, np.floating))
+              and not isinstance(value, (bool, np.bool_)) else float('nan'))
+    if (not np.isfinite(number) or (positive and number <= 0)
+            or (minimum is not None and number < minimum) or (maximum is not None and number > maximum)):
+        raise ValueError(f'{name} must be {_rule("number", minimum, maximum, positive, unit)}; '
+                         f'received {value!r}.')
+    return number
+
+
+def value_range(value, name, check, **bounds):
+    """A setting given as one value or a ``[low, high]`` pair, returned as ``(low, high)``.
+
+    ``check`` is :func:`integer` or :func:`finite_float`, applied to each end with ``bounds``.
+    """
+    pair = value if isinstance(value, (list, tuple)) else (value, value)
+    if len(pair) != 2:
+        raise ValueError(f'{name} must be one value or a [low, high] pair; received {value!r}.')
+    low, high = (check(item, name, **bounds) for item in pair)
+    if low > high:
+        raise ValueError(f'{name} must list its low value first; received {value!r}.')
+    return low, high
+
+
 def coordinator_poll_interval(master_config):
     """Maximum seconds between coordinator checks; partial-batch deadlines may shorten it."""
-    interval = master_config.get('poll_interval', 60)
-    if (isinstance(interval, bool) or not isinstance(interval, (int, float))
-            or not np.isfinite(interval) or interval <= 0):
-        raise ValueError(f'poll_interval must be a positive finite number of seconds; received {interval!r}.')
-    return float(interval)
+    return finite_float(master_config.get('poll_interval', 60), 'poll_interval', positive=True, unit='of seconds')
 
 
 def stored_label_budget(master_config):
@@ -189,6 +245,4 @@ def stored_label_budget(master_config):
     budget = master_config.get('maximum_stored_labels')
     if budget is None:
         return None
-    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 1:
-        raise ValueError(f'maximum_stored_labels must be a positive integer; received {budget!r}.')
-    return budget
+    return integer(budget, 'maximum_stored_labels', minimum=1)

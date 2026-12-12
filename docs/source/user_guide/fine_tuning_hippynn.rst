@@ -35,8 +35,8 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
      - ``foundation`` keeps the energy head's atomic energies, for labels at the pretrained model's
        level of theory. ``average`` shifts them, before fine-tuning, by a least-squares fit of the
        training labels' offset from the pretrained model's energies, for labels at another level of
-       theory; the rest of the energy head keeps its pretrained weights. A model without atomic energies
-       (``first_is_interacting``) takes ``foundation`` only. See
+       theory; the rest of the energy head keeps its pretrained weights. A model without atomic energies,
+       such as an excited-state head trained with ``first_is_interacting``, takes ``foundation`` only. See
        `Another Level Of Theory`_.
    * - ``learning_rate``
      - Adam's learning rate. The default, 1e-4, is low, to adapt rather than retrain.
@@ -76,7 +76,8 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
      - Dataset names in the shards. Defaults: ``energy``, ``forces``, ``species``, ``coordinates``, and
        none.
    * - ``structure_file``, ``checkpoint_file``
-     - The source files. Defaults: ``experiment_structure.pt`` and ``best_checkpoint.pt``.
+     - The source files' names inside the model directory, or inside each ``model-*`` member. Defaults:
+       ``experiment_structure.pt`` and ``best_checkpoint.pt``.
    * - ``ntk``
      - Optional post-training basis fit for one-member acquisition. Its settings are ``rows``,
        ``energy_scale`` (eV), ``force_scale`` (eV/Å), ``sketch_dim``, ``seed``, and ``ridge_factor``. Use

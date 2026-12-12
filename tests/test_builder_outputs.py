@@ -15,7 +15,7 @@ from alframework.builders.external_geometry_builder import external_geometry_bui
 from alframework.builders.surface_builder import surface_builder_task
 from alframework.tools.builder_outputs import builder_outputs
 from alframework.tools.molecules import MoleculesObject
-from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
+from tests.helpers.driver import MODEL_PATTERN, coordinator_builders, run_alf_driver
 
 
 def test_one_structure_or_a_list_comes_back_as_the_same_objects():
@@ -23,28 +23,6 @@ def test_one_structure_or_a_list_comes_back_as_the_same_objects():
     assert builder_outputs(molecule, "builder") == [molecule]
     assert builder_outputs([molecule], "builder")[0] is molecule
     assert builder_outputs([], "builder") == []
-
-
-def coordinator_builders(returned):
-    """Apps for a coordinator run whose builder returns ``returned(moleculeid)``; nothing after it may run."""
-
-    @python_app(executors=["alf_builder_executor"])
-    def builder(moleculeid):
-        return returned(moleculeid)
-
-    @python_app(executors=["alf_sampler_executor"])
-    def sampler(molecule_object):
-        raise AssertionError("must not reach sampling")
-
-    @python_app(executors=["alf_QM_executor"])
-    def qm(molecule_object):
-        raise AssertionError("must not reach labeling")
-
-    @python_app(executors=["alf_ML_executor"])
-    def ml(current_training_id):
-        return [True], current_training_id
-
-    return dict(builder=builder, sampler=sampler, qm=qm, ml=ml)
 
 
 UNSUPPORTED = {
@@ -55,6 +33,8 @@ UNSUPPORTED = {
 }
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize("phase", ["bootstrap", "active learning", "--test_builder"])
 @pytest.mark.parametrize("returned", UNSUPPORTED, ids=str)
 def test_an_unsupported_builder_return_stops_the_coordinator_naming_the_builder(tmp_path, monkeypatch,
@@ -81,6 +61,7 @@ def run_preview(tmp_path, monkeypatch, tasks, args=(), **settings):
     return json.loads((tmp_path / "preview/report.json").read_text()), stopped.value.code
 
 
+@pytest.mark.integration
 def test_test_builder_refuses_a_builder_that_returns_no_structures(tmp_path, monkeypatch):
     preview, code = run_preview(tmp_path, monkeypatch, coordinator_builders(lambda moleculeid: []), bootstrap_set=1)
     assert code == 1
@@ -89,6 +70,7 @@ def test_test_builder_refuses_a_builder_that_returns_no_structures(tmp_path, mon
     assert not (tmp_path / "preview/structures.extxyz").exists()
 
 
+@pytest.mark.integration
 def test_builder_preview_exports_geometry_without_starting_or_touching_the_campaign(tmp_path, monkeypatch):
     monkeypatch.setattr(parsl, "load", lambda *_: pytest.fail("The local builder preview must not load Parsl"))
     status = tmp_path / "status.json"
@@ -122,6 +104,7 @@ def test_builder_preview_exports_geometry_without_starting_or_touching_the_campa
         assert not (tmp_path / name).exists()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("settings", [
     {"maximum_builder_structures": 2},
     {"sizing": {"trajectories_per_sampler_task": 2}},
@@ -145,6 +128,7 @@ def test_builder_preview_uses_bootstrap_batch_width_and_reports_unreturned_ids(t
     assert not (tmp_path / "status.json").exists()
 
 
+@pytest.mark.integration
 def test_builder_preview_honors_the_finite_bootstrap_limit_for_a_sequential_source(tmp_path, monkeypatch):
     write(tmp_path / "source.extxyz", [Atoms("H", positions=[[i, 0, 0]]) for i in range(3)])
     tasks = coordinator_builders(None) | {"builder": external_geometry_builder_task}
@@ -156,6 +140,7 @@ def test_builder_preview_honors_the_finite_bootstrap_limit_for_a_sequential_sour
     assert [entry["metadata"]["geometry_index"] for entry in preview["structures"]] == [0, 1, 2]
 
 
+@pytest.mark.integration
 def test_builder_preview_saves_earlier_structures_after_a_geometry_error(tmp_path, monkeypatch, capsys):
     def build(moleculeid):
         atoms = Atoms("H")
@@ -173,6 +158,7 @@ def test_builder_preview_saves_earlier_structures_after_a_geometry_error(tmp_pat
     assert "Nonfinite coordinates" in capsys.readouterr().err
 
 
+@pytest.mark.integration
 def test_builder_preview_reports_a_surface_atom_cap_error(tmp_path, monkeypatch, capsys):
     write(tmp_path / "copper.extxyz", bulk("Cu", "fcc", cubic=True))
     tasks = coordinator_builders(None) | {"builder": surface_builder_task}
@@ -185,6 +171,8 @@ def test_builder_preview_reports_a_surface_atom_cap_error(tmp_path, monkeypatch,
     assert "max_atoms=1" in capsys.readouterr().err
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_combined_builder_and_qm_check_still_runs_on_the_debug_path(tmp_path, monkeypatch):
     def build(moleculeid):
         return MoleculesObject(Atoms("H"), moleculeid)
@@ -218,11 +206,13 @@ def test_a_builder_gets_one_id_unless_it_takes_a_list():
     assert builder_width(one, {"maximum_builder_structures": 8}) == 1
     assert builder_width(many, {"maximum_builder_structures": 8}) == 8
     assert builder_width(many, {}) == 1
-    for bad in (0, True, 2.0, "4"):
+    for bad in (0, True):  # The full set of bad values is tested on integer() itself.
         with pytest.raises(ValueError, match="maximum_builder_structures must be a positive integer"):
             builder_width(one, {"maximum_builder_structures": bad})
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_single_id_builder_gets_every_id_once_whatever_maximum_builder_structures_says(tmp_path, monkeypatch):
     """The bootstrap reserves one ID per task for a builder that takes one, so none is skipped or overcounted."""
     import numpy as np

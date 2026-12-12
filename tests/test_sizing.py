@@ -87,6 +87,8 @@ def test_a_reload_gets_the_derived_values_again():
         assert master['retraining'] == {'after': 8, 'counts': 'labels'} and qm['batching'] == {'partial_policy': 'timeout', 'batch_size': 4}
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_runs_sized_by_the_block_as_by_hand(tmp_path, monkeypatch, capsys):
     """The same run, sized by the block or with each setting written out, labels the same bootstrap."""
     import h5py

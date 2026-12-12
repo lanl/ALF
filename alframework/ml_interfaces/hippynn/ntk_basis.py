@@ -4,11 +4,11 @@ import argparse
 import fcntl
 import hashlib
 import json
-import math
 from pathlib import Path
 
 import numpy as np
 
+from alframework.tools.config import finite_float, integer
 from alframework.tools.files import cached_sha256, write_json_atomic
 
 MANIFEST_FILE = "ntk_training_split.json"
@@ -139,13 +139,10 @@ def prepare_hippynn_ground_state_ntk(model_directory, *, energy_scale, force_sca
     from alframework.ml_interfaces.hippynn.ntk import _matching_basis
     from alframework.ml_interfaces.ntk import NTKEstimator
 
-    energy_scale, ridge_factor = float(energy_scale), float(ridge_factor)
-    force_scale = None if force_scale is None else float(force_scale)
-    optional = () if force_scale is None else (force_scale,)
-    if any(not math.isfinite(value) or value <= 0 for value in (energy_scale, ridge_factor, *optional)):
-        raise ValueError("Energy and force scales and the ridge factor must be positive and finite.")
-    if type(sketch_dim) is not int or sketch_dim < 1:
-        raise ValueError("sketch_dim must be a positive integer.")
+    energy_scale = finite_float(energy_scale, "energy_scale", positive=True)
+    ridge_factor = finite_float(ridge_factor, "ridge_factor", positive=True)
+    force_scale = None if force_scale is None else finite_float(force_scale, "force_scale", positive=True)
+    sketch_dim = integer(sketch_dim, "sketch_dim", minimum=1)
     directory, manifest = _member_manifest(model_directory, member, forces=force_scale is not None)
     if manifest.get("checkpoint") != _checkpoint_fingerprint(directory):
         raise ValueError(f"{directory} does not match the checkpoint recorded in its NTK training manifest.")

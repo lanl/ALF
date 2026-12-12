@@ -100,7 +100,8 @@ How labels are judged
    keeping them stored. A structure with an element the teacher wasn't trained on is marked
    unconverged with a reason. So is a charged or open-shell structure, for a teacher that assumes
    neutral singlets, as MACE does. UMA's ``omol`` task receives charge and multiplicity from each
-   molecule's ``charge`` and ``mult`` metadata, which default to 0 and 1. A periodic structure is
+   molecule's ``charge`` and ``mult`` metadata, which default to 0 and 1; a molecule whose electrons can't
+   have that multiplicity, such as an odd-electron singlet, is marked unconverged. A periodic structure is
    marked unconverged for ``omol``, which was trained only on non-periodic structures, unless
    ``allow_periodic`` is ``true``. If one structure breaks a batch, ALF splits the batch and
    retries, so only that structure is lost.
@@ -144,7 +145,10 @@ Your own teacher
    ``evaluate(atoms_list)``, which gives energies in eV and forces in eV/Å, in input order. It also
    needs ``package``, ``supported_numbers`` (a set of atomic numbers, or ``None``), and
    ``supports_charge_spin``. ``TorchSimTeacher`` wraps any TorchSim model in batches, and
-   ``AseTeacher`` wraps any ASE calculator, one structure at a time.
+   ``AseTeacher`` wraps any ASE calculator, one structure at a time; it resets the calculator before
+   each structure, because ASE's result cache compares geometry but not the charge and spin in
+   ``atoms.info``. Every teacher gets copies of the structures without their constraints, so a
+   builder's ``FixAtoms`` doesn't zero any label's forces.
 
 Getting A Checkpoint
 --------------------

@@ -12,6 +12,8 @@ chooses which frames in each bin go into each split.
 
 import numpy as np
 
+from alframework.tools.config import integer
+
 SPLIT_METHODS = ("random", "gap_stratified")
 
 
@@ -112,9 +114,7 @@ def split_settings(options, n_states):
     method = options.get("method", "random")
     if method not in SPLIT_METHODS:
         raise ValueError(f"split.method must be one of {SPLIT_METHODS}, not {method!r}.")
-    bins = options.get("bins", 20)
-    if isinstance(bins, bool) or not isinstance(bins, int) or bins < 1:
-        raise ValueError("split.bins must be a positive integer.")
+    bins = integer(options.get("bins", 20), "split.bins", minimum=1)
     pairs = options.get("pairs")
     if pairs is None:
         pairs = [[s, s + 1] for s in range(n_states - 1)]

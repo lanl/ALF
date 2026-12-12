@@ -7,7 +7,7 @@ label directory. At startup, :func:`check` refuses a configuration whose labels 
 and, when shards exist from before the record, one that leaves such a setting at its default: those labels may have
 been made without it.
 
-Every run also records its label schema, the ``properties_list`` that maps results to stored datasets with their unit
+A labeler that subtracts an energy offset records it as :data:`OFFSET`. Every run also records its label schema, the ``properties_list`` that maps results to stored datasets with their unit
 multipliers, and its ``label_units``, and which labeler made its labels (:func:`labeler_name`), whatever its labeler.
 Shards record their schema and label sources themselves; a run whose record doesn't hold these yet is checked against
 its shards, so labels converted two ways, or from a teacher and from QM, can't be mixed.
@@ -39,6 +39,9 @@ PROPERTIES, UNITS = 'label_properties', 'label_units'
 LABELER, MIXED = 'labeler', 'mixed by choice'
 #: The teacher's labeler name: shards whose label sources name a teacher checkpoint were labeled by it.
 TEACHER = 'alframework.qm_interfaces.teacher_interface'
+#: Record key for the energy (eV) a labeler subtracts from every stored energy, such as the PySCF tasks'
+#: ``energy_offset_eV``. Labels whose sources record it are checked against it before it is recorded.
+OFFSET = 'energy_offset_eV'
 
 
 def labeler_name(task):
@@ -72,7 +75,7 @@ def _check_stored_shards(path, settings):
     from alframework.tools.label_hdf5 import PROPERTY_SCHEMA, discover_label_shards
     from alframework.tools.label_sources import read_label_sources
 
-    properties, labeler = settings.get(PROPERTIES), settings.get(LABELER)
+    properties, labeler, offset = settings.get(PROPERTIES), settings.get(LABELER), settings.get(OFFSET)
     for shard in discover_label_shards(path.parent):
         if properties is not None:
             with h5py.File(shard, 'r') as handle:
@@ -85,6 +88,13 @@ def _check_stored_shards(path, settings):
                                                          for source in read_label_sources(shard)):
             raise ValueError(f'{shard} holds labels from a teacher, but this run labels with {labeler}; a model '
                              'would train on mixed reference levels. Start a separate label directory.')
+        if offset is not None:
+            stored = sorted({float(source[OFFSET]) for source in read_label_sources(shard) if OFFSET in source})
+            if any(value != offset for value in stored):
+                raise ValueError(f'{shard} holds labels made with energy_offset_eV {", ".join(map(str, stored))}, but '
+                                 f'this configuration gives {offset!r}; their energies would sit at another '
+                                 'reference. Set energy_offset_eV to the stored value, or start a separate label '
+                                 'directory.')
 
 
 def check(master_config, settings, explicit=()):
@@ -93,7 +103,7 @@ def check(master_config, settings, explicit=()):
     if path is None or not settings:
         return
     recorded = _recorded(path)
-    unchecked = {key: settings[key] for key in (PROPERTIES, LABELER) if key in settings and key not in (recorded or {})}
+    unchecked = {key: settings[key] for key in (PROPERTIES, LABELER, OFFSET) if key in settings and key not in (recorded or {})}
     if unchecked and path.parent.is_dir():
         _check_stored_shards(path, unchecked)
     if recorded is not None:

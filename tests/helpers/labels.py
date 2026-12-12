@@ -4,9 +4,19 @@ import numpy as np
 from ase import Atoms
 
 from alframework.tools.molecules import MoleculesObject
+from tests.helpers.molecules import WATER
 
 # ASE's units, stored as they are.
 PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
+
+
+def labeled(name="water-0", atoms=None, energy=-1.0):
+    """A converged label of ``atoms`` (water by default), with a different force on every atom and axis."""
+    atoms = (WATER if atoms is None else atoms).copy()
+    molecule = MoleculesObject(atoms, name)
+    molecule.store_results({"energy": energy, "forces": np.arange(3 * len(atoms), dtype=float).reshape(-1, 3) / 10})
+    molecule.set_converged_flag(True)
+    return molecule
 
 
 def labeled_h2(name, pbc=False, converged=True):

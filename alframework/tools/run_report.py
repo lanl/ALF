@@ -720,8 +720,11 @@ def write_report(run_dir, out_dir=None, master_config_path=None, timeline_dir=No
     """Write the report's figures and ``run_report.json`` for the run in ``run_dir``. Returns the files written."""
     run_dir = os.path.abspath(run_dir)
     out_dir = out_dir or os.path.join(run_dir, "run_report")
-    master = (json.loads(open(master_config_path).read()) if master_config_path
-              else load_master_config(run_dir))
+    if master_config_path:
+        with open(master_config_path) as handle:
+            master = json.load(handle)
+    else:
+        master = load_master_config(run_dir)
     records = run_records(run_dir, master, timeline_dir)
     records["gpus_per_node"] = master.get("gpus_per_node")
     os.makedirs(out_dir, exist_ok=True)

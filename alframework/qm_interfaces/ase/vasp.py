@@ -1,4 +1,5 @@
 """Labeling with ASE's VASP calculator."""
+import json
 import re
 
 import numpy as np
@@ -52,19 +53,23 @@ def validate_vasp_config(QM_config, master_config=None):
 def vasp_label_settings(QM_config):
     """The settings that change what a VASP label means: whether molecules in a box get IDIPOL=4, whether slabs get
     the slab dipole correction, the per-structure k-point spacing policy (the setting and its value, not the
-    mesh it gives each structure), and the spin and charge tags in ``input``.
+    mesh it gives each structure), the spin and charge tags in ``input``, and its other tags but those that set
+    parallelization, start-up and output (``vasp_method``).
 
     The molecule correction counts as set explicitly when ``molecule_dipole_correction`` is given, or when the input
-    sets its own dipole tags: it's on by default, unlike ALF main. The slab correction, the spacing and the
-    electronic state always count as explicit, since their defaults (off, no spacing, VASP's own) are what main
+    sets its own dipole tags: it's on by default, unlike ALF main. The slab correction, the spacing, the electronic
+    state and the method always count as explicit, since their defaults (off, no spacing, VASP's own) are what main
     did."""
     setting, spacing = _kpoint_spacing(QM_config)
     settings = {'vasp_molecule_dipole_correction': _molecule_dipole_enabled(QM_config),
                 'vasp_slab_dipole_correction': _slab_dipole_enabled(QM_config),
                 'vasp_kpoint_spacing': None if setting is None else {setting: spacing},
                 'vasp_electronic_state': {key: QM_config['input'][key] for key in _STATE_TAGS
-                                          if QM_config['input'].get(key) is not None}}
-    explicit = {'vasp_slab_dipole_correction', 'vasp_kpoint_spacing', 'vasp_electronic_state'}
+                                          if QM_config['input'].get(key) is not None},
+                'vasp_method': json.loads(json.dumps(
+                    {key: value for key, value in QM_config['input'].items()
+                     if key.lower() not in _EXECUTION_TAGS + _STATE_TAGS}, sort_keys=True, default=str))}
+    explicit = {'vasp_slab_dipole_correction', 'vasp_kpoint_spacing', 'vasp_electronic_state', 'vasp_method'}
     if (QM_config.get('molecule_dipole_correction') is not None
             or any(QM_config['input'].get(key) is not None for key in _DIPOLE_TAGS)):
         explicit.add('vasp_molecule_dipole_correction')
@@ -72,6 +77,10 @@ def vasp_label_settings(QM_config):
 
 
 _DIPOLE_TAGS = ('ldipol', 'idipol', 'dipol')
+#: ``input`` tags that set parallelization, start-up and output, not what VASP computes; every other tag goes in
+#: ``vasp_method``.
+_EXECUTION_TAGS = ('ncore', 'npar', 'kpar', 'lplane', 'nsim', 'nblock', 'kblock', 'lscalapack', 'lscalu', 'istart',
+                   'lwave', 'lcharg', 'lvtot', 'lvhar', 'laechg', 'lelf', 'lorbit', 'nwrite')
 #: The ``input`` tags that set the electronic state every structure without its own charge or multiplicity gets.
 _STATE_TAGS = ('ispin', 'nupdown', 'nelect', 'charge', 'magmom')
 

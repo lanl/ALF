@@ -14,6 +14,15 @@ JOB_TYPES = ('SP', 'FORCE')
 SPIN_FROM_MULTIPLICITY = True
 
 
+#: Options that set how Q-Chem runs, not what it computes.
+EXECUTION_OPTIONS = ('np', 'nt')
+
+
+def method_options(options):
+    """``options`` without the parallel settings, which don't change a label."""
+    return {key: value for key, value in options.items() if key not in EXECUTION_OPTIONS}
+
+
 def validate_config(options, command, properties=None):
     """Check Q-Chem settings at coordinator startup, without running Q-Chem."""
     _integer(options.get('charge', 0), 'charge')

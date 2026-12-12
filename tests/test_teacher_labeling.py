@@ -23,6 +23,8 @@ from tests.helpers.molecules import WATER
 
 LOADER = "tests.helpers.teachers.load_{}_teacher"
 PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
+# A QM labeler's configuration, for runs that switch between a teacher and QM.
+EMT = {"ASE_calculator": "ase.calculators.emt.EMT"}
 
 
 @pytest.fixture(autouse=True)
@@ -523,7 +525,7 @@ def test_a_qm_labeler_is_refused_where_a_teacher_labeled(checkpoint, tmp_path):
 
     label_settings.record_task(run_master(tmp_path), ti.teacher_task, config(checkpoint))
     with pytest.raises(ValueError, match="records labeler = 'alframework.qm_interfaces.teacher_interface'"):
-        label_settings.check_task(run_master(tmp_path), ase_calculator_task, {})
+        label_settings.check_task(run_master(tmp_path), ase_calculator_task, EMT)
 
 
 def test_a_qm_labeler_is_refused_on_teacher_shards_from_before_the_record(checkpoint, tmp_path):
@@ -534,7 +536,7 @@ def test_a_qm_labeler_is_refused_on_teacher_shards_from_before_the_record(checkp
     shard(tmp_path / "h5" / "data-0000.h5", label(structures(1), config(checkpoint)))
     with pytest.raises(ValueError, match="holds labels from a teacher, but this run labels with "
                                          "alframework.qm_interfaces.ase"):
-        label_settings.check_task(run_master(tmp_path), ase_calculator_task, {})
+        label_settings.check_task(run_master(tmp_path), ase_calculator_task, EMT)
     label_settings.record_task(run_master(tmp_path), ti.teacher_task, config(checkpoint))
 
 
@@ -542,8 +544,8 @@ def test_a_teacher_allowed_to_mix_labels_joins_any_run_and_leaves_it_mixed(check
     from alframework.qm_interfaces.ase.generic import ase_calculator_task
     from alframework.tools import label_settings
 
-    label_settings.record_task(run_master(tmp_path), ase_calculator_task, {})
+    label_settings.record_task(run_master(tmp_path), ase_calculator_task, EMT)
     allowed = config(checkpoint)
     allowed["teacher"]["allow_mixed_labels"] = True
     label_settings.record_task(run_master(tmp_path), ti.teacher_task, allowed)
-    label_settings.check_task(run_master(tmp_path), ase_calculator_task, {})
+    label_settings.check_task(run_master(tmp_path), ase_calculator_task, EMT)

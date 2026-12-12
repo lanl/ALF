@@ -19,6 +19,23 @@ COORDINATE_BLOCK = re.compile(r'\bcoords\b', re.IGNORECASE)
 SPIN_FROM_MULTIPLICITY = True
 
 
+# orcablocks entries that set cores and memory, not what ORCA computes.
+PARALLEL_BLOCKS = (re.compile(r'%pal\b.*?\bend\b', re.IGNORECASE | re.DOTALL),
+                   re.compile(r'%maxcore\s+\S+', re.IGNORECASE))
+
+
+def method_options(options):
+    """``options`` without ``label`` and without the ``%pal`` and ``%maxcore`` entries of ``orcablocks``, which set
+    file names, cores and memory rather than what ORCA computes."""
+    options = {key: value for key, value in options.items() if key != 'label'}
+    blocks = options.get('orcablocks')
+    if isinstance(blocks, str):
+        for pattern in PARALLEL_BLOCKS:
+            blocks = pattern.sub('', blocks)
+        options['orcablocks'] = '\n'.join(line.strip() for line in blocks.splitlines() if line.strip())
+    return options
+
+
 def _orca_api():
     try:
         from ase.calculators.orca import ORCA, OrcaProfile

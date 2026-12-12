@@ -207,7 +207,17 @@ records its ground-state grid response and solvent settings. See :doc:`teacher_s
 teacher uses these sources.
 
 Every run records which labeler made its labels in ``alf_label_settings.json``, beside the shards.
-``pyscf_task`` adds its functional, basis, density fitting, auxiliary basis, grid level and
+``ase_calculator_task`` adds ``ase_method``: the ``ASE_calculator``, its options,
+``initial_magnetic_moments`` and ``kpoint_spacing_A_inv``. Options that set only how a code runs are
+left out: Q-Chem's ``np`` and ``nt``; ORCA's ``label`` and the ``%pal`` and ``%maxcore`` entries of
+``orcablocks``; Quantum ESPRESSO's ``outdir``, ``prefix``, ``pseudo_dir``, ``wfcdir``, ``verbosity``,
+``disk_io``, ``max_seconds``, ``iprint`` and ``title``; and every calculator's ``QM_run_command`` and
+``profile``. A calculator of your own records all its options. ``ase_workflow_task`` records the same
+for each stage, with its result mode and agreement tolerances. ``VASP_ase_calculator_task`` records its
+``input`` tags as ``vasp_method``, except those that set parallelization, start-up and output
+(``ncore``, ``npar``, ``kpar``, ``lplane``, ``nsim``, ``nblock``, ``kblock``, ``lscalapack``,
+``lscalu``, ``istart``, ``lwave``, ``lcharg``, ``lvtot``, ``lvhar``, ``laechg``, ``lelf``, ``lorbit``,
+``nwrite``) and the spin and charge tags it records separately. ``pyscf_task`` adds its functional, basis, density fitting, auxiliary basis, grid level and
 ``periodic`` settings; ``gpu4pyscf_excited_state_task`` its functional, basis, charge, multiplicity,
 density fitting, auxiliary basis, grid level, ground-state grid response and solvent; and the PySEQM
 tasks their method and ``pyseqm_parameters``, without the SCF convergence settings. The PySCF tasks

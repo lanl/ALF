@@ -266,6 +266,30 @@ def ase_label_source(labeler, calculator, options, moments=None):
     return source
 
 
+def method_record(config):
+    """The calculator and the settings that set what its labels mean, as JSON: the configured ``ASE_calculator``,
+    its options without those that only set how it runs (a backend's ``method_options``, such as Q-Chem's ``np``),
+    ``initial_magnetic_moments`` and ``kpoint_spacing_A_inv``. ``QM_run_command``, ``profile`` and ALF's own
+    settings name machines and files, so they're left out."""
+    import json
+
+    calculator_class, options, _, moments = _configuration(config)
+    backend = _backend(calculator_class)
+    method = backend.method_options(deepcopy(options)) if hasattr(backend, 'method_options') else options
+    record = {'calculator': config['ASE_calculator'].strip(), 'input': method}
+    if moments is not None:
+        record['initial_magnetic_moments'] = moments
+    if config.get(CELL_SPACING) is not None:
+        record[CELL_SPACING] = config[CELL_SPACING]
+    return json.loads(json.dumps(record, sort_keys=True, default=str))
+
+
+def ase_label_settings(QM_config):
+    """What sets an ``ase_calculator_task`` label's meaning, for :mod:`alframework.tools.label_settings`: its
+    :func:`method_record`, as ``ase_method``. It comes from the configuration itself, so it counts as explicit."""
+    return {'ase_method': method_record(QM_config)}, {'ase_method'}
+
+
 def validate_ase_config(QM_config, master_config=None):
     """Check generic ASE configuration at coordinator startup, without executing QM."""
     _configuration(QM_config, (master_config or {}).get('properties_list'))
@@ -446,7 +470,7 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
     return molecule_object
 
 
-@alf_task('QM', validate_config=validate_ase_config)
+@alf_task('QM', validate_config=validate_ase_config, label_settings=ase_label_settings)
 def ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, properties_list):
     """Label one molecule through upstream ASE and ALF's shared validation."""
     return label_one(molecule_object, QM_config, QM_scratch_dir, properties_list)

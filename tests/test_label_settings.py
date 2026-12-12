@@ -52,20 +52,21 @@ def test_a_task_without_label_settings_records_nothing(tmp_path):
     assert not (tmp_path / "h5").exists()
 
 
-VASP_DEFAULTS = {"vasp_slab_dipole_correction": False, "vasp_kpoint_spacing": None, "vasp_electronic_state": {}}
+VASP_DEFAULTS = {"vasp_slab_dipole_correction": False, "vasp_kpoint_spacing": None, "vasp_electronic_state": {},
+                 "vasp_method": {}}
 ALWAYS_EXPLICIT = set(VASP_DEFAULTS)
 
 
 @pytest.mark.parametrize("config, settings, explicit", [
     ({"input": {}}, ON, set()),
     ({"input": {}, "molecule_dipole_correction": False}, OFF, set(OFF)),
-    ({"input": {"idipol": 3}}, OFF, set(OFF)),
+    ({"input": {"idipol": 3}}, {**OFF, "vasp_method": {"idipol": 3}}, set(OFF)),
 ])
 def test_vasp_declares_its_dipole_setting(tmp_path, config, settings, explicit):
     from alframework.qm_interfaces.ase.vasp import VASP_ase_calculator_task, validate_vasp_config, vasp_label_settings
     from alframework.tools.capabilities import task_label_settings
 
-    expected = ({**settings, **VASP_DEFAULTS}, explicit | ALWAYS_EXPLICIT)
+    expected = ({**VASP_DEFAULTS, **settings}, explicit | ALWAYS_EXPLICIT)
     assert vasp_label_settings(config) == expected
     assert task_label_settings(VASP_ase_calculator_task, config) == expected
     (tmp_path / "h5").mkdir(exist_ok=True)
@@ -103,7 +104,8 @@ def test_a_record_from_before_the_new_vasp_settings_is_extended(tmp_path):
     validate_vasp_config(vasp_config(), master(tmp_path))
     label_settings.record(master(tmp_path), *vasp_label_settings(vasp_config()))
     assert recorded(tmp_path) == {**OFF, "vasp_slab_dipole_correction": True,
-                                  "vasp_kpoint_spacing": {"kpoint_spacing_A_inv": 0.2}, "vasp_electronic_state": {}}
+                                  "vasp_kpoint_spacing": {"kpoint_spacing_A_inv": 0.2}, "vasp_electronic_state": {},
+                                  "vasp_method": {}}
     with pytest.raises(ValueError, match="vasp_kpoint_spacing"):
         validate_vasp_config(vasp_config(spacing=0.5), master(tmp_path))
 
@@ -274,3 +276,60 @@ def test_a_run_recorded_without_its_offset_is_checked_against_its_shards_label_s
         label_settings.check_task(schema_master(tmp_path), pyscf_task, config)
     label_settings.record_task(schema_master(tmp_path), pyscf_task, {**config, "energy_offset_eV": -5.0})
     assert recorded(tmp_path)["energy_offset_eV"] == -5.0
+
+
+LJ = {"ASE_calculator": "ase.calculators.lj.LennardJones", "input": {"epsilon": 1.0, "sigma": 1.0}}
+
+
+@pytest.mark.parametrize("change", [{"input": {"epsilon": 2.0, "sigma": 1.0}},
+                                    {"ASE_calculator": "ase.calculators.emt.EMT", "input": {}}])
+def test_a_reloaded_ase_calculator_or_its_potential_is_refused(tmp_path, change):
+    """Two Lennard-Jones depths, or another calculator, are two potential energy surfaces."""
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+
+    label_settings.record_task(schema_master(tmp_path), ase_calculator_task, LJ)
+    label_settings.check_task(schema_master(tmp_path), ase_calculator_task, {**LJ, "remove_scratch_on_success": True})
+    with pytest.raises(ValueError, match="records ase_method"):
+        label_settings.check_task(schema_master(tmp_path), ase_calculator_task, {**LJ, **change})
+
+
+@pytest.mark.parametrize("config, execution, method", [
+    ({"ASE_calculator": "ase.calculators.qchem.QChem", "QM_run_command": "qchem",
+      "input": {"method": "b3lyp", "basis": "6-31g*", "np": 1}},
+     {"np": 8, "nt": 2}, {"basis": "def2-svp"}),
+    ({"ASE_calculator": "ase.calculators.orca.ORCA", "QM_run_command": "orca",
+      "input": {"orcasimpleinput": "B3LYP def2-SVP EnGrad", "orcablocks": "%pal nprocs 4 end"}},
+     {"orcablocks": "%pal nprocs 16 end\n%maxcore 3000", "label": "run"},
+     {"orcablocks": "%pal nprocs 4 end\n%scf convergence verytight end", "orcasimpleinput": "PBE0 def2-SVP EnGrad"}),
+])
+def test_an_ase_labelers_parallel_settings_may_change_but_its_method_may_not(tmp_path, config, execution, method):
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+
+    label_settings.record_task(schema_master(tmp_path), ase_calculator_task, config)
+    label_settings.check_task(schema_master(tmp_path), ase_calculator_task,
+                              {**config, "input": {**config["input"], **execution}, "QM_run_command": "/opt/qm/run"})
+    with pytest.raises(ValueError, match="records ase_method"):
+        label_settings.check_task(schema_master(tmp_path), ase_calculator_task,
+                                  {**config, "input": {**config["input"], **method}})
+
+
+def test_a_reloaded_ase_workflow_stage_is_refused(tmp_path):
+    from alframework.qm_interfaces.ase.workflow import ase_workflow_task
+
+    workflow = {"stages": [{"name": "single", **LJ}]}
+    label_settings.record_task(schema_master(tmp_path), ase_workflow_task, workflow)
+    label_settings.check_task(schema_master(tmp_path), ase_workflow_task, workflow)
+    with pytest.raises(ValueError, match="records ase_method"):
+        label_settings.check_task(schema_master(tmp_path), ase_workflow_task,
+                                  {"stages": [{"name": "single", **LJ, "input": {"epsilon": 2.0, "sigma": 1.0}}]})
+
+
+def test_a_vasp_restart_keeps_its_method_but_not_its_parallel_layout(tmp_path):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config, vasp_label_settings
+
+    config = {**vasp_config(), "input": {"xc": "pbe", "encut": 520, "ncore": 4}}
+    label_settings.record(master(tmp_path), *vasp_label_settings(config))
+    validate_vasp_config({**config, "input": {"xc": "pbe", "encut": 520, "ncore": 8, "kpar": 2}}, master(tmp_path))
+    for change in ({"xc": "r2scan"}, {"encut": 400}, {"setups": {"O": "_h"}}):
+        with pytest.raises(ValueError, match="records vasp_method"):
+            validate_vasp_config({**config, "input": {**config["input"], **change}}, master(tmp_path))

@@ -23,7 +23,7 @@ from alframework.tools.molecules import MoleculesObject
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.tasks import alf_task
 from .generic import (ERROR_KEYS, _calculator_options, _configuration, _remove_scratch, fresh_scratch_directory,
-                      label_one, molecule_directory, remove_scratch_directory)
+                      label_one, method_record, molecule_directory, remove_scratch_directory)
 from .kpoints import CELL_SPACING
 
 WORKFLOW_FIELDS = {'stages', 'result_mode', 'agreement', 'batching', 'remove_scratch_on_success'}
@@ -300,7 +300,21 @@ def label_workflow(molecule_object, QM_config, QM_scratch_dir, properties_list):
     return molecule_object
 
 
-@alf_task('QM', validate_config=validate_ase_workflow_config)
+def ase_workflow_label_settings(QM_config):
+    """What sets an ``ase_workflow_task`` label's meaning, as ``ase_method``: the result mode, its agreement
+    tolerances, and each stage's name, :func:`~alframework.qm_interfaces.ase.generic.method_record`, properties and
+    inputs. It comes from the configuration itself, so it counts as explicit."""
+    import json
+
+    stages, mode, tolerances = _settings(QM_config)
+    records = [{'name': spec.name, **method_record(spec.settings),
+                'properties': None if spec.properties is None else sorted(spec.properties),
+                'inputs_from_stages': spec.inputs} for spec in stages]
+    method = {'result_mode': mode, 'agreement': tolerances, 'stages': records}
+    return {'ase_method': json.loads(json.dumps(method, sort_keys=True, default=str))}, {'ase_method'}
+
+
+@alf_task('QM', validate_config=validate_ase_workflow_config, label_settings=ase_workflow_label_settings)
 def ase_workflow_task(molecule_object, QM_config, QM_scratch_dir, properties_list):
     """Label a fixed geometry through ordered upstream ASE calculations."""
     return label_workflow(molecule_object, QM_config, QM_scratch_dir, properties_list)

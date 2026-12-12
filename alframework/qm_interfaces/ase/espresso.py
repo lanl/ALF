@@ -20,6 +20,22 @@ PROPERTIES = {'energy', 'free_energy', 'forces', 'stress'}
 SECTIONS = {'control', 'system', 'electrons', 'ions', 'cell', 'fcp', 'rism'}
 
 
+#: ``control`` settings that name files and directories or set output, not what ``pw.x`` computes.
+EXECUTION_CONTROL = ('outdir', 'prefix', 'pseudo_dir', 'wfcdir', 'verbosity', 'disk_io', 'max_seconds', 'iprint',
+                     'title')
+
+
+def method_options(options):
+    """``options`` without the ``control`` settings in :data:`EXECUTION_CONTROL`, given nested or flat."""
+    input_data = deepcopy(options.get('input_data', {}))
+    for key in EXECUTION_CONTROL:
+        input_data.pop(key, None)
+        nested = input_data.get('control')
+        if isinstance(nested, dict):
+            nested.pop(key, None)
+    return {**options, 'input_data': input_data} if 'input_data' in options else options
+
+
 def _setting(input_data, section, key):
     """A ``pw.x`` setting, given either inside its namelist section or flat, as ASE accepts both."""
     nested = input_data.get(section)

@@ -137,6 +137,9 @@ class MaceFineTuner:
             if dataset not in names:
                 raise ValueError(f"MACE fine-tuning reads '{dataset}' from each shard, so properties_list must store "
                                  f"'{key}' there. Set fine_tune.{key}_dataset to match.")
+        from alframework.tools.label_hdf5 import require_ev_labels
+        require_ev_labels(master_config, self.settings['energy_dataset'], self.settings['forces_dataset'],
+                          'MACE fine-tuning')
         replay = self.settings['replay_file']
         if replay is not None and not Path(replay).is_file():
             raise ValueError(f'fine_tune.replay_file not found: {replay}')

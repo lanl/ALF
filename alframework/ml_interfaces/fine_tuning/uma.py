@@ -88,6 +88,9 @@ class UmaFineTuner:
             if dataset not in names:
                 raise ValueError(f"UMA fine-tuning reads '{dataset}' from each shard, so properties_list must store "
                                  f"'{key}' there. Set fine_tune.{key}_dataset to match.")
+        from alframework.tools.label_hdf5 import require_ev_labels
+        require_ev_labels(master_config, self.settings['energy_dataset'], self.settings['forces_dataset'],
+                          'UMA fine-tuning')
 
     def identity(self):
         from importlib.metadata import PackageNotFoundError, version

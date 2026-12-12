@@ -341,6 +341,20 @@ def test_mace_checks_where_the_run_stores_energies_and_forces(tmp_path):
         mace(tmp_path, replay_file="missing.xyz").validate({"properties_list": PROPERTIES})
 
 
+@pytest.mark.parametrize("units, accepted", [({"energy": "eV", "forces": "eV/Å"}, True),
+                                             ({"energy": "ev", "forces": "eV/Angstrom"}, True),
+                                             ({"energy": "Hartree"}, False), ({"forces": "Ha/bohr"}, False)])
+def test_mace_and_uma_refuse_labels_declared_in_units_other_than_ev(tmp_path, units, accepted):
+    """MACE and UMA foundation models are in eV and eV/Å, and their shards are read without conversion."""
+    master = {"properties_list": PROPERTIES, "label_units": units}
+    for adapter in (mace(tmp_path), uma(tmp_path)):
+        if accepted:
+            adapter.validate(master)
+        else:
+            with pytest.raises(ValueError, match="label_units"):
+                adapter.validate(master)
+
+
 def test_mace_training_data_matches_the_shards(tmp_path):
     box = Atoms("OH2OH2", positions=WATER.positions.tolist() + (WATER.positions + 2.5).tolist(),
                 cell=[6.0, 6.5, 7.0], pbc=True)

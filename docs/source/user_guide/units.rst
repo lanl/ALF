@@ -146,7 +146,10 @@ the stored HDF5 dataset names as keys, for example
 ``"label_units": {"energy": "eV", "forces": "eV/Å"}``.
 
 HIPPYNN training and fine-tuning reject conflicting declarations for a target
-and warn when a training round combines declared and unknown units. Existing
+and warn when a training round combines declared and unknown units. HIPPYNN
+ground-state training and MACE and UMA fine-tuning stop at startup when
+``label_units`` declares the energy or force dataset they read in anything but
+eV and eV/Å (``eV``; ``eV/Å``, ``eV/A``, ``eV/Ang`` or ``eV/Angstrom``, in any case). Existing
 shards can still be read in place. Check the engine's raw units and
 ``properties_list``, since the declaration does not change the conversion.
 
@@ -154,7 +157,8 @@ What ALF Does Not Check
 -----------------------
 
 * ``label_units`` is optional. Without it, shards record only the property
-  mapping, and nothing compares units between shards.
+  mapping, nothing compares units between shards, and nothing checks that a
+  trainer gets the units it works in.
 * A seed shard without declared units trains alongside declared ones with a
   warning, not an error. Seed shards must already be in the run's units.
 * Apart from teachers, which record eV and eV/Å with their label source,

@@ -162,6 +162,22 @@ def label_units_setting(properties, units=None):
     return {key: value.strip() for key, value in units.items()}
 
 
+#: ``label_units`` spellings of eV and eV/Å, compared in lowercase without spaces.
+EV, EV_PER_ANGSTROM = {'ev'}, {'ev/å', 'ev/a', 'ev/ang', 'ev/angstrom', 'ev/aa'}
+
+
+def require_ev_labels(master_config, energy_dataset, forces_dataset, trainer):
+    """Refuse ``label_units`` that declare ``energy_dataset`` or ``forces_dataset`` in units other than eV and eV/Å,
+    for a ``trainer`` whose models ALF reads in eV and eV/Å. Undeclared units aren't checked."""
+    units = (master_config or {}).get('label_units') or {}
+    for dataset, allowed, name in ((energy_dataset, EV, 'eV'), (forces_dataset, EV_PER_ANGSTROM, 'eV/Å')):
+        unit = units.get(dataset)
+        if unit is not None and str(unit).strip().lower().replace(' ', '') not in allowed:
+            raise ValueError(f'label_units[{dataset!r}] is {unit!r}, but {trainer} works in {name}; set the '
+                             f'properties_list multiplier so the stored labels are in {name}, and label_units to '
+                             'match.')
+
+
 def label_schema_attributes(properties, units=None):
     """Metadata for the conversion already applied to a shard's rows."""
     units = label_units_setting(properties, units)

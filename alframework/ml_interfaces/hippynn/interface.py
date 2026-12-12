@@ -1098,10 +1098,14 @@ def _single_node_training_devices(ML_config, gpus_per_node):
 
 
 def validate_ground_state_training_config(ML_config, master_config=None):
-    """Check the split fractions when ALF starts, rather than in every member after the data is read."""
+    """Check the split fractions, the declared label units and the external test set when ALF starts, rather than in
+    every member after the data is read."""
     from alframework.tools.splits import check_split_fractions
     test_size = 0 if ML_config.get('h5_test_dir') is not None else ML_config.get('test_size', .1)
     check_split_fractions(ML_config.get('valid_size', .1), test_size)
+    from alframework.tools.label_hdf5 import require_ev_labels
+    require_ev_labels(master_config, ML_config.get('energy_key', 'energy'), ML_config.get('force_key', 'forces'),
+                      "HIPPYNN training, whose models ALF's calculators and engines read in eV and eV/Å,")
     test_dir = ML_config.get('h5_test_dir') or (master_config or {}).get('h5_test_dir')
     h5_dir = (master_config or {}).get('h5_dir')
     if test_dir is not None and h5_dir is not None:

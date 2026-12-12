@@ -245,6 +245,15 @@ def test_ground_state_training_reads_any_energy_key(tmp_path):
     np.testing.assert_allclose(gradient.numpy(), forces.numpy(), atol=1e-5)
 
 
+def test_hippynn_ground_state_training_refuses_labels_declared_in_units_other_than_ev():
+    """ALF's HIPPYNN calculators and engines take the model's energies as eV and forces as eV/Å."""
+    master = {"properties_list": {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}}
+    ml.validate_ground_state_training_config({}, {**master, "label_units": {"energy": "eV", "forces": "eV/A"}})
+    ml.validate_ground_state_training_config({}, master)
+    with pytest.raises(ValueError, match="label_units\\['energy'\\] is 'kcal/mol'"):
+        ml.validate_ground_state_training_config({}, {**master, "label_units": {"energy": "kcal/mol"}})
+
+
 def test_trained_energy_key_refuses_a_model_it_cant_read():
 
     def model(*names):

@@ -258,7 +258,7 @@ load_uma_teacher.validate_settings = _require_task
 
 def _fail(molecule, reason):
     molecule.set_converged_flag(False)
-    molecule.update_metadata({"labeling_error": reason})
+    molecule.update_metadata({"qm_error": reason})
 
 
 def _unsupported(teacher, molecule, settings):
@@ -342,7 +342,7 @@ def label_with_teacher(molecule_objects, QM_config, properties_list=None, gpus_p
         master_directory (str): Resolves a relative checkpoint path.
 
     Returns:
-        (list): The same molecules, each labeled or marked unconverged with a ``labeling_error``.
+        (list): The same molecules, each labeled or marked unconverged with a ``qm_error``.
     """
     molecule_objects = list(molecule_objects)
     settings = teacher_settings(QM_config, master_directory)

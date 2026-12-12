@@ -320,7 +320,7 @@ def test_one_failed_label_keeps_the_others():
     labeled = labeling_module.label_sequentially(molecules, single_qm.func, {"QM_config": {}})
     assert [mol.get_moleculeid() for mol in labeled] == ["mol-boot-0000000000", FAILING_ID, "c"]
     assert [mol.check_convergence() for mol in labeled] == [True, False, True]
-    assert "mock SCF failure" in labeled[1].get_metadata()["labeling_error"]
+    assert "mock SCF failure" in labeled[1].get_metadata()["qm_error"]
     assert labeled[0].get_results()["energy"] == -1.0
 
 

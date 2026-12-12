@@ -292,7 +292,7 @@ def test_legacy_orca_double_run_reports_a_failed_run_instead_of_raising(tmp_path
     result = task(MoleculesObject(h2_atoms, "h2"), ORCA_CONFIG, str(tmp_path),
                   {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]})
     assert not result.check_convergence()
-    assert ("first", "second")[failed] in result.get_metadata()["labeling_error"]
+    assert ("first", "second")[failed] in result.get_metadata()["qm_error"]
 
 
 def test_legacy_orca_reads_the_correlation_energy(tmp_path):

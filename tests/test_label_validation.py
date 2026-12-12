@@ -51,7 +51,7 @@ def test_an_invalid_label_is_held_unconverged_and_its_sibling_is_stored(tmp_path
     corrupt(bad, properties, damage)
     screen_labels([good, bad], properties)
     assert good.check_convergence() and not bad.check_convergence()
-    assert bad.metadata["labeling_error"].startswith("Invalid label:")
+    assert bad.metadata["qm_error"].startswith("Invalid label:")
     held = HeldLabels(tmp_path / "held")
     held.hold([good, bad])
     assert held.successful() == 2 and held.converged() == 1
@@ -179,7 +179,7 @@ def test_a_bad_coupling_pair_index_is_screened_out_and_its_sibling_is_stored(tmp
     good, bad = coupled_h2("good"), coupled_h2("bad", pairs)
     screen_labels([good, bad], COUPLINGS)
     assert good.check_convergence() and not bad.check_convergence()
-    assert message in bad.get_metadata()["labeling_error"]
+    assert message in bad.get_metadata()["qm_error"]
     shard = tmp_path / "data-0000.h5"
     assert store_current_data(str(shard), [good, bad], COUPLINGS) == 1
     with h5py.File(shard) as handle:
@@ -192,7 +192,7 @@ def test_a_coupling_must_have_one_vector_per_atom_and_pair():
     molecule = coupled_h2("flat")
     molecule.qm_results["nacs"] = np.zeros((1, 2, 2))
     screen_labels([molecule], COUPLINGS)
-    assert "must have shape [pairs, 2, 3]" in molecule.get_metadata()["labeling_error"]
+    assert "must have shape [pairs, 2, 3]" in molecule.get_metadata()["qm_error"]
 
 
 def test_the_startup_checks_include_the_properties_list(tmp_path):
@@ -227,7 +227,7 @@ def test_an_energy_or_gap_must_be_a_scalar(key, value):
     molecule = labeled_h2("shaped")
     molecule.qm_results[key] = value
     screen_labels([molecule], dict(PROPERTIES, **{key: [key, "system", 1.0]}))
-    assert not molecule.check_convergence() and "must be a scalar" in molecule.metadata["labeling_error"]
+    assert not molecule.check_convergence() and "must be a scalar" in molecule.metadata["qm_error"]
 
 
 def test_a_nonfinite_result_nobody_stores_keeps_the_label(tmp_path):

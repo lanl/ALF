@@ -126,7 +126,7 @@ def test_teacher_isolates_a_structure_that_breaks_a_batch(checkpoint):
     bad = [m for m in molecules if len(m.get_atoms()) == 4]
     assert bad and all(not m.check_convergence() for m in bad)
     assert all(m.check_convergence() for m in molecules if len(m.get_atoms()) != 4)
-    error = bad[0].get_metadata()["labeling_error"]
+    error = bad[0].get_metadata()["qm_error"]
     assert "unsupported structure" in error and "batch error" in error
 
 
@@ -140,7 +140,7 @@ def test_teacher_that_returns_too_few_labels_leaves_no_structure_unlabeled(check
 def test_teacher_marks_non_finite_labels_unconverged(checkpoint):
     molecules = label(structures(2), config(checkpoint, energy=float("nan")))
     assert not any(m.check_convergence() for m in molecules)
-    assert "non-finite" in molecules[0].get_metadata()["labeling_error"]
+    assert "non-finite" in molecules[0].get_metadata()["qm_error"]
 
 
 def test_teacher_keeps_large_finite_forces(checkpoint):
@@ -167,7 +167,7 @@ def test_teacher_rejects_elements_it_has_no_parameters_for(checkpoint):
     molecules[1].get_atoms().set_atomic_numbers([8] * len(molecules[1].get_atoms()))
     label(molecules, config(checkpoint, elements=[1]))
     assert molecules[0].check_convergence() and not molecules[1].check_convergence()
-    assert "atomic numbers [8]" in molecules[1].get_metadata()["labeling_error"]
+    assert "atomic numbers [8]" in molecules[1].get_metadata()["qm_error"]
 
 
 @pytest.mark.parametrize("metadata", [{"charge": 1}, {"mult": 3}], ids=["charged", "open_shell"])
@@ -176,7 +176,7 @@ def test_teacher_without_charge_and_spin_rejects_other_states(checkpoint, metada
     molecule.update_metadata(metadata)
     label([molecule], config(checkpoint))
     assert not molecule.check_convergence()
-    assert "neutral singlets" in molecule.get_metadata()["labeling_error"]
+    assert "neutral singlets" in molecule.get_metadata()["qm_error"]
 
 
 def test_a_teacher_checkpoint_replaced_in_place_is_loaded_again_and_recorded(checkpoint):
@@ -209,14 +209,14 @@ def test_teacher_with_charge_and_spin_refuses_a_state_the_electrons_cannot_have(
     molecules = structures(2)  # H2 and H3: three electrons can't be a singlet.
     label(molecules, config(checkpoint, charge_spin=True))
     assert [m.check_convergence() for m in molecules] == [True, False]
-    assert "Multiplicity 1 is impossible with 3 electrons" in molecules[1].get_metadata()["labeling_error"]
+    assert "Multiplicity 1 is impossible with 3 electrons" in molecules[1].get_metadata()["qm_error"]
 
 
 def test_non_periodic_teacher_refuses_periodic_structures(checkpoint):
     molecules = structures(4, periodic={1, 2})
     label(molecules, config(checkpoint, periodic=False))
     assert [m.check_convergence() for m in molecules] == [True, False, False, True]
-    assert "allow_periodic" in molecules[1].get_metadata()["labeling_error"]
+    assert "allow_periodic" in molecules[1].get_metadata()["qm_error"]
     teacher = next(iter(ti._TEACHERS.values()))
     assert sorted(len(call) for call in teacher.calls) == [2]  # Only the open pair was evaluated.
 
@@ -568,7 +568,7 @@ def test_teacher_is_used_from_one_thread_at_a_time(checkpoint):
     qm_config = config(checkpoint, "stateful")
     with ThreadPoolExecutor(max_workers=4) as pool:
         batches = list(pool.map(lambda seed: label(structures(3, seed=seed), qm_config), range(12)))
-    errors = {m.get_metadata().get("labeling_error") for batch in batches for m in batch} - {None}
+    errors = {m.get_metadata().get("qm_error") for batch in batches for m in batch} - {None}
     assert not errors and all(m.check_convergence() for batch in batches for m in batch)
 
 

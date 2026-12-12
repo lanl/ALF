@@ -49,7 +49,7 @@ def test_a_label_that_would_mix_periodicity_in_its_formula_group_is_held_unconve
     conflicting = labeled_h2("second", second)
     held.hold([conflicting])
     assert not conflicting.check_convergence()
-    assert "cannot mix periodic and nonperiodic" in conflicting.metadata["labeling_error"]
+    assert "cannot mix periodic and nonperiodic" in conflicting.metadata["qm_error"]
     assert held.successful() == 2 and held.converged() == 1
     assert store_current_data(str(tmp_path / "next.h5"), held.iter_results(held.pieces()), PROPERTIES) == 1
 
@@ -86,7 +86,7 @@ def test_a_label_that_would_mix_topology_ids_in_its_group_is_held_unconverged(tm
     held.hold([first])
     held.hold([conflicting])
     assert not conflicting.check_convergence()
-    assert "cannot mix frames with and without them" in conflicting.metadata["labeling_error"]
+    assert "cannot mix frames with and without them" in conflicting.metadata["qm_error"]
     assert held.converged() == 1
     assert held.commit(str(tmp_path / "data-0000.h5"), PROPERTIES, {}) == 1
 
@@ -98,7 +98,7 @@ def test_a_label_with_another_pair_order_is_held_unconverged(tmp_path):
     first, conflicting = _excited_labels(2)
     conflicting.update_metadata({"nac_pairs": np.array([[1, 2]])})
     held.hold([first, conflicting])
-    assert "cannot mix pair orderings" in conflicting.metadata["labeling_error"]
+    assert "cannot mix pair orderings" in conflicting.metadata["qm_error"]
     assert held.converged() == 1
     assert held.commit(str(tmp_path / "data-0000.h5"), EXCITED, {}) == 1
 
@@ -125,7 +125,7 @@ def test_a_stored_shard_is_on_disk_before_what_it_holds_is_deleted(tmp_path, mon
 def test_a_partly_periodic_label_is_rejected_before_it_is_held():
     slab = labeled_h2("slab", [True, False, True])
     screen_labels([slab], PROPERTIES)
-    assert not slab.check_convergence() and "Partly periodic" in slab.metadata["labeling_error"]
+    assert not slab.check_convergence() and "Partly periodic" in slab.metadata["qm_error"]
 
 
 @pytest.mark.parametrize("flags", [(False, True), ([True, False, True],)])

@@ -77,7 +77,7 @@ def test_unconverged_molecule_keeps_the_others():
     labeled = pyseqm.label_pyseqm_batch(molecules(METHANOL, WATER), QM_CONFIG, runner=run)
     assert [mol.get_moleculeid() for mol in labeled] == ["mol-0", "mol-1"]
     assert [mol.check_convergence() for mol in labeled] == [True, False]
-    assert "did not converge" in labeled[1].get_metadata()["labeling_error"]
+    assert "did not converge" in labeled[1].get_metadata()["qm_error"]
     np.testing.assert_allclose(labeled[0].get_results()["forces"][:, 0], METHANOL.get_atomic_numbers())
 
 
@@ -87,7 +87,7 @@ def test_failed_batch_retries_one_at_a_time():
     labeled = pyseqm.label_pyseqm_batch(molecules(METHANOL, WATER), QM_CONFIG, runner=run)
     assert calls == [2, 1, 1]
     assert [mol.check_convergence() for mol in labeled] == [True, False]
-    assert "batch error" in labeled[1].get_metadata()["labeling_error"]
+    assert "batch error" in labeled[1].get_metadata()["qm_error"]
 
 
 def _recording_runner():
@@ -124,7 +124,7 @@ def test_pyseqm_fails_an_open_shell_structure_that_UHF_false_would_label_as_a_si
     labeled = pyseqm.label_pyseqm_batch([triplet, singlet], dict(QM_CONFIG, pyseqm_parameters={"UHF": False}),
                                         runner=recording)
     assert [molecule.check_convergence() for molecule in labeled] == [False, True]
-    assert "pyseqm_parameters sets UHF false" in labeled[0].get_metadata()["labeling_error"]
+    assert "pyseqm_parameters sets UHF false" in labeled[0].get_metadata()["qm_error"]
     assert seen == [(False, [1.0])]
 
 
@@ -136,7 +136,7 @@ def test_pyseqm_fails_a_charge_and_multiplicity_its_electrons_cannot_have(charge
     water.update_metadata({"charge": charge, "mult": mult})
     labeled = pyseqm.label_pyseqm_batch([water, methanol], QM_CONFIG, runner=recording)
     assert [molecule.check_convergence() for molecule in labeled] == [False, True]
-    assert "multiplicity" in labeled[0].get_metadata()["labeling_error"]
+    assert "multiplicity" in labeled[0].get_metadata()["qm_error"]
 
 
 def test_a_periodic_molecule_keeps_its_ground_state_batch_mates():
@@ -146,7 +146,7 @@ def test_a_periodic_molecule_keeps_its_ground_state_batch_mates():
     periodic.set_pbc(True)
     labeled = pyseqm.label_pyseqm_batch(molecules(METHANOL, periodic), QM_CONFIG, runner=run)
     assert [mol.check_convergence() for mol in labeled] == [True, False]
-    assert "periodic" in labeled[1].get_metadata()["labeling_error"]
+    assert "periodic" in labeled[1].get_metadata()["qm_error"]
 
 
 def test_a_missing_convergence_flag_is_an_error_not_non_convergence():

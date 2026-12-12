@@ -306,8 +306,8 @@ def orca_double_calculator_task(molecule_object, QM_config, QM_scratch_dir, prop
     if failed:
         # A failed run has no energy or forces to compare.
         molecule_object.set_converged_flag(False)
-        molecule_object.update_metadata({'labeling_error': f'The {" and ".join(failed)} ORCA run did not terminate '
-                                                          'normally.'})
+        molecule_object.update_metadata({'qm_error': f'The {" and ".join(failed)} ORCA run did not terminate '
+                                                    'normally.'})
         molecule_object.store_results({'converged': False})
         return molecule_object
 

@@ -5,6 +5,7 @@ calculator or scripted teacher otherwise. Real MACE and UMA aren't installed in 
 separately.
 """
 
+import hashlib
 import json
 
 import h5py
@@ -15,15 +16,14 @@ from parsl import python_app
 
 from alframework.qm_interfaces import teacher_interface as ti
 from alframework.tools import data_shards, label_sources
-from alframework.tools.files import file_sha256
 from alframework.tools.labeling_coordinator import LabelingCoordinator
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers import teachers
 from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
+from tests.helpers.labels import PROPERTIES
 from tests.helpers.molecules import WATER
 
 LOADER = "tests.helpers.teachers.load_{}_teacher"
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 # A QM labeler's configuration, for runs that switch between a teacher and QM.
 EMT = {"ASE_calculator": "ase.calculators.emt.EMT"}
 
@@ -71,6 +71,7 @@ def results(molecules):
 # Batches.
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("width", [1, 2, 4, 8])
 def test_teacher_batches_match_one_at_a_time(checkpoint, width):
     pytest.importorskip("torch_sim")
@@ -79,7 +80,7 @@ def test_teacher_batches_match_one_at_a_time(checkpoint, width):
     batched = structures(8, periodic={2, 5})
     for start in range(0, len(batched), width):
         label(batched[start:start + width], qm_config)
-    for (e1, f1), (e2, f2) in zip(results(single), results(batched)):
+    for (e1, f1), (e2, f2) in zip(results(single), results(batched), strict=True):
         assert e2 == pytest.approx(e1, abs=1e-12)
         np.testing.assert_allclose(f2, f1, atol=1e-12)
     assert all(m.check_convergence() for m in batched)
@@ -93,10 +94,11 @@ def test_teacher_returns_labels_on_the_right_molecules_in_input_order(checkpoint
     shuffled = [molecules[index] for index in order]
     returned = label(shuffled, qm_config)
     assert [m.get_moleculeid() for m in returned] == [m.get_moleculeid() for m in shuffled]
-    alone = {m.get_moleculeid(): label([m], qm_config)[0].get_results()["energy"] for m in structures(6, periodic={0, 3})}
+    alone = {m.get_moleculeid(): label([m], qm_config)[0].get_results() for m in structures(6, periodic={0, 3})}
     for molecule in returned:
-        assert molecule.get_results()["energy"] == pytest.approx(alone[molecule.get_moleculeid()], abs=1e-12)
-        assert molecule.get_results()["forces"].shape == (len(molecule.get_atoms()), 3)
+        assert molecule.get_results()["energy"] == pytest.approx(alone[molecule.get_moleculeid()]["energy"], abs=1e-12)
+        np.testing.assert_allclose(molecule.get_results()["forces"], alone[molecule.get_moleculeid()]["forces"],
+                                   atol=1e-12)
 
 
 def test_teacher_evaluates_periodic_and_open_structures_separately(checkpoint):
@@ -134,7 +136,11 @@ def test_teacher_that_returns_too_few_labels_leaves_no_structure_unlabeled(check
     """Results paired with structures would leave the extra one with no label and no reason."""
     molecules = label(structures(4), config(checkpoint, drop_last=True))
     # The batch is split until each structure is labeled alone, which the stand-in answers in full.
-    assert all(m.check_convergence() for m in molecules)
+    assert len(molecules) == 4 and all(m.check_convergence() for m in molecules)
+    for molecule in molecules:  # Each its own label, not a neighbor's of the same size.
+        energy, forces = teachers.scripted_label(molecule.get_atoms())
+        assert molecule.get_results()["energy"] == pytest.approx(energy)
+        np.testing.assert_allclose(molecule.get_results()["forces"], forces)
 
 
 def test_teacher_marks_non_finite_labels_unconverged(checkpoint):
@@ -182,17 +188,19 @@ def test_teacher_without_charge_and_spin_rejects_other_states(checkpoint, metada
 def test_a_teacher_checkpoint_replaced_in_place_is_loaded_again_and_recorded(checkpoint):
     """A worker that already holds a teacher reloads it when its checkpoint changes, and records the new hash."""
     import os
-    import time
     first = structures(1)
     label(first, config(checkpoint))
     before = checkpoint.stat()
-    time.sleep(0.05)  # Past the file system's timestamp tick, as any real rewrite would be.
-    checkpoint.write_bytes(b"weightz")  # The same size, and the old modified time restored.
+    # The same size in place, until the file system records a new change time, then the old modified time restored.
+    while checkpoint.stat().st_ctime_ns == before.st_ctime_ns:
+        checkpoint.write_bytes(b"weightz")
     os.utime(checkpoint, ns=(before.st_atime_ns, before.st_mtime_ns))
     second = structures(1)
     label(second, config(checkpoint))
     recorded = [m[0].get_metadata()[label_sources.LABEL_SOURCE]["checkpoint_sha256"] for m in (first, second)]
-    assert recorded[0] != recorded[1] and recorded[1] == file_sha256(checkpoint)
+    assert recorded == [hashlib.sha256(b"weights").hexdigest(), hashlib.sha256(b"weightz").hexdigest()]
+    [teacher] = ti._TEACHERS.values()
+    assert teacher.weights == b"weightz", "the recorded hash names the checkpoint the worker loaded"
 
 
 def test_teacher_with_charge_and_spin_receives_them(checkpoint):
@@ -323,7 +331,7 @@ def test_teacher_labels_record_the_teacher(checkpoint):
     molecule = label(structures(1), config(checkpoint))[0]
     source = molecule.get_metadata()["label_source"]
     assert source["teacher"] == "scripted-teacher"
-    assert source["checkpoint_sha256"] == file_sha256(checkpoint)
+    assert source["checkpoint_sha256"] == hashlib.sha256(b"weights").hexdigest()
     assert source["units"] == {"energy": "eV", "forces": "eV/Å"}
     assert source["loader"] == LOADER.format("scripted")
     assert source["allow_periodic"] is False
@@ -334,7 +342,7 @@ def test_store_writes_the_teacher_onto_the_shard_as_its_label_source(checkpoint,
     path = tmp_path / "data-0000.h5"
     data_shards.store_current_data(str(path), molecules, PROPERTIES)
     (source,) = label_sources.read_label_sources(path)
-    assert source["checkpoint_sha256"] == file_sha256(checkpoint)
+    assert source["checkpoint_sha256"] == hashlib.sha256(b"weights").hexdigest()
     with h5py.File(path) as handle:
         assert sum(len(group["energy"]) for group in handle.values()) == sum(m.check_convergence() for m in molecules)
 
@@ -518,6 +526,8 @@ def test_labeling_coordinator_ignores_labelers_without_a_check():
 # The real coordinator.
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "task,batching",
     [(ti.teacher_batch_task, {"mode": "native", "batch_size": 3, "max_wait_seconds": 0.05}),

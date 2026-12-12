@@ -433,6 +433,7 @@ def _random_structures():
     return dict(cubic=cubic, skewed=skewed, tiny=tiny, gas=gas, slab=slab, molecule=molecule, coincident=coincident)
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("name", list(_random_structures()))
 def test_minimum_distance_matches_the_all_pairs_minimum_image(name):
     atoms = _random_structures()[name]
@@ -570,6 +571,7 @@ def test_serial_sampler_refuses_a_density_schedule_for_a_cluster():
         mlmd_sampling(MoleculesObject(atoms, "cluster"), MLMD_calculator(models, well_params=None), **config)
 
 
+@pytest.mark.science
 def test_dynamics_biases_agree_on_numpy_and_torch():
     torch = pytest.importorskip("torch")
     from alframework.samplers.engines.biases import udd_coefficients, well_atom_energies_forces
@@ -579,7 +581,7 @@ def test_dynamics_biases_agree_on_numpy_and_torch():
     for eps in (1e-12, 10.0):  # A spread below eps turns the force bias off.
         numpy_result = udd_coefficients(energies, 0.5, eps)
         torch_result = udd_coefficients(torch.as_tensor(energies), 0.5, eps)
-        for expected, actual in zip(numpy_result, torch_result):
+        for expected, actual in zip(numpy_result, torch_result, strict=True):
             np.testing.assert_allclose(actual.numpy(), expected)
     np.testing.assert_allclose(numpy_result[1], 0.5 * energies.std(0))
     assert not numpy_result[0].any()
@@ -589,7 +591,7 @@ def test_dynamics_biases_agree_on_numpy_and_torch():
         params["mass_weighted"] = mass_weighted
         numpy_result = well_atom_energies_forces(positions, masses, params)
         torch_result = well_atom_energies_forces(torch.as_tensor(positions), torch.as_tensor(masses), params)
-        for expected, actual in zip(numpy_result, torch_result):
+        for expected, actual in zip(numpy_result, torch_result, strict=True):
             np.testing.assert_allclose(actual.numpy(), expected)
 
 

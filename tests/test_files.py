@@ -56,35 +56,37 @@ def test_a_replaced_file_is_whole_or_untouched(tmp_path):
 @pytest.mark.parametrize('replace', ['unchanged', 'rewrite', 'atomic', 'same_size_same_mtime', 'atomic_same_mtime'])
 def test_cached_sha256_follows_every_way_a_file_can_change(tmp_path, monkeypatch, replace):
     """A cached hash is reused only for the same version of the file, however the file was replaced."""
+    import hashlib
     import os
-    import time
     from alframework.tools import files
     monkeypatch.setattr(files, '_HASHES', {})
     path = tmp_path / 'model.pt'
     path.write_bytes(b'weights-A')
-    first = files.cached_sha256(path)
+    assert files.cached_sha256(path) == hashlib.sha256(b'weights-A').hexdigest()
     before = path.stat()
     reads, read = [], files.file_sha256
     monkeypatch.setattr(files, 'file_sha256', lambda name: reads.append(name) or read(name))
+    content = b'weights-A'
     if replace == 'rewrite':
-        path.write_bytes(b'weights-B, longer')
+        content = b'weights-B, longer'
+        path.write_bytes(content)
     elif replace == 'atomic':
-        (tmp_path / 'new.pt').write_bytes(b'weights-B')
+        content = b'weights-B'
+        (tmp_path / 'new.pt').write_bytes(content)
         os.replace(tmp_path / 'new.pt', path)
     elif replace == 'same_size_same_mtime':
-        time.sleep(0.05)  # Past the file system's timestamp tick, as any real rewrite would be.
-        path.write_bytes(b'weights-B')  # In place, then the old modified time is restored.
+        content = b'weights-B'
+        # In place, until the file system records a new change time, then with the old modified time restored.
+        while path.stat().st_ctime_ns == before.st_ctime_ns:
+            path.write_bytes(content)
         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
     elif replace == 'atomic_same_mtime':
-        (tmp_path / 'new.pt').write_bytes(b'weights-B')
+        content = b'weights-B'
+        (tmp_path / 'new.pt').write_bytes(content)
         os.utime(tmp_path / 'new.pt', ns=(before.st_atime_ns, before.st_mtime_ns))
         os.replace(tmp_path / 'new.pt', path)
-    second = files.cached_sha256(path)
-    assert second == read(path)
-    if replace == 'unchanged':
-        assert second == first and reads == []
-    else:
-        assert second != first and len(reads) == 1
+    assert files.cached_sha256(path) == hashlib.sha256(content).hexdigest()
+    assert len(reads) == (0 if replace == 'unchanged' else 1)
 
 
 def test_resolve_path_takes_a_relative_path_from_the_master_directory_and_expands_home(tmp_path, monkeypatch):

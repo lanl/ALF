@@ -1,6 +1,7 @@
 """Invalid QM labels are marked unconverged before they're counted, and can't be stored."""
 
 import json
+import re
 from pathlib import Path
 
 import h5py
@@ -40,8 +41,13 @@ def corrupt(molecule, properties, damage):
         properties["energy"] = ["energy", "system", 1e308]
 
 
-DAMAGE = ["nan energy", "inf energy", "nan force", "inf force", "positions", "cell", "missing forces",
-          "forces for one atom", "two force components", "energy array", "unit"]
+#: Each kind of damage, with the reason a label is refused for it.
+DAMAGE = {"nan energy": "'energy' is nonfinite", "inf energy": "'energy' is nonfinite",
+          "nan force": "'forces' is nonfinite", "inf force": "'forces' is nonfinite",
+          "positions": "Nonfinite coordinates", "cell": "Nonfinite coordinates or cell",
+          "missing forces": "Missing required label property 'forces'",
+          "forces for one atom": r"must have shape \(atoms, 3\)", "two force components": r"must have shape \(atoms, 3\)",
+          "energy array": r"must be a scalar; received shape \(2,\)", "unit": "'energy' is nonfinite after unit conversion"}
 
 
 @pytest.mark.parametrize("damage", DAMAGE)
@@ -52,6 +58,7 @@ def test_an_invalid_label_is_held_unconverged_and_its_sibling_is_stored(tmp_path
     screen_labels([good, bad], properties)
     assert good.check_convergence() and not bad.check_convergence()
     assert bad.metadata["qm_error"].startswith("Invalid label:")
+    assert re.search(DAMAGE[damage], bad.metadata["qm_error"]), bad.metadata["qm_error"]
     held = HeldLabels(tmp_path / "held")
     held.hold([good, bad])
     assert held.successful() == 2 and held.converged() == 1
@@ -63,7 +70,7 @@ def test_storing_an_invalid_label_directly_fails_and_writes_nothing(tmp_path, da
     bad = labeled_h2("bad")
     properties = dict(PROPERTIES)
     corrupt(bad, properties, damage)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=DAMAGE[damage]):
         store_current_data(str(tmp_path / "invalid.h5"), [bad], properties)
     assert not (tmp_path / "invalid.h5").exists()
 
@@ -90,6 +97,8 @@ def test_the_builder_check_rejects_nonfinite_results(value):
     assert not system_checker(molecule, kill_on_fail=False, print_error=False)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_finite_bootstrap_replaces_an_invalid_label_and_trains_only_on_valid_data(tmp_path, monkeypatch):
     trained = []
 

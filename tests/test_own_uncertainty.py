@@ -325,6 +325,8 @@ def test_the_summary_reads_the_largest_own_uncertainty_back(tmp_path):
     assert np.isnan(values[0]) and values[1] == pytest.approx(0.4)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_refuses_one_member_when_the_run_reads_the_spread(tmp_path, monkeypatch):
     from tests.helpers.driver import run_alf_driver
     from tests.helpers.driver import LOOP, restart_tasks
@@ -334,6 +336,8 @@ def test_the_coordinator_refuses_one_member_when_the_run_reads_the_spread(tmp_pa
                        sampler_config={"Escut": 1.0, "Fscut": 1.0}, ml_config={"n_models": 1})
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_one_member_run_that_reads_its_own_uncertainty_trains_and_retrains(tmp_path, monkeypatch):
     from tests.helpers.driver import run_alf_driver
     from tests.helpers.driver import LOOP, restart_tasks
@@ -398,6 +402,7 @@ def test_local_novelty_batch_matches_single_structures(pbc):
     assert expected[1].max() > 0.05
 
 
+@pytest.mark.science
 @NOVELTY_CELLS
 def test_local_novelty_scores_are_invariant_to_moving_the_atoms(pbc):
     """A periodic image, translation or atom permutation cannot change the local descriptor."""

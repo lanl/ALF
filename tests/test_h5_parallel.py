@@ -23,6 +23,7 @@ def _write_shard(directory):
             group.create_dataset("_id", data=np.array([f"{name}-{i}" for i in range(frames)], dtype="S"))
 
 
+@pytest.mark.slow
 def test_each_group_reads_as_hippynns_loader_reads_it(tmp_path):
     pytest.importorskip("hippynn")
     from hippynn.databases._ani_reader import AniDataLoader
@@ -33,12 +34,13 @@ def test_each_group_reads_as_hippynns_loader_reads_it(tmp_path):
     loader.store.close()
     found = list(h5_parallel.read_shard(file, workers=2))
     assert [group["path"] for group in found] == [group["path"] for group in expected]
-    for got, want in zip(found, expected):
+    for got, want in zip(found, expected, strict=True):
         assert got.keys() == want.keys()
         for key in want:
             assert np.array_equal(np.asarray(got[key]), np.asarray(want[key])), key
 
 
+@pytest.mark.slow
 def test_a_database_read_in_parallel_matches_the_serial_read(tmp_path, monkeypatch):
     pytest.importorskip("hippynn")
     from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
@@ -93,6 +95,7 @@ def test_serial_shard_reuses_one_file_handle(tmp_path, monkeypatch, workers):
     assert all(set(group) == {"path", "species", "energy"} for group in groups)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("workers", [1, 2])
 def test_nested_groups_and_single_values_read_like_any_group(tmp_path, workers):
     import h5py
@@ -220,6 +223,7 @@ def test_hippynn_decodes_root_level_species_from_an_explicit_shard(tmp_path, spe
         np.testing.assert_array_equal(reader.arr_dict["Z"].numpy(), [[8, 1, 1], [8, 1, 1]])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("budget", [1, 2_000, None])
 def test_a_byte_budget_reads_real_groups_in_order_and_unchanged(tmp_path, budget):
     """Real reader processes under a budget smaller than any group (each runs alone), one that holds a few, and
@@ -236,7 +240,7 @@ def test_a_byte_budget_reads_real_groups_in_order_and_unchanged(tmp_path, budget
     serial = list(h5_parallel.read_shard(str(file), workers=1))
     parallel = list(h5_parallel.read_shard(str(file), workers=2, max_inflight_bytes=budget))
     assert [group["path"] for group in parallel] == [group["path"] for group in serial]
-    for expected, got in zip(serial, parallel):
+    for expected, got in zip(serial, parallel, strict=True):
         assert expected.keys() == got.keys()
         for key in expected:
             np.testing.assert_array_equal(got[key], expected[key])

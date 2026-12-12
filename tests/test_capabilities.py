@@ -64,6 +64,7 @@ def test_preflight_checks_the_executor_a_training_join_uses_for_its_members():
     assert bind_task(task, {'alf_ML_executor': object()}).join
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('role', ['builder', 'sampler'])
 def test_the_coordinator_checks_builder_and_sampler_configs_before_the_bootstrap(tmp_path, monkeypatch, role):
     from tests.helpers.driver import run_alf_driver

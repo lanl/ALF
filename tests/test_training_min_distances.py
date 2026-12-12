@@ -40,6 +40,7 @@ def hippynn_reference(arrays, cell="cell"):
                                batch_size=16, device="cpu")
 
 
+@pytest.mark.science
 def test_periodic_minimum_distances_match_hippynn_and_keep_the_same_structures():
     arrays = periodic_arrays()
     ours = training_minimum_distances(arrays, "Z", "R", "cell", "cpu", batch_size=16)

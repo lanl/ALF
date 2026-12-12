@@ -80,7 +80,8 @@ def train_cpu_ensemble(directory, members=2, *, periodic=False, interaction_laye
         output.mkdir()
         with active_directory(str(output)):
             setup_and_train(modules, database, SetupParams(controller=controller, device="cpu"))
-        assert any(not torch.equal(before, after) for before, after in zip(initial, modules.model.parameters()))
+        assert any(not torch.equal(before, after)
+                   for before, after in zip(initial, modules.model.parameters(), strict=True))
         reports.append(dict(member=output.name, epochs=controller.current_epoch))
     return reports
 

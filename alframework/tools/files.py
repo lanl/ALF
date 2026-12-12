@@ -4,6 +4,7 @@ a block in a directory with its output copied to a log.
 A reader sees either the old file or the new one: each write goes to a temporary name in the same
 directory, is flushed to disk, and is then renamed over the final name.
 """
+import atexit
 import contextlib
 import fcntl
 import hashlib
@@ -90,6 +91,7 @@ def hold_lock(path):
     handle.write(f'host {socket.gethostname()}, process {os.getpid()}, since {time.ctime()}\n')
     handle.flush()
     _LOCKS[path] = handle
+    atexit.register(handle.close)  # Exiting releases the lock either way; closing it first keeps exit quiet.
     return handle
 
 

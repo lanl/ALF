@@ -103,6 +103,7 @@ def test_orca_writes_input_reads_output(tmp_path):
     np.testing.assert_allclose(parsed["hirshfeld_spin"], [0.01, 0.02])
 
 
+@pytest.mark.science
 @pytest.mark.parametrize(
     "unit,energy_scale,force_scale",
     [
@@ -313,9 +314,7 @@ def _pyscf_state(atoms):
 def _coupled_cluster_state(atoms):
     pytest.importorskip('pyscf')
     from alframework.qm_interfaces.pyscf.coupled_cluster import CoupledClusterCalculator
-    # The state is checked before PySCF builds anything, so only refusals are tested here.
-    if atoms.info.get('mult') == 3:
-        pytest.skip('An accepted state would run coupled cluster.')
+    # The state is checked before PySCF builds anything, so this is used only for refused states.
     CoupledClusterCalculator(method='ccsd', basis='sto-3g', reference='unrestricted').calculate(atoms, ['energy'])
 
 
@@ -341,19 +340,24 @@ def _defect_builder_state(atoms):
     check_multiplicity(atoms, charge, mult)
 
 
-@pytest.mark.parametrize('check', [_pyscf_state, _coupled_cluster_state, _orca_and_qchem_state, _teacher_state,
-                                   _defect_builder_state])
-@pytest.mark.parametrize('state, refusal', [
-    ({'mult': 5}, 'Multiplicity 5 is impossible with 2 electrons'),
-    ({'charge': 0.9}, 'charge must be an integer; received 0.9'),
-    ({'mult': True}, 'must be a positive integer; received True'),
-    ({'mult': 3}, None),
-])
-def test_every_molecular_labeler_and_builder_checks_charge_and_multiplicity_alike(check, state, refusal):
-    """Neutral H2 can be a singlet or a triplet; the PySCF calculator once truncated 0.9 to 0 and took True as 1."""
-    atoms = Atoms('H2', positions=[[0, 0, 0], [0, 0, 0.74]], info=state)
-    if refusal is None:
-        check(atoms)
-    else:
-        with pytest.raises(ValueError, match=refusal):
-            check(atoms)
+CHECKS = [_pyscf_state, _coupled_cluster_state, _orca_and_qchem_state, _teacher_state, _defect_builder_state]
+REFUSED = [({'mult': 5}, 'Multiplicity 5 is impossible with 2 electrons'),
+           ({'charge': 0.9}, 'charge must be an integer; received 0.9'),
+           ({'mult': True}, 'must be a positive integer; received True')]
+
+
+@pytest.mark.parametrize('check', CHECKS, ids=lambda check: check.__name__.strip('_'))
+@pytest.mark.parametrize('state, refusal', REFUSED, ids=['impossible_mult', 'fractional_charge', 'boolean_mult'])
+def test_every_molecular_labeler_and_builder_refuses_the_same_charge_and_multiplicity(check, state, refusal):
+    """The PySCF calculator once truncated a charge of 0.9 to 0 and took True as a multiplicity of 1."""
+    with pytest.raises(ValueError, match=refusal):
+        check(Atoms('H2', positions=[[0, 0, 0], [0, 0, 0.74]], info=state))
+
+
+@pytest.mark.parametrize('check', [c for c in CHECKS if c is not _coupled_cluster_state],
+                         ids=lambda check: check.__name__.strip('_'))
+def test_every_molecular_labeler_and_builder_accepts_a_triplet_h2(check):
+    """Neutral H2 can be a triplet; a check that returns the state returns the structure's own. Coupled cluster
+    would run a calculation for an accepted state, so it is covered by the refusals."""
+    state = check(Atoms('H2', positions=[[0, 0, 0], [0, 0, 0.74]], info={'mult': 3}))
+    assert state is None or tuple(state) == (0, 3)

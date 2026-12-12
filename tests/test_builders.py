@@ -160,6 +160,7 @@ def _positions(build):
     return np.concatenate([atoms.cell.array.ravel(), atoms.positions.ravel()])
 
 
+@pytest.mark.slow
 def test_molten_salt_composition_is_the_same_in_every_process_for_the_same_seed():
     """Python randomizes string hashing per process; the composition must not depend on it."""
     script = (
@@ -440,18 +441,6 @@ def test_geometry_manifest_lists_every_frame_in_order(tmp_path, fresh_caches):
     assert manifest[-1] == expected[-1] and manifest[2:4] == expected[2:4]
     with pytest.raises(IndexError):
         manifest[len(expected)]
-
-
-def test_cached_sha256_hashes_each_version_of_a_file_once(tmp_path, counted):
-    from alframework.tools.files import cached_sha256
-
-    path = tmp_path / "seed.h5"
-    path.write_bytes(b"first")
-    assert cached_sha256(path) == cached_sha256(path) == hashlib.sha256(b"first").hexdigest()
-    assert counted.hashes == 1
-    path.write_bytes(b"second, longer")
-    assert cached_sha256(path) == hashlib.sha256(b"second, longer").hexdigest()
-    assert counted.hashes == 2
 
 
 def test_geometry_manifest_reads_each_source_once_per_worker(tmp_path, counted):
@@ -776,6 +765,7 @@ def test_failed_rdkit_preparation_writes_nothing(tmp_path, monkeypatch):
     assert marker.read_text() == "unchanged"
 
 
+@pytest.mark.slow
 def test_rdkit_command_line_finds_reference_next_to_config(tmp_path):
     pytest.importorskip("rdkit")
     config_dir = tmp_path / "config"
@@ -807,6 +797,7 @@ def test_rdkit_command_line_finds_reference_next_to_config(tmp_path):
     assert report["settings"]["reference_geometry"] == str(config_dir / "enol.xyz")
 
 
+@pytest.mark.slow
 def test_rdkit_collection_cli_prepares_balanced_training_seeds(tmp_path):
     pytest.importorskip('rdkit')
     from alframework.tools.config import load_module_from_string

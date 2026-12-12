@@ -24,7 +24,7 @@ from parsl import python_app
 from alframework.ml_interfaces.hippynn import interface as ml
 from alframework.tools import ensemble_training
 from alframework.tools.molecules import MoleculesObject
-from tests.helpers.driver import MODEL_PATTERN, loaded_parsl, run_alf_driver
+from tests.helpers.driver import MODEL_PATTERN, fixed_label, loaded_parsl, run_alf_driver
 from tests.helpers.molecules import WATER
 
 PROPERTIES = {
@@ -86,6 +86,7 @@ def test_multinode_training_runs_on_the_coordinator_and_members_on_the_ml_execut
         assert member_task.executors == ["alf_ML_executor"]
 
 
+@pytest.mark.integration
 def test_multinode_training_returns_members_in_order_after_the_last_one_finishes(tmp_path, monkeypatch, multinode_task):
     release = threading.Event()
     finished = []
@@ -107,6 +108,7 @@ def test_multinode_training_returns_members_in_order_after_the_last_one_finishes
     assert finished[-1] == 0
 
 
+@pytest.mark.integration
 def test_multinode_training_retries_only_the_failed_member(tmp_path, monkeypatch, multinode_task, capfd):
     def behavior(member, attempt, training):
         if member == 1 and attempt == 1:
@@ -136,6 +138,7 @@ def test_multinode_training_retries_only_the_failed_member(tmp_path, monkeypatch
     assert "Training 0003: 3/3 members finished, 0 retrying, 0 failed" in output.splitlines()
 
 
+@pytest.mark.integration
 def test_multinode_training_gives_up_after_the_retry_limit(tmp_path, monkeypatch, multinode_task):
     calls = fake_members(monkeypatch, lambda member, attempt, training: member != 2)
     with loaded_parsl(tmp_path / "runinfo", "alf_ML_executor"):
@@ -147,6 +150,7 @@ def test_multinode_training_gives_up_after_the_retry_limit(tmp_path, monkeypatch
     assert (ensemble / "model-02").is_dir(), "the last attempt stays for inspection"
 
 
+@pytest.mark.integration
 def test_multinode_training_with_no_retries_runs_each_member_once(tmp_path, monkeypatch, multinode_task):
     calls = fake_members(monkeypatch, lambda member, attempt, training: member != 2)
     with loaded_parsl(tmp_path / "runinfo", "alf_ML_executor"):
@@ -155,7 +159,9 @@ def test_multinode_training_with_no_retries_runs_each_member_once(tmp_path, monk
     assert not list((tmp_path / "models/model-0003").glob("failed-*"))
 
 
-@pytest.mark.parametrize("retries", [-1, 1.5, True, "2"], ids=["negative", "float", "boolean", "string"])
+# The full set of bad values is tested on integer() itself.
+@pytest.mark.integration
+@pytest.mark.parametrize("retries", [-1, True], ids=["negative", "boolean"])
 def test_multinode_training_rejects_invalid_member_retries(tmp_path, monkeypatch, multinode_task, retries):
     calls = fake_members(monkeypatch)
     with loaded_parsl(tmp_path / "runinfo", "alf_ML_executor"):
@@ -164,17 +170,19 @@ def test_multinode_training_rejects_invalid_member_retries(tmp_path, monkeypatch
     assert not calls
 
 
+@pytest.mark.integration
 def test_multinode_excited_training_rejects_a_bad_configuration_once(tmp_path, monkeypatch):
     calls = fake_members(monkeypatch)
     with loaded_parsl(tmp_path / "runinfo", "alf_ML_executor"):
         future = ml.train_excited_state_HIPPYNN_ensemble_multinode_task(
             ML_config={**EXCITED_CONFIG, "n_models": 3}, h5_dir=str(tmp_path), current_training_id=0,
             model_path=str(tmp_path / "model-{:04d}"), gpus_per_node=4, properties_list={})
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="properties_list must be a non-empty dictionary"):
             future.result(timeout=30)
     assert not calls
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("unsafe", [{"remove_existing": True}, {"h5_test_dir": "test"}], ids=["remove_existing", "h5_test_dir"])
 def test_multinode_excited_training_rejects_unsafe_options(tmp_path, monkeypatch, unsafe):
     calls = fake_members(monkeypatch)
@@ -188,6 +196,7 @@ def test_multinode_excited_training_rejects_unsafe_options(tmp_path, monkeypatch
     assert not calls
 
 
+@pytest.mark.integration
 def test_multinode_excited_training_refuses_a_nonempty_ensemble(tmp_path, monkeypatch):
     calls = fake_members(monkeypatch)
     (tmp_path / "data.h5").touch()
@@ -202,6 +211,7 @@ def test_multinode_excited_training_refuses_a_nonempty_ensemble(tmp_path, monkey
     assert not calls
 
 
+@pytest.mark.integration
 def test_multinode_member_waits_for_the_shards_the_coordinator_listed(tmp_path, monkeypatch, multinode_task):
     fake_members(monkeypatch)
     seen = []
@@ -530,6 +540,7 @@ def test_member_placement_records_a_member_that_raised(tmp_path):
     assert written["completed"] is False and written["finished"] is not None
 
 
+@pytest.mark.slow
 def test_run_member_in_child_raises_when_the_child_dies():
     with pytest.raises(BrokenProcessPool):
         ensemble_training.run_member_in_child(os._exit, 1)
@@ -549,9 +560,7 @@ def coordinator_tasks(tmp_path):
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     return dict(builder=builder, sampler=sampler, qm=qm, ml=ml.train_HIPPYNN_ensemble_multinode_task,
                 ml_config={"n_models": 3, "device_string": "from_multiprocessing"}, gpus_per_node=4,
@@ -559,6 +568,8 @@ def coordinator_tasks(tmp_path):
                 maximum_completed_QM=8)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_promotes_only_after_a_retried_member_finishes(tmp_path, monkeypatch):
     release, polls = threading.Event(), []
 
@@ -587,6 +598,8 @@ def test_coordinator_promotes_only_after_a_retried_member_finishes(tmp_path, mon
     assert (tmp_path / MODEL_PATTERN.format(1) / "failed-model-00-attempt-1").is_dir()
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_keeps_running_when_a_member_runs_out_of_retries(tmp_path, monkeypatch):
     fake_members(monkeypatch, lambda member, attempt, training: not (training == 1 and member == 2))
     models = []
@@ -601,6 +614,8 @@ def test_coordinator_keeps_running_when_a_member_runs_out_of_retries(tmp_path, m
     assert run.status["current_model_id"] == 2 and run.status["lifetime_failed_ML_tasks"] == 0
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_waits_for_a_retried_member_during_the_bootstrap(tmp_path, monkeypatch):
     calls = fake_members(monkeypatch, lambda member, attempt, training: not (training == 0 and member == 1 and attempt == 1))
     run = run_alf_driver(tmp_path, monkeypatch, **coordinator_tasks(tmp_path),
@@ -612,6 +627,7 @@ def test_coordinator_waits_for_a_retried_member_during_the_bootstrap(tmp_path, m
 # Real training.
 
 
+@pytest.mark.integration
 @pytest.mark.slow
 def test_multinode_excited_training_trains_members_that_reload(tmp_path):
     pytest.importorskip("torch")

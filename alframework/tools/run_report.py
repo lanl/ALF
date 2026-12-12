@@ -42,6 +42,11 @@ from alframework.tools.plot_style import save, state_number
 from alframework.tools.run_records import load_master_config, run_records
 from alframework.tools.trajectory_summary import OWN_UNCERTAINTY_PREFIX
 
+#: Horizontal box plots. Matplotlib 3.10 added ``orientation`` and deprecated ``vert`` in 3.11.
+HORIZONTAL_BOXES = (dict(orientation="horizontal")
+                    if tuple(int(part) for part in matplotlib.__version__.split(".")[:2]) >= (3, 10)
+                    else dict(vert=False))
+
 # Stages in pipeline order, each with a fixed color from the reference palette.
 STAGES = (("builder", "Builders", "#898781"), ("sampler", "Sampling", "#2a78d6"), ("QM", "QM labeling", "#eb6834"),
           ("ML", "ML training", "#24916b"))
@@ -551,8 +556,8 @@ def plot_health(records, out_dir, written):
     for axis, panel in zip(axes, panels):
         if panel == "gpu":
             stages = [stage for stage, _, _ in STAGES if (gpu["stage"] == stage).any()]
-            boxes = axis.boxplot([gpu.loc[gpu["stage"] == stage, "gpu_peak_gb"] for stage in stages], vert=False,
-                                 widths=0.5, patch_artist=True, tick_labels=[STAGE_NAME[stage] for stage in stages],
+            boxes = axis.boxplot([gpu.loc[gpu["stage"] == stage, "gpu_peak_gb"] for stage in stages],
+                                 **HORIZONTAL_BOXES, widths=0.5, patch_artist=True, tick_labels=[STAGE_NAME[stage] for stage in stages],
                                  whis=(0, 100), medianprops=dict(lw=2), whiskerprops=dict(color=MUTED),
                                  capprops=dict(color=MUTED))
             for box, median, stage in zip(boxes["boxes"], boxes["medians"], stages):
@@ -715,8 +720,11 @@ def write_report(run_dir, out_dir=None, master_config_path=None, timeline_dir=No
     """Write the report's figures and ``run_report.json`` for the run in ``run_dir``. Returns the files written."""
     run_dir = os.path.abspath(run_dir)
     out_dir = out_dir or os.path.join(run_dir, "run_report")
-    master = (json.loads(open(master_config_path).read()) if master_config_path
-              else load_master_config(run_dir))
+    if master_config_path:
+        with open(master_config_path) as handle:
+            master = json.load(handle)
+    else:
+        master = load_master_config(run_dir)
     records = run_records(run_dir, master, timeline_dir)
     records["gpus_per_node"] = master.get("gpus_per_node")
     os.makedirs(out_dir, exist_ok=True)

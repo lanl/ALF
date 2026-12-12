@@ -88,6 +88,7 @@ def replay(results, cohort_size, k, width, order, selector="top_k"):
     return frames, pool
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "policy,cap", [("stop", None), ("continue", None), ("continue", 2)], ids=["stop", "continue", "continue_capped"]
 )
@@ -112,6 +113,7 @@ def test_selection_ignores_how_trajectories_finish(policy, cap):
             assert pool.status()["finished"] == 1
 
 
+@pytest.mark.slow
 def test_selection_takes_the_best_k_overall():
     results = sampled(20, cohort_config(20, 5, "continue"))
     everything = [c for r in results.values() for c in r.get_metadata()["acquisition_candidates"]]
@@ -124,6 +126,7 @@ def test_selection_takes_the_best_k_overall():
     assert frame.get_metadata()["ranking_score"] == expected[0]["ranking_score"]
 
 
+@pytest.mark.slow
 def test_worker_pruning_keeps_the_selection():
     unpruned = sampled(14, cohort_config(14, 50, "continue"))
     pruned = sampled(14, cohort_config(14, 3, "continue"))
@@ -143,6 +146,7 @@ def test_candidate_pruning_as_frames_arrive_matches_pruning_at_the_end():
     assert held == batched_mlmd._prune(candidates, selection)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "k,cap,limit", [(2, None, 2), (5, 2, 2)], ids=["limited_by_k", "limited_by_cap"]
 )
@@ -273,6 +277,7 @@ def test_cohort_fps_selector_spreads_over_geometry_where_top_k_does_not():
     assert select_candidates(frames, {"k": 3}) == top_k(frames, 3)
 
 
+@pytest.mark.slow
 def test_cohort_fps_selector_ignores_how_trajectories_finish():
     config = cohort_config(12, 4, "continue", cap=3, selector="fps")
     results = {}

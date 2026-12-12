@@ -5,6 +5,7 @@ import json
 import pytest
 
 from alframework.tools import label_settings
+from tests.helpers.labels import PROPERTIES
 
 ON = {"vasp_molecule_dipole_correction": True}
 OFF = {"vasp_molecule_dipole_correction": False}
@@ -140,6 +141,8 @@ def test_a_setting_the_record_lacks_must_be_explicit_when_labels_exist(tmp_path)
     label_settings.check(master(tmp_path), {**OFF, "new_setting": 1}, explicit={"new_setting"})
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):
     from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver
 
@@ -149,9 +152,6 @@ def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):
     assert recorded(tmp_path) == {"stand_in_setting": 1, "labeler": "tests.helpers.driver",
                                   "label_properties": {"energy": ["energy", "system", 1.0],
                                                        "forces": ["forces", "atomic", 1.0]}}
-
-
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 
 
 def schema_master(tmp_path, energy=1.0, units=None):
@@ -217,17 +217,6 @@ def test_the_tasks_of_one_labeler_share_its_name_across_batching_modes():
     assert label_settings.labeler_name(stand_in_labeler) == "tests.test_label_settings"
 
 
-def test_a_reloaded_pyscf_functional_or_basis_is_refused(tmp_path):
-    from alframework.qm_interfaces.pyscf import pyscf_task
-
-    config = {"xc": "pbe", "basis": "def2-svp"}
-    label_settings.record_task(schema_master(tmp_path), pyscf_task, config)
-    label_settings.check_task(schema_master(tmp_path), pyscf_task, {**config, "max_memory_mb": 4000})
-    for change in ({"xc": "b3lyp"}, {"basis": "def2-tzvp"}):
-        with pytest.raises(ValueError, match="records pyscf_method"):
-            label_settings.check_task(schema_master(tmp_path), pyscf_task, {**config, **change})
-
-
 @pytest.mark.parametrize("task_path, config", [
     ("alframework.qm_interfaces.pyscf.pyscf_task", {"xc": "pbe", "basis": "def2-svp"}),
     ("alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task", {}),
@@ -243,22 +232,6 @@ def test_a_changed_energy_offset_is_refused_but_the_same_effective_offset_is_kep
     label_settings.check_task(schema_master(tmp_path), task, {**config, "energy_offset_eV": 0.0})
     with pytest.raises(ValueError, match="records energy_offset_eV = 0.0"):
         label_settings.check_task(schema_master(tmp_path), task, {**config, "energy_offset_eV": 10.0})
-
-
-def test_a_reloaded_gpu4pyscf_or_pyseqm_method_is_refused(tmp_path):
-    from alframework.qm_interfaces.pyscf.gpu4pyscf import gpu4pyscf_excited_state_task
-    from alframework.qm_interfaces.pyseqm_interface import pyseqm_task
-
-    label_settings.record_task(schema_master(tmp_path), gpu4pyscf_excited_state_task, {})
-    label_settings.check_task(schema_master(tmp_path), gpu4pyscf_excited_state_task, {"num_threads": 2})
-    with pytest.raises(ValueError, match="records gpu4pyscf_method"):
-        label_settings.check_task(schema_master(tmp_path), gpu4pyscf_excited_state_task, {"xc": "b3lyp"})
-
-    other = tmp_path / "pyseqm"
-    label_settings.record_task(schema_master(other), pyseqm_task, {"method": "AM1"})
-    label_settings.check_task(schema_master(other), pyseqm_task, {"method": "AM1", "device": "cuda", "scf_eps": 1e-6})
-    with pytest.raises(ValueError, match="records pyseqm_method"):
-        label_settings.check_task(schema_master(other), pyseqm_task, {"method": "PM3"})
 
 
 def test_a_run_recorded_without_its_offset_is_checked_against_its_shards_label_sources(tmp_path):
@@ -281,47 +254,51 @@ def test_a_run_recorded_without_its_offset_is_checked_against_its_shards_label_s
 LJ = {"ASE_calculator": "ase.calculators.lj.LennardJones", "input": {"epsilon": 1.0, "sigma": 1.0}}
 
 
-@pytest.mark.parametrize("change", [{"input": {"epsilon": 2.0, "sigma": 1.0}},
-                                    {"ASE_calculator": "ase.calculators.emt.EMT", "input": {}}])
-def test_a_reloaded_ase_calculator_or_its_potential_is_refused(tmp_path, change):
-    """Two Lennard-Jones depths, or another calculator, are two potential energy surfaces."""
-    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+PYSCF = {"xc": "pbe", "basis": "def2-svp"}
+QCHEM = {"ASE_calculator": "ase.calculators.qchem.QChem", "QM_run_command": "qchem",
+         "input": {"method": "b3lyp", "basis": "6-31g*", "np": 1}}
+ORCA = {"ASE_calculator": "ase.calculators.orca.ORCA", "QM_run_command": "orca",
+        "input": {"orcasimpleinput": "B3LYP def2-SVP EnGrad", "orcablocks": "%pal nprocs 4 end"}}
+WORKFLOW = {"stages": [{"name": "single", **LJ}]}
+ASE = "alframework.qm_interfaces.ase.generic.ase_calculator_task"
+#: For each labeler: the configuration recorded, a reload that changes only how it runs, a reload that changes its
+#: method, and the recorded setting the refusal names. Two Lennard-Jones depths, or another calculator, are two
+#: potential energy surfaces.
+METHOD_CHANGES = {
+    "pyscf_functional": ("alframework.qm_interfaces.pyscf.pyscf_task", PYSCF, {**PYSCF, "max_memory_mb": 4000},
+                         {**PYSCF, "xc": "b3lyp"}, "pyscf_method"),
+    "pyscf_basis": ("alframework.qm_interfaces.pyscf.pyscf_task", PYSCF, {**PYSCF, "max_memory_mb": 4000},
+                    {**PYSCF, "basis": "def2-tzvp"}, "pyscf_method"),
+    "gpu4pyscf": ("alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task", {}, {"num_threads": 2},
+                  {"xc": "b3lyp"}, "gpu4pyscf_method"),
+    "pyseqm": ("alframework.qm_interfaces.pyseqm_interface.pyseqm_task", {"method": "AM1"},
+               {"method": "AM1", "device": "cuda", "scf_eps": 1e-6}, {"method": "PM3"}, "pyseqm_method"),
+    "lj_depth": (ASE, LJ, {**LJ, "remove_scratch_on_success": True},
+                 {**LJ, "input": {"epsilon": 2.0, "sigma": 1.0}}, "ase_method"),
+    "other_calculator": (ASE, LJ, {**LJ, "remove_scratch_on_success": True},
+                         {**LJ, "ASE_calculator": "ase.calculators.emt.EMT", "input": {}}, "ase_method"),
+    "qchem": (ASE, QCHEM, {**QCHEM, "input": {**QCHEM["input"], "np": 8, "nt": 2}, "QM_run_command": "/opt/qm/run"},
+              {**QCHEM, "input": {**QCHEM["input"], "basis": "def2-svp"}}, "ase_method"),
+    "orca": (ASE, ORCA, {**ORCA, "input": {**ORCA["input"], "orcablocks": "%pal nprocs 16 end\n%maxcore 3000",
+                                           "label": "run"}, "QM_run_command": "/opt/qm/run"},
+             {**ORCA, "input": {"orcablocks": "%pal nprocs 4 end\n%scf convergence verytight end",
+                                "orcasimpleinput": "PBE0 def2-SVP EnGrad"}}, "ase_method"),
+    "ase_workflow": ("alframework.qm_interfaces.ase.workflow.ase_workflow_task", WORKFLOW, WORKFLOW,
+                     {"stages": [{"name": "single", **LJ, "input": {"epsilon": 2.0, "sigma": 1.0}}]}, "ase_method"),
+}
 
-    label_settings.record_task(schema_master(tmp_path), ase_calculator_task, LJ)
-    label_settings.check_task(schema_master(tmp_path), ase_calculator_task, {**LJ, "remove_scratch_on_success": True})
-    with pytest.raises(ValueError, match="records ase_method"):
-        label_settings.check_task(schema_master(tmp_path), ase_calculator_task, {**LJ, **change})
 
+@pytest.mark.parametrize("task_path, config, rerun, changed, record", METHOD_CHANGES.values(),
+                         ids=METHOD_CHANGES.keys())
+def test_a_labelers_execution_settings_may_change_on_reload_but_its_method_may_not(tmp_path, task_path, config,
+                                                                                   rerun, changed, record):
+    from alframework.tools.config import load_module_from_config
 
-@pytest.mark.parametrize("config, execution, method", [
-    ({"ASE_calculator": "ase.calculators.qchem.QChem", "QM_run_command": "qchem",
-      "input": {"method": "b3lyp", "basis": "6-31g*", "np": 1}},
-     {"np": 8, "nt": 2}, {"basis": "def2-svp"}),
-    ({"ASE_calculator": "ase.calculators.orca.ORCA", "QM_run_command": "orca",
-      "input": {"orcasimpleinput": "B3LYP def2-SVP EnGrad", "orcablocks": "%pal nprocs 4 end"}},
-     {"orcablocks": "%pal nprocs 16 end\n%maxcore 3000", "label": "run"},
-     {"orcablocks": "%pal nprocs 4 end\n%scf convergence verytight end", "orcasimpleinput": "PBE0 def2-SVP EnGrad"}),
-])
-def test_an_ase_labelers_parallel_settings_may_change_but_its_method_may_not(tmp_path, config, execution, method):
-    from alframework.qm_interfaces.ase.generic import ase_calculator_task
-
-    label_settings.record_task(schema_master(tmp_path), ase_calculator_task, config)
-    label_settings.check_task(schema_master(tmp_path), ase_calculator_task,
-                              {**config, "input": {**config["input"], **execution}, "QM_run_command": "/opt/qm/run"})
-    with pytest.raises(ValueError, match="records ase_method"):
-        label_settings.check_task(schema_master(tmp_path), ase_calculator_task,
-                                  {**config, "input": {**config["input"], **method}})
-
-
-def test_a_reloaded_ase_workflow_stage_is_refused(tmp_path):
-    from alframework.qm_interfaces.ase.workflow import ase_workflow_task
-
-    workflow = {"stages": [{"name": "single", **LJ}]}
-    label_settings.record_task(schema_master(tmp_path), ase_workflow_task, workflow)
-    label_settings.check_task(schema_master(tmp_path), ase_workflow_task, workflow)
-    with pytest.raises(ValueError, match="records ase_method"):
-        label_settings.check_task(schema_master(tmp_path), ase_workflow_task,
-                                  {"stages": [{"name": "single", **LJ, "input": {"epsilon": 2.0, "sigma": 1.0}}]})
+    task = load_module_from_config({"task": task_path}, "task")
+    label_settings.record_task(schema_master(tmp_path), task, config)
+    label_settings.check_task(schema_master(tmp_path), task, rerun)
+    with pytest.raises(ValueError, match=f"records {record}"):
+        label_settings.check_task(schema_master(tmp_path), task, changed)
 
 
 def test_a_vasp_restart_keeps_its_method_but_not_its_parallel_layout(tmp_path):

@@ -7,6 +7,7 @@ commands and configurations ALF builds.
 
 import json
 import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -20,11 +21,11 @@ from alframework.ml_interfaces.fine_tuning import shard_atoms
 from alframework.ml_interfaces.fine_tuning.mace import MaceFineTuner
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.data_shards import store_current_data
-from tests.helpers.fake_fine_tuner import trained
 from tests.helpers.engines import require_engine
+from tests.helpers.fake_fine_tuner import trained
+from tests.helpers.labels import PROPERTIES, labeled
 from tests.helpers.molecules import WATER
 
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 FAKE = "tests.helpers.fake_fine_tuner.FakeFineTuner"
 MACE = "alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner"
 
@@ -32,15 +33,6 @@ MACE = "alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner"
 def ml_config(foundation, **settings):
     return {"fine_tune": {**dict(adapter=FAKE, foundation_model=str(foundation), n_models=3, seed=10, device="cpu"),
                           **settings}}
-
-
-def labeled(name, atoms=None, energy=-1.0):
-    atoms = (atoms if atoms is not None else WATER).copy()
-    molecule = MoleculesObject(atoms, name)
-    forces = np.arange(3 * len(atoms), dtype=float).reshape(-1, 3) / 10
-    molecule.store_results({"energy": energy, "forces": forces})
-    molecule.set_converged_flag(True)
-    return molecule
 
 
 @pytest.fixture
@@ -152,6 +144,7 @@ def test_a_round_refuses_a_nonempty_directory(run):
         fine_tune(run, ml_config(run / "foundation.model"))
 
 
+@pytest.mark.slow
 def test_copies_share_the_gpus_one_at_a_time(run, monkeypatch):
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "4,6")
     fine_tune(run, ml_config(run / "foundation.model", device="cuda", train_seconds=0.3), gpus_per_node=4)
@@ -199,6 +192,8 @@ def test_child_environment_on_amd_masks(monkeypatch):
         child_environment("cuda:2")
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_multinode_round_trains_each_copy_as_its_own_app(run):
     from tests.helpers.driver import loaded_parsl
 
@@ -230,6 +225,7 @@ def test_multinode_lineage_uses_last_attempt_including_failed_or_missing_members
     assert lineage["completed"] == [True, False, False]
 
 
+@pytest.mark.integration
 def test_coordinator_checks_the_fine_tuning_config_before_the_bootstrap(tmp_path, monkeypatch):
     from parsl import python_app
 
@@ -419,7 +415,7 @@ def test_fine_tuning_reads_a_snapshot_published_over_parts_like_one_shard(tmp_pa
 
     expected, found = shard_atoms([plain]), shard_atoms([snapshot])
     assert len(found) == len(expected) == 6
-    for mine, theirs in zip(found, expected):
+    for mine, theirs in zip(found, expected, strict=True):
         assert list(mine.numbers) == list(theirs.numbers) and mine.info == theirs.info
         np.testing.assert_array_equal(mine.positions, theirs.positions)
         np.testing.assert_array_equal(mine.arrays["REF_forces"], theirs.arrays["REF_forces"])
@@ -523,10 +519,11 @@ def test_torchsim_ensemble_evaluates_every_copy_on_the_batch():
 
     rows = torch.tensor([[[5.0, 0.0, 0.0], [1.0, 6.0, 0.0], [0.0, 0.0, 7.0]]] * 2, dtype=torch.float64)
     positions = torch.arange(15, dtype=torch.float64).reshape(5, 3)
-    numbers = torch.tensor([8, 1, 1, 8, 1])
+    numbers = torch.tensor([8, 1, 1, 8, 8])  # Water and O2, whose anions are both doublets.
     ensemble = MaceBatchedEnsemble("unused", device="cpu", dtype="float64", models=[FakeModel(1.0), FakeModel(2.0)])
     energies, forces = ensemble.evaluate(numbers, positions, rows, [True, True, True], [3, 2])
-    assert energies.shape == (2, 2) and forces.shape == (2, 5, 3)
+    torch.testing.assert_close(energies, torch.tensor([[1.0, 1.0], [2.0, 2.0]], dtype=torch.float64))
+    assert forces.shape == (2, 5, 3)
     torch.testing.assert_close(forces[1], positions * 2)
     state = seen[0]
     assert state.system_idx.tolist() == [0, 0, 0, 1, 1]
@@ -651,15 +648,20 @@ def test_hippynn_round_fine_tunes_copies_that_alf_samplers_load(tmp_path, pretra
         before, after = state(pretrained / f"model-{member:02d}" / "best_model.pt"), state(root / f"model-{member:02d}" / "best_model.pt")
         assert any(not torch.equal(before[key], after[key]) for key in before if before[key].is_floating_point())
 
-    for calculator in HIPNN_ASE_load_ensemble(str(root), device="cpu"):
-        atoms = WATER.copy()
-        atoms.calc = calculator
-        assert np.isfinite(atoms.get_potential_energy())
+    # The fine-tuned members reload through ALF's ASE and batched loaders, and the two agree member by member.
+    calculators = HIPNN_ASE_load_ensemble(str(root), device="cpu")
+    assert len(calculators) == 2
     energies, forces = load_hippynn_batched_ensemble(str(root), device="cpu").evaluate(
         torch.tensor(WATER.numbers), torch.tensor(WATER.positions), torch.zeros(1, 3, 3), [False] * 3, [3])
-    assert energies.shape == (2, 1) and torch.isfinite(forces).all()
+    assert energies.shape == (2, 1)
+    for index, calculator in enumerate(calculators):
+        atoms = WATER.copy()
+        atoms.calc = calculator
+        assert atoms.get_potential_energy() == pytest.approx(float(energies[index, 0]), abs=1e-4)
+        np.testing.assert_allclose(atoms.get_forces(), forces[index].numpy(), atol=1e-4)
 
 
+@pytest.mark.slow
 def test_hippynn_source_is_one_model_or_each_member_in_turn(pretrained):
     single = hippynn_tuner(pretrained / "model-01")
     assert [single.source(member) for member in range(3)] == [pretrained / "model-01"] * 3
@@ -668,6 +670,7 @@ def test_hippynn_source_is_one_model_or_each_member_in_turn(pretrained):
     assert sorted(single.fingerprint()) == ["best_checkpoint.pt", "experiment_structure.pt"]
 
 
+@pytest.mark.slow
 def test_hippynn_frozen_nodes_keep_their_weights(tmp_path, pretrained):
     torch = pytest.importorskip("torch")
     from alframework.ml_interfaces.hippynn.compat import checkpoints
@@ -687,6 +690,7 @@ def test_hippynn_frozen_nodes_keep_their_weights(tmp_path, pretrained):
         frozen_parameters(source["training_modules"].model, ["nonesuch"])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("E0s", ["foundation", "average"])
 def test_hippynn_E0s_are_kept_or_refit(tmp_path, pretrained, E0s):
     torch = pytest.importorskip("torch")
@@ -718,6 +722,7 @@ def _pretrained_model(pretrained):
                                          map_location="cpu")["training_modules"].model
 
 
+@pytest.mark.slow
 def test_hippynn_E0_refit_fits_only_the_labels_offset_from_the_model(pretrained):
     """Labels that are the model's own energies plus a per-element shift are matched exactly after the refit; a
     fit to their total energies would count the composition-linear part of the interaction energy twice."""
@@ -747,6 +752,7 @@ def test_hippynn_E0_refit_fits_only_the_labels_offset_from_the_model(pretrained)
     torch.testing.assert_close(predict(), labels, atol=1e-3, rtol=0)
 
 
+@pytest.mark.slow
 def test_hippynn_E0_refit_refuses_a_model_without_an_E0_term(pretrained):
     from types import SimpleNamespace
 
@@ -760,6 +766,7 @@ def test_hippynn_E0_refit_refuses_a_model_without_an_E0_term(pretrained):
         refit_e0s(model, SimpleNamespace(splits={}), {}, "cpu")
 
 
+@pytest.mark.slow
 def test_hippynn_fine_tunes_a_hiphop_model_on_another_level_of_theory(tmp_path):
     pytest.importorskip("hippynn")
     from alframework.ml_interfaces.hippynn.interface import HIPNN_ASE_calculator
@@ -773,6 +780,7 @@ def test_hippynn_fine_tunes_a_hiphop_model_on_another_level_of_theory(tmp_path):
     assert "Shifted the atomic energies (E0s) to the labels" in (member_dir / "training_log.txt").read_text()
 
 
+@pytest.mark.slow
 def test_hippynn_uses_a_separate_test_set(tmp_path, pretrained, monkeypatch):
     from alframework.ml_interfaces.hippynn import interface as hippynn_interface
 
@@ -786,6 +794,7 @@ def test_hippynn_uses_a_separate_test_set(tmp_path, pretrained, monkeypatch):
     assert used == [str(test_dir)]
 
 
+@pytest.mark.slow
 def test_hippynn_refuses_an_unknown_stopping_key(tmp_path, pretrained):
     with pytest.raises(ValueError, match=r"stopping_key 'Loss-Error' is not one of the model's validation losses, \['Loss'\]"):
         fine_tune_in_process(tmp_path, hippynn_tuner(pretrained, stopping_key="Loss-Error"))
@@ -873,6 +882,7 @@ def test_hippynn_failure_reports_the_end_of_its_training_log(tmp_path, monkeypat
     assert not tuner.member_complete(member_dir), "a log without 'Training complete' and no best_model.pt"
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("module", ["fine_tuning", "fine_tuning.hippynn", "fine_tuning.mace", "fine_tuning.uma"])
 def test_fine_tuning_modules_import_without_their_model_packages(module):
     """A coordinator imports these to check its configuration, and needs no model package for that."""
@@ -910,6 +920,7 @@ def test_hippynn_example_configuration_is_valid(tmp_path):
     assert len(tuner.sources()) == 2
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("count", [3, 5], ids=["three", "five"])
 def test_hippynn_fine_tunes_a_small_first_round(tmp_path, pretrained, count):
     """A 10% split of a few labels still holds out one each. Scoring 10% of the training split each epoch would
@@ -922,6 +933,7 @@ def test_hippynn_fine_tunes_a_small_first_round(tmp_path, pretrained, count):
     assert "Training complete" in log
 
 
+@pytest.mark.slow
 def test_hippynn_refuses_too_few_labels(tmp_path, pretrained):
     with pytest.raises(ValueError, match="at least 3 labeled structures"):
         fine_tune_in_process(tmp_path, hippynn_tuner(pretrained), count=2)
@@ -939,6 +951,7 @@ def test_hippynn_copy_is_complete_only_with_its_model_and_a_finished_log(tmp_pat
     assert tuner.member_complete(tmp_path)
 
 
+@pytest.mark.slow
 def test_hippynn_never_trains_or_freezes_integer_parameters(pretrained):
     pytest.importorskip("torch")
     from alframework.ml_interfaces.hippynn.compat import checkpoints
@@ -955,6 +968,7 @@ def test_hippynn_never_trains_or_freezes_integer_parameters(pretrained):
         frozen_parameters(model, [integer[0]])
 
 
+@pytest.mark.slow
 def test_hippynn_names_what_the_shards_lack(tmp_path, pretrained):
     import h5py
 
@@ -1368,6 +1382,7 @@ def test_uma_example_configuration_is_valid(tmp_path):
     assert sampler["batched_calculator_options"]["task"] == tuner.settings["task"]
 
 
+@pytest.mark.slow
 def test_hippynn_lora_trains_only_low_rank_factors_and_heads_and_loads_everywhere(tmp_path, pretrained):
     torch = pytest.importorskip("torch")
     from alframework.ml_interfaces.hippynn.compat import checkpoints
@@ -1396,6 +1411,16 @@ def test_hippynn_lora_trains_only_low_rank_factors_and_heads_and_loads_everywher
     assert not any(n.endswith("_lora_base") for n in trainable)
     network = [n for n in trainable if not n.endswith(("_lora_A", "_lora_B"))]
     assert network and all("henergy" in n or "moddict" in n for n in network)
+    # So do ALF's ASE and batched ensemble loaders, and they agree.
+    ensemble = tmp_path / "ensemble"
+    shutil.copytree(member_dir, ensemble / "model-00")
+    [calculator] = HIPNN_ASE_load_ensemble(str(ensemble), device="cpu")
+    energies, forces = load_hippynn_batched_ensemble(str(ensemble), device="cpu").evaluate(
+        torch.tensor(WATER.numbers), torch.tensor(WATER.positions), torch.zeros(1, 3, 3), [False] * 3, [3])
+    atoms = WATER.copy()
+    atoms.calc = calculator
+    assert atoms.get_potential_energy() == pytest.approx(float(energies[0, 0]), abs=1e-4)
+    np.testing.assert_allclose(atoms.get_forces(), forces[0].numpy(), atol=1e-4)
     # NTK on the adapted copy linearizes in the LoRA factors and heads only.
     from hippynn.graphs import GraphModule
     from alframework.ml_interfaces.hippynn.interface import _target
@@ -1416,6 +1441,7 @@ def test_hippynn_lora_trains_only_low_rank_factors_and_heads_and_loads_everywher
     torch.testing.assert_close(graph(*arguments)[0], before)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("rows", [None, ["energy"]], ids=["energy_forces", "energy"])
 @pytest.mark.parametrize("device", list(dict.fromkeys(("cpu", os.environ.get("ALF_TEST_NTK_DEVICE", "cpu")))))
 def test_hippynn_fine_tune_prepares_single_member_ntk(tmp_path, pretrained, device, rows):

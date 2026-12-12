@@ -63,6 +63,7 @@ def trained_run(tmp_path_factory):
                            config=config, directory=directory, member=member)
 
 
+@pytest.mark.slow
 def test_mixed_excited_state_acquisition_then_replay(trained_run):
     from examples.molecular_excited_states.prepare import state_properties
     from alframework.ml_interfaces.hippynn.ntk import load_hippynn_excited_state_ntk_estimator

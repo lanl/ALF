@@ -93,6 +93,24 @@ loop. When a proposed change conflicts with these principles, raise the specific
     able to follow a scientific operation from configuration to execution without navigating unnecessary
     indirection.
 
+15. **Make tests earn their maintenance cost.** Before adding a test, check whether an existing test can be
+    strengthened or parameterized to cover the behavior. Prefer extending an established test over creating
+    another nearly identical test function or fixture. Test observable behavior and scientific correctness. Use
+    independent expected values wherever practical; don't compute an expected result with the implementation being
+    tested. Use distinguishable, asymmetric test data when ordering, indexing, units, signs, atom identity,
+    electronic states, or Cartesian components matter. Verify numerical values in addition to shapes, types, and
+    finiteness, and check the expected count before iterating over a returned collection. Reuse existing fixtures,
+    fake calculators, task implementations, and trained checkpoints when their behavior matches the test's
+    requirements; keep specialized fixtures local when sharing them would add complexity. Reserve real model
+    training, subprocesses, distributed execution, and external backend calculations for tests that require them,
+    mark expensive tests consistently, and keep a fast local suite. Each test should protect an identifiable
+    behavior, scientific invariant, or regression. When several tests protect the same behavior through equivalent
+    execution paths, consolidate them, preserving distinct scientific conditions and failure modes. When correcting
+    a defect, show that the regression test fails with the defective implementation and passes with the fix. Don't
+    weaken assertions or loosen numerical tolerances to get a test to pass. Judge test quality by the meaningful
+    errors the suite detects, its reliability, runtime, and maintainability; test count and line coverage alone
+    don't measure correctness.
+
 ## Verification
 
 Exercise changes through the entry point users actually call. ALF's stage checks run one piece of the loop in the
@@ -191,10 +209,15 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
 ## Commands
 
 ```bash
-python -m pytest                      # full suite; optional packages that aren't installed skip
-python -m pytest -m "not slow"        # quick local run without the process-starting tests
+python -m pytest -m "not slow and not integration"   # fast tier, for checks while you work
+python -m pytest -m science                           # numerical and physical properties
+python -m pytest -m integration                       # real coordinator and Parsl runs
+python -m pytest                                      # full suite; optional packages that aren't installed skip
 python -m pytest tests/test_ntk.py -k mace
 ```
+
+The markers are defined in `pytest.ini`. Run the fast tier while you work, then the modules you changed and the
+full suite before a commit.
 
 Optional dependencies skip when missing, so a local pass covers only what your environment has; the CI jobs are
 the full check.
@@ -267,9 +290,10 @@ unrelated code; fix a deviation only where you are changing that code anyway, or
   (`tests/test_<topic>.py`) so new tools fit in existing files, and each starts with a docstring saying what it
   covers.
 - **Mechanics.** A test must not be able to pass while checking nothing. Skip on missing packages with
-  `pytest.importorskip` or the helpers in `tests/helpers/engines.py`. Mark tests that start processes or a real
-  coordinator with `@pytest.mark.slow`. Linux-only and GPU tests skip elsewhere.
-- **Scope.** Add the tests a change needs, not more.
+  `pytest.importorskip` or the helpers in `tests/helpers/engines.py`. Mark a test `slow` when it trains a model, uses a
+  training fixture, starts processes, or takes more than about half a second; `integration` when it drives a real
+  coordinator, Parsl or `python -m alframework`; and `science` when it checks a numerical or physical property
+  against an independent value. Linux-only and GPU tests skip elsewhere.
 
 ## Docs Standards
 

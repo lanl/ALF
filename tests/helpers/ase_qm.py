@@ -7,6 +7,8 @@ import inspect
 import shlex
 import sys
 
+import numpy as np
+
 from alframework.qm_interfaces.ase import generic
 
 # The generic ASE task's function, called directly in the worker's process.
@@ -22,16 +24,24 @@ def executable(tmp_path, body):
     return shlex.quote(sys.executable) + " " + shlex.quote(str(script))
 
 
+def distinct_gradient(natoms):
+    """A test gradient in Hartree/Bohr with a different magnitude on every atom and axis, and alternating signs, so
+    a transposed, permuted, sign-flipped or unconverted force shows."""
+    return np.array([[(-1) ** atom * 0.01 * (3 * atom + axis + 1) for axis in range(3)] for atom in range(natoms)])
+
+
 def qchem_output(natoms=2):
-    """Q-Chem output with an energy of -2.5 Hartree and every gradient component 0.1 Hartree/Bohr."""
+    """Q-Chem output with an energy of -2.5 Hartree and :func:`distinct_gradient`, printed as Q-Chem prints it:
+    one block of up to six atoms at a time, with a row per Cartesian component."""
+    values = distinct_gradient(natoms)
     lines = [" Total energy in the final basis set = -2.5000000000", " Gradient of SCF Energy"]
     for offset in range(0, natoms, 6):
         count = min(6, natoms - offset)
-        lines.append(" atom headers")
+        lines.append("    " + "".join(f"{atom + 1:12d}" for atom in range(offset, offset + count)))
         for axis in range(3):
-            lines.append(f"    {axis + 1}" + "".join(f"{0.1:12.8f}" for _ in range(count)))
-        if offset + count == natoms:
-            lines.append(" Max gradient component = .1")
+            lines.append(f"    {axis + 1}" + "".join(f"{values[atom, axis]:12.8f}"
+                                                     for atom in range(offset, offset + count)))
+    lines.append(" Max gradient component = %.3e" % abs(values).max())
     return "\n".join(lines) + "\n"
 
 
@@ -55,7 +65,9 @@ def orca_output(normal=True, energy="-2.5", dipole=True):
 def orca_command(tmp_path, *, normal=True, energy="-2.5", dipole=True, gradient=True, exit_code=0):
     """An ORCA stand-in that checks it was given ``orca.inp`` and writes its output and gradient."""
     text = orca_output(normal, energy, dipole)
-    gradient_text = "# The current gradient\n#\n" + "\n".join(["0.1"] * 6) + "\n# The atomic numbers\n"
+    # ORCA's engrad lists the gradient atom by atom, x, y and z for each.
+    gradient_text = ("# The current gradient\n#\n" + "\n".join(f"{value:.8f}" for value in distinct_gradient(2).ravel())
+                     + "\n# The atomic numbers\n")
     return executable(tmp_path,
                       "import sys\nfrom pathlib import Path\n"
                       'assert Path(sys.argv[1]).name == "orca.inp"\n'

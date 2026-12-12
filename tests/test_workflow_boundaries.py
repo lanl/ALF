@@ -9,6 +9,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+# Each test starts Python subprocesses.
+pytestmark = pytest.mark.slow
+
 WORKFLOW_MODULES = (
     'alframework.tools.sizing', 'alframework.tools.capacity', 'alframework.tools.preflight',
     'alframework.tools.label_hdf5', 'alframework.tools.h5_parallel', 'alframework.tools.label_parts',

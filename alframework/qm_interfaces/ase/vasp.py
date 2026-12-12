@@ -301,7 +301,8 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     molecule_object.store_results(calc.results)
 
     convergedre = re.compile('aborting loop because EDIFF is reached')
-    txt = open(directory + '/OUTCAR','r').read()
+    with open(directory + '/OUTCAR','r') as handle:
+        txt = handle.read()
     if len(convergedre.findall(txt)) == 1:
         source = ase_label_source('VASP_ase_calculator_task', 'ase.calculators.vasp.Vasp', QM_config['input'])
         setting, spacing = _kpoint_spacing(QM_config)

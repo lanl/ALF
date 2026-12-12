@@ -1067,7 +1067,8 @@ def require_finite_parameters(model):
 
 
 def _ground_state_member_complete(model_dir):
-    log = open(model_dir + '/training_log.txt','r').read()
+    with open(model_dir + '/training_log.txt','r') as handle:
+        log = handle.read()
     return len(re.findall('Training complete', log)) == 1
 
 

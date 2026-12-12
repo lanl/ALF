@@ -18,7 +18,7 @@ from alframework.tools.parsl_tasks import ParslTaskQueue
 from alframework.tools.config import coordinator_poll_interval
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.sampler_coordinator import SamplerCoordinator, driver_settings
-from tests.helpers.driver import MODEL_PATTERN, loaded_parsl, run_alf_driver, stored_ids
+from tests.helpers.driver import MODEL_PATTERN, fixed_label, loaded_parsl, run_alf_driver, stored_ids
 from tests.helpers.engines import require_engine
 from tests.helpers.molecules import SPRING_WATER
 
@@ -45,6 +45,8 @@ ALCHEMI = {"strategy": "batched", "engine": "alchemi"}
 PARALLEL_SAMPLERS = 4
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "driver,policy",
     [
@@ -92,9 +94,7 @@ def test_active_learning_loop_completes_a_full_cycle(tmp_path, monkeypatch, driv
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
         labeled.append((molecule_object.get_moleculeid(), molecule_object.get_metadata().get("cohort_id")))
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):
@@ -156,7 +156,8 @@ def test_active_learning_loop_completes_a_full_cycle(tmp_path, monkeypatch, driv
         assert max(sampler_widths) > 1 and max(sampler_widths) <= 3
 
 
-@pytest.mark.parametrize('interval', [0, -1, float('nan'), float('inf'), None, True, '1'])
+# The full set of bad values is tested on finite_float() itself.
+@pytest.mark.parametrize('interval', [0, None])
 def test_invalid_coordinator_poll_interval(interval):
     with pytest.raises(ValueError, match='poll_interval'):
         coordinator_poll_interval({'poll_interval': interval})
@@ -282,6 +283,8 @@ def test_reload_leaves_legacy_sampler_settings_alone():
     assert coordinator.keep_startup_settings(reloaded) == reloaded
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_loop_applies_fixed_settings_on_reload(tmp_path, monkeypatch):
     fixed = {"batch_size": 2, "max_wait_seconds": 0.05}
     start = dict(driver={"strategy": "batched"}, batching=fixed, Escut=1.0, Fscut=1.0)
@@ -298,9 +301,7 @@ def test_coordinator_loop_applies_fixed_settings_on_reload(tmp_path, monkeypatch
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):
@@ -339,6 +340,7 @@ def test_coordinator_loop_applies_fixed_settings_on_reload(tmp_path, monkeypatch
     assert batched.queue.get_number() == 1 and batched.poll_delay(60) == pytest.approx(5.0, abs=0.1)
 
 
+@pytest.mark.integration
 def test_cohort_stays_on_the_model_it_started_with(tmp_path):
     @python_app(executors=["pinning"])
     def sampler(molecule_objects, sampler_config, current_model_id):
@@ -371,6 +373,7 @@ def test_cohort_stays_on_the_model_it_started_with(tmp_path):
         assert coordinator.status()["open"][0]["model_id"] == 1
 
 
+@pytest.mark.integration
 def test_state_assignment_ignores_batch_size(tmp_path):
     @python_app(executors=["state_admission"])
     def capture(molecule_objects, current_model_id):
@@ -412,6 +415,7 @@ def test_state_assignment_ignores_batch_size(tmp_path):
         assert [state for _, state, _ in snapshots[0]] == [0, 1, 1, 1, 0, 1, 0, 1]
 
 
+@pytest.mark.integration
 def test_state_cycling_in_blocks_fills_one_state_per_batch(tmp_path):
     @python_app(executors=["state_blocks"])
     def capture(molecule_objects, current_model_id):
@@ -451,6 +455,8 @@ def test_state_block_size_needs_batch_cycle_and_a_positive_integer(policy):
         state_settings(dict(model_mode="excited_state", state_selection=policy))
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize("failure", [None, "builder", "qm"], ids=["all_succeed", "builder_fails", "qm_fails"])
 def test_finite_bootstrap_stops_when_structures_run_out(tmp_path, monkeypatch, failure):
     requested, training, sampled = [], [], []
@@ -545,6 +551,7 @@ def test_driver_threads_reach_every_engine_the_same_way():
         torch.set_num_threads(before)
 
 
+@pytest.mark.integration
 def test_a_full_only_batch_pinned_to_an_older_model_is_submitted_after_a_promotion(tmp_path):
     """Structures sampled after a promotion are pinned to the new model, so the old model's partial batch can't fill;
     left waiting, it would hold parallel_samplers places for good."""
@@ -565,6 +572,8 @@ def test_a_full_only_batch_pinned_to_an_older_model_is_submitted_after_a_promoti
         assert not coordinator.only_waiting()
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_coordinator_whose_partial_batches_fill_parallel_samplers_submits_them(tmp_path, monkeypatch):
     """A periodic and a non-periodic structure each start a batch of two, and together fill parallel_samplers 2: no
     builder starts, so neither batch could fill."""
@@ -592,6 +601,8 @@ def test_a_coordinator_whose_partial_batches_fill_parallel_samplers_submits_them
     assert run.status["current_model_id"] >= 1
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_coordinator_harvests_samplers_once_all_finished_below_minimum_qm(tmp_path, monkeypatch):
     """minimum_QM above parallel_samplers: no more samplers can start while finished ones hold their places."""
     from tests.helpers.driver import LOOP, restart_tasks

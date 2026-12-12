@@ -75,6 +75,8 @@ def test_enabling_twice_keeps_one_pickle_serializer_first(pickle_first):
     assert keys[0] == PICKLE and keys.count(PICKLE) == 1 and len(keys) >= 2
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_worker_with_parsls_defaults_reads_the_payload(pickle_first, tmp_path):
     """Workers don't register anything: Parsl loads the deserializer named in the payload's header."""
     path = tmp_path / "payload.bin"
@@ -87,6 +89,8 @@ def test_a_worker_with_parsls_defaults_reads_the_payload(pickle_first, tmp_path)
     assert result.stdout.strip() == "['mol-0', 'mol-1']"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_applies_the_setting_before_parsl_loads(tmp_path, monkeypatch):
     import parsl
     from alframework.tools import serialization

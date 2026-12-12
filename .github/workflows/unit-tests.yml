@@ -89,6 +89,10 @@ jobs:
           assert installed in SUPPORTED_VERSIONS, f'ALCHEMI {installed} is not in {SUPPORTED_VERSIONS}'
           EOF
 
+      - name: Confirm HIPPYNN is usable
+        if: matrix.dependencies == 'hippynn' || matrix.dependencies == 'engines'
+        run: python -c "import hippynn; from alframework.ml_interfaces.hippynn import compat, interface"
+
       - name: Confirm MACE is usable
         if: matrix.dependencies == 'mace'
         run: python -c "from mace import modules; from alframework.ml_interfaces.ntk.mace import MACENTKAdapter"
@@ -110,8 +114,17 @@ jobs:
           assert callable(fairchem_main())
           EOF
 
+      # The engines job also has HIPPYNN, so it would repeat the hippynn job's HIPPYNN-only modules; it skips
+      # them. Remove a module from this list once it tests anything the engines extras provide.
       - name: Run pytest
-        run: python -m pytest
+        run: |
+          if [ "${{ matrix.dependencies }}" = engines ]; then
+            python -m pytest --ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py \
+              --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py \
+              --ignore=tests/test_ml_interfaces.py --ignore=tests/test_training_supervision.py
+          else
+            python -m pytest
+          fi
 
   # The lammps dynamics engine with HIPPYNN and MACE members. conda-forge's Linux CPU builds of LAMMPS
   # include Python ML-IAP, so this job installs LAMMPS with micromamba: once without MPI, and once with MPICH and

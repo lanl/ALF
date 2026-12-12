@@ -374,7 +374,8 @@ def test_a_sequential_batch_of_workflows_keeps_the_labels_that_succeed(tmp_path)
     assert not (tmp_path / 'bad').exists()
 
 
-@pytest.mark.parametrize('tolerance', [0., -1., float('inf'), '0.1', None])
+# The full set of bad values is tested on finite_float() itself.
+@pytest.mark.parametrize('tolerance', [0., '0.1'])
 def test_tolerances_must_be_positive_and_finite(tolerance):
     config = settings('mean_if_agree')
     config['agreement']['energy'] = tolerance

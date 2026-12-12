@@ -25,6 +25,7 @@ def radii(tube):
     return np.linalg.norm(tube.positions[:, :2] - center, axis=1)
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("n,m", [(6, 0), (5, 5), (6, 4)])
 def test_nanotube_builder_rolls_a_honeycomb_like_ase(n, m):
     tube, _, geometry = roll(honeycomb_sheet(["C", "C"], 1.42), n, m, 1)
@@ -169,7 +170,7 @@ def bonded(atoms):
     """Each atom's bonded neighbors, within 1.2 times the summed covalent radii."""
     i, j = neighbor_list("ij", atoms, natural_cutoffs(atoms, mult=1.2))
     neighbors = [set() for _ in atoms]
-    for a, b in zip(i, j):
+    for a, b in zip(i, j, strict=True):
         neighbors[a].add(int(b))
     return neighbors
 

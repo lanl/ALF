@@ -25,6 +25,7 @@ from alframework.builders.external_geometry_builder import build_external_geomet
 from alframework.builders.external_geometry_builder import molecular_collection_builder_task as rdkit_collection_builder_task
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS
 from alframework.tools.files import cached_sha256, resolve_path
+from alframework.tools.molecular_topology import import_rdkit
 from alframework.tools.molecules import MOLECULE_ID
 from alframework.tools.tasks import alf_task
 
@@ -54,18 +55,11 @@ EMBEDDING_SETTINGS = {
 
 COLLECTION_SCHEMA = 'alf.rdkit_collection.v1'
 SPLITS = ('train', 'validation', 'holdout')
+#: What the error names when RDKit is missing.
+RDKIT_FEATURE = 'RDKit seed preparation'
 COLLECTION_BUILDER_TASK = 'alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task'
 DEFAULT_SCREEN = {**DEFAULT_SETTINGS['geometry_screen'], 'nonbonded_min_scale': 1.25}
 
-
-
-def _rdkit():
-    try:
-        from rdkit import Chem, DistanceGeometry, __version__
-        from rdkit.Chem import AllChem, rdDistGeom
-    except ImportError as exc:
-        raise ImportError("RDKit seed preparation requires ALF's topology extra: pip install '.[topology]'.") from exc
-    return Chem, DistanceGeometry, AllChem, rdDistGeom, __version__
 
 
 def resolve_config(config, *, base_directory=None):
@@ -127,7 +121,7 @@ def stratum_seed(seed, level, round_index):
 
 
 def _connectivity_graph(molecule):
-    Chem, *_ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
     graph = Chem.RWMol()
     for atom in molecule.GetAtoms():
         graph.AddAtom(Chem.Atom(atom.GetAtomicNum()))
@@ -139,7 +133,7 @@ def _connectivity_graph(molecule):
 
 
 def _reference_context(settings):
-    Chem, *_ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
     from alframework.tools.molecular_topology import _load_rdkit_reference
 
     molecule = Chem.MolFromSmiles(settings['smiles'])
@@ -180,7 +174,9 @@ def _reference_context(settings):
 
 def widened_bounds_matrix(molecule, centers, settings, level):
     """Reference-centred 1–2/1–3 intervals and widened heavy 1–4 intervals."""
-    Chem, DistanceGeometry, _, rdDistGeom, _ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
+    from rdkit import DistanceGeometry
+    from rdkit.Chem import rdDistGeom
     bounds = np.asarray(rdDistGeom.GetMoleculeBoundsMatrix(
         molecule, set15bounds=True, scaleVDW=False, doTriangleSmoothing=True,
         useMacrocycle14config=True), dtype=float)
@@ -236,7 +232,7 @@ def geometry_failure(positions, context, screen):
 
 def generate_pool(settings, context):
     """Generate exact accepted quotas; insufficient strata fail explicitly."""
-    Chem, _, AllChem, _, _ = _rdkit()
+    Chem, AllChem = import_rdkit(RDKIT_FEATURE)
     n_levels = len(settings['bond_scales'])
     quotas = ladder_quotas(settings['pool_size'], n_levels)
     frames, strata, diagnostics = [], [], []
@@ -373,7 +369,7 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
               'configuration_sha256': hashlib.sha256(json.dumps(settings, sort_keys=True, allow_nan=False).encode()).hexdigest(),
               'reference_sha256': reference_hash, 'implementation_sha256': cached_sha256(__file__),
               'versions': {'python': platform.python_version(), 'numpy': np.__version__,
-                           'h5py': h5py.__version__, 'rdkit': _rdkit()[-1]},
+                           'h5py': h5py.__version__, 'rdkit': import_rdkit(RDKIT_FEATURE)[0].rdBase.rdkitVersion},
               'embedding_settings': {**EMBEDDING_SETTINGS, 'force_field_optimization': False},
               'native_to_reference': context['native_to_reference'].tolist(),
               'storage_to_native': order.tolist(), 'storage_to_reference': ids.tolist(),
@@ -468,7 +464,7 @@ def rdkit_molecule_builder_task(moleculeid=None, moleculeids=None, builder_confi
 
 def load_molecule_panel(molecules, max_atoms=None, *, config_directory=None, require_training=True):
     """Canonicalize a SMILES list or JSON manifest and check molecule-level splits."""
-    Chem, *_ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
     if max_atoms is not None and (type(max_atoms) is not int or max_atoms < 2):
         raise ValueError('max_atoms must be an integer of at least two.')
     if isinstance(molecules, (str, Path)):
@@ -504,8 +500,8 @@ def load_molecule_panel(molecules, max_atoms=None, *, config_directory=None, req
 
 
 def _reference_conformers(mol, seed, limit, threads):
-    from rdkit import Chem
-    from rdkit.Chem import AllChem, Lipinski, rdMolAlign
+    Chem, AllChem = import_rdkit(RDKIT_FEATURE)
+    from rdkit.Chem import Lipinski, rdMolAlign
 
     parameters = AllChem.ETKDGv3()
     parameters.randomSeed = seed
@@ -553,7 +549,7 @@ def _interleave_conformer_seeds(paths, output, count, identity):
 
 
 def _prepare_molecule(root, published, entry, settings, max_conformers):
-    Chem, *_ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
 
     identity = entry[MOLECULE_ID]
     seed_size = settings['seed_size']

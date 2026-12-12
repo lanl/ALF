@@ -32,6 +32,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
 from alframework.tools.config import finite_float, integer, value_range
+from alframework.tools.molecular_topology import import_rdkit
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
@@ -45,15 +46,6 @@ _DEFAULT_CLUSTER_ATOMS = (150, 200, 300)
 # An RDKit atom property: the atom's repeat unit along its chain.
 _UNIT = 'alf_unit'
 _AMU_PER_A3_TO_G_PER_CM3 = 1.66053906660
-
-
-def _rdkit():
-    try:
-        from rdkit import Chem
-        from rdkit.Chem import AllChem
-    except ImportError as error:
-        raise ImportError('The polymer builder needs RDKit: install ALF with the topology extra.') from error
-    return Chem, AllChem
 
 
 def _wrapped(positions, box):
@@ -76,7 +68,7 @@ def _attachments(molecule, count, what):
 
 def _join(chain, chain_dummy, part, part_dummy):
     """Bond ``chain`` and ``part`` where their dummies were, and drop both dummies."""
-    Chem, _ = _rdkit()
+    Chem, _ = import_rdkit('The polymer builder')
     anchor_a = chain.GetAtomWithIdx(chain_dummy).GetNeighbors()[0].GetIdx()
     anchor_b = part.GetAtomWithIdx(part_dummy).GetNeighbors()[0].GetIdx()
     order = chain.GetBondBetweenAtoms(chain_dummy, anchor_a).GetBondType()
@@ -135,7 +127,7 @@ def oligomer(repeat_unit, repeats, caps=(None, None)):
 def chain_of(units, caps=(None, None)):
     """An RDKit molecule of ``units``, repeat-unit SMILES joined head to tail in order, with both ends capped and
     hydrogens included."""
-    Chem, _ = _rdkit()
+    Chem, _ = import_rdkit('The polymer builder')
     parsed = {}
     for smiles in units:
         if smiles not in parsed:
@@ -178,7 +170,7 @@ def chain_of(units, caps=(None, None)):
 
 def embed(molecule, seed, relax=True, conformers=1):
     """Random conformations of ``molecule`` as ASE atoms, most compact (smallest radius of gyration) first."""
-    Chem, AllChem = _rdkit()
+    Chem, AllChem = import_rdkit('The polymer builder')
     molecule = Chem.Mol(molecule)
     parameters = AllChem.ETKDGv3()
     parameters.randomSeed = int(seed) % 2**31

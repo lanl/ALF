@@ -1,7 +1,9 @@
 """Opt-in fixed-connectivity validation for molecular sampling.
 
 RDKit is used only to read one required reference conformer and determine its
-bond graph. Runtime validation uses NumPy distances against that cached graph.
+bond graph. ``import_rdkit`` is the one place ALF imports RDKit, here and in the
+builders that read SMILES or MOL/SDF, so every feature names the same extra when
+RDKit is missing. Runtime validation uses NumPy distances against that cached graph.
 Validation requires reference atom order. Topology-aware replay and sampler
 extensions normalize explicit IDs using tools.atom_order before validation.
 """
@@ -20,6 +22,22 @@ import numpy as np
 from ase.data import covalent_radii
 
 from alframework.tools.files import resolve_path
+
+
+def import_rdkit(feature):
+    """RDKit's ``Chem`` and ``AllChem``, imported on first use so ALF imports without RDKit.
+
+    ``feature`` names what needs RDKit in the error raised when it isn't installed.
+    """
+    try:
+        from rdkit import Chem
+        from rdkit.Chem import AllChem
+    except ImportError as error:
+        raise ImportError(
+            f"{feature} needs RDKit: install ALF with the topology extra, "
+            "pip install '.[topology]'."
+        ) from error
+    return Chem, AllChem
 
 
 _SUPPORTED_REFERENCE_FORMATS = frozenset({"xyz", "mol", "mdl", "sdf"})
@@ -123,13 +141,8 @@ def _load_rdkit_reference(
     reference_format: str,
     reference_charge: int,
 ):
-    try:
-        from rdkit import Chem
-        from rdkit.Chem import rdDetermineBonds
-    except ImportError as exc:  # pragma: no cover - environment dependent
-        raise ImportError(
-            "Topology checking requires ALF's topology extra (RDKit)."
-        ) from exc
+    Chem, _ = import_rdkit("Topology checking")
+    from rdkit.Chem import rdDetermineBonds
 
     selected_format = str(reference_format).strip().lower()
     if selected_format == "auto":

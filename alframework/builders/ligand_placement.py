@@ -38,6 +38,7 @@ from scipy.sparse.csgraph import connected_components
 
 from alframework.tools.config import finite_float, integer
 from alframework.tools.files import file_key, resolve_path
+from alframework.tools.molecular_topology import import_rdkit
 
 
 _CHARGE_TOLERANCE = 1e-6
@@ -136,15 +137,6 @@ def _coordinate_molecule(source):
     return geometry
 
 
-def _rdkit():
-    try:
-        from rdkit import Chem
-        from rdkit.Chem import AllChem
-    except ImportError as exc:
-        raise ImportError("SMILES and MOL/SDF adsorbates need RDKit. Install ALF with 'pip install .[topology]'.") from exc
-    return Chem, AllChem
-
-
 def _check_bond_graph(molecule, chem, label):
     if molecule is None or not molecule.GetNumAtoms():
         raise ValueError(f'{label}: could not parse a nonempty molecule')
@@ -168,7 +160,7 @@ def _rdkit_geometry(molecule, chem, label):
 @lru_cache(maxsize=32)
 def _bond_file_molecule(source):
     filename = source[0]
-    chem, _ = _rdkit()
+    chem, _ = import_rdkit('SMILES and MOL/SDF adsorbates')
     try:
         if Path(filename).suffix.lower() == '.sdf':
             supplier = chem.SDMolSupplier(filename, removeHs=False)
@@ -191,7 +183,7 @@ def _bond_file_molecule(source):
 
 @lru_cache(maxsize=32)
 def _smiles_molecule(smiles, seed, relax):
-    chem, all_chem = _rdkit()
+    chem, all_chem = import_rdkit('SMILES and MOL/SDF adsorbates')
     label = f'SMILES {smiles!r}'
     options = chem.SmilesParserParams()
     options.removeHs = False

@@ -93,6 +93,24 @@ loop. When a proposed change conflicts with these principles, raise the specific
     able to follow a scientific operation from configuration to execution without navigating unnecessary
     indirection.
 
+15. **Make tests earn their maintenance cost.** Before adding a test, check whether an existing test can be
+    strengthened or parameterized to cover the behavior. Prefer extending an established test over creating
+    another nearly identical test function or fixture. Test observable behavior and scientific correctness. Use
+    independent expected values wherever practical; don't compute an expected result with the implementation being
+    tested. Use distinguishable, asymmetric test data when ordering, indexing, units, signs, atom identity,
+    electronic states, or Cartesian components matter. Verify numerical values in addition to shapes, types, and
+    finiteness, and check the expected count before iterating over a returned collection. Reuse existing fixtures,
+    fake calculators, task implementations, and trained checkpoints when their behavior matches the test's
+    requirements; keep specialized fixtures local when sharing them would add complexity. Reserve real model
+    training, subprocesses, distributed execution, and external backend calculations for tests that require them,
+    mark expensive tests consistently, and keep a fast local suite. Each test should protect an identifiable
+    behavior, scientific invariant, or regression. When several tests protect the same behavior through equivalent
+    execution paths, consolidate them, preserving distinct scientific conditions and failure modes. When correcting
+    a defect, show that the regression test fails with the defective implementation and passes with the fix. Don't
+    weaken assertions or loosen numerical tolerances to get a test to pass. Judge test quality by the meaningful
+    errors the suite detects, its reliability, runtime, and maintainability; test count and line coverage alone
+    don't measure correctness.
+
 ## Verification
 
 Exercise changes through the entry point users actually call. ALF's stage checks run one piece of the loop in the
@@ -269,7 +287,6 @@ unrelated code; fix a deviation only where you are changing that code anyway, or
 - **Mechanics.** A test must not be able to pass while checking nothing. Skip on missing packages with
   `pytest.importorskip` or the helpers in `tests/helpers/engines.py`. Mark tests that start processes or a real
   coordinator with `@pytest.mark.slow`. Linux-only and GPU tests skip elsewhere.
-- **Scope.** Add the tests a change needs, not more.
 
 ## Docs Standards
 

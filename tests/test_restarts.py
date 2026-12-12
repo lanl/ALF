@@ -250,6 +250,7 @@ def test_lock_refuses_a_second_holder_and_names_the_first(tmp_path):
     finally:
         holder.kill()
         holder.wait()
+        holder.stdout.close()
 
 
 @pytest.mark.slow
@@ -262,6 +263,7 @@ def test_lock_is_released_when_its_holder_ends(tmp_path, ending):
     if ending == "is_killed":
         os.kill(holder.pid, signal.SIGKILL)
     holder.wait()
+    holder.stdout.close()
     assert lock_is_free(lock)
 
 
@@ -275,6 +277,7 @@ def test_coordinator_refuses_to_start_while_another_holds_the_run(tmp_path, monk
     finally:
         holder.kill()
         holder.wait()
+        holder.stdout.close()
     assert not (tmp_path / "runinfo").exists(), "a refused coordinator must not start Parsl"
     assert not (tmp_path / "status.json").exists()
 

@@ -300,50 +300,52 @@ def test_every_state_keeps_a_line_past_the_palette():
 
 @pytest.mark.slow
 def test_the_training_figure_shows_energy_errors_before_force_errors(tmp_path, monkeypatch):
-    import matplotlib.pyplot as plt
     run = make_run(tmp_path / "run")
-    figures = dict(_rendered_figures(monkeypatch, lambda: run_report.write_report(run, tmp_path / "report")))
-    training = figures["run-report-training.png"]
-    titles = [axis.get_title(loc="left") for axis in training.axes if axis.get_title(loc="left")]
-    assert titles == ["Epoch Time", "Final Test Energy Error", "Final Test Energy per Atom Error",
-                      "Final Test Force Error"]
-    for figure in figures.values():
-        plt.close(figure)
+    figures = dict(_rendered_figures(monkeypatch, lambda: run_report.write_report(run, tmp_path / "report"),
+                                     lambda fig: [axis.get_title(loc="left") for axis in fig.axes
+                                                  if axis.get_title(loc="left")]))
+    assert figures["run-report-training.png"] == ["Epoch Time", "Final Test Energy Error",
+                                                  "Final Test Energy per Atom Error", "Final Test Force Error"]
 
 
-def _rendered_figures(monkeypatch, draw):
-    """Every figure ``draw`` saves, kept open for inspection."""
+def _rendered_figures(monkeypatch, draw, inspect):
+    """Run ``draw`` and return ``(file name, inspect(figure))`` for every figure it saves.
+
+    Each figure is closed once inspected, so a report's many figures are never all open at once.
+    """
+    import matplotlib.pyplot as plt
     from alframework.tools import plotting
-    kept = []
+    inspected = []
 
     def keep(fig, path, dpi=130):
-        kept.append((os.path.basename(str(path)), fig))
         fig.savefig(path, dpi=dpi)
+        inspected.append((os.path.basename(str(path)), inspect(fig)))
+        plt.close(fig)
 
     for module in (plotting, run_report):
         monkeypatch.setattr(module, "save", keep)
     draw()
-    return kept
+    return inspected
+
+
+def _layout(fig):
+    from alframework.tools.plot_style import overlapping_text, text_outside
+    return overlapping_text(fig), text_outside(fig)
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize("excited", [False, True], ids=["ground_state", "excited_states"])
 def test_no_text_overlaps_in_any_report_figure(tmp_path, monkeypatch, excited):
-    import matplotlib.pyplot as plt
-    from alframework.tools.plot_style import overlapping_text, text_outside
     figures = _rendered_figures(monkeypatch, lambda: run_report.write_report(
-        make_run(tmp_path / "run", excited=excited), tmp_path / "report"))
+        make_run(tmp_path / "run", excited=excited), tmp_path / "report"), _layout)
     assert len(figures) == len(run_report.FIGURES)
-    for name, fig in figures:
-        assert overlapping_text(fig) == [], name
-        assert text_outside(fig) == [], name
-        plt.close(fig)
+    for name, (overlapping, outside) in figures:
+        assert overlapping == [], name
+        assert outside == [], name
 
 
 @pytest.mark.slow
 def test_no_text_overlaps_in_any_progress_plot(tmp_path, monkeypatch):
-    import matplotlib.pyplot as plt
-    from alframework.tools.plot_style import overlapping_text, text_outside
     from alframework.tools.plotting import analysis_plot
     from tests.test_plotting import finished, rejected_at_once, write_summary
     rng = np.random.default_rng(3)
@@ -363,20 +365,17 @@ def test_no_text_overlaps_in_any_progress_plot(tmp_path, monkeypatch):
     summary = write_summary(tmp_path / "s.jsonl", rows)
     figures = _rendered_figures(monkeypatch, lambda: analysis_plot(
         plot_dir=str(tmp_path / "plots"), trajectory_summary_path=summary, Escut=0.2, Fscut=0.1, gap_std_cut=0.1,
-        acquisition={"eligibility": ["energy", "force_mean", "force_max", "gap"]}))
+        acquisition={"eligibility": ["energy", "force_mean", "force_max", "gap"]}), _layout)
     names = {name for name, _ in figures}
     assert {"analysis-plot-cutoff-tuning.png", "analysis-plot-trigger-time.png", "analysis-plot-rejections.png",
             "analysis-plot-sampling-cost.png", "analysis-plot-gap_std-states1-2.png"} <= names
-    for name, fig in figures:
-        assert overlapping_text(fig) == [], name
-        assert text_outside(fig) == [], name
-        plt.close(fig)
+    for name, (overlapping, outside) in figures:
+        assert overlapping == [], name
+        assert outside == [], name
 
 
 @pytest.mark.slow
 def test_a_models_own_uncertainty_gets_its_own_spread_panel(tmp_path, monkeypatch):
-    import matplotlib.pyplot as plt
-    from alframework.tools.plot_style import overlapping_text, text_outside
     run = make_run(tmp_path / "run")
     path = run / "plots" / "trajectories.jsonl"
     rows = [json.loads(line) for line in path.read_text().splitlines()]
@@ -385,11 +384,11 @@ def test_a_models_own_uncertainty_gets_its_own_spread_panel(tmp_path, monkeypatc
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
     summary = run_report.spread_per_cycle(run_records.run_records(run)["trajectories"])
     assert summary[0]["max_uncertainty_dropout_std"]["median"] == pytest.approx(0.2)
-    figures = dict(_rendered_figures(monkeypatch, lambda: run_report.write_report(run, tmp_path / "report")))
-    spread = figures["run-report-spread.png"]
-    titles = [axis.get_title(loc="left") for axis in spread.axes]
+    figures = dict(_rendered_figures(monkeypatch, lambda: run_report.write_report(run, tmp_path / "report"),
+                                     lambda fig: ([axis.get_title(loc="left") for axis in fig.axes],
+                                                  [text.get_text() for axis in fig.axes for text in axis.texts],
+                                                  _layout(fig))))
+    titles, numbers, layout = figures["run-report-spread.png"]
     assert "Model's Own Uncertainty" in titles, titles
-    numbers = [text.get_text() for axis in spread.axes for text in axis.texts]
     assert any(line.startswith("dropout_std, last iteration: median 0.0667") for line in numbers), numbers
-    assert overlapping_text(spread) == [] and text_outside(spread) == []
-    plt.close("all")
+    assert layout == ([], [])

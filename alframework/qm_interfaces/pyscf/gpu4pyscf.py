@@ -1303,8 +1303,6 @@ def label_gpu4pyscf_excited_state_molecule(
             )
         for property_key in dict(properties_list or {}):
             molecule_object.get_results().pop(str(property_key), None)
-        for key in dict(properties_list or {}):
-            molecule_object.get_results().pop(key, None)
         molecule_object.update_metadata(error_metadata)
         molecule_object.set_converged_flag(False)
         return molecule_object

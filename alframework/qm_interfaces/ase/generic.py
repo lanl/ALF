@@ -398,6 +398,27 @@ def _checked_results(calc, atoms, molecule_object, properties_list):
     return candidate.get_results()
 
 
+def record_failure(molecule_object, error, stage, **metadata):
+    """Leave ``molecule_object`` unconverged, with ``error`` and the ``stage`` it happened at in ``qm_error``,
+    ``qm_error_type`` and ``qm_failed_stage``, and any further ``metadata``."""
+    molecule_object.update_metadata({'qm_error': f'{type(error).__name__}: {error}',
+                                     'qm_error_type': type(error).__name__, 'qm_failed_stage': stage, **metadata})
+    return molecule_object
+
+
+def finish_label(molecule_object, results, metadata, QM_config, directory, clear=()):
+    """Store a good label: its ``results`` and ``metadata``, the converged flag, and no error from an earlier attempt
+    (``ERROR_KEYS`` and the ``clear`` keys). Remove the scratch ``directory`` when the configuration asks."""
+    molecule_object.store_results(results)
+    molecule_object.update_metadata(metadata)
+    molecule_object.set_converged_flag(True)
+    for key in (*ERROR_KEYS, *clear):
+        molecule_object.metadata.pop(key, None)
+    if _remove_scratch(QM_config):
+        remove_scratch_directory(directory)
+    return molecule_object
+
+
 def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, directory=None, input_files=()):
     """Run one fresh ASE calculation in this process; the workflow task calls it once per stage.
 
@@ -443,26 +464,15 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
         _check_same_geometry(atoms, molecule_object.get_atoms())
         results = _checked_results(calc, atoms, molecule_object, properties_list)
     except Exception as error:
-        molecule_object.update_metadata({'qm_error': f'{type(error).__name__}: {error}',
-                                         'qm_error_type': type(error).__name__, 'qm_failed_stage': stage})
-        return molecule_object
-    molecule_object.store_results(results)
+        return record_failure(molecule_object, error, stage)
     # ORCA and Q-Chem record the charge and multiplicity they used, so the shard stores the same state.
     metadata = getattr(calc, 'metadata', None)
-    if isinstance(metadata, dict):
-        molecule_object.update_metadata(deepcopy(metadata))
-    molecule_object.update_metadata(state)
+    metadata = deepcopy(metadata) if isinstance(metadata, dict) else {}
     # The configured settings, the same for every label; per-structure settings follow from them.
     source = ase_label_source('ase_calculator_task', QM_config['ASE_calculator'], options, moments)
     if QM_config.get(CELL_SPACING) is not None:
         source[CELL_SPACING] = QM_config[CELL_SPACING]
-    molecule_object.update_metadata({LABEL_SOURCE: source})
-    molecule_object.set_converged_flag(True)
-    for key in ERROR_KEYS:
-        molecule_object.metadata.pop(key, None)
-    if _remove_scratch(QM_config):
-        remove_scratch_directory(directory)
-    return molecule_object
+    return finish_label(molecule_object, results, {**metadata, **state, LABEL_SOURCE: source}, QM_config, directory)
 
 
 @alf_task('QM', validate_config=validate_ase_config, label_settings=ase_label_settings)

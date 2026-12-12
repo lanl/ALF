@@ -294,11 +294,11 @@ if args.test_qm:
     screen_labels([test_configuration], master_config['properties_list'])
     assert isinstance(test_configuration, MoleculesObject), 'test_configuration must be a MoleculesObject instance'
     print("Ensure the following data matches that in the QM output and test.h5 after unit conversion:")
-    sys.stdout.write('Atomic Numbers: ' + np.array_str(test_configuration[1].get_atomic_numbers()) + '\n')
-    sys.stdout.write('Coordinates: \n' + np.array_str(test_configuration[1].get_positions(),precision=4) + '\n')
-    sys.stdout.write('PBCs: ' + np.array_str(test_configuration[1].get_pbc()) + '\n')
-    if any(test_configuration[1].get_pbc()):
-        sys.stdout.write('Cell: \n' + np.array_str(test_configuration[1].get_cell(),precision=4) + '\n')
+    sys.stdout.write('Atomic Numbers: ' + np.array_str(test_configuration.get_atoms().get_atomic_numbers()) + '\n')
+    sys.stdout.write('Coordinates: \n' + np.array_str(test_configuration.get_atoms().get_positions(),precision=4) + '\n')
+    sys.stdout.write('PBCs: ' + np.array_str(test_configuration.get_atoms().get_pbc()) + '\n')
+    if any(test_configuration.get_atoms().get_pbc()):
+        sys.stdout.write('Cell: \n' + np.array_str(test_configuration.get_atoms().get_cell(),precision=4) + '\n')
     if not test_configuration.check_convergence():
         # A failed label has no results to show; report why it failed, from the labeler's metadata.
         failure = test_configuration.get_metadata()
@@ -307,10 +307,10 @@ if args.test_qm:
         sys.stdout.write('\nLabeling failed' + (f' at stage {stage!r}' if stage else '') + f': {reason}\n')
         sys.exit(1)
     for property_key in list(master_config['properties_list']):
-        if isinstance(test_configuration[2][property_key], np.ndarray):
-            sys.stdout.write(property_key + ':\n' + np.array_str(test_configuration[2][property_key],precision=4) + '\n')
+        if isinstance(test_configuration.get_results()[property_key], np.ndarray):
+            sys.stdout.write(property_key + ':\n' + np.array_str(test_configuration.get_results()[property_key],precision=4) + '\n')
         else:
-            sys.stdout.write(property_key + ': ' + str(test_configuration[2][property_key]) + '\n')
+            sys.stdout.write(property_key + ': ' + str(test_configuration.get_results()[property_key]) + '\n')
     qm_test_path = master_config['master_directory'] + '/qm_test.h5'
     if os.path.exists(qm_test_path):
         os.remove(qm_test_path)

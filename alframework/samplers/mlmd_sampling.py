@@ -260,7 +260,8 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
                 meta_dict[key] = decision[key]
 
     if meta_dir is not None:
-        pkl.dump(meta_dict, open(meta_dir + "/metadata-" + molecule_object.get_moleculeid() + '.p', "wb"))
+        with open(meta_dir + "/metadata-" + molecule_object.get_moleculeid() + '.p', "wb") as handle:
+            pkl.dump(meta_dict, handle)
     
     ase_atoms.calc = None  # replace calculator for return
     # A FixCom left on would remove the net force from any labels read through these Atoms.

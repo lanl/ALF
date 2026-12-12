@@ -218,7 +218,7 @@ def test_a_builder_gets_one_id_unless_it_takes_a_list():
     assert builder_width(one, {"maximum_builder_structures": 8}) == 1
     assert builder_width(many, {"maximum_builder_structures": 8}) == 8
     assert builder_width(many, {}) == 1
-    for bad in (0, True, 2.0, "4"):
+    for bad in (0, True):  # The full set of bad values is tested on integer() itself.
         with pytest.raises(ValueError, match="maximum_builder_structures must be a positive integer"):
             builder_width(one, {"maximum_builder_structures": bad})
 

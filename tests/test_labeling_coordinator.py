@@ -256,7 +256,8 @@ def test_coordinator_stops_right_after_bootstrap_when_it_meets_the_budget(tmp_pa
     assert all(name.startswith("mol-boot-") for name in builder_calls), "active learning must not start"
 
 
-@pytest.mark.parametrize("budget", [0, -1, True, 2.5, "5"], ids=["zero", "negative", "boolean", "float", "string"])
+# The full set of bad values is tested on integer() itself.
+@pytest.mark.parametrize("budget", [0, True], ids=["zero", "boolean"])
 def test_maximum_stored_labels_must_be_a_positive_integer(budget):
     with pytest.raises(ValueError, match="maximum_stored_labels"):
         stored_label_budget({"maximum_stored_labels": budget})

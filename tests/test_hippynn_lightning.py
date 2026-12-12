@@ -132,7 +132,7 @@ def test_batch_sizes_must_divide_across_devices():
         _split_batches(controller, 4)
 
 
-@pytest.mark.parametrize("value", [0, -1, True, 1.5, "2"])
+@pytest.mark.parametrize("value", [0, True])  # The full set of bad values is tested on integer() itself.
 def test_gpus_per_member_must_be_a_positive_integer(value):
     with pytest.raises(ValueError, match="gpus_per_member"):
         ensemble_training.validated_gpus_per_member(value)

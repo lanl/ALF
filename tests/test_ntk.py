@@ -531,7 +531,7 @@ def test_ntk_direction_batches_change_memory_not_rows(hippynn_ntk, graph, atoms,
                                            engine="forward")
     torch.testing.assert_close(fitted.posterior.information, reference.posterior.information, rtol=1e-12, atol=1e-14)
     assert fitted.direction_batch == 5 and reference.direction_batch is None
-    for bad in (0, 2.0, True):
+    for bad in (0, True):  # The full set of bad values is tested on integer() itself.
         with pytest.raises(ValueError, match="direction_batch"):
             compute_rows(estimator.adapter, structure, request, estimator.sketch, direction_batch=bad)
 

@@ -141,9 +141,10 @@ def test_pyseqm_fails_an_open_shell_structure_that_UHF_false_would_label_as_a_si
     assert seen == [(False, [1.0])]
 
 
-@pytest.mark.parametrize("charge, mult", [(0, 2), (1, 1), (0, 0), (0, 13)])
+# The shared check's full table is in test_qm_interfaces; here, that PySEQM fails only the refused structure.
+@pytest.mark.parametrize("charge, mult", [(0, 2), (0, 0)])
 def test_pyseqm_fails_a_charge_and_multiplicity_its_electrons_cannot_have(charge, mult):
-    """Water's ten electrons allow odd multiplicities up to 11, not a doublet; a cation has nine."""
+    """Water's ten electrons allow odd multiplicities, not a doublet, and no multiplicity is below 1."""
     recording, seen = _recording_runner()
     water, methanol = molecules(WATER, METHANOL)
     water.update_metadata({"charge": charge, "mult": mult})

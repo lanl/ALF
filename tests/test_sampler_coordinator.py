@@ -156,7 +156,8 @@ def test_active_learning_loop_completes_a_full_cycle(tmp_path, monkeypatch, driv
         assert max(sampler_widths) > 1 and max(sampler_widths) <= 3
 
 
-@pytest.mark.parametrize('interval', [0, -1, float('nan'), float('inf'), None, True, '1'])
+# The full set of bad values is tested on finite_float() itself.
+@pytest.mark.parametrize('interval', [0, None])
 def test_invalid_coordinator_poll_interval(interval):
     with pytest.raises(ValueError, match='poll_interval'):
         coordinator_poll_interval({'poll_interval': interval})

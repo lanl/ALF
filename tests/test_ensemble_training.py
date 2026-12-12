@@ -155,7 +155,8 @@ def test_multinode_training_with_no_retries_runs_each_member_once(tmp_path, monk
     assert not list((tmp_path / "models/model-0003").glob("failed-*"))
 
 
-@pytest.mark.parametrize("retries", [-1, 1.5, True, "2"], ids=["negative", "float", "boolean", "string"])
+# The full set of bad values is tested on integer() itself.
+@pytest.mark.parametrize("retries", [-1, True], ids=["negative", "boolean"])
 def test_multinode_training_rejects_invalid_member_retries(tmp_path, monkeypatch, multinode_task, retries):
     calls = fake_members(monkeypatch)
     with loaded_parsl(tmp_path / "runinfo", "alf_ML_executor"):

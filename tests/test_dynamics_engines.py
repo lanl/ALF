@@ -806,7 +806,8 @@ def _pair_set(search, positions, cells, counts, cutoff):
     (first, second), systems, shifts = search(positions, cells, pbc, cutoff, system_idx)
     offsets = np.concatenate([[0], np.cumsum(counts)[:-1]])
     return {(int(s), int(a) - offsets[int(s)], int(b) - offsets[int(s)], *map(int, x))
-            for a, b, s, x in zip(first.tolist(), second.tolist(), systems.tolist(), shifts.round().long().tolist())}
+            for a, b, s, x in zip(first.tolist(), second.tolist(), systems.tolist(), shifts.round().long().tolist(),
+                                  strict=True)}
 
 
 @pytest.mark.parametrize("backend", ["vesin", "torch_linked_cell", "torch_n2", "auto"])
@@ -819,7 +820,8 @@ def test_every_neighbor_backend_finds_the_same_pairs(backend):
     rng = np.random.default_rng(0)
     boxes = [np.array([[7.0, 0, 0], [2.0, 6.5, 0], [1.0, 1.5, 6.0]]), np.eye(3) * 5.0, np.eye(3) * 12.0]
     counts = [30, 3, 60]
-    positions = torch.as_tensor(np.concatenate([rng.uniform(0, 1, (n, 3)) @ b for n, b in zip(counts, boxes)]))
+    positions = torch.as_tensor(np.concatenate([rng.uniform(0, 1, (n, 3)) @ b
+                                                for n, b in zip(counts, boxes, strict=True)]))
     cells = torch.as_tensor(np.stack(boxes))
     reference = _pair_set(neighbor_search("ase"), positions, cells, counts, 6.0)
     assert len(reference) > 1000

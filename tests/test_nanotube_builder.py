@@ -169,7 +169,7 @@ def bonded(atoms):
     """Each atom's bonded neighbors, within 1.2 times the summed covalent radii."""
     i, j = neighbor_list("ij", atoms, natural_cutoffs(atoms, mult=1.2))
     neighbors = [set() for _ in atoms]
-    for a, b in zip(i, j):
+    for a, b in zip(i, j, strict=True):
         neighbors[a].add(int(b))
     return neighbors
 

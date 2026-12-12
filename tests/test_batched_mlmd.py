@@ -304,7 +304,7 @@ def test_final_frame_uses_exact_duration_and_keeps_first_violation_in_metadata(t
     assert not np.array_equal(first["first_threshold_violation"]["positions"], first["positions"])
     assert last["first_threshold_violation"]["step"] == 8
     assert "first_threshold_violation" not in clean
-    for molecule, record in zip(results[:3], (first, last, clean)):
+    for molecule, record in zip(results[:3], (first, last, clean), strict=True):
         assert record["trajectory_outcome"] == "eligible"
         assert record["step"] == 8 and record["simulationtime"] == pytest.approx(config["maxt"])
         np.testing.assert_allclose(molecule.get_atoms().get_positions(wrap=True), record["positions"])
@@ -617,7 +617,7 @@ def test_timing_boundaries_preserve_dynamics_and_selected_frames(monkeypatch, nc
     timed = run()
     monkeypatch.setattr(batched_mlmd, "STEP_TIMING_INTERVAL", 10**9)
     unsplit = run()
-    for actual, expected in zip(timed, unsplit):
+    for actual, expected in zip(timed, unsplit, strict=True):
         actual, expected = actual.get_metadata(), expected.get_metadata()
         for key in ("step", "frame_id", "trajectory_outcome", "Es", "Fs"):
             assert actual[key] == expected[key], key
@@ -707,6 +707,7 @@ def test_trained_hippynn_gives_same_results_batched(trained_ensemble):
         return out
 
     single, batched = run([[m] for m in inputs]), run([inputs])
+    assert set(single) == set(batched) == {m.get_moleculeid() for m in inputs}
     for name in single:
         for key in ("trajectory_outcome", "step", "Es", "Fs", "Fsmax"):
             assert single[name][key] == batched[name][key], (name, key)
@@ -721,7 +722,8 @@ def test_excited_ase_sampling_follows_the_selected_state(gap):
     models = SelectedStateEvaluator(QuadraticStateEnsemble(), 1, [1, 2])
     engine = ASEEngine([a], models, 0.25, [0.0], [np.random.RandomState(1)])
     expected = models.predict([a])
-    np.testing.assert_allclose(a.get_forces(apply_constraint=False), expected["forces"][0].mean(0))
+    # State 1's force constants are 1.0 and 1.2 for the two members, so the mean force is -2 * 1.1 * x.
+    np.testing.assert_allclose(a.get_forces(apply_constraint=False), -2.2 * a.positions)
     assert ensemble_statistics(engine.observe(0)["prediction"]) == ensemble_statistics(expected)
     molecule = MoleculesObject(a.copy(), "excited")
     molecule.update_metadata(dict(selected_state=1, source="fixture"))
@@ -1104,7 +1106,7 @@ def test_compact_returned_metadata_leaves_out_only_what_the_file_keeps(tmp_path)
         with open(bundle, "rb") as handle:
             records[mode] = pickle.load(handle)
     assert [set(r) for r in records["compact"]] == [set(r) for r in records["full"]], "the file keeps every field"
-    for full, compact, record in zip(results["full"], results["compact"], records["compact"]):
+    for full, compact, record in zip(results["full"], results["compact"], records["compact"], strict=True):
         full_fields = set(full.get_metadata())
         assert full_fields - set(compact.get_metadata()) == full_fields.intersection(batched_mlmd.COMPACT_DROPPED)
         for key in ("positions", "temps", "chemical_symbols"):
@@ -1143,7 +1145,7 @@ def test_returned_momenta_false_drops_only_the_momenta(tmp_path):
         molecules = [MoleculesObject(m.get_atoms().copy(), m.get_moleculeid()) for m in mixed_inputs()[:2]]
         results[keep] = sample_trajectories(molecules, fake_ensemble(), dict(GROUP_CONFIG, returned_momenta=keep))
     assert any(m.get_atoms() is not None for m in results[True]), "at least one structure returns for labeling"
-    for kept, dropped in zip(results[True], results[False]):
+    for kept, dropped in zip(results[True], results[False], strict=True):
         assert (kept.get_atoms() is None) == (dropped.get_atoms() is None)
         if kept.get_atoms() is None:
             continue

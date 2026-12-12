@@ -33,7 +33,7 @@ def test_each_group_reads_as_hippynns_loader_reads_it(tmp_path):
     loader.store.close()
     found = list(h5_parallel.read_shard(file, workers=2))
     assert [group["path"] for group in found] == [group["path"] for group in expected]
-    for got, want in zip(found, expected):
+    for got, want in zip(found, expected, strict=True):
         assert got.keys() == want.keys()
         for key in want:
             assert np.array_equal(np.asarray(got[key]), np.asarray(want[key])), key
@@ -236,7 +236,7 @@ def test_a_byte_budget_reads_real_groups_in_order_and_unchanged(tmp_path, budget
     serial = list(h5_parallel.read_shard(str(file), workers=1))
     parallel = list(h5_parallel.read_shard(str(file), workers=2, max_inflight_bytes=budget))
     assert [group["path"] for group in parallel] == [group["path"] for group in serial]
-    for expected, got in zip(serial, parallel):
+    for expected, got in zip(serial, parallel, strict=True):
         assert expected.keys() == got.keys()
         for key in expected:
             np.testing.assert_array_equal(got[key], expected[key])

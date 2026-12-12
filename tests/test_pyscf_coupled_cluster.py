@@ -31,9 +31,14 @@ def water(**info):
     return atoms
 
 
+#: A different value on every atom and axis, so a composite that mixes atoms or axes between its terms shows. The
+#: largest magnitude is 1, so a term's largest force component is its ``value``.
+PATTERN = np.array([[1.0, -0.9, 0.8], [-0.7, 0.6, -0.5], [0.4, 0.3, -0.2]])
+
+
 def gradient(value):
-    """A gradient, in Hartree/Bohr, whose forces are ``value`` eV/Å on every component."""
-    return np.full((3, 3), -value / EV_PER_A)
+    """A gradient, in Hartree/Bohr, whose forces are ``value * PATTERN`` eV/Å."""
+    return -value * PATTERN / EV_PER_A
 
 
 TERMS = {("ccsd(t)", "dz"): (-76.0, gradient(0.5)), ("ccsd", "dz"): (-75.9, gradient(0.2)),
@@ -96,7 +101,7 @@ def test_coupled_cluster_adds_each_correction_to_the_base_term(stand_in):
     calc = calculate(water())
     # E = CCSD(T)/DZ + (CCSD/TZ - CCSD/DZ) + (MP2/QZ - MP2/TZ), and the forces likewise.
     assert calc.results["energy"] == pytest.approx((-76.0 + (-76.1 + 75.9) + (-76.08 + 76.05)) * EV)
-    np.testing.assert_allclose(calc.results["forces"], 0.5 + (0.4 - 0.2) + (0.3 - 0.1))
+    np.testing.assert_allclose(calc.results["forces"], (0.5 + (0.4 - 0.2) + (0.3 - 0.1)) * PATTERN)
     assert [term["method"] for term in calc.metadata["cc_terms"]] == [m for m, _ in TERMS]
     assert calc.metadata["cc_restricted_check"] == {"ran": False}
 

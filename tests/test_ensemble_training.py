@@ -170,7 +170,7 @@ def test_multinode_excited_training_rejects_a_bad_configuration_once(tmp_path, m
         future = ml.train_excited_state_HIPPYNN_ensemble_multinode_task(
             ML_config={**EXCITED_CONFIG, "n_models": 3}, h5_dir=str(tmp_path), current_training_id=0,
             model_path=str(tmp_path / "model-{:04d}"), gpus_per_node=4, properties_list={})
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="properties_list must be a non-empty dictionary"):
             future.result(timeout=30)
     assert not calls
 

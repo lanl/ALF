@@ -579,7 +579,7 @@ def test_dynamics_biases_agree_on_numpy_and_torch():
     for eps in (1e-12, 10.0):  # A spread below eps turns the force bias off.
         numpy_result = udd_coefficients(energies, 0.5, eps)
         torch_result = udd_coefficients(torch.as_tensor(energies), 0.5, eps)
-        for expected, actual in zip(numpy_result, torch_result):
+        for expected, actual in zip(numpy_result, torch_result, strict=True):
             np.testing.assert_allclose(actual.numpy(), expected)
     np.testing.assert_allclose(numpy_result[1], 0.5 * energies.std(0))
     assert not numpy_result[0].any()
@@ -589,7 +589,7 @@ def test_dynamics_biases_agree_on_numpy_and_torch():
         params["mass_weighted"] = mass_weighted
         numpy_result = well_atom_energies_forces(positions, masses, params)
         torch_result = well_atom_energies_forces(torch.as_tensor(positions), torch.as_tensor(masses), params)
-        for expected, actual in zip(numpy_result, torch_result):
+        for expected, actual in zip(numpy_result, torch_result, strict=True):
             np.testing.assert_allclose(actual.numpy(), expected)
 
 

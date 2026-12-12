@@ -336,7 +336,7 @@ def at_the_crossing():
 
 
 def test_ntk_hessian_scores_diverge_at_a_crossing(at_the_crossing):
-    for coupling, result in zip(COUPLINGS, at_the_crossing):
+    for coupling, result in zip(COUPLINGS, at_the_crossing, strict=True):
         assert result["gap"][0] == pytest.approx(2 * coupling, rel=1e-6)
     hessian = [float(result["hessian_rms_uncertainty"].max()) for result in at_the_crossing]
     assert hessian[1] > 5 * hessian[0] and hessian[2] > 5 * hessian[1]
@@ -496,7 +496,7 @@ def test_hippynn_ntk_rows_match_parameter_finite_differences(hippynn_ntk, graph,
     (_, v), _, rows = all_rows(estimator, atoms, "forward")
     plus = perturbed_predictions(estimator, graph, atoms, 1e-5, v[0])
     minus = perturbed_predictions(estimator, graph, atoms, -1e-5, v[0])
-    difference = [(a - b) / 2e-5 for a, b in zip(plus, minus)]
+    difference = [(a - b) / 2e-5 for a, b in zip(plus, minus, strict=True)]
     torch.testing.assert_close(rows["energy"][0, 0], difference[0], atol=1e-6, rtol=1e-5)
     torch.testing.assert_close(rows["forces"][0, ..., 0], difference[1], atol=1e-6, rtol=1e-5)
     torch.testing.assert_close(rows["hvp"][0, 0, ..., 0], difference[2], atol=1e-5, rtol=1e-4)
@@ -1181,7 +1181,7 @@ def test_mace_ntk_rows_match_parameter_finite_differences(mace_model, periodic):
         return energy.detach(), -gradient.detach(), hvp
 
     plus, minus = predict(1e-5), predict(-1e-5)
-    for key, (a, b) in zip(("energy", "forces", "hvp"), zip(plus, minus)):
+    for key, (a, b) in zip(("energy", "forces", "hvp"), zip(plus, minus), strict=True):
         row = rows[key][0, 0, ..., 0] if key == "hvp" else rows[key][0, ..., 0]
         torch.testing.assert_close(row, (a - b) / 2e-5, atol=1e-6, rtol=1e-4)
 
@@ -1447,7 +1447,7 @@ def test_uma_ntk_rows_match_parameter_finite_differences(uma_models, task):
 
     # The adapter runs in float32, so the step is large and the tolerance loose.
     plus, minus = predict(1e-2), predict(-1e-2)
-    for key, a, b in zip(('energy', 'forces'), plus, minus):
+    for key, a, b in zip(('energy', 'forces'), plus, minus, strict=True):
         torch.testing.assert_close(rows[key][0, ..., 0].double(), ((a - b) / 2e-2).double(), atol=5e-5, rtol=1e-2)
 
 
@@ -1483,7 +1483,7 @@ def test_uma_ntk_scores_selected_atoms_on_periodic_slabs(uma_models):
     selections = [(len(slabs[0]) - 1, 4), (len(slabs[1]) - 1,)]  # The O adsorbate, then a surface Cu.
     observed = evaluator.observe_uncertainty_batch(numbers, positions, cells, torch.tensor(slabs[0].pbc), counts,
                                                    energies[0], forces[0], force_atom_indices=selections)
-    for observation, selection in zip(observed, selections):
+    for observation, selection in zip(observed, selections, strict=True):
         scores = observation['selected_force_uncertainty']['ntk_force_selected_max']
         assert scores.shape == (len(selection),) and np.all(np.isfinite(scores)) and np.all(scores > 0)
 

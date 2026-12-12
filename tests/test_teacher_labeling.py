@@ -79,7 +79,7 @@ def test_teacher_batches_match_one_at_a_time(checkpoint, width):
     batched = structures(8, periodic={2, 5})
     for start in range(0, len(batched), width):
         label(batched[start:start + width], qm_config)
-    for (e1, f1), (e2, f2) in zip(results(single), results(batched)):
+    for (e1, f1), (e2, f2) in zip(results(single), results(batched), strict=True):
         assert e2 == pytest.approx(e1, abs=1e-12)
         np.testing.assert_allclose(f2, f1, atol=1e-12)
     assert all(m.check_convergence() for m in batched)
@@ -93,10 +93,11 @@ def test_teacher_returns_labels_on_the_right_molecules_in_input_order(checkpoint
     shuffled = [molecules[index] for index in order]
     returned = label(shuffled, qm_config)
     assert [m.get_moleculeid() for m in returned] == [m.get_moleculeid() for m in shuffled]
-    alone = {m.get_moleculeid(): label([m], qm_config)[0].get_results()["energy"] for m in structures(6, periodic={0, 3})}
+    alone = {m.get_moleculeid(): label([m], qm_config)[0].get_results() for m in structures(6, periodic={0, 3})}
     for molecule in returned:
-        assert molecule.get_results()["energy"] == pytest.approx(alone[molecule.get_moleculeid()], abs=1e-12)
-        assert molecule.get_results()["forces"].shape == (len(molecule.get_atoms()), 3)
+        assert molecule.get_results()["energy"] == pytest.approx(alone[molecule.get_moleculeid()]["energy"], abs=1e-12)
+        np.testing.assert_allclose(molecule.get_results()["forces"], alone[molecule.get_moleculeid()]["forces"],
+                                   atol=1e-12)
 
 
 def test_teacher_evaluates_periodic_and_open_structures_separately(checkpoint):
@@ -134,7 +135,11 @@ def test_teacher_that_returns_too_few_labels_leaves_no_structure_unlabeled(check
     """Results paired with structures would leave the extra one with no label and no reason."""
     molecules = label(structures(4), config(checkpoint, drop_last=True))
     # The batch is split until each structure is labeled alone, which the stand-in answers in full.
-    assert all(m.check_convergence() for m in molecules)
+    assert len(molecules) == 4 and all(m.check_convergence() for m in molecules)
+    for molecule in molecules:  # Each its own label, not a neighbor's of the same size.
+        energy, forces = teachers.scripted_label(molecule.get_atoms())
+        assert molecule.get_results()["energy"] == pytest.approx(energy)
+        np.testing.assert_allclose(molecule.get_results()["forces"], forces)
 
 
 def test_teacher_marks_non_finite_labels_unconverged(checkpoint):

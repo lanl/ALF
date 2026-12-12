@@ -136,8 +136,10 @@ def test_only_converged_frames_are_saved(tmp_path):
         assert [item.decode("utf-8") for item in group["species"][()]] == ["H", "H", "O"]
         assert [item.decode("utf-8") for item in group["_id"][()]] == ["water-0"]
         np.testing.assert_allclose(group["energy"][()], [-3.0])
-        assert group["forces"].shape == (1, 3, 3)
-        assert group["cell"].shape == (1, 3, 3)
+        # Atoms are stored sorted (H, H, O); positions and forces move with them, and forces take their multiplier.
+        np.testing.assert_allclose(group["coordinates"][0], atoms.positions[[1, 2, 0]])
+        np.testing.assert_allclose(group["forces"][0], 0.5 * np.arange(9).reshape(3, 3)[[1, 2, 0]])
+        np.testing.assert_allclose(group["cell"][0], np.eye(3) * 8.0)
 
 
 def test_store_current_data_returns_only_converged_structures(tmp_path):
@@ -243,7 +245,8 @@ def test_shards_store_charge_and_spin_when_any_structure_records_them(tmp_path):
         charged("plain", HYDROXIDE), charged("water", WATER_MOLECULE)], STATE_PROPERTIES)
     with h5py.File(tmp_path / "data-0000.h5") as handle:
         rows = {name.decode(): (int(charge), int(mult)) for group in handle.values()
-                for name, charge, mult in zip(group["_id"][()], group["total_charge"][()], group["spin_multiplicity"][()])}
+                for name, charge, mult in zip(group["_id"][()], group["total_charge"][()],
+                                              group["spin_multiplicity"][()], strict=True)}
     assert rows == {"anion": (-1, 1), "radical": (0, 2), "plain": (0, 1), "water": (0, 1)}
 
 

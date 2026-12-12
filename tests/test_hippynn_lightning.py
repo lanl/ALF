@@ -329,7 +329,7 @@ def test_a_non_finite_training_loss_stops_the_member_at_the_end_of_the_epoch(tmp
         handle["water/forces"][...] = forces
     member = tmp_path / "ensemble" / "model-00"
     member.mkdir(parents=True)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match=r"Lightning training failed \(rank 0 exit code 1, rank 1 exit code 1\)"):
         ml.train_HIPNN_model(str(member), str(tmp_path / "data"), energy_key="energy", coordinates_key="coordinates",
                              species_key="species", force_key="forces", network_params=dict(TINY_NETWORK),
                              valid_size=0.25, test_size=0.25, plot_every=1000,
@@ -439,8 +439,8 @@ def test_each_rank_gathers_only_its_own_final_test_batches(total, batch_size, n_
     found = sorted((pair for rank in range(n_devices) for pair in _owned_batches(loader, batch_size, rank, n_devices)),
                    key=lambda pair: pair[0])
     assert [number for number, _ in found] == [number for number, _ in expected]
-    for (_, got), (_, want) in zip(found, expected):
-        assert all(torch.equal(a, b) for a, b in zip(got, want))
+    for (_, got), (_, want) in zip(found, expected, strict=True):
+        assert all(torch.equal(a, b) for a, b in zip(got, want, strict=True))
 
 
 def test_check_capacity_counts_a_multi_node_member_by_its_gpus_on_each_node(capsys):

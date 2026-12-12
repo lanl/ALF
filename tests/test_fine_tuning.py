@@ -419,7 +419,7 @@ def test_fine_tuning_reads_a_snapshot_published_over_parts_like_one_shard(tmp_pa
 
     expected, found = shard_atoms([plain]), shard_atoms([snapshot])
     assert len(found) == len(expected) == 6
-    for mine, theirs in zip(found, expected):
+    for mine, theirs in zip(found, expected, strict=True):
         assert list(mine.numbers) == list(theirs.numbers) and mine.info == theirs.info
         np.testing.assert_array_equal(mine.positions, theirs.positions)
         np.testing.assert_array_equal(mine.arrays["REF_forces"], theirs.arrays["REF_forces"])
@@ -523,10 +523,11 @@ def test_torchsim_ensemble_evaluates_every_copy_on_the_batch():
 
     rows = torch.tensor([[[5.0, 0.0, 0.0], [1.0, 6.0, 0.0], [0.0, 0.0, 7.0]]] * 2, dtype=torch.float64)
     positions = torch.arange(15, dtype=torch.float64).reshape(5, 3)
-    numbers = torch.tensor([8, 1, 1, 8, 1])
+    numbers = torch.tensor([8, 1, 1, 8, 8])  # Water and O2, whose anions are both doublets.
     ensemble = MaceBatchedEnsemble("unused", device="cpu", dtype="float64", models=[FakeModel(1.0), FakeModel(2.0)])
     energies, forces = ensemble.evaluate(numbers, positions, rows, [True, True, True], [3, 2])
-    assert energies.shape == (2, 2) and forces.shape == (2, 5, 3)
+    torch.testing.assert_close(energies, torch.tensor([[1.0, 1.0], [2.0, 2.0]], dtype=torch.float64))
+    assert forces.shape == (2, 5, 3)
     torch.testing.assert_close(forces[1], positions * 2)
     state = seen[0]
     assert state.system_idx.tolist() == [0, 0, 0, 1, 1]
@@ -651,13 +652,17 @@ def test_hippynn_round_fine_tunes_copies_that_alf_samplers_load(tmp_path, pretra
         before, after = state(pretrained / f"model-{member:02d}" / "best_model.pt"), state(root / f"model-{member:02d}" / "best_model.pt")
         assert any(not torch.equal(before[key], after[key]) for key in before if before[key].is_floating_point())
 
-    for calculator in HIPNN_ASE_load_ensemble(str(root), device="cpu"):
-        atoms = WATER.copy()
-        atoms.calc = calculator
-        assert np.isfinite(atoms.get_potential_energy())
+    # The fine-tuned members reload through ALF's ASE and batched loaders, and the two agree member by member.
+    calculators = HIPNN_ASE_load_ensemble(str(root), device="cpu")
+    assert len(calculators) == 2
     energies, forces = load_hippynn_batched_ensemble(str(root), device="cpu").evaluate(
         torch.tensor(WATER.numbers), torch.tensor(WATER.positions), torch.zeros(1, 3, 3), [False] * 3, [3])
-    assert energies.shape == (2, 1) and torch.isfinite(forces).all()
+    assert energies.shape == (2, 1)
+    for index, calculator in enumerate(calculators):
+        atoms = WATER.copy()
+        atoms.calc = calculator
+        assert atoms.get_potential_energy() == pytest.approx(float(energies[index, 0]), abs=1e-4)
+        np.testing.assert_allclose(atoms.get_forces(), forces[index].numpy(), atol=1e-4)
 
 
 def test_hippynn_source_is_one_model_or_each_member_in_turn(pretrained):

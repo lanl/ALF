@@ -111,7 +111,8 @@ def test_example_configs_have_no_key_that_nothing_reads(path, monkeypatch):
             loaded = importlib.import_module(module)
         tasks.append(getattr(loaded, name))
     configs = load_workflow_configs(str(path), base=str(path.parent))
-    written = dict(zip(config_keys.ROLES, (configs.master, configs.builder, configs.sampler, configs.QM, configs.ML)))
+    written = dict(zip(config_keys.ROLES, (configs.master, configs.builder, configs.sampler, configs.QM, configs.ML),
+                       strict=True))
     assert config_keys.describe(config_keys.unread_keys(written, config_keys.read_names(tasks)), configs.master) == []
 
 

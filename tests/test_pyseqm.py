@@ -40,7 +40,7 @@ def test_packing_sorts_atoms_reversibly():
     coordinates, species, orders = pyseqm.pack_molecules(molecules(METHANOL, WATER))
     assert species.tolist() == [[8, 6, 1, 1, 1, 1], [8, 1, 1, 0, 0, 0]]
     np.testing.assert_allclose(coordinates[1, 3:], 0.0)
-    for atoms, sorted_xyz, order in zip((METHANOL, WATER), coordinates, orders):
+    for atoms, sorted_xyz, order in zip((METHANOL, WATER), coordinates, orders, strict=True):
         np.testing.assert_allclose(pyseqm.restore_atom_order(sorted_xyz, order), atoms.get_positions())
 
 
@@ -57,6 +57,20 @@ def test_ground_state_labeler_rejects_excited_settings():
         pyseqm.pyseqm_parameters({"pyseqm_parameters": {"excited_states": {"n_states": 2}}})
 
 
+#: Stand-in forces are an atom's own coordinates plus its atomic number weighted differently on x, y and z, so
+#: every atom and axis has its own value and a label restored to the wrong atom or axis shows.
+AXES = np.array([1.0, 10.0, 100.0])
+
+
+def encoded_forces(coordinates, species):
+    """The stand-in forces for PySEQM's sorted, padded batch."""
+    return np.asarray(coordinates, float) + species[..., None] * AXES
+
+
+def expected_forces(atoms):
+    return atoms.get_positions() + atoms.numbers[:, None] * AXES
+
+
 def fake_runner(converged=None, fail_when=None):
     calls = []
 
@@ -64,8 +78,7 @@ def fake_runner(converged=None, fail_when=None):
         calls.append(len(coordinates))
         if fail_when is not None and fail_when(len(coordinates), species):
             raise RuntimeError("batched solve failed")
-        # Per-atom forces equal to the sorted atomic number make order restoration visible.
-        forces = np.repeat(species[:, :, None].astype(float), 3, axis=2)
+        forces = encoded_forces(coordinates, species)
         flags = np.ones(len(coordinates), bool) if converged is None else np.asarray(converged)
         return -species.sum(axis=1).astype(float), forces, flags
 
@@ -78,7 +91,7 @@ def test_unconverged_molecule_keeps_the_others():
     assert [mol.get_moleculeid() for mol in labeled] == ["mol-0", "mol-1"]
     assert [mol.check_convergence() for mol in labeled] == [True, False]
     assert "did not converge" in labeled[1].get_metadata()["qm_error"]
-    np.testing.assert_allclose(labeled[0].get_results()["forces"][:, 0], METHANOL.get_atomic_numbers())
+    np.testing.assert_allclose(labeled[0].get_results()["forces"], expected_forces(METHANOL))
 
 
 def test_failed_batch_retries_one_at_a_time():
@@ -164,8 +177,8 @@ def seqm():
 def test_batch_matches_individual_runs(seqm):
     batch = pyseqm.label_pyseqm_batch(molecules(METHANOL, WATER, METHANOL), QM_CONFIG)
     singles = [pyseqm.label_pyseqm_batch(molecules(atoms), QM_CONFIG)[0] for atoms in (METHANOL, WATER)]
-    assert all(mol.check_convergence() for mol in batch + singles)
-    for batched, single in zip(batch, singles + singles[:1]):
+    assert len(batch) == 3 and all(mol.check_convergence() for mol in batch + singles)
+    for batched, single in zip(batch, singles + singles[:1], strict=True):
         assert batched.get_results()["energy"] == pytest.approx(single.get_results()["energy"], abs=1e-6)
         np.testing.assert_allclose(batched.get_results()["forces"], single.get_results()["forces"], atol=1e-5)
     assert batch[1].get_results()["forces"].shape == (3, 3)
@@ -185,7 +198,7 @@ PROPS = {
 def fake(coordinates, species, parameters, device):
     assert parameters["excited_states"] == {"method": "cis", "n_states": 3, "tolerance": 1e-8}
     energy = -species.sum(axis=1)[:, None] + np.arange(4)[None, :]
-    force = np.broadcast_to(species[:, None, :, None], (len(species), 4, species.shape[1], 3)).astype(float).copy()
+    force = np.stack([encoded_forces(coordinates, species) + 1000.0 * state for state in range(4)], axis=1)
     return energy, force, np.ones(len(species), bool)
 
 
@@ -208,12 +221,12 @@ def test_cis_labels_keep_atom_order():
     labeled = pyseqm.label_pyseqm_excited_batch(
         molecules(METHANOL, permuted), {"energy_offset_eV": 2.0}, PROPS, runner=fake
     )
-    for mol, atoms in zip(labeled, (METHANOL, permuted)):
+    for mol, atoms in zip(labeled, (METHANOL, permuted), strict=True):
         assert mol.check_convergence()
         assert mol.get_results()["E0"] == -sum(atoms.numbers) - 2
         assert mol.get_results()["dE01"] == 1
         for state in range(4):
-            np.testing.assert_array_equal(mol.get_results()[f"F{state}"][:, 0], atoms.numbers)
+            np.testing.assert_allclose(mol.get_results()[f"F{state}"], expected_forces(atoms) + 1000.0 * state)
         assert mol.get_metadata()["qm_backend_width"] == 2
         assert mol.get_metadata()["qm_solve_widths"] == [2]
 
@@ -323,7 +336,7 @@ def test_excited_task_with_only_the_ground_state_runs_a_ground_state_solve(monke
 
     def ground(coordinates, species, parameters, device="cpu", charges=0, mult=1):
         calls.append(parameters)
-        return -species.sum(axis=1).astype(float), np.ones(coordinates.shape), np.ones(len(species), bool)
+        return -species.sum(axis=1).astype(float), encoded_forces(coordinates, species), np.ones(len(species), bool)
 
     monkeypatch.setattr(pyseqm, "run_pyseqm", ground)
     monkeypatch.setattr(pyseqm, "run_pyseqm_cis_isolated", lambda *a, **k: pytest.fail("CIS must not run"))
@@ -333,7 +346,7 @@ def test_excited_task_with_only_the_ground_state_runs_a_ground_state_solve(monke
     for mol in out:
         assert set(mol.get_results()) == {"E0", "F0"}
         assert mol.get_results()["E0"] == -sum(METHANOL.numbers) - 1
-        assert mol.get_results()["F0"].shape == (len(METHANOL), 3)
+        np.testing.assert_allclose(mol.get_results()["F0"], expected_forces(METHANOL))
         assert mol.get_metadata()["qm_backend"] == "pyseqm" and mol.get_metadata()["qm_cis_converged"] is None
 
 

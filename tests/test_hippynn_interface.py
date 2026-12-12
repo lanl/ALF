@@ -74,9 +74,10 @@ def _write_group(
                 dtype=float,
             ).reshape(count, len(species), 3),
             "E0": np.linspace(-2.0, -1.0, count),
-            "F0": np.zeros((count, len(species), 3)),
+            # Forces differ on every frame, atom, axis and state.
+            "F0": 0.01 * np.arange(count * len(species) * 3, dtype=float).reshape(count, len(species), 3),
             "E1": np.linspace(-1.5, -0.5, count),
-            "F1": np.ones((count, len(species), 3)),
+            "F1": 1.0 + 0.01 * np.arange(count * len(species) * 3, dtype=float).reshape(count, len(species), 3),
             "dE01": np.full(count, 0.5),
         }
         if nonfinite is not None:
@@ -198,7 +199,8 @@ def test_a_hippynn_member_trained_with_first_is_interacting_predicts_total_energ
         member = train_tiny_member(directory, energy_shift=shift, first_is_interacting=True)
         water.calc = HIPNN_ASE_calculator(str(member), device="cpu")
         energies, forces = ml.load_hippynn_batched_ensemble(str(directory), device="cpu").evaluate(*inputs)
-        assert float(energies[0, 0]) == pytest.approx(water.get_potential_energy(), abs=1e-2)
+        # The same model through two loaders: float32 rounding at energies near 1000 eV, not training noise.
+        assert float(energies[0, 0]) == pytest.approx(water.get_potential_energy(), abs=1e-3)
         predictions[shift] = water.get_potential_energy(), water.get_forces()
     assert predictions[-1000.0][0] - predictions[0.0][0] == pytest.approx(-1000.0, abs=0.5)
     np.testing.assert_allclose(predictions[-1000.0][1], predictions[0.0][1], atol=0.05)
@@ -402,7 +404,7 @@ def test_concurrent_loading_matches_legacy_predictions(monkeypatch, trained_ense
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         predictions = list(pool.map(predict, [0, 1, 1, 0]))
-    for index, (energy, forces) in zip([0, 1, 1, 0], predictions):
+    for index, (energy, forces) in zip([0, 1, 1, 0], predictions, strict=True):
         np.testing.assert_allclose(energy, expected[index][0], rtol=1e-5, atol=1e-5)
         np.testing.assert_allclose(forces, expected[index][1], rtol=1e-5, atol=1e-5)
     assert Path.cwd() == before
@@ -422,6 +424,11 @@ def readers():
     return ALFPyAniDirectoryDB, PyAniDirectoryDB
 
 
+def group_forces(index, size):
+    """Forces for group ``index`` of :func:`write_dataset`, different on every frame, atom and axis."""
+    return 0.01 * np.arange(2 * size * 3).reshape(2, size, 3) + index + 1.0
+
+
 def write_dataset(path, sizes=(3, 6), custom=False):
     coordinates, forces, species = ("xyz", "grad", "Z") if custom else ("coordinates", "forces", "species")
     with h5py.File(path, "w") as handle:
@@ -429,11 +436,11 @@ def write_dataset(path, sizes=(3, 6), custom=False):
             group = handle.create_group(f"group-{index}")
             group[species] = np.array(["H"] * size, dtype="S")
             group[coordinates] = np.arange(2 * size * 3, dtype=float).reshape(2, size, 3) + 100 * index
-            group[forces] = np.full((2, size, 3), index + 1.0)
+            group[forces] = group_forces(index, size)
             group["energy"] = [index + 1.0, index + 2.0]
             group["cell"] = np.repeat((np.eye(3) * 10)[None], 2, axis=0)
-            group["dipole"] = np.full((2, 3), 7.0)
-            group["quadrupole"] = np.full((2, 3, 3), 9.0)
+            group["dipole"] = np.array([[1.0, -2.0, 3.0], [4.0, -5.0, 6.0]]) + 10.0 * index
+            group["quadrupole"] = np.arange(18.0).reshape(2, 3, 3) + 100.0 * index
     return dict(coordinates_key=coordinates, atom_keys=(coordinates, forces), species_key=species)
 
 
@@ -453,14 +460,14 @@ def test_small_molecules_are_padded_correctly(tmp_path, sizes, readers):
     assert arrays["quadrupole"].shape == (2 * len(sizes), 3, 3)
     for index, size in enumerate(sizes):
         frames = slice(2 * index, 2 * index + 2)
-        np.testing.assert_array_equal(arrays["forces"][frames, :size], index + 1.0)
+        np.testing.assert_allclose(arrays["forces"][frames, :size], group_forces(index, size), rtol=1e-6)  # float32
         np.testing.assert_array_equal(arrays["forces"][frames, size:], 0.0)
         np.testing.assert_array_equal(arrays["species"][frames, :size], 1)
         np.testing.assert_array_equal(arrays["species"][frames, size:], 0)
         expected = np.arange(2 * size * 3).reshape(2, size, 3) + 100 * index
         np.testing.assert_array_equal(arrays["coordinates"][frames, :size], expected)
-    np.testing.assert_array_equal(arrays["dipole"], 7.0)
-    np.testing.assert_array_equal(arrays["quadrupole"], 9.0)
+        np.testing.assert_array_equal(arrays["dipole"][frames], np.array([[1.0, -2.0, 3.0], [4.0, -5.0, 6.0]]) + 10.0 * index)
+        np.testing.assert_array_equal(arrays["quadrupole"][frames], np.arange(18.0).reshape(2, 3, 3) + 100.0 * index)
 
 
 def test_custom_dataset_names_survive_restart(tmp_path, readers):
@@ -659,14 +666,18 @@ def _copied_ensemble(ensemble, tmp_path):
 def test_evaluator_does_not_need_the_training_summary(two_state_ensemble, tmp_path):
     """Each sampler task loads every member, and a summary can reach hundreds of MB."""
     copy = _copied_ensemble(two_state_ensemble, tmp_path)
-    for summary in copy.directory.glob("model-*/training_summary.json"):
+    summaries = list(copy.directory.glob("model-*/training_summary.json"))
+    assert len(summaries) == 2
+    for summary in summaries:
         summary.unlink()
     assert _load_evaluator(copy).n_models == 2
 
 
 def test_evaluator_loads_models_trained_before_the_composition_file(two_state_ensemble, tmp_path):
     copy = _copied_ensemble(two_state_ensemble, tmp_path)
-    for composition in copy.directory.glob("model-*/member_composition.json"):
+    compositions = list(copy.directory.glob("model-*/member_composition.json"))
+    assert len(compositions) == 2
+    for composition in compositions:
         composition.unlink()
     assert _load_evaluator(copy).n_models == 2
 
@@ -953,7 +964,12 @@ def test_h5_loader_reads_two_states(tmp_path):
     assert arrays["species"].shape == (4, 2)
     assert arrays["species"].dtype == np.int64
     assert arrays["E0"].dtype == np.float32
-    assert arrays["F1"].shape == (4, 2, 3)
+    forces = 0.01 * np.arange(24.0).reshape(4, 2, 3)
+    np.testing.assert_allclose(arrays["E0"], np.linspace(-2.0, -1.0, 4), rtol=1e-6)  # float32
+    np.testing.assert_allclose(arrays["E1"], np.linspace(-1.5, -0.5, 4), rtol=1e-6)
+    np.testing.assert_allclose(arrays["F0"], forces, rtol=1e-6, atol=1e-7)
+    np.testing.assert_allclose(arrays["F1"], 1.0 + forces, rtol=1e-6)
+    np.testing.assert_allclose(arrays["coordinates"], np.arange(24.0).reshape(4, 2, 3))
     assert summary["n_structures"] == 4
     assert summary["n_atoms"] == 2
     assert summary["atomic_numbers"] == [1, 8]
@@ -1747,7 +1763,7 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
     split = observed["train"]
     training = [Atoms(numbers=numbers[numbers > 0], positions=positions[numbers > 0],
                       cell=split["cell"][i] if periodic else None, pbc=periodic)
-                for i, (numbers, positions) in enumerate(zip(split["species"], split["coordinates"]))]
+                for i, (numbers, positions) in enumerate(zip(split["species"], split["coordinates"], strict=True))]
     assert {len(atoms) for atoms in training} == {2, 3}
     assert prepared.training_structure_count == len(training)
     assert len(observed["valid"]["indices"]) and len(observed["test"]["indices"])
@@ -1795,7 +1811,7 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
     assert not requests
     state = engine.state
     tensors = (state.atomic_numbers, state.positions, state.cell.transpose(-1, -2), state.pbc, [2, 3])
-    for actual, baseline in zip(projected.evaluate(*tensors), reference.evaluate(*tensors)):
+    for actual, baseline in zip(projected.evaluate(*tensors), reference.evaluate(*tensors), strict=True):
         torch.testing.assert_close(actual, baseline[:1])
     if periodic:
         assert projected.inference.pairs.builds == 1
@@ -1882,7 +1898,7 @@ def test_excited_state_ntk_predicts_like_the_ensemble_and_caches_its_basis(two_s
     split = _reload_checkpoint(two_state_ensemble)["database"].splits["train"]
     assert split["indices"].tolist() == indices
     training = [Atoms(numbers=numbers.numpy(), positions=positions.numpy())
-                for numbers, positions in zip(split["species"], split["coordinates"])]
+                for numbers, positions in zip(split["species"], split["coordinates"], strict=True)]
 
     def unexpected_shard_read(*args, **kwargs):
         pytest.fail("A matching NTK basis should load without rereading the training shards")

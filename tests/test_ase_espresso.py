@@ -177,14 +177,15 @@ def test_a_workflow_stage_runs_quantum_espresso_with_its_profile_and_spacing(tmp
 def test_a_charge_and_magnetization_from_input_data_are_stored_with_the_label(tmp_path):
     """pw.x runs the configured state when a structure has none of its own, so the shard must store that state."""
     settings = config(tmp_path)
-    settings["input"]["input_data"]["system"].update(tot_charge=1, nspin=2, tot_magnetization=1)
+    # Fe2H has an odd number of electrons, so its cation has an even number, here with two unpaired.
+    settings["input"]["input_data"]["system"].update(tot_charge=1, nspin=2, tot_magnetization=2)
     obj = label_with_ase(fe2h(), settings, str(tmp_path / "scratch"), PROPERTIES)
     assert obj.check_convergence(), obj.metadata
-    assert (obj.metadata["charge"], obj.metadata["mult"]) == (1, 2)
+    assert (obj.metadata["charge"], obj.metadata["mult"]) == (1, 3)
     own = fe2h("own")
-    own.update_metadata({"charge": 0, "mult": 1})
-    assert espresso.labeled_state(settings["input"], own.atoms.copy()) == {"charge": 1, "mult": 2}
-    own.atoms.info.update(charge=0, mult=1)
+    own.update_metadata({"charge": 0, "mult": 2})
+    assert espresso.labeled_state(settings["input"], own.atoms.copy()) == {"charge": 1, "mult": 3}
+    own.atoms.info.update(charge=0, mult=2)
     assert espresso.labeled_state(settings["input"], own.atoms) == {}
     settings["input"]["input_data"]["system"]["tot_charge"] = 0.5
     with pytest.raises(ValueError, match="tot_charge 0.5 must be a whole number"):

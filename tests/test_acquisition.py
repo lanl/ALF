@@ -59,7 +59,14 @@ def mlmd_reference(calculators, atoms, well_params=None):
 def test_uncertainty_matches_mlmd_calculator(well_params):
     calculators = fake_ensemble()
     rows = ensemble_statistics(ASEEnsembleEvaluator(calculators).predict([WATER, METHANE]))
-    for atoms, row in zip((WATER, METHANE), rows):
+    seeds = np.array([0.5 + 0.25 * index for index in range(4)])
+    for atoms, row in zip((WATER, METHANE), rows, strict=True):
+        # From the members' own formulas: energies seed * sum(r^2) - N and forces seed * (0.1 - 2 r), so each
+        # spread is the population std of the seeds times the seed-free part.
+        positions = atoms.get_positions()
+        assert row["Es"] == pytest.approx(np.sum(positions**2) * seeds.std())
+        assert row["Fs"] == pytest.approx(np.mean(np.abs(0.1 - 2 * positions)) * seeds.std())
+        assert row["Fsmax"] == pytest.approx(np.max(np.abs(0.1 - 2 * positions)) * seeds.std())
         reference = mlmd_reference(fake_ensemble(), atoms, dict(well_params) if well_params else None)
         assert row["Es"] == pytest.approx(reference["energy_stdev"])
         assert row["Fs"] == pytest.approx(reference["forces_stdev_mean"])
@@ -287,7 +294,7 @@ def test_selected_force_and_total_energy_are_independent_triggers():
         acquisition.selected_force_diagnostics(signals, settings["selected_force_signals"], (0,),
                                                atomic={"ntk_force": [component, 5.0]})
         decision = assess_frame(signals, 2.0, 0.0, config, settings)
-        assert decision["acquisition_trigger_flags"] == dict(zip(["energy_ntk", "force_ntk"], flags))
+        assert decision["acquisition_trigger_flags"] == dict(zip(["energy_ntk", "force_ntk"], flags, strict=True))
         assert decision["outcome"] == ("eligible" if any(flags) else "continue")
         if any(flags):
             assert decision["ranking_score"] == pytest.approx(2.0)
@@ -330,7 +337,7 @@ def test_trained_hippynn_uncertainty_matches_mlmd_calculator(trained_ensemble):
         atoms.rattle(0.05, seed=int(rng.integers(1 << 30)))
         frames.append(atoms)
     rows = ensemble_statistics(ASEEnsembleEvaluator(calculators).predict(frames))
-    for atoms, row in zip(frames, rows):
+    for atoms, row in zip(frames, rows, strict=True):
         reference = mlmd_reference(calculators, atoms, {"r_start": 3.0, "force": 0.1})
         # float32 inference: the approved tolerances.
         assert row["Es"] == pytest.approx(float(reference["energy_stdev"]), rel=1e-5, abs=1e-5)

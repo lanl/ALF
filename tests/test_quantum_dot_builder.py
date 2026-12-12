@@ -26,7 +26,7 @@ def unlike_neighbors(atoms, cutoff):
     left, right = neighbor_list('ij', atoms, cutoff)
     unlike = atoms.numbers[left] != atoms.numbers[right]
     neighbors = [set() for _ in atoms]
-    for i, j in zip(left[unlike], right[unlike]):
+    for i, j in zip(left[unlike], right[unlike], strict=True):
         neighbors[i].add(int(j))
     return neighbors
 

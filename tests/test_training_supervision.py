@@ -87,7 +87,7 @@ def test_training_devices_are_numbered_within_the_scheduler_s_mask(monkeypatch):
     assert ml._single_node_training_devices({"device_string": "1,0"}, 8) == ["cuda:1", "cuda:0"]
     assert ml._single_node_training_devices({"device_string": "cpu"}, 0) == ["cpu"]
     assert os.environ["ROCR_VISIBLE_DEVICES"] == "4,6", "the mask is not rewritten"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="device ordinals must be distinct"):
         ml._single_node_training_devices({"device_string": "0,0"}, 2)
 
 

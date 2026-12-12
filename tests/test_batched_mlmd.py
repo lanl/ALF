@@ -26,13 +26,13 @@ from alframework.samplers.batched_mlmd import (
     ASEEngine,
     run_mlmd_trajectories,
     sample_trajectories,
-    trajectory_rng,
     trajectory_seed,
 )
 from alframework.samplers.mlmd_sampling import mlmd_sampling
 from alframework.tools.cohorts import CohortPool
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.annealing import annealing_schedule
+from alframework.tools.velocities import seeded_rng
 from tests.helpers.engines import require_engine
 from tests.helpers.fakes import FixedCalculator, PairSpringCalculator, QuadraticStateEnsemble, QuadraticStateMember
 from tests.helpers.fakes import spring_ensemble as fake_ensemble
@@ -491,7 +491,7 @@ def test_udd_bias_does_not_affect_screening():
 def test_each_trajectory_gets_its_own_reproducible_seed():
     assert trajectory_seed("a", 1) == trajectory_seed("a", 1) != trajectory_seed("b", 1)
     assert trajectory_seed("a", None) != trajectory_seed("a", None)
-    assert trajectory_rng(trajectory_seed("a", 1)).rand() == trajectory_rng(trajectory_seed("a", 1)).rand()
+    assert seeded_rng(trajectory_seed("a", 1)).rand() == seeded_rng(trajectory_seed("a", 1)).rand()
 
 
 def test_metadata_files_are_written_per_trajectory(tmp_path):
@@ -656,7 +656,7 @@ def test_step_timing_waits_for_device_work_and_uses_a_monotonic_clock(monkeypatc
 def test_a_frame_is_checked_at_the_time_it_has_reached(min_time):
     """The first check sees step 1, 0.5 fs in: min_time 0.5 fs selects it, as min_time 0 does, in both samplers."""
     config = dict(BASE, dt=0.5, maxt=0.0025, Ncheck=5, Escut=-1.0, min_time=min_time)
-    [new], _ = run_new([SPRING_WATER], config, [SCHEDULE], [trajectory_rng(trajectory_seed(0, "m"))])
+    [new], _ = run_new([SPRING_WATER], config, [SCHEDULE], [seeded_rng(trajectory_seed(0, "m"))])
     meta = new.get_metadata()
     assert meta["trajectory_outcome"] == "eligible" and meta["step"] == 1
     assert meta["simulationtime"] == pytest.approx(0.0005)

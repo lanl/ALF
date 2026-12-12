@@ -37,7 +37,7 @@ from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, canonical_orders
 from alframework.tools import ensemble_training
 from alframework.ml_interfaces.hippynn.compat import node_from_name, system_energy
 from alframework.tools.excited_state_schema import derive_state_property_table, derive_gap_property_table
-from alframework.tools.files import cached_sha256
+from alframework.tools.files import cached_sha256, write_json_atomic
 from alframework.tools.data_shards import PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS
 from alframework.tools.molecules import MOLECULE_ID
 from alframework.tools.tasks import alf_task, alf_join_task, configured_executor
@@ -945,13 +945,13 @@ def train_HIPNN_model(model_dir,
                 write_training_split(ntk_training_split)
             # The same record an excited-state member writes, for run reports: metrics per split, per epoch,
             # and after the final test, with epoch times.
-            Path("training_summary.json").write_text(json.dumps({
+            write_json_atomic("training_summary.json", {
                 **training_record(metric_tracker),
                 "epochs": len(metric_tracker.epoch_times),
                 "gpus_per_member": gpus_per_member,
                 "member_nodes": member_nodes,
                 "split_counts": split_counts,
-            }, indent=2, allow_nan=False), encoding="utf-8")
+            }, allow_nan=False)
 
             if build_lammps_pickle:
                 from hippynn.interfaces.lammps_interface import MLIAPInterface
@@ -2575,7 +2575,7 @@ def train_single_excited_state_model(
                 manifest['elemental_energies_eV'] = _initialize_shared_elemental_energies(
                     energy_outputs, database.splits['train'], species_key,
                     network_params['possible_species'], properties_list)
-            Path('training_input_manifest.json').write_text(json.dumps(manifest, indent=2))
+            write_json_atomic('training_input_manifest.json', manifest)
             initial_parameters = [p.detach().clone() for p in training_modules.model.parameters()]
 
             optimizer = torch.optim.AdamW(

@@ -33,6 +33,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from alframework.tools.files import write_json_atomic
+
 try:
     import pytorch_lightning as pl
     from pytorch_lightning.strategies import DDPStrategy
@@ -210,7 +212,7 @@ class AlfLightningModule(HippynnLightningModule):
                       seed=self.parent_settings.get('seed'))
         if 'final_evaluation_directory' in self.parent_settings:
             record['final_evaluation'] = 'streaming'
-        Path(RECORD).write_text(json.dumps(record, indent=2) + '\n')
+        write_json_atomic(RECORD, record)
 
 
 # The ML_config options below, and the environment variables each falls back to when it isn't set.
@@ -499,7 +501,7 @@ def _share_splits(database):
         for key, tensor in split.items():
             layout[name][key] = file = f'{name}.{key}.npy'
             np.save(Path(SHARED) / file, tensor.detach().cpu().numpy())
-    (Path(SHARED) / 'layout.json').write_text(json.dumps(layout))
+    write_json_atomic(Path(SHARED) / 'layout.json', layout)
     splits, database.splits = database.splits, {}
     return splits
 
@@ -686,7 +688,7 @@ class _RankStats:
                                          if device.type == 'cuda' else None))
         folder = Path(directory) / STATS
         folder.mkdir(exist_ok=True)
-        (folder / f'rank-{self.record["rank"]:04d}.json').write_text(json.dumps(self.record, indent=1) + '\n')
+        write_json_atomic(folder / f'rank-{self.record["rank"]:04d}.json', self.record)
 
 
 def _rank_main(payload, local_rank, local_devices, node, nodes, address, port, data=None):

@@ -53,9 +53,10 @@ def _replace_atomically(path, write):
             write(handle)
 
 
-def write_json_atomic(path, values):
-    """Replace ``path`` with ``values`` as indented JSON, all at once."""
-    _replace_atomically(path, lambda handle: handle.write((json.dumps(values, indent=2) + '\n').encode()))
+def write_json_atomic(path, values, **options):
+    """Replace ``path`` with ``values`` as indented JSON, all at once. ``options`` go to ``json.dumps``."""
+    text = json.dumps(values, **{'indent': 2, **options}) + '\n'
+    _replace_atomically(path, lambda handle: handle.write(text.encode()))
 
 
 def write_bytes_atomic(path, data):

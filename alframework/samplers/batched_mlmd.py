@@ -64,7 +64,7 @@ from alframework.tools.sampler_coordinator import (apply_driver_threads, driver_
 from alframework.tools.annealing import annealing_schedule, check_step as md_check_step, md_steps
 from alframework.tools.config import finite_float, load_module_from_config
 from alframework.tools.tasks import alf_task
-from alframework.tools.velocities import initialize_velocities, kinetic_temperature
+from alframework.tools.velocities import initialize_velocities, kinetic_temperature, seeded_rng
 
 
 def trajectory_seed(molecule_id, random_seed=None):
@@ -75,10 +75,6 @@ def trajectory_seed(molecule_id, random_seed=None):
     """
     material = os.urandom(32) if random_seed is None else repr((random_seed, str(molecule_id))).encode()
     return hashlib.sha256(material).hexdigest()
-
-
-def trajectory_rng(seed_hex):
-    return np.random.RandomState(np.frombuffer(bytes.fromhex(seed_hex)[:16], dtype=np.uint32))
 
 
 def _draw(rng, value_range):
@@ -794,7 +790,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
             raise ValueError('Sampling with fixed atoms (FixAtoms or FixCartesian) requires translate_to_center=false.')
         check_evaluator_state(molecule, models)
         seed = trajectory_seed(molecule.get_moleculeid(), sampler_config.get('random_seed'))
-        rng = trajectory_rng(seed)
+        rng = seeded_rng(seed)
         schedules.append(draw_schedule(sampler_config, rng))
         trajectory_files.append(rng.rand() <= sampler_config.get('trajectory_frequency', 0))
         seeds.append(seed)

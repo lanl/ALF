@@ -179,26 +179,36 @@ def test_a_ground_state_member_with_nonfinite_parameters_fails_though_hippynn_re
     assert "Training complete" in (tmp_path / "model-00" / "training_log.txt").read_text()
 
 
-def test_a_hippynn_member_trained_with_first_is_interacting_predicts_total_energies(tmp_path):
-    """The per-species reference energies fitted for ``first_is_interacting`` stay in the saved model, so shifting
-    every training energy shifts what the reloaded member predicts by the same amount and leaves forces alone."""
+@pytest.fixture(scope="module")
+def first_is_interacting_members(tmp_path_factory):
+    """Two tiny members trained with ``first_is_interacting``, on the same data shifted by 0 and -1000 eV."""
     pytest.importorskip("hippynn")
     import torch
-    from ase.build import molecule
 
     from tests.helpers.hippynn import train_tiny_member
+
+    members = {}
+    for shift in (0.0, -1000.0):
+        torch.manual_seed(5)
+        np.random.seed(5)
+        directory = tmp_path_factory.mktemp(f"shift{shift:+.0f}")
+        members[shift] = train_tiny_member(directory, energy_shift=shift, first_is_interacting=True)
+    return members
+
+
+def test_a_hippynn_member_trained_with_first_is_interacting_predicts_total_energies(first_is_interacting_members):
+    """The per-species reference energies fitted for ``first_is_interacting`` stay in the saved model, so shifting
+    every training energy shifts what the reloaded member predicts by the same amount and leaves forces alone."""
+    import torch
+    from ase.build import molecule
 
     water = molecule("H2O")
     inputs = (torch.as_tensor(water.numbers), torch.as_tensor(water.positions, dtype=torch.float32),
               torch.zeros(1, 3, 3), torch.zeros(3, dtype=torch.bool), [len(water)])
     predictions = {}
-    for shift in (0.0, -1000.0):
-        torch.manual_seed(5)
-        np.random.seed(5)
-        directory = tmp_path / f"shift{shift:+.0f}"
-        member = train_tiny_member(directory, energy_shift=shift, first_is_interacting=True)
+    for shift, member in first_is_interacting_members.items():
         water.calc = HIPNN_ASE_calculator(str(member), device="cpu")
-        energies, forces = ml.load_hippynn_batched_ensemble(str(directory), device="cpu").evaluate(*inputs)
+        energies, forces = ml.load_hippynn_batched_ensemble(str(member.parent), device="cpu").evaluate(*inputs)
         # The same model through two loaders: float32 rounding at energies near 1000 eV, not training noise.
         assert float(energies[0, 0]) == pytest.approx(water.get_potential_energy(), abs=1e-3)
         predictions[shift] = water.get_potential_energy(), water.get_forces()
@@ -206,16 +216,13 @@ def test_a_hippynn_member_trained_with_first_is_interacting_predicts_total_energ
     np.testing.assert_allclose(predictions[-1000.0][1], predictions[0.0][1], atol=0.05)
 
 
-def test_loading_a_hippynn_member_trained_without_its_reference_energies_warns(tmp_path):
+def test_loading_a_hippynn_member_trained_without_its_reference_energies_warns(first_is_interacting_members):
     """Members an older ALF trained with ``first_is_interacting`` have an energy head without the per-species term."""
-    pytest.importorskip("hippynn")
     import warnings
 
     from hippynn.graphs import get_subgraph
 
-    from tests.helpers.hippynn import train_tiny_member
-
-    member = train_tiny_member(tmp_path, epochs=1, first_is_interacting=True)
+    member = first_is_interacting_members[0.0]
     model = ml.load_hippynn_checkpoint_model(member)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -580,7 +587,8 @@ def two_state_ensemble(request, tmp_path_factory):
             model_dir=str(directory / f"model-{index:02d}"),
             h5_train_dir=str(data),
             properties_list=_properties(with_gap=True),
-            ML_config=config,
+            # Only the first member's plots are checked, and plotting is most of the training time.
+            ML_config=config if index == 0 else {**config, "exports": {"pdf": False, "png": False, "csv": False}},
         )
     return SimpleNamespace(
         directory=directory, data=data, member=directory / "model-00", coordinates=coordinates, config=config
@@ -1742,7 +1750,7 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
     ml.train_HIPNN_model(str(member), str(data), energy_key="energy", coordinates_key="coordinates",
                          species_key="species", force_key="forces", cell_key="cell" if periodic else None,
                          network_params=dict(TINY_NETWORK), device_string="cpu", valid_size=0.25, test_size=0.25,
-                         controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=2,
+                         controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=1,
                                                  termination_patience=10, fraction_train_eval=1.0),
                          plot_every=1000, h5_test_dir=None if heldout is None else str(heldout),
                          record_ntk_training_split=True)
@@ -1973,8 +1981,9 @@ def test_excited_state_ntk_refits_on_split_or_fit_changes(two_state_ensemble, tm
 
 
 def test_gap_stratified_split_is_used_recorded_and_restored(two_state_ensemble, tmp_path):
+    # Only the split matters here: one epoch, no plots.
     config = dict(two_state_ensemble.config, split={"method": "gap_stratified", "bins": 2, "pairs": [[0, 1]]},
-                  valid_size=0.2, test_size=0.2)
+                  valid_size=0.2, test_size=0.2, max_epochs=1, exports={"pdf": False, "png": False, "csv": False})
     member = tmp_path / "model-00"
     ml.train_single_excited_state_model(model_id=0, model_dir=str(member), h5_train_dir=str(two_state_ensemble.data),
                                         properties_list=_properties(with_gap=True), ML_config=config)

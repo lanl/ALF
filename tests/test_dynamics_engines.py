@@ -975,6 +975,7 @@ def test_lammps_sampled_frame_reaches_the_labeler(trained_ensemble, monkeypatch,
 @pytest.fixture(scope="module")
 def electrostatics_ensemble(tmp_path_factory):
     """One member trained by ALF's trainer with electrostatics: predicted charges and their screened Coulomb energy."""
+    require_lammps()  # Only LAMMPS tests use it; skip before training.
     pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_tiny_member
 
@@ -1116,6 +1117,7 @@ def _random_mace_ensemble(directory, num_interactions):
 @pytest.fixture(scope="module")
 def mace_ensemble(tmp_path_factory):
     """One interaction layer, so LAMMPS needs no KOKKOS."""
+    require_lammps()  # Only a LAMMPS test uses it; skip before building it.
     return _random_mace_ensemble(tmp_path_factory.mktemp("mace") / "ensemble", num_interactions=1)
 
 

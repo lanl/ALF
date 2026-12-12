@@ -326,7 +326,10 @@ Q-Chem
    command form of the legacy Q-Chem task, so its wrappers can't be reused unchanged. ``jobtype`` may be
    ``SP`` or ``FORCE``; leave it out and ASE chooses ``FORCE`` when forces are requested. Other ``$rem``
    values follow ASE's conventions, usually strings. For other Q-Chem blocks and properties, use the legacy
-   task.
+   task. ASE reads the SCF energy and the SCF gradient, so ``method``, ``exchange`` and ``correlation``
+   must give a Hartree-Fock or DFT energy: MP2 and its variants, coupled cluster, configuration
+   interaction beyond CIS, ADC, EOM, RPA, CASSCF, double hybrids and an excited state's gradient
+   (``cis_state_deriv``) stop at startup. The legacy task refuses the same methods in ``rem``.
 
 Charge, spin and units
    ALF copies the molecule's ``charge`` and ``mult`` metadata into the atoms given to the calculator; the
@@ -1013,7 +1016,9 @@ last argument, from ``<scratch>/<prefix>/`` beside ``<prefix>.in``; the command 
 print Q-Chem's output. ``qchem_env_file``, if set, is sourced with Bash first. A command
 or environment that fails, or output missing a requested property or holding a nonfinite
 value, gives an unconverged label with the reason in ``error``. With ``store_path`` set,
-the output and error streams are kept there.
+the output and error streams are kept there. The task reads the SCF energy and gradient,
+so it refuses the methods the ASE Q-Chem labeler refuses, and it labels nonperiodic
+molecules only.
 
 .. _qm-interfaces-layout:
 

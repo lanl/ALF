@@ -60,3 +60,23 @@ def test_a_failed_command_or_environment_is_unconverged(tmp_path, command, envir
 def test_missing_or_unreadable_output_is_unconverged(tmp_path, text):
     result = qchemGenerator(scratch_path=str(tmp_path), qchem_command=printing(text)).single_point(Atoms("H"))
     assert not result["converged"] and result["error"]
+
+
+def test_the_legacy_qchem_task_refuses_methods_whose_energy_is_not_the_scf_energy():
+    from alframework.qm_interfaces.legacy.qchem_DFT_interface import validate_qchem_dft_config
+
+    validate_qchem_dft_config({"rem": "METHOD b3lyp\nBASIS 6-31g*\nJOBTYPE FORCE"})
+    for rem in ("METHOD ccsd\nBASIS cc-pvdz", "method = mp2", "exchange hf\ncorrelation rimp2"):
+        with pytest.raises(ValueError, match="SCF energy"):
+            validate_qchem_dft_config({"rem": rem})
+
+
+def test_the_legacy_qchem_task_refuses_a_periodic_structure(tmp_path):
+    from alframework.qm_interfaces.legacy.qchem_DFT_interface import qchem_dft_calculator_task
+    from alframework.tools.molecules import MoleculesObject
+
+    periodic = MoleculesObject(Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[5] * 3, pbc=True), "h2")
+    labeled = qchem_dft_calculator_task.func(periodic, 1, None, printing(qchem_stdout()), "METHOD b3lyp", "",
+                                             str(tmp_path), {"energy": ["energy", "system", 1.0]})
+    assert not labeled.check_convergence()
+    assert "nonperiodic" in labeled.get_metadata()["qm_error"]

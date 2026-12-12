@@ -3,7 +3,8 @@
 :class:`qchemGenerator` writes a Q-Chem 6 input for one structure from the ``rem`` and ``qchemblocks`` settings, runs
 it with ``QM_run_command``, and parses the requested properties. :func:`qchem_dft_calculator_task` runs one
 calculation per structure, in eV and Angstrom, with the charge and multiplicity from the structure's metadata (0 and
-1 when it records none). See "Legacy Interfaces" in the QM guide.
+1 when it records none). It reads the SCF energy and gradient, so it refuses a ``rem`` whose method gives another
+energy, and labels nonperiodic molecules only. See "Legacy Interfaces" in the QM guide.
 """
 
 import os
@@ -170,13 +171,37 @@ class qchemGenerator():
         return propertiesout
 
 
-@alf_task('QM')
+def rem_settings(rem):
+    """The ``$rem`` text's settings, ``key value`` or ``key = value`` per line, with lowercase keys."""
+    settings = {}
+    for line in str(rem or '').splitlines():
+        parts = line.replace('=', ' ').split()
+        if len(parts) >= 2:
+            settings[parts[0].lower()] = parts[1]
+    return settings
+
+
+def validate_qchem_dft_config(QM_config, master_config=None):
+    """Refuse a ``rem`` whose method gives an energy other than the SCF energy this task reads."""
+    from alframework.qm_interfaces.ase.qchem import non_scf_method
+
+    reason = non_scf_method(rem_settings(QM_config.get('rem')))
+    if reason is not None:
+        raise ValueError(f'rem: {reason}')
+
+
+@alf_task('QM', validate_config=validate_qchem_dft_config)
 def qchem_dft_calculator_task(molecule_object,ncpu,qchem_env_file,QM_run_command,rem,qchemblocks,QM_scratch_dir,properties_list):
     properties = list(properties_list)
     directory = QM_scratch_dir + '/' + molecule_object.get_moleculeid() + '/'
     Path(directory).mkdir(parents=True,exist_ok=True)
 
     atoms = molecule_object.get_atoms().copy()
+    if atoms.pbc.any():
+        molecule_object.set_converged_flag(False)
+        molecule_object.update_metadata({'qm_error': 'The legacy Q-Chem task labels nonperiodic molecules only; '
+                                                     'this structure is periodic.'})
+        return molecule_object
 
     calc = qchemGenerator(scratch_path=directory, store_path=directory+'/', nproc=ncpu,qchem_env_file=qchem_env_file,qchem_command=QM_run_command,qcheminput=rem,qchemblocks=qchemblocks,unit={'energy': 'ev', 'length': 'angstrom'})
 

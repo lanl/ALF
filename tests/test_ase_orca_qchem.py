@@ -190,3 +190,22 @@ def test_configured_charge_and_spin_are_stored_with_the_label(tmp_path, backend)
     with h5py.File(shard) as handle:
         np.testing.assert_array_equal(handle['H02/total_charge'][()], [1])
         np.testing.assert_array_equal(handle['H02/spin_multiplicity'][()], [2])
+
+
+@pytest.mark.parametrize('options', [{'method': 'b3lyp'}, {'method': 'HF'}, {'method': 'm06-2x'},
+                                     {'exchange': 'b', 'correlation': 'lyp'}, {'method': 'wb97x-d', 'cis_n_roots': 3}])
+def test_qchem_scf_methods_pass_at_startup(options):
+    interface.validate_ase_config({'ASE_calculator': 'ase.calculators.qchem.QChem', 'input': options},
+                                  {'properties_list': PROPERTIES})
+
+
+@pytest.mark.parametrize('options', [{'method': 'mp2'}, {'method': 'RI-MP2'}, {'method': 'ccsd(t)'},
+                                     {'method': 'eom-ccsd'}, {'method': 'b2plyp'}, {'method': 'wB97X-2'},
+                                     {'exchange': 'hf', 'correlation': 'mp2'},
+                                     {'method': 'b3lyp', 'cis_n_roots': 3, 'cis_state_deriv': 1}])
+def test_qchem_methods_whose_energy_is_not_the_scf_energy_stop_at_startup(options):
+    """ASE's Q-Chem calculator reads the SCF energy and gradient, so it would label a correlated, double-hybrid or
+    excited-state calculation with its SCF reference."""
+    with pytest.raises(ValueError, match='SCF energy'):
+        interface.validate_ase_config({'ASE_calculator': 'ase.calculators.qchem.QChem', 'input': options},
+                                      {'properties_list': PROPERTIES})

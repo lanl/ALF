@@ -28,7 +28,6 @@ import glob
 import os
 from ase import units
 from ase.data import chemical_symbols
-import hashlib
 import json
 import math
 import traceback
@@ -38,6 +37,7 @@ from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, canonical_orders
 from alframework.tools import ensemble_training
 from alframework.ml_interfaces.hippynn.compat import node_from_name, system_energy
 from alframework.tools.excited_state_schema import derive_state_property_table, derive_gap_property_table
+from alframework.tools.files import cached_sha256
 from alframework.tools.data_shards import PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS
 from alframework.tools.molecules import MOLECULE_ID
 from alframework.tools.tasks import alf_task, alf_join_task, configured_executor
@@ -1856,7 +1856,7 @@ def load_excited_state_h5_arrays(h5_train_dir, properties_list, *, coordinates_k
                    atomic_numbers=sorted(elements) if mixed_molecules else species[0].tolist(),
                    possible_species=possible, state_table=states, gap_table=gaps,
                    frames=database.alf_frame_manifest,
-                   files=[dict(path=str(Path(p).resolve()), sha256=hashlib.sha256(Path(p).read_bytes()).hexdigest()) for p in paths])
+                   files=[dict(path=str(Path(p).resolve()), sha256=cached_sha256(p)) for p in paths])
     if mixed_molecules:
         summary['mixed_molecules'] = True
     if return_database:

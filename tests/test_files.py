@@ -1,4 +1,4 @@
-"""ALF's file helpers (alframework.tools.files)."""
+"""ALF's file helpers (alframework.tools.files), including the one file hash every module uses."""
 import pytest
 
 
@@ -51,3 +51,37 @@ def test_a_replaced_file_is_whole_or_untouched(tmp_path):
         assert temporary == tmp_path / 'shard.h5.tmp'
         temporary.write_text('new')
     assert path.read_text() == 'new' and sorted(p.name for p in tmp_path.iterdir()) == ['shard.h5']
+
+
+@pytest.mark.parametrize('replace', ['unchanged', 'rewrite', 'atomic', 'same_size_same_mtime', 'atomic_same_mtime'])
+def test_cached_sha256_follows_every_way_a_file_can_change(tmp_path, monkeypatch, replace):
+    """A cached hash is reused only for the same version of the file, however the file was replaced."""
+    import os
+    import time
+    from alframework.tools import files
+    monkeypatch.setattr(files, '_HASHES', {})
+    path = tmp_path / 'model.pt'
+    path.write_bytes(b'weights-A')
+    first = files.cached_sha256(path)
+    before = path.stat()
+    reads, read = [], files.file_sha256
+    monkeypatch.setattr(files, 'file_sha256', lambda name: reads.append(name) or read(name))
+    if replace == 'rewrite':
+        path.write_bytes(b'weights-B, longer')
+    elif replace == 'atomic':
+        (tmp_path / 'new.pt').write_bytes(b'weights-B')
+        os.replace(tmp_path / 'new.pt', path)
+    elif replace == 'same_size_same_mtime':
+        time.sleep(0.05)  # Past the file system's timestamp tick, as any real rewrite would be.
+        path.write_bytes(b'weights-B')  # In place, then the old modified time is restored.
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    elif replace == 'atomic_same_mtime':
+        (tmp_path / 'new.pt').write_bytes(b'weights-B')
+        os.utime(tmp_path / 'new.pt', ns=(before.st_atime_ns, before.st_mtime_ns))
+        os.replace(tmp_path / 'new.pt', path)
+    second = files.cached_sha256(path)
+    assert second == read(path)
+    if replace == 'unchanged':
+        assert second == first and reads == []
+    else:
+        assert second != first and len(reads) == 1

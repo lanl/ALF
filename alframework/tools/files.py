@@ -95,11 +95,21 @@ def hold_lock(path):
 def file_key(path):
     """Identify one version of a file without reading it.
 
-    An atomic replace gives a new inode, and an edit in place changes the size or modified time.
+    An atomic replace gives a new inode. An edit in place changes the status-change time, which, unlike the size
+    and modified time, a copy that preserves times can't set back.
     """
     path = Path(path).resolve()
     stat = path.stat()
-    return str(path), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+    return str(path), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def file_sha256(path):
+    """Return a file's SHA-256, reading all of it. :func:`cached_sha256` avoids reading an unchanged file again."""
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for block in iter(lambda: handle.read(1 << 24), b''):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 _HASHES = {}
@@ -109,12 +119,8 @@ def cached_sha256(path):
     """Return a file's SHA-256, reading it only the first time this worker sees this version of it."""
     key = file_key(path)
     if _HASHES.get(key[0], (None,))[0] != key:
-        digest = hashlib.sha256()
-        with open(key[0], 'rb') as handle:
-            for block in iter(lambda: handle.read(1 << 24), b''):
-                digest.update(block)
         # Only the latest version of each path is kept.
-        _HASHES[key[0]] = (key, digest.hexdigest())
+        _HASHES[key[0]] = (key, file_sha256(key[0]))
     return _HASHES[key[0]][1]
 
 

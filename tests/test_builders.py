@@ -556,14 +556,18 @@ def ring_pool(tmp_path):
 
 
 def test_cpp_ring_builder_replays_its_seed_and_opens_it_twice_per_task(ring_pool, monkeypatch, fresh_caches):
+    from alframework.tools import files
+
     ring_pool.module.build_ring_molecules(["mol-boot-0000000000"], ring_pool.builder)  # Indexes the seed.
     opened = seed_opens(monkeypatch, ring_pool.prepared / "seed.h5")
     hashed = []
-    monkeypatch.setattr(ring_pool.module, "_sha256", lambda path: hashed.append(Path(path).name) or "digest")
+    monkeypatch.setattr(files, "file_sha256", lambda path: hashed.append(Path(path).name) or "digest")
     molecules = ring_pool.module.build_ring_molecules([f"mol-boot-{i:010d}" for i in range(3)], ring_pool.builder)
     assert [m.get_metadata()["ring_tier"] for m in molecules] == [0, 1, 2]
     assert sum(opened) == 2  # Once for the frames and once for their metadata, however many molecules.
-    assert hashed == ["manifest.json"]  # The seed and reference hashes are cached.
+    assert hashed == []  # The seed and reference hashes are cached, and the manifest's comes from the bytes read.
+    manifest = hashlib.sha256((ring_pool.prepared / "manifest.json").read_bytes()).hexdigest()
+    assert {m.get_metadata()["ring_manifest_sha256"] for m in molecules} == {manifest}
 
 
 def test_cpp_ring_builder_rejects_a_changed_reference_after_caching_it(ring_pool, fresh_caches):

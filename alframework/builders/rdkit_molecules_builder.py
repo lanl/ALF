@@ -329,14 +329,6 @@ def select_seeds(coordinates, numbers, strata, count, n_levels):
     return selected[order], ranks[order], details
 
 
-def _sha256(path):
-    digest = hashlib.sha256()
-    with Path(path).open('rb') as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b''):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _write_geometry_h5(path, coordinates, numbers, ids, pool_indices, strata, ranks, molecule_identity=None):
     with h5py.File(path, 'w') as handle:
         handle.attrs['schema'] = SCHEMA
@@ -361,7 +353,7 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
     published = output if published_directory is None else Path(published_directory).expanduser().resolve()
     settings = resolve_config(config, base_directory=config_directory)
     context = _reference_context(settings)
-    reference_hash = _sha256(settings['reference_geometry'])
+    reference_hash = cached_sha256(settings['reference_geometry'])
     coordinates, strata, embedding = generate_pool(settings, context)
     selected, ranks, selection = select_seeds(coordinates, context['numbers'], strata,
                                               settings['seed_size'], len(settings['bond_scales']))
@@ -371,7 +363,7 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
     ids = context['native_to_reference'][order]
     pool_ranks = np.full(len(coordinates), -1, dtype=np.int64)
     pool_ranks[selected] = ranks
-    if _sha256(settings['reference_geometry']) != reference_hash:
+    if cached_sha256(settings['reference_geometry']) != reference_hash:
         raise RuntimeError('Reference geometry changed during preparation.')
     builder = {'seed_manifest_path': str(published / 'seed_manifest.json'), 'selection_seed': settings['seed']}
     screen = settings['geometry_screen']
@@ -381,7 +373,7 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
                        **{key: screen[key] for key in ('bond_min_scale', 'bond_max_scale', 'connectivity_scale')}}
     report = {'schema': SCHEMA, 'status': 'completed', 'settings': settings,
               'configuration_sha256': hashlib.sha256(json.dumps(settings, sort_keys=True, allow_nan=False).encode()).hexdigest(),
-              'reference_sha256': reference_hash, 'implementation_sha256': _sha256(__file__),
+              'reference_sha256': reference_hash, 'implementation_sha256': cached_sha256(__file__),
               'versions': {'python': platform.python_version(), 'numpy': np.__version__,
                            'h5py': h5py.__version__, 'rdkit': _rdkit()[-1]},
               'embedding_settings': {**EMBEDDING_SETTINGS, 'force_field_optimization': False},
@@ -403,14 +395,15 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
     temporary = Path(tempfile.mkdtemp(prefix=f'.{output.name}-', dir=output.parent))
     try:
         shutil.copyfile(settings['reference_geometry'], temporary / reference_name)
-        if _sha256(temporary / reference_name) != reference_hash:
+        if cached_sha256(temporary / reference_name) != reference_hash:
             raise RuntimeError('Reference geometry changed before its snapshot was written.')
         _write_geometry_h5(temporary / 'pool.h5', coordinates, numbers, ids, np.arange(len(coordinates)), strata,
                            pool_ranks, molecule_identity)
         _write_geometry_h5(temporary / 'seed.h5', coordinates[selected], numbers, ids, selected, strata[selected],
                            ranks, molecule_identity)
         (temporary / 'builder_config.json').write_text(json.dumps(builder, indent=2) + '\n')
-        report['artifacts_sha256'] = {name: _sha256(temporary / name) for name in ('pool.h5', 'seed.h5', 'builder_config.json', reference_name)}
+        report['artifacts_sha256'] = {name: cached_sha256(temporary / name)
+                                      for name in ('pool.h5', 'seed.h5', 'builder_config.json', reference_name)}
         (temporary / 'seed_manifest.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
         temporary.rename(output)
     except BaseException:
@@ -427,7 +420,8 @@ def build_rdkit_molecules(moleculeids, builder_config, h5_path=None, current_h5_
     root = Path(master_directory or '.').expanduser().resolve()
     manifest_path = Path(builder_config['seed_manifest_path']).expanduser()
     if not manifest_path.is_absolute():manifest_path = root / manifest_path
-    manifest = json.loads(manifest_path.read_text())
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
     if manifest.get('schema') != SCHEMA or manifest.get('status') != 'completed':
         raise ValueError('RDKit builder requires a completed preparation manifest')
     seed = manifest_path.parent / 'seed.h5'
@@ -448,7 +442,7 @@ def build_rdkit_molecules(moleculeids, builder_config, h5_path=None, current_h5_
         config = dict(sources=paths, selection_mode='deterministic_hash',
                       selection_seed=int(builder_config.get('selection_seed', 42)))
     molecules = build_external_geometries(moleculeids, config, master_directory)
-    manifest_sha256 = _sha256(manifest_path)
+    manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()  # The manifest this task read.
     for molecule in molecules:
         molecule.update_metadata(dict(rdkit_manifest_sha256=manifest_sha256,
                                       replay_external_bootstrap=int(current_h5_id)==0))

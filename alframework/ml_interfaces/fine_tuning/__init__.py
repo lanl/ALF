@@ -53,9 +53,11 @@ def fine_tune_settings(ML_config, master_directory=None):
         if not isinstance(settings.get(key), str) or not settings[key]:
             raise ValueError(f"fine_tune.{key} must name {'an adapter class' if key == 'adapter' else 'a local model'}.")
     settings['foundation_model'] = str(resolve_path(settings['foundation_model'], master_directory))
-    # Other local files an adapter reads, such as a replay set, are resolved the same way.
+    # Other local files an adapter reads, such as a replay set, are resolved the same way, except the names an
+    # adapter declares in MODEL_FILES, which name files inside the foundation model's directory.
+    model_files = getattr(load_module_from_string(settings['adapter']), 'MODEL_FILES', ())
     for key, value in list(settings.items()):
-        if key.endswith('_file') and isinstance(value, str) and value:
+        if key.endswith('_file') and key not in model_files and isinstance(value, str) and value:
             settings[key] = str(resolve_path(value, master_directory))
     n_models = settings.setdefault('n_models', 4)
     # One copy suits a run that chooses frames by the model's own uncertainty; the coordinator refuses one for a run

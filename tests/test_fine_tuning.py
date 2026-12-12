@@ -67,6 +67,16 @@ def test_settings_resolve_local_files_against_the_master_directory(tmp_path):
     assert settings["h5_read_workers"] is None
 
 
+
+def test_settings_leave_hippynn_model_file_names_inside_the_member_directory(tmp_path):
+    hippynn = "alframework.ml_interfaces.fine_tuning.hippynn.HippynnFineTuner"
+    settings = fine_tune_settings({"fine_tune": dict(adapter=hippynn, foundation_model="models/base",
+                                                     structure_file="experiment_structure.pt",
+                                                     checkpoint_file="last_checkpoint.pt")}, str(tmp_path))
+    assert settings["foundation_model"] == str(tmp_path / "models/base")
+    assert (settings["structure_file"], settings["checkpoint_file"]) == ("experiment_structure.pt",
+                                                                         "last_checkpoint.pt")
+
 def test_settings_take_the_ml_configs_reader_count(tmp_path):
     block = dict(adapter=FAKE, foundation_model="base.model")
     assert fine_tune_settings({"fine_tune": block, "h5_read_workers": 4}, str(tmp_path))["h5_read_workers"] == 4

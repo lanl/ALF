@@ -47,6 +47,9 @@ class HippynnFineTuner:
     linearizes it in exactly what LoRA trained.
     """
 
+    #: Settings that name files inside each source member's directory, not paths from the master directory.
+    MODEL_FILES = ('structure_file', 'checkpoint_file')
+
     def __init__(self, settings):
         settings = {**DEFAULTS, **dict(settings)}
         settings['controller_options'] = {**CONTROLLER_DEFAULTS, **dict(settings['controller_options'] or {})}

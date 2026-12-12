@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import NamedTuple, Optional
 
-from alframework.tools.config import load_module_from_string
+from alframework.tools.config import integer, load_module_from_string
 from alframework.tools.task_timeline import phase, timed
 from alframework.tools.tasks import role
 from alframework.tools.trajectory_summary import trajectory_row
@@ -56,9 +56,7 @@ def data_by_reference_settings(master_config):
     if not any(block.get(key, False) for key in HANDOFFS):
         raise ValueError(f'{DATA_BY_REFERENCE} hands nothing off: set one of {list(HANDOFFS)} to true.')
     from alframework.tools.label_parts import MERGE_WORKERS
-    workers = block.get('merge_workers', MERGE_WORKERS)
-    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
-        raise ValueError(f'{DATA_BY_REFERENCE}.merge_workers must be a positive integer.')
+    workers = integer(block.get('merge_workers', MERGE_WORKERS), f'{DATA_BY_REFERENCE}.merge_workers', minimum=1)
     if block.get('labels', False) and master_config.get('label_storage_batch_size') is None and \
             'label_storage_batch_size' not in (master_config.get('scaling') or {}):
         raise ValueError(f'{DATA_BY_REFERENCE} labels needs bounded label storage: set label_storage_batch_size.')

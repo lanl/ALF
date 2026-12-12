@@ -23,16 +23,15 @@ The adapters are ``fine_tuning.hippynn.HippynnFineTuner``, ``fine_tuning.mace.Ma
 """
 import concurrent.futures
 import json
-import math
 import os
 import queue
 import time
-from importlib import import_module
 from pathlib import Path
 
 from alframework.tools import ensemble_training
+from alframework.tools.config import finite_float, integer, load_module_from_string
 from alframework.tools.gpu import HIDDEN_MASKS, mask_entries
-from alframework.tools.files import cached_sha256, write_json_atomic
+from alframework.tools.files import cached_sha256, resolve_path, write_json_atomic
 from alframework.tools.tasks import alf_task, alf_join_task, configured_executor
 
 DEVICES = ('cpu', 'cuda')
@@ -41,13 +40,11 @@ ENERGY_KEY, FORCES_KEY = 'REF_energy', 'REF_forces'
 LINEAGE = 'fine_tune_lineage.json'
 # The rows each training frame adds to a fine-tuned copy's NTK basis, and so each adaptive pick adds too.
 NTK_ROWS = ('energy', 'forces')
+#: A fine-tuned copy's record of its training split and NTK settings, and its fitted NTK basis.
+SPLIT_FILE, BASIS_FILE = 'training_split.json', 'ntk_basis.npz'
+#: ``fine_tune.ntk`` defaults every family shares: scales in eV and eV/Å, sketch size, seed and ridge factor.
+NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3)
 
-
-def _resolve(path, master_directory=None):
-    path = Path(str(path)).expanduser()
-    if not path.is_absolute() and master_directory:
-        path = Path(master_directory) / path
-    return path
 
 
 def fine_tune_settings(ML_config, master_directory=None):
@@ -59,19 +56,18 @@ def fine_tune_settings(ML_config, master_directory=None):
     for key in ('adapter', 'foundation_model'):
         if not isinstance(settings.get(key), str) or not settings[key]:
             raise ValueError(f"fine_tune.{key} must name {'an adapter class' if key == 'adapter' else 'a local model'}.")
-    settings['foundation_model'] = str(_resolve(settings['foundation_model'], master_directory))
-    # Other local files an adapter reads, such as a replay set, are resolved the same way.
+    settings['foundation_model'] = str(resolve_path(settings['foundation_model'], master_directory))
+    # Other local files an adapter reads, such as a replay set, are resolved the same way, except the names an
+    # adapter declares in MODEL_FILES, which name files inside the foundation model's directory.
+    model_files = getattr(load_module_from_string(settings['adapter']), 'MODEL_FILES', ())
     for key, value in list(settings.items()):
-        if key.endswith('_file') and isinstance(value, str) and value:
-            settings[key] = str(_resolve(value, master_directory))
+        if key.endswith('_file') and key not in model_files and isinstance(value, str) and value:
+            settings[key] = str(resolve_path(value, master_directory))
     n_models = settings.setdefault('n_models', 4)
     # One copy suits a run that chooses frames by the model's own uncertainty; the coordinator refuses one for a run
     # whose acquisition reads the copies' disagreement (alframework.samplers.acquisition.uses_spread).
-    if isinstance(n_models, bool) or not isinstance(n_models, int) or n_models < 1:
-        raise ValueError('fine_tune.n_models must be a positive integer.')
-    seed = settings.setdefault('seed', 0)
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
-        raise ValueError('fine_tune.seed must be a nonnegative integer.')
+    integer(n_models, 'fine_tune.n_models', minimum=1)
+    integer(settings.setdefault('seed', 0), 'fine_tune.seed', minimum=0)
     if settings.setdefault('device', 'cuda') not in DEVICES:
         raise ValueError(f"fine_tune.device must be one of {DEVICES}, not {settings['device']!r}.")
     # How many processes read each shard; ML_config's own setting, shared with HIPPYNN training.
@@ -103,13 +99,9 @@ def ntk_settings(ntk, defaults):
     if 'forces' not in rows:
         merged['force_scale'] = None
     for key in ('energy_scale', 'force_scale', 'ridge_factor'):
-        value = merged[key]
-        if value is None and key == 'force_scale':
-            continue
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-            raise ValueError(f'fine_tune.ntk.{key} must be positive and finite.')
-    if type(merged['sketch_dim']) is not int or merged['sketch_dim'] < 1:
-        raise ValueError('fine_tune.ntk.sketch_dim must be a positive integer.')
+        if merged[key] is not None or key != 'force_scale':
+            finite_float(merged[key], f'fine_tune.ntk.{key}', positive=True)
+    integer(merged['sketch_dim'], 'fine_tune.ntk.sketch_dim', minimum=1)
     if type(merged['seed']) is not int or merged['seed'] < 0:
         raise ValueError('fine_tune.ntk.seed must be a nonnegative integer.')
     return merged
@@ -120,9 +112,22 @@ def ntk_estimator_options(ntk):
     return {key: value for key, value in ntk.items() if key not in ('rows', 'parameters')}
 
 
+def run_ntk_fit(family, command, member_dir, device, environment):
+    """Fit a fine-tuned copy's NTK basis with ``command`` (an argument list ending in the device) in a child
+    process, logging to ``ntk_fit.log`` in ``member_dir``; on failure, raise with the log's last lines."""
+    import subprocess
+
+    log = Path(member_dir) / 'ntk_fit.log'
+    with log.open('w') as handle:
+        finished = subprocess.run([*command, 'cuda:0' if device == 'cuda' else device], cwd=member_dir,
+                                  env=environment, stdout=handle, stderr=subprocess.STDOUT)
+    if finished.returncode:
+        tail = log.read_text(errors='replace').strip().splitlines()[-5:]
+        raise RuntimeError(f'{family} NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
+
+
 def load_adapter(settings):
-    module, name = settings['adapter'].rsplit('.', 1)
-    return getattr(import_module(module), name)(settings)
+    return load_module_from_string(settings['adapter'])(settings)
 
 
 def validate_fine_tune_config(ML_config, master_config=None):
@@ -274,10 +279,6 @@ def write_lineage(ensemble_dir, settings, shards, completed=None):
     write_json_atomic(Path(ensemble_dir) / LINEAGE, record)
 
 
-def _member_dir(ensemble_dir, member):
-    return ensemble_training.member_directory(ensemble_dir, member)
-
-
 def _single_node_devices(settings, gpus_per_node):
     if settings['device'] == 'cpu':
         return ['cpu']  # Each copy uses every core, so they run one after another.
@@ -306,7 +307,8 @@ def fine_tune_ensemble(ML_config, h5_dir, model_path, current_training_id, gpus_
     def run(member):
         device = free.get()
         try:
-            return fine_tune_member(settings, shards, _member_dir(ensemble_dir, member), member, device)
+            return fine_tune_member(settings, shards, ensemble_training.member_directory(ensemble_dir, member), member,
+                                    device)
         except Exception as exc:
             print(f'Fine-tuning {int(current_training_id):04d}: member {member} failed: '
                   f'{type(exc).__name__}: {exc}', flush=True)
@@ -388,7 +390,7 @@ def fine_tune_ensemble_multinode_task(ML_config, h5_dir, model_path, current_tra
         write_label_sources(ensemble_dir, shards=shards)
 
     return ensemble_training.train_ensemble_across_nodes(
-        lambda member, attempt: _fine_tune_member_task(settings, shards, _member_dir(ensemble_dir, member), member,
-                                                       gpus_per_node, attempt),
+        lambda member, attempt: _fine_tune_member_task(
+            settings, shards, ensemble_training.member_directory(ensemble_dir, member), member, gpus_per_node, attempt),
         settings['n_models'], ensemble_dir, int(current_training_id), gpus_per_node, settings['device'],
         member_retries, executor, finish=finish)

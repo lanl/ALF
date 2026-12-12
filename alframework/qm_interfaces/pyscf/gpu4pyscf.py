@@ -19,8 +19,6 @@ from __future__ import annotations
 
 import importlib
 import itertools
-import math
-import numbers
 import os
 import time
 from typing import Any
@@ -32,7 +30,8 @@ from alframework.tools.excited_state_schema import (
     derive_gap_property_table,
     derive_state_property_table,
 )
-from alframework.tools.molecules import MoleculesObject
+from alframework.tools.config import finite_float, integer
+from alframework.tools.molecules import MoleculesObject, checked_state
 from alframework.tools.tasks import alf_task
 
 
@@ -98,10 +97,10 @@ def _validate_solvent(config):
     if not isinstance(options['name'], str) or not options['name'].strip():
         raise ValueError('solvent.name must be a nonempty descriptive string')
     for key in ('static_dielectric', 'optical_dielectric', 'vdw_scale', 'pcm_conv_tol'):
-        options[key] = _positive_float(options[key], name='solvent.'+key)
+        options[key] = finite_float(options[key], 'solvent.'+key, positive=True)
     if not options['static_dielectric'] >= options['optical_dielectric'] >= 1.:
         raise ValueError('Require static_dielectric >= optical_dielectric >= 1')
-    options['lebedev_order'] = _integer(options['lebedev_order'], name='solvent.lebedev_order', minimum=1)
+    options['lebedev_order'] = integer(options['lebedev_order'], 'solvent.lebedev_order', minimum=1)
     # PySCF's supported Lebedev orders, not arbitrary sphere point counts.
     if options['lebedev_order'] not in {3,5,7,9,11,13,15,17,19,21,23,25,27,29,31,35,41,47,53,59,65,71,77,83,89,95,101,107,113,119,125,131}:
         raise ValueError('Unsupported solvent.lebedev_order')
@@ -174,43 +173,6 @@ class GPU4PySCFOutputError(GPU4PySCFError):
     stage = "output"
 
 
-def _positive_float(value: Any, *, name: str) -> float:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be a finite positive number.")
-    try:
-        parsed = float(value)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError(
-            f"{name} must be a finite positive number; received {value!r}."
-        ) from exc
-    if not math.isfinite(parsed) or parsed <= 0.0:
-        raise ValueError(f"{name} must be a finite positive number.")
-    return parsed
-
-
-def _finite_float(value: Any, *, name: str) -> float:
-    if isinstance(value, bool):
-        raise ValueError(f"{name} must be finite.")
-    try:
-        parsed = float(value)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError(
-            f"{name} must be finite; received {value!r}."
-        ) from exc
-    if not math.isfinite(parsed):
-        raise ValueError(f"{name} must be finite.")
-    return parsed
-
-
-def _integer(value: Any, *, name: str, minimum: int | None = None) -> int:
-    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
-        raise ValueError(f"{name} must be an integer; received {value!r}.")
-    parsed = int(value)
-    if minimum is not None and parsed < int(minimum):
-        raise ValueError(f"{name} must be at least {minimum}; received {parsed}.")
-    return parsed
-
-
 def validate_gpu4pyscf_config(QM_config: dict[str, Any] | None) -> dict[str, Any]:
     """Return a validated GPU4PySCF configuration with public defaults."""
 
@@ -229,12 +191,8 @@ def validate_gpu4pyscf_config(QM_config: dict[str, Any] | None) -> dict[str, Any
             raise ValueError(f"{key} must be a nonempty string.")
         options[key] = value.strip()
 
-    options["charge"] = _integer(options.get("charge"), name="charge")
-    options["multiplicity"] = _integer(
-        options.get("multiplicity"),
-        name="multiplicity",
-        minimum=1,
-    )
+    options["charge"] = integer(options.get("charge"), "charge")
+    options["multiplicity"] = integer(options.get("multiplicity"), "multiplicity", minimum=1)
     if options["multiplicity"] != 1:
         raise ValueError(
             "gpu4pyscf_excited_state_task currently supports only singlet "
@@ -251,38 +209,26 @@ def validate_gpu4pyscf_config(QM_config: dict[str, Any] | None) -> dict[str, Any
             raise ValueError("auxbasis requires density_fit=true.")
         options["auxbasis"] = auxbasis.strip()
 
-    options["grids_level"] = _integer(
-        options.get("grids_level"), name="grids_level", minimum=0
-    )
+    options["grids_level"] = integer(options.get("grids_level"), "grids_level", minimum=0)
     if not isinstance(options.get("ground_state_grid_response"), bool):
         raise ValueError("ground_state_grid_response must be a Boolean.")
     # nroots 0 is a ground-state calculation: SCF energy and gradient, with no TDA.
-    options["nroots"] = _integer(
-        options.get("nroots"), name="nroots", minimum=0
-    )
-    options["scf_conv_tol"] = _positive_float(
-        options.get("scf_conv_tol"), name="scf_conv_tol"
-    )
-    options["tda_conv_tol"] = _positive_float(
-        options.get("tda_conv_tol"), name="tda_conv_tol"
-    )
-    options["tda_lindep"] = _positive_float(options["tda_lindep"], name="tda_lindep")
-    options["cphf_conv_tol"] = _positive_float(options["cphf_conv_tol"], name="cphf_conv_tol")
+    options["nroots"] = integer(options.get("nroots"), "nroots", minimum=0)
+    options["scf_conv_tol"] = finite_float(options.get("scf_conv_tol"), "scf_conv_tol", positive=True)
+    options["tda_conv_tol"] = finite_float(options.get("tda_conv_tol"), "tda_conv_tol", positive=True)
+    options["tda_lindep"] = finite_float(options["tda_lindep"], "tda_lindep", positive=True)
+    options["cphf_conv_tol"] = finite_float(options["cphf_conv_tol"], "cphf_conv_tol", positive=True)
     for key in ("scf_max_cycle", "tda_max_cycle", "num_threads"):
-        options[key] = _integer(options.get(key), name=key, minimum=1)
-    options["verbosity"] = _integer(
-        options.get("verbosity"), name="verbosity", minimum=0
-    )
+        options[key] = integer(options.get(key), key, minimum=1)
+    options["verbosity"] = integer(options.get("verbosity"), "verbosity", minimum=0)
 
     memory = options.get("max_memory_mb")
     options["max_memory_mb"] = (
         None
         if memory is None
-        else _positive_float(memory, name="max_memory_mb")
+        else finite_float(memory, "max_memory_mb", positive=True)
     )
-    options["energy_offset_eV"] = _finite_float(
-        options.get("energy_offset_eV"), name="energy_offset_eV"
-    )
+    options["energy_offset_eV"] = finite_float(options.get("energy_offset_eV"), "energy_offset_eV")
 
     if not isinstance(options.get("compute_nacr"), bool):
         raise ValueError("compute_nacr must be a Boolean.")
@@ -386,7 +332,7 @@ def validate_gpu4pyscf_properties(
         schema = properties_list[key]
         if len(schema) != 3 or str(schema[1]).lower() != "system" or not str(schema[0]):
             raise ValueError(f"Optical property {key!r} must declare a system dataset and scale.")
-        _positive_float(schema[2], name=key+'.scale')
+        finite_float(schema[2], key+'.scale', positive=True)
         if key == 'vertical_excitation_energies' and float(schema[2]) != float(properties_list[state_table[0]['energy_key']][2]):
             raise ValueError('Vertical excitation energies and state energies must use consistent scales')
     supported_keys.update(optical_keys)
@@ -413,7 +359,7 @@ def _energy_offset(
     else:
         raw_offset = 0.0
         source = "default"
-    offset = _finite_float(raw_offset, name="energy_offset_eV")
+    offset = finite_float(raw_offset, "energy_offset_eV")
     return offset, source
 
 
@@ -580,12 +526,8 @@ def convert_gpu4pyscf_atomic_units(
         raise GPU4PySCFOutputError(
             "GPU4PySCF returned non-finite state gradients."
         )
-    energy_factor = _positive_float(
-        hartree_to_ev, name="Hartree-to-eV conversion"
-    )
-    length_factor = _positive_float(
-        bohr_to_angstrom, name="Bohr-to-Angstrom conversion"
-    )
+    energy_factor = finite_float(hartree_to_ev, "Hartree-to-eV conversion", positive=True)
+    length_factor = finite_float(bohr_to_angstrom, "Bohr-to-Angstrom conversion", positive=True)
     return energies * energy_factor, -gradients * (
         energy_factor / length_factor
     )
@@ -1260,7 +1202,8 @@ def label_gpu4pyscf_excited_state_molecule(
         atomic_numbers = np.asarray(
             atoms.get_atomic_numbers(), dtype=np.int64
         )
-        if metadata.get('mult', 1) != 1 or (atomic_numbers.sum() - options['charge']) % 2:
+        _, mult = checked_state(atomic_numbers, options['charge'], metadata.get('mult', 1))
+        if mult != 1:
             raise ValueError('GPU4PySCF excited-state labeling requires an even-electron singlet')
         if coordinates.shape != (len(atoms), 3) or not np.all(
             np.isfinite(coordinates)
@@ -1360,8 +1303,6 @@ def label_gpu4pyscf_excited_state_molecule(
             )
         for property_key in dict(properties_list or {}):
             molecule_object.get_results().pop(str(property_key), None)
-        for key in dict(properties_list or {}):
-            molecule_object.get_results().pop(key, None)
         molecule_object.update_metadata(error_metadata)
         molecule_object.set_converged_flag(False)
         return molecule_object
@@ -1457,7 +1398,21 @@ def validate_gpu4pyscf_task_config(QM_config, master_config=None):
     return options
 
 
-@alf_task('QM', validate_config=validate_gpu4pyscf_task_config)
+def gpu4pyscf_label_settings(QM_config):
+    """The method settings and energy offset that set what a ``gpu4pyscf_excited_state_task`` label means, for
+    :mod:`alframework.tools.label_settings`. Their defaults have never changed, so they count as given explicitly."""
+    import json
+
+    options = validate_gpu4pyscf_config(QM_config)
+    method = {key: options[key] for key in ("xc", "basis", "charge", "multiplicity", "density_fit", "auxbasis",
+                                            "grids_level", "ground_state_grid_response", "solvent")}
+    # The coordinator gives QM tasks no sampler configuration, so the offset is the QM configuration's or 0.
+    offset, _ = _energy_offset(dict(QM_config or {}), {})
+    settings = {"gpu4pyscf_method": json.loads(json.dumps(method, sort_keys=True)), "energy_offset_eV": offset}
+    return settings, set(settings)
+
+
+@alf_task('QM', validate_config=validate_gpu4pyscf_task_config, label_settings=gpu4pyscf_label_settings)
 def gpu4pyscf_excited_state_task(
     molecule_object,
     QM_config,

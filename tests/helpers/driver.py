@@ -22,17 +22,18 @@ from parsl.executors import ThreadPoolExecutor
 
 from alframework.tools import config as workflow_config
 from alframework.tools.molecules import MoleculesObject
+from tests.helpers.labels import PROPERTIES
 from tests.helpers.molecules import WATER
 
 EXECUTORS = ("alf_builder_executor", "alf_sampler_executor", "alf_QM_executor", "alf_ML_executor")
 MODEL_PATTERN = "models/model-{:04d}"
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 
 
-def stored_ids(h5_dir):
-    """Return the IDs of every structure saved in a directory of HDF5 shards."""
+def stored_ids(h5_path):
+    """Return the IDs of every structure saved in one HDF5 shard, or in a directory of them."""
+    h5_path = Path(h5_path)
     ids = []
-    for path in sorted(Path(h5_dir).glob("data-*.h5")):
+    for path in sorted(h5_path.glob("data-*.h5")) if h5_path.is_dir() else [h5_path]:
         with h5py.File(path) as handle:
             for group in handle.values():
                 ids.extend(value.decode() for value in group["_id"][()])
@@ -100,7 +101,11 @@ def run_alf_driver(
         "mock.qm": qm,
         "mock.ml": ml,
     }
-    monkeypatch.setattr(workflow_config, "load_module_from_string", modules.__getitem__)
+    # Every configured name is imported through this one function; names other than the mock tasks, such as a
+    # sampler's ase_calculator, still import for real.
+    load = workflow_config.load_module_from_string
+    monkeypatch.setattr(workflow_config, "load_module_from_string",
+                        lambda name: modules[name] if name in modules else load(name))
 
     master = dict(
         master_directory="pwd",
@@ -160,6 +165,37 @@ def run_alf_driver(
     return run
 
 
+def fixed_label(molecule_object):
+    """Label a structure as a converged -1 eV with zero forces, the QM stand-in most coordinator tests need."""
+    molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
+    molecule_object.set_converged_flag(True)
+    return molecule_object
+
+
+def coordinator_builders(returned):
+    """Apps for a coordinator run whose builder returns ``returned(moleculeid)``; nothing after it may run."""
+    from parsl import python_app
+
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        return returned(moleculeid)
+
+    @python_app(executors=["alf_sampler_executor"])
+    def sampler(molecule_object):
+        raise AssertionError("must not reach sampling")
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        raise AssertionError("must not reach labeling")
+
+    @python_app(executors=["alf_ML_executor"])
+    def ml(current_training_id):
+        return [True], current_training_id
+
+    return dict(builder=builder, sampler=sampler, qm=qm, ml=ml)
+
+
 # A short loop for coordinator tests, and stand-in tasks for it.
 def restart_tasks(tmp_path, built, release_training=None, qm_seconds=0.0, training_seconds=0.0):
     """Stand-ins that record every built ID. Training writes its model directory, and training 1 can wait."""
@@ -184,9 +220,7 @@ def restart_tasks(tmp_path, built, release_training=None, qm_seconds=0.0, traini
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
         time.sleep(qm_seconds)
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):

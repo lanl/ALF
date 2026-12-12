@@ -209,6 +209,24 @@ def hold_finished_labels(*, drain=False):
     hold_ready(take_one_part, QM_task_queue.get_completed_number, storage_batch_size, drain=drain)
 
 
+def submit_builder(moleculeids):
+    """Queue one builder task for ``moleculeids``, named by the first, and return it."""
+    task_input = build_input_dict(builder_task.func,
+                                  [{"moleculeid": moleculeids[0], "moleculeids": moleculeids,
+                                    "builder_config": builder_config}, *all_configs, status],
+                                  raise_on_fail=True)
+    task = builder_task(**task_input)
+    builder_task_queue.add_task(task)
+    return task
+
+
+def submit_training():
+    """Queue one training task under the current training ID and advance the ID. The caller saves status."""
+    task_input = build_input_dict(ml_task.func, [{"ML_config": ML_config}, *all_configs, status], raise_on_fail=True)
+    ML_task_queue.add_task(ml_task(**task_input))
+    status['current_training_id'] = status['current_training_id'] + 1
+
+
 def store_held_labels(**attributes):
     """Store every held label as the next shard. The caller saves status afterwards.
 
@@ -238,12 +256,7 @@ def store_held_labels(**attributes):
 testing = False
 
 if args.test_builder or args.test_sampler or args.test_qm:
-    task_input = build_input_dict(builder_task.func,
-                                  [{"moleculeid": 'test_builder', "moleculeids": ['test_builder'],
-                                    "builder_config": builder_config}, *all_configs, status],
-                                  raise_on_fail=True)
-
-    builder_task_queue.add_task(builder_task(**task_input))
+    submit_builder(['test_builder'])
     builder_configuration = builder_task_queue.task_list[0].result()
     queue_output = builder_task_queue.get_task_results()
     outputs = builder_outputs(queue_output[0][0], master_config['builder_task'])
@@ -281,11 +294,11 @@ if args.test_qm:
     screen_labels([test_configuration], master_config['properties_list'])
     assert isinstance(test_configuration, MoleculesObject), 'test_configuration must be a MoleculesObject instance'
     print("Ensure the following data matches that in the QM output and test.h5 after unit conversion:")
-    sys.stdout.write('Atomic Numbers: ' + np.array_str(test_configuration[1].get_atomic_numbers()) + '\n')
-    sys.stdout.write('Coordinates: \n' + np.array_str(test_configuration[1].get_positions(),precision=4) + '\n')
-    sys.stdout.write('PBCs: ' + np.array_str(test_configuration[1].get_pbc()) + '\n')
-    if any(test_configuration[1].get_pbc()):
-        sys.stdout.write('Cell: \n' + np.array_str(test_configuration[1].get_cell(),precision=4) + '\n')
+    sys.stdout.write('Atomic Numbers: ' + np.array_str(test_configuration.get_atoms().get_atomic_numbers()) + '\n')
+    sys.stdout.write('Coordinates: \n' + np.array_str(test_configuration.get_atoms().get_positions(),precision=4) + '\n')
+    sys.stdout.write('PBCs: ' + np.array_str(test_configuration.get_atoms().get_pbc()) + '\n')
+    if any(test_configuration.get_atoms().get_pbc()):
+        sys.stdout.write('Cell: \n' + np.array_str(test_configuration.get_atoms().get_cell(),precision=4) + '\n')
     if not test_configuration.check_convergence():
         # A failed label has no results to show; report why it failed, from the labeler's metadata.
         failure = test_configuration.get_metadata()
@@ -294,10 +307,10 @@ if args.test_qm:
         sys.stdout.write('\nLabeling failed' + (f' at stage {stage!r}' if stage else '') + f': {reason}\n')
         sys.exit(1)
     for property_key in list(master_config['properties_list']):
-        if isinstance(test_configuration[2][property_key], np.ndarray):
-            sys.stdout.write(property_key + ':\n' + np.array_str(test_configuration[2][property_key],precision=4) + '\n')
+        if isinstance(test_configuration.get_results()[property_key], np.ndarray):
+            sys.stdout.write(property_key + ':\n' + np.array_str(test_configuration.get_results()[property_key],precision=4) + '\n')
         else:
-            sys.stdout.write(property_key + ': ' + str(test_configuration[2][property_key]) + '\n')
+            sys.stdout.write(property_key + ': ' + str(test_configuration.get_results()[property_key]) + '\n')
     qm_test_path = master_config['master_directory'] + '/qm_test.h5'
     if os.path.exists(qm_test_path):
         os.remove(qm_test_path)
@@ -320,11 +333,7 @@ if args.test_qm:
 #train_ANI_model_task(configuration,data_directory,model_path,model_index,remove_existing=False):
 if args.test_ml:
     #configuration,data_directory,model_path,model_index,remove_existing=False
-    task_input = build_input_dict(ml_task.func,
-                                  [{"ML_config": ML_config}, *all_configs, status],
-                                  raise_on_fail=True)
-    ML_task_queue.add_task(ml_task(**task_input))
-    status['current_training_id'] = status['current_training_id'] + 1
+    submit_training()
     status_file.write(master_config['status_path'], status)
     ml_result = ML_task_queue.task_list[0].result()
     queue_output = ML_task_queue.get_task_results()
@@ -400,14 +409,7 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                     status['current_molecule_id'] = next_molecule_id
                     if not moleculeids:
                         break
-                    task_input = build_input_dict(builder_task.func,
-                                                  [{"moleculeid": moleculeids[0],
-                                                    "moleculeids": moleculeids, "builder_config": builder_config},
-                                                   *all_configs, status],
-                                                  raise_on_fail=True)
-                    task = builder_task(**task_input)
-                    bootstrap_builder_seeds[task] = len(moleculeids)
-                    builder_task_queue.add_task(task)
+                    bootstrap_builder_seeds[submit_builder(moleculeids)] = len(moleculeids)
 
         with loop_timer.phase('builder_harvest'):
             if harvest_bootstrap_builders(builder_task_queue, master_config['minimum_QM'],
@@ -456,13 +458,7 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
     store_held_labels()
     
 if status['current_model_id'] < 0:
-    task_input = build_input_dict(ml_task.func,
-                                  [{"ML_config": ML_config}, *all_configs, status],
-                                  raise_on_fail=True)
-    ML_task_queue.add_task(ml_task(**task_input))
-    
-    status['current_training_id'] = status['current_training_id'] + 1
-    
+    submit_training()
     status_file.write(master_config['status_path'], status)
     network = ML_task_queue.task_list[0].result()
     if all(network[0]):
@@ -526,12 +522,7 @@ while True:
                     < master_config['parallel_samplers']:
                 moleculeids = ['mol-{:04d}-{:010d}'.format(status['current_model_id'], it_ind) for it_ind in
                                range(status['current_molecule_id'], status['current_molecule_id'] + width)]
-                task_input = build_input_dict(builder_task.func,
-                                              [{"moleculeid": 'mol-{:04d}-{:010d}'.format(status['current_model_id'], status['current_molecule_id']),
-                                                "moleculeids": moleculeids, "builder_config": builder_config},
-                                               *all_configs, status],
-                                              raise_on_fail=True)
-                builder_task_queue.add_task(builder_task(**task_input))
+                submit_builder(moleculeids)
                 status['current_molecule_id'] = status['current_molecule_id'] + width
         # With no builder running, nothing new reaches the samplers before the next pass.
         builders_idle = builder_task_queue.get_number() == 0
@@ -568,7 +559,7 @@ while True:
                 assert isinstance(structure, (MoleculesObject, SampledFrame)), 'invalid sampled frame'
             # Without cohort selection this is every result whose atoms is set, as before.
             for structure in sampling.harvest(sampler_results):
-                labeling.submit(structure, [{"QM_config": QM_config}, master_config, *all_configs, status])
+                labeling.submit(structure, [{"QM_config": QM_config}, *all_configs, status])
             # Structures whose sampling ended without a frame to label, for retraining that counts them.
             status[SAMPLED_WITHOUT_LABEL] = status.get(SAMPLED_WITHOUT_LABEL, 0) + sampling.take_without_label(lost)
             # Labeling holds what it needs; releasing these lets each structure go once its QM task finishes,
@@ -577,7 +568,7 @@ while True:
     with loop_timer.phase('qm_submit'):
         if admitting:
             # Likewise partial QM batches that hold builders back while no builder or sampler runs.
-            labeling.submit_ready([{"QM_config": QM_config}, master_config, *all_configs, status],
+            labeling.submit_ready([{"QM_config": QM_config}, *all_configs, status],
                                   flush=builders_idle and not qm_room and sampler_task_queue.get_number() == 0
                                   and labeling.only_waiting())
     # Including during training, when labels can't go into h5_dir.
@@ -590,11 +581,7 @@ while True:
                                  sampled_without_label=status.get(SAMPLED_WITHOUT_LABEL, 0))
         if admitting and ML_task_queue.get_number() < 1 and ready:
             store_held_labels()
-            task_input = build_input_dict(ml_task.func,
-                                          [{"ML_config": ML_config}, *all_configs, status],
-                                          raise_on_fail=True)
-            ML_task_queue.add_task(ml_task(**task_input))
-            status['current_training_id'] = status['current_training_id'] + 1
+            submit_training()
         # Unconverged results count toward maximum_completed_QM but not toward a retraining counting labels, so
         # enough of them can hold the builders back with nothing left to label. Say so once; a reload can fix it.
         idle_at_limit = (admitting and not ready and builders_idle and QM_task_queue.get_number() == 0

@@ -1,10 +1,28 @@
 """Fixtures shared across the test suite."""
 
+import random
+import sys
+
+import numpy as np
 import pytest
 from ase import Atoms
 
 from tests.helpers.engines import require_engine
 from tests.helpers.fakes import FixedCalculator
+
+
+@pytest.fixture(autouse=True)
+def restore_global_random_state():
+    """Some tests seed Python's, NumPy's or torch's global generator to drive legacy code that reads it; put each
+    generator back afterward, so no test's outcome depends on which tests ran before it."""
+    states = random.getstate(), np.random.get_state()
+    torch = sys.modules.get("torch")  # Only when a test has already imported it: importing torch here is slow.
+    torch_state = torch.random.get_rng_state() if torch is not None else None
+    yield
+    random.setstate(states[0])
+    np.random.set_state(states[1])
+    if torch_state is not None:
+        torch.random.set_rng_state(torch_state)
 
 
 @pytest.fixture
@@ -57,6 +75,11 @@ def trained_periodic_ensemble(tmp_path_factory):
     return directory
 
 
-@pytest.fixture(params=["trained_ensemble", "trained_periodic_ensemble"])
+# Both ensembles are trained, so every test that uses one is slow.
+TRAINED = (pytest.param("trained_ensemble", marks=pytest.mark.slow),
+           pytest.param("trained_periodic_ensemble", marks=pytest.mark.slow))
+
+
+@pytest.fixture(params=TRAINED)
 def neighbor_ensemble(request):
     return request.getfixturevalue(request.param)

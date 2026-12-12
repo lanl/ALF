@@ -87,7 +87,8 @@ def _receipt_layout(group):
 
 def _failure_reason(molecule):
     metadata = molecule.get_metadata() or {}
-    return str(metadata.get('labeling_error') or metadata.get('qm_error') or 'the label did not converge')
+    # labeling_error is what labelers written for earlier versions of ALF record.
+    return str(metadata.get('qm_error') or metadata.get('labeling_error') or 'the label did not converge')
 
 
 def write_label_part(results, directory, properties, schema, h5_options=None, label_units=None):

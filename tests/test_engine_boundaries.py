@@ -73,6 +73,7 @@ def test_unsupported_alchemi_version_is_rejected(monkeypatch, unsupported):
         alchemi.require_alchemi()
 
 
+@pytest.mark.slow
 def test_ase_engine_runs_without_torch():
     script = """
 import importlib.abc,sys
@@ -136,12 +137,14 @@ def test_lammps_child_sees_only_the_assigned_gpu(monkeypatch):
         _child_environment("cuda:2")
 
 
+@pytest.mark.science
 def test_lammps_converts_timestep_velocity_damping_to_metal_units():
     assert metal_timestep(0.5) == pytest.approx(5e-4)  # fs to ps
     assert metal_velocities(1 / units.fs) == pytest.approx(1000.0)  # 1 Angstrom/fs is 1000 Angstrom/ps
     assert langevin_damping_ps(0.002 / units.fs) == pytest.approx(0.5)  # 0.002 per fs damps in 500 fs
 
 
+@pytest.mark.slow
 def test_lammps_writes_frames_at_the_trajectory_interval(free_flight, tmp_path):
     atoms = moving_water()
     engine = free_flight(atoms)
@@ -160,6 +163,7 @@ def test_lammps_writes_frames_at_the_trajectory_interval(free_flight, tmp_path):
     assert all(not frame.constraints for frame in frames)
 
 
+@pytest.mark.slow
 def test_lammps_reports_a_dead_worker_as_a_failed_trajectory(free_flight):
     engine = free_flight(moving_water())
     engine._call("recorded_chunks")  # The child process starts on first use.
@@ -256,6 +260,7 @@ def test_lammps_needs_an_observer_for_members_other_than_hippynn():
     LammpsEngine.validate_settings({}, "single")
 
 
+@pytest.mark.slow
 def test_lammps_passes_scoring_and_force_atoms_to_its_child(free_flight):
     engine = free_flight(moving_water())
     try:
@@ -343,6 +348,7 @@ def test_lammps_child_keeps_the_launcher_gpu_mask_under_mpi(monkeypatch):
     assert _child_environment("cpu", mpi=True)["CUDA_VISIBLE_DEVICES"] == ""
 
 
+@pytest.mark.slow
 def test_lammps_launches_its_child_under_parsl_mpi_prefix(free_flight, monkeypatch, tmp_path):
     import json
 
@@ -362,6 +368,7 @@ def test_lammps_launches_its_child_under_parsl_mpi_prefix(free_flight, monkeypat
     assert not Path(command[3]).exists()
 
 
+@pytest.mark.slow
 def test_lammps_workers_can_connect_concurrently_from_the_same_directory(free_flight, monkeypatch, tmp_path):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
@@ -528,6 +535,7 @@ def test_sampler_resource_specification_needs_parsl_mpi_mode():
     assert WithResourceSpecification(app_with_specification, specification)() == specification
 
 
+@pytest.mark.slow
 def test_lammps_scales_the_cell_for_the_density_schedule(free_flight):
     from alframework.samplers.engines.lammps import LammpsEngine as Engine
 

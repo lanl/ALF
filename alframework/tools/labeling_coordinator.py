@@ -95,7 +95,8 @@ def label_sequentially(molecule_objects, label_one, task_inputs):
         except Exception as exc:
             logger.warning("Labeling failed for %s", molecule_object.get_moleculeid(), exc_info=True)
             molecule_object.set_converged_flag(False)
-            molecule_object.update_metadata({"labeling_error": "{}: {}".format(type(exc).__name__, exc)})
+            molecule_object.update_metadata({"qm_error": "{}: {}".format(type(exc).__name__, exc),
+                                             "qm_error_type": type(exc).__name__})
             labeled.append(molecule_object)
     return labeled
 

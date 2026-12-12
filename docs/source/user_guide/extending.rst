@@ -30,8 +30,9 @@ have, and the checks that tell you, in your own tests, that a piece fits.
    * - Labeler
      - ``QM_task`` (master)
      - Takes ``molecule_objects`` (a batch) or ``molecule_object`` (one structure) and ``QM_config``; returns them
-       with results stored and a converged flag, or a failed one marked unconverged with ``labeling_error`` or
-       ``qm_error`` in its metadata. See :ref:`extending-labelers`.
+       with results stored and a converged flag, or a failed one marked unconverged with ``qm_error`` in its
+       metadata (ALF also reads ``labeling_error``, which labelers written for earlier versions record). See
+       :ref:`extending-labelers`.
    * - Trainer
      - ``ML_task`` (master)
      - Takes ``ML_config``, ``h5_dir``, ``model_path`` and ``current_training_id``; returns

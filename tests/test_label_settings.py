@@ -5,6 +5,7 @@ import json
 import pytest
 
 from alframework.tools import label_settings
+from tests.helpers.labels import PROPERTIES
 
 ON = {"vasp_molecule_dipole_correction": True}
 OFF = {"vasp_molecule_dipole_correction": False}
@@ -52,20 +53,21 @@ def test_a_task_without_label_settings_records_nothing(tmp_path):
     assert not (tmp_path / "h5").exists()
 
 
-VASP_DEFAULTS = {"vasp_slab_dipole_correction": False, "vasp_kpoint_spacing": None}
+VASP_DEFAULTS = {"vasp_slab_dipole_correction": False, "vasp_kpoint_spacing": None, "vasp_electronic_state": {},
+                 "vasp_method": {}}
 ALWAYS_EXPLICIT = set(VASP_DEFAULTS)
 
 
 @pytest.mark.parametrize("config, settings, explicit", [
     ({"input": {}}, ON, set()),
     ({"input": {}, "molecule_dipole_correction": False}, OFF, set(OFF)),
-    ({"input": {"idipol": 3}}, OFF, set(OFF)),
+    ({"input": {"idipol": 3}}, {**OFF, "vasp_method": {"idipol": 3}}, set(OFF)),
 ])
 def test_vasp_declares_its_dipole_setting(tmp_path, config, settings, explicit):
     from alframework.qm_interfaces.ase.vasp import VASP_ase_calculator_task, validate_vasp_config, vasp_label_settings
     from alframework.tools.capabilities import task_label_settings
 
-    expected = ({**settings, **VASP_DEFAULTS}, explicit | ALWAYS_EXPLICIT)
+    expected = ({**VASP_DEFAULTS, **settings}, explicit | ALWAYS_EXPLICIT)
     assert vasp_label_settings(config) == expected
     assert task_label_settings(VASP_ase_calculator_task, config) == expected
     (tmp_path / "h5").mkdir(exist_ok=True)
@@ -103,7 +105,8 @@ def test_a_record_from_before_the_new_vasp_settings_is_extended(tmp_path):
     validate_vasp_config(vasp_config(), master(tmp_path))
     label_settings.record(master(tmp_path), *vasp_label_settings(vasp_config()))
     assert recorded(tmp_path) == {**OFF, "vasp_slab_dipole_correction": True,
-                                  "vasp_kpoint_spacing": {"kpoint_spacing_A_inv": 0.2}}
+                                  "vasp_kpoint_spacing": {"kpoint_spacing_A_inv": 0.2}, "vasp_electronic_state": {},
+                                  "vasp_method": {}}
     with pytest.raises(ValueError, match="vasp_kpoint_spacing"):
         validate_vasp_config(vasp_config(spacing=0.5), master(tmp_path))
 
@@ -138,6 +141,8 @@ def test_a_setting_the_record_lacks_must_be_explicit_when_labels_exist(tmp_path)
     label_settings.check(master(tmp_path), {**OFF, "new_setting": 1}, explicit={"new_setting"})
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):
     from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver
 
@@ -147,9 +152,6 @@ def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):
     assert recorded(tmp_path) == {"stand_in_setting": 1, "labeler": "tests.helpers.driver",
                                   "label_properties": {"energy": ["energy", "system", 1.0],
                                                        "forces": ["forces", "atomic", 1.0]}}
-
-
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 
 
 def schema_master(tmp_path, energy=1.0, units=None):
@@ -215,12 +217,96 @@ def test_the_tasks_of_one_labeler_share_its_name_across_batching_modes():
     assert label_settings.labeler_name(stand_in_labeler) == "tests.test_label_settings"
 
 
-def test_a_reloaded_pyscf_functional_or_basis_is_refused(tmp_path):
-    from alframework.qm_interfaces.pyscf import pyscf_task
+@pytest.mark.parametrize("task_path, config", [
+    ("alframework.qm_interfaces.pyscf.pyscf_task", {"xc": "pbe", "basis": "def2-svp"}),
+    ("alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task", {}),
+    ("alframework.qm_interfaces.pyseqm_interface.pyseqm_excited_state_task", {}),
+])
+def test_a_changed_energy_offset_is_refused_but_the_same_effective_offset_is_kept(tmp_path, task_path, config):
+    """``energy_offset_eV`` is subtracted from every stored energy, so new labels with another offset would sit at
+    another energy reference. Leaving it out and giving its default, 0, are the same offset."""
+    from alframework.tools.config import load_module_from_config
 
+    task = load_module_from_config({"task": task_path}, "task")
+    label_settings.record_task(schema_master(tmp_path), task, config)
+    label_settings.check_task(schema_master(tmp_path), task, {**config, "energy_offset_eV": 0.0})
+    with pytest.raises(ValueError, match="records energy_offset_eV = 0.0"):
+        label_settings.check_task(schema_master(tmp_path), task, {**config, "energy_offset_eV": 10.0})
+
+
+def test_a_run_recorded_without_its_offset_is_checked_against_its_shards_label_sources(tmp_path):
+    """The PySCF tasks put their offset in each label's source, so runs from before the record can be checked."""
+    import h5py
+
+    from alframework.qm_interfaces.pyscf import pyscf_task
+    from alframework.tools.label_sources import write_shard_label_sources
+
+    shard_with_schema(tmp_path, PROPERTIES)
+    with h5py.File(tmp_path / "h5" / "data-0000.h5", "a") as handle:
+        write_shard_label_sources(handle, [{"labeler": "pyscf_task", "energy_offset_eV": -5.0}])
     config = {"xc": "pbe", "basis": "def2-svp"}
-    label_settings.record_task(schema_master(tmp_path), pyscf_task, config)
-    label_settings.check_task(schema_master(tmp_path), pyscf_task, {**config, "max_memory_mb": 4000})
-    for change in ({"xc": "b3lyp"}, {"basis": "def2-tzvp"}):
-        with pytest.raises(ValueError, match="records pyscf_method"):
-            label_settings.check_task(schema_master(tmp_path), pyscf_task, {**config, **change})
+    with pytest.raises(ValueError, match="data-0000.h5 holds labels made with energy_offset_eV -5.0"):
+        label_settings.check_task(schema_master(tmp_path), pyscf_task, config)
+    label_settings.record_task(schema_master(tmp_path), pyscf_task, {**config, "energy_offset_eV": -5.0})
+    assert recorded(tmp_path)["energy_offset_eV"] == -5.0
+
+
+LJ = {"ASE_calculator": "ase.calculators.lj.LennardJones", "input": {"epsilon": 1.0, "sigma": 1.0}}
+
+
+PYSCF = {"xc": "pbe", "basis": "def2-svp"}
+QCHEM = {"ASE_calculator": "ase.calculators.qchem.QChem", "QM_run_command": "qchem",
+         "input": {"method": "b3lyp", "basis": "6-31g*", "np": 1}}
+ORCA = {"ASE_calculator": "ase.calculators.orca.ORCA", "QM_run_command": "orca",
+        "input": {"orcasimpleinput": "B3LYP def2-SVP EnGrad", "orcablocks": "%pal nprocs 4 end"}}
+WORKFLOW = {"stages": [{"name": "single", **LJ}]}
+ASE = "alframework.qm_interfaces.ase.generic.ase_calculator_task"
+#: For each labeler: the configuration recorded, a reload that changes only how it runs, a reload that changes its
+#: method, and the recorded setting the refusal names. Two Lennard-Jones depths, or another calculator, are two
+#: potential energy surfaces.
+METHOD_CHANGES = {
+    "pyscf_functional": ("alframework.qm_interfaces.pyscf.pyscf_task", PYSCF, {**PYSCF, "max_memory_mb": 4000},
+                         {**PYSCF, "xc": "b3lyp"}, "pyscf_method"),
+    "pyscf_basis": ("alframework.qm_interfaces.pyscf.pyscf_task", PYSCF, {**PYSCF, "max_memory_mb": 4000},
+                    {**PYSCF, "basis": "def2-tzvp"}, "pyscf_method"),
+    "gpu4pyscf": ("alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task", {}, {"num_threads": 2},
+                  {"xc": "b3lyp"}, "gpu4pyscf_method"),
+    "pyseqm": ("alframework.qm_interfaces.pyseqm_interface.pyseqm_task", {"method": "AM1"},
+               {"method": "AM1", "device": "cuda", "scf_eps": 1e-6}, {"method": "PM3"}, "pyseqm_method"),
+    "lj_depth": (ASE, LJ, {**LJ, "remove_scratch_on_success": True},
+                 {**LJ, "input": {"epsilon": 2.0, "sigma": 1.0}}, "ase_method"),
+    "other_calculator": (ASE, LJ, {**LJ, "remove_scratch_on_success": True},
+                         {**LJ, "ASE_calculator": "ase.calculators.emt.EMT", "input": {}}, "ase_method"),
+    "qchem": (ASE, QCHEM, {**QCHEM, "input": {**QCHEM["input"], "np": 8, "nt": 2}, "QM_run_command": "/opt/qm/run"},
+              {**QCHEM, "input": {**QCHEM["input"], "basis": "def2-svp"}}, "ase_method"),
+    "orca": (ASE, ORCA, {**ORCA, "input": {**ORCA["input"], "orcablocks": "%pal nprocs 16 end\n%maxcore 3000",
+                                           "label": "run"}, "QM_run_command": "/opt/qm/run"},
+             {**ORCA, "input": {"orcablocks": "%pal nprocs 4 end\n%scf convergence verytight end",
+                                "orcasimpleinput": "PBE0 def2-SVP EnGrad"}}, "ase_method"),
+    "ase_workflow": ("alframework.qm_interfaces.ase.workflow.ase_workflow_task", WORKFLOW, WORKFLOW,
+                     {"stages": [{"name": "single", **LJ, "input": {"epsilon": 2.0, "sigma": 1.0}}]}, "ase_method"),
+}
+
+
+@pytest.mark.parametrize("task_path, config, rerun, changed, record", METHOD_CHANGES.values(),
+                         ids=METHOD_CHANGES.keys())
+def test_a_labelers_execution_settings_may_change_on_reload_but_its_method_may_not(tmp_path, task_path, config,
+                                                                                   rerun, changed, record):
+    from alframework.tools.config import load_module_from_config
+
+    task = load_module_from_config({"task": task_path}, "task")
+    label_settings.record_task(schema_master(tmp_path), task, config)
+    label_settings.check_task(schema_master(tmp_path), task, rerun)
+    with pytest.raises(ValueError, match=f"records {record}"):
+        label_settings.check_task(schema_master(tmp_path), task, changed)
+
+
+def test_a_vasp_restart_keeps_its_method_but_not_its_parallel_layout(tmp_path):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config, vasp_label_settings
+
+    config = {**vasp_config(), "input": {"xc": "pbe", "encut": 520, "ncore": 4}}
+    label_settings.record(master(tmp_path), *vasp_label_settings(config))
+    validate_vasp_config({**config, "input": {"xc": "pbe", "encut": 520, "ncore": 8, "kpar": 2}}, master(tmp_path))
+    for change in ({"xc": "r2scan"}, {"encut": 400}, {"setups": {"O": "_h"}}):
+        with pytest.raises(ValueError, match="records vasp_method"):
+            validate_vasp_config({**config, "input": {**config["input"], **change}}, master(tmp_path))

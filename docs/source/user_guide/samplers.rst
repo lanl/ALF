@@ -95,9 +95,16 @@ The sampler config sets these fields:
    * - ``dt``
      - MD timestep in femtoseconds.
    * - ``maxt``
-     - Longest simulated time per trajectory, in picoseconds.
+     - Longest simulated time per trajectory, in picoseconds. A trajectory runs to the
+       first step at or past it, ``ceil(1000 * maxt / dt)`` steps, and that final step
+       is checked too, so a trajectory always ends on a checked frame. Both samplers
+       and every engine count steps this way.
    * - ``Ncheck``
-     - Number of MD steps between uncertainty checks.
+     - Number of MD steps between uncertainty checks, after a first step. ALF refuses a
+       ``dt`` or ``maxt`` that isn't positive, or an ``Ncheck`` that isn't a positive
+       integer, at startup.
+   * - ``friction_per_fs``
+     - Optional. Langevin friction per femtosecond, as for the multi-trajectory sampler.
    * - ``min_time``
      - Optional. Simulated time in picoseconds before a check can select a frame.
        The default is ``0``.

@@ -2,7 +2,6 @@
 
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-import math
 
 import numpy as np
 import torch
@@ -54,7 +53,8 @@ class Structure:
 class NTKAdapter:
     """Base class for a potential seen by the NTK core.
 
-    A subclass sets ``state_names``, ``device`` and ``dtype``, and implements :meth:`energies`. Set
+    A subclass sets ``state_names``, ``device`` and ``dtype``, implements :meth:`energies`, and sets
+    ``_parameters`` and ``_digest`` for :meth:`live_parameters` and :meth:`digest` (or overrides them). Set
     ``supports_forward`` only when :meth:`energies` works inside ``torch.func`` transforms with ``params``
     given. The reverse engine needs ``energies`` with ``params=None`` to use the live parameters from
     :meth:`live_parameters`.
@@ -68,7 +68,7 @@ class NTKAdapter:
     # -- parameters ------------------------------------------------------------------------------------
     def live_parameters(self):
         """``{name: parameter}`` for the trainable parameters, in a fixed order."""
-        raise NotImplementedError
+        return self._parameters
 
     def parameter_shapes(self):
         return {name: p.shape for name, p in self.live_parameters().items()}
@@ -78,7 +78,7 @@ class NTKAdapter:
 
     def digest(self):
         """A hash of the model snapshot that a saved basis must match."""
-        raise NotImplementedError
+        return self._digest
 
     # -- structures ------------------------------------------------------------------------------------
     @torch.inference_mode(False)
@@ -217,10 +217,3 @@ def gaussian_probes(count, n_atoms, *, seed, device, dtype):
 def check_finite(name, *values):
     if not all(torch.isfinite(value).all() for value in values):
         raise FloatingPointError(f"The model produced nonfinite {name}.")
-
-
-def as_float(value):
-    value = float(value)
-    if not math.isfinite(value):
-        raise FloatingPointError("Nonfinite NTK uncertainty score.")
-    return value

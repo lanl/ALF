@@ -150,7 +150,7 @@ def validated_pair_index(molecule, properties):
 
 
 def screen_labels(molecules, properties):
-    """Mark converged labels that can't be stored unconverged, with the reason in ``labeling_error``.
+    """Mark converged labels that can't be stored unconverged, with the reason in ``qm_error``.
 
     This runs before converged labels are counted, so an invalid label never satisfies a label threshold, and its
     batch siblings are kept.
@@ -167,7 +167,7 @@ def screen_labels(molecules, properties):
 def reject_label(molecule, reason):
     """Mark one label unconverged, recording why."""
     molecule.set_converged_flag(False)
-    molecule.update_metadata({'labeling_error': f'Invalid label: {reason}'})
+    molecule.update_metadata({'qm_error': f'Invalid label: {reason}'})
 
 
 def system_checker(system, kill_on_fail=True, print_error=True):

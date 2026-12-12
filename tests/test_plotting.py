@@ -90,6 +90,7 @@ def test_analysis_plot_treats_zero_times_as_missing_on_log_plots(tmp_path, sourc
     assert np.isnan(table["log_simtime"].iloc[0])
 
 
+@pytest.mark.slow
 def test_analysis_plot_gives_the_original_plots_for_legacy_metadata(tmp_path, source):
     written, _ = plot(tmp_path, [(model, dict(LEGACY)) for model in range(2) for _ in range(2)], source)
     assert written == LEGACY_PLOTS, "legacy samplers record no outcomes, so there is no outcome plot"
@@ -102,6 +103,7 @@ def test_analysis_plot_uses_peak_uncertainty_when_recorded():
     assert table["Es"].tolist() == pytest.approx([0.04, 0.01])
 
 
+@pytest.mark.slow
 def test_analysis_plot_titles_say_when_uncertainty_is_a_peak(tmp_path, monkeypatch):
     titles = []
     real = Axes.set_title
@@ -181,6 +183,7 @@ def test_analysis_plot_limits_how_many_models_it_shows(tmp_path):
     assert all(len(labels) == 5 and labels[0] == "0" and labels[-1] == "29" for labels in ticks)
 
 
+@pytest.mark.slow
 def test_analysis_plot_splits_by_state_only_with_several_states(tmp_path, source):
     one, _ = plot(tmp_path, [(0, finished(selected_state=1)), (1, finished(selected_state=1))], source)
     assert not any("state" in name for name in one)
@@ -190,6 +193,7 @@ def test_analysis_plot_splits_by_state_only_with_several_states(tmp_path, source
     assert (plots / "analysis-plot-Fsmax-state2.png").exists()
 
 
+@pytest.mark.slow
 def test_outcome_plot_appears_only_when_outcomes_are_recorded(tmp_path):
     written, _ = plot(tmp_path, [(0, dict(LEGACY))], "summary")
     assert "outcomes" not in written
@@ -237,6 +241,7 @@ def test_analysis_plot_draws_no_window_lines_without_windows(tmp_path, monkeypat
     assert not lines
 
 
+@pytest.mark.slow
 def test_analysis_plot_closes_its_figures(tmp_path):
     import matplotlib.pyplot as plt
 
@@ -284,6 +289,7 @@ def test_uncertainty_plots_draw_the_sampler_threshold(tmp_path, monkeypatch):
         assert any(line == pytest.approx(threshold) for line in lines), threshold
 
 
+@pytest.mark.slow
 def test_tuning_and_trigger_plots_need_the_cutoffs(tmp_path):
     trajectories = [(0, finished()), (0, candidate()), (1, candidate()), (1, finished())]
     summary = write_summary(tmp_path / "s.jsonl", trajectories)
@@ -307,6 +313,7 @@ def test_a_trajectory_triggers_on_its_worst_eligible_signal():
     assert _trigger_ratio(table, with_gap, thresholds).tolist() == pytest.approx([4.0, 0.5])
 
 
+@pytest.mark.slow
 def test_excited_state_gaps_get_one_plot_per_pair_of_states(tmp_path):
     trajectories = [(0, finished(selected_state=state, gap_std=0.1, peak_gap_std=0.2, gap_std_lower_state=lower))
                     for state in (1, 2) for lower in (0, 1, 2)]
@@ -326,6 +333,7 @@ def test_rejections_are_plotted_by_reason(tmp_path):
     assert "rejections" in written
 
 
+@pytest.mark.slow
 def test_sampling_cost_needs_candidates(tmp_path):
     written, _ = plot(tmp_path, [(0, finished())], "summary")
     assert "sampling-cost" not in written

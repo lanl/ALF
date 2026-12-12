@@ -1,14 +1,16 @@
 """Labeling with ASE's VASP calculator."""
+import json
 import re
 
 import numpy as np
 
+from alframework.tools.config import finite_float, integer
 from alframework.tools.geometry import periodic_gaps
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
-from .generic import _integer, ase_label_source
-from .kpoints import CELL_SPACING as _CELL_SPACING, checked_spacing, spacing_kpoints
+from .generic import ase_label_source
+from .kpoints import CELL_SPACING as _CELL_SPACING, spacing_kpoints
 
 
 _SLAB_SPACING = 'slab_kspacing_A_inv'
@@ -22,7 +24,7 @@ def _kpoint_spacing(config):
     if not chosen:
         return None, None
     setting, = chosen
-    spacing = checked_spacing(config[setting], setting)
+    spacing = finite_float(config[setting], setting, positive=True, unit='in 1/Å')
     options = config['input']
     if any(options.get(key) is not None for key in ('kpts', 'kspacing')):
         raise ValueError(f'{setting} cannot be combined with input.kpts or input.kspacing.')
@@ -34,6 +36,7 @@ def _kpoint_spacing(config):
 def validate_vasp_config(QM_config, master_config=None):
     """Check optional per-structure VASP settings at startup, and that the labels match those already stored."""
     _require_single_point(QM_config)
+    _check_configured_state(QM_config)
     _kpoint_spacing(QM_config)
     _slab_dipole_enabled(QM_config)
     _molecule_dipole_enabled(QM_config)
@@ -50,17 +53,24 @@ def validate_vasp_config(QM_config, master_config=None):
 
 def vasp_label_settings(QM_config):
     """The settings that change what a VASP label means: whether molecules in a box get IDIPOL=4, whether slabs get
-    the slab dipole correction, and the per-structure k-point spacing policy (the setting and its value, not the
-    mesh it gives each structure).
+    the slab dipole correction, the per-structure k-point spacing policy (the setting and its value, not the
+    mesh it gives each structure), the spin and charge tags in ``input``, and its other tags but those that set
+    parallelization, start-up and output (``vasp_method``).
 
     The molecule correction counts as set explicitly when ``molecule_dipole_correction`` is given, or when the input
-    sets its own dipole tags: it's on by default, unlike ALF main. The slab correction and the spacing always count
-    as explicit, since their defaults (off, and no spacing) are what main did."""
+    sets its own dipole tags: it's on by default, unlike ALF main. The slab correction, the spacing, the electronic
+    state and the method always count as explicit, since their defaults (off, no spacing, VASP's own) are what main
+    did."""
     setting, spacing = _kpoint_spacing(QM_config)
     settings = {'vasp_molecule_dipole_correction': _molecule_dipole_enabled(QM_config),
                 'vasp_slab_dipole_correction': _slab_dipole_enabled(QM_config),
-                'vasp_kpoint_spacing': None if setting is None else {setting: spacing}}
-    explicit = {'vasp_slab_dipole_correction', 'vasp_kpoint_spacing'}
+                'vasp_kpoint_spacing': None if setting is None else {setting: spacing},
+                'vasp_electronic_state': {key: QM_config['input'][key] for key in _STATE_TAGS
+                                          if QM_config['input'].get(key) is not None},
+                'vasp_method': json.loads(json.dumps(
+                    {key: value for key, value in QM_config['input'].items()
+                     if key.lower() not in _EXECUTION_TAGS + _STATE_TAGS}, sort_keys=True, default=str))}
+    explicit = {'vasp_slab_dipole_correction', 'vasp_kpoint_spacing', 'vasp_electronic_state', 'vasp_method'}
     if (QM_config.get('molecule_dipole_correction') is not None
             or any(QM_config['input'].get(key) is not None for key in _DIPOLE_TAGS)):
         explicit.add('vasp_molecule_dipole_correction')
@@ -68,6 +78,12 @@ def vasp_label_settings(QM_config):
 
 
 _DIPOLE_TAGS = ('ldipol', 'idipol', 'dipol')
+#: ``input`` tags that set parallelization, start-up and output, not what VASP computes; every other tag goes in
+#: ``vasp_method``.
+_EXECUTION_TAGS = ('ncore', 'npar', 'kpar', 'lplane', 'nsim', 'nblock', 'kblock', 'lscalapack', 'lscalu', 'istart',
+                   'lwave', 'lcharg', 'lvtot', 'lvhar', 'laechg', 'lelf', 'lorbit', 'nwrite')
+#: The ``input`` tags that set the electronic state every structure without its own charge or multiplicity gets.
+_STATE_TAGS = ('ispin', 'nupdown', 'nelect', 'charge', 'magmom')
 
 
 def _molecule_dipole_enabled(config):
@@ -170,7 +186,9 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
     setting, spacing = _kpoint_spacing(qm_config)
     if _molecule_dipole_applies(atoms, qm_config):
         inputs.update(ldipol=True, idipol=4, dipol=[0.5, 0.5, 0.5])
-    mult = _integer(metadata.get('mult', 1), 'mult', 1)
+    mult = integer(metadata.get('mult', 1), 'mult', minimum=1)
+    if mult == 1 and 'mult' in metadata and inputs.get('nupdown') not in (None, 0):
+        raise ValueError(f"A structure with multiplicity 1 can't use VASP nupdown {inputs['nupdown']}")
     if mult != 1:
         # A structure's own multiplicity fixes its spin, as in ALF's other labelers.
         if inputs.get('ispin') == 1:
@@ -185,7 +203,7 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
         if inputs.get('net_charge') is not None:
             # ASE gives net_charge the opposite sign of charge, and 3.29 no longer reads it.
             raise ValueError("A structure with its own charge can't also set the deprecated VASP net_charge")
-        inputs['charge'] = metadata['charge']
+        inputs['charge'] = integer(metadata['charge'], 'charge')
     if 'quantum_dot_builder' in metadata:
         if (qm_config.get(_SLAB_SPACING) is not None or _slab_dipole_enabled(qm_config)
                 or inputs.get('idipol') in (1, 2, 3)):
@@ -206,6 +224,37 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
     if _slab_dipole_enabled(qm_config) and 'surface_builder' in metadata:
         inputs.update(ldipol=True, idipol=3, dipol=_slab_dipole_center(atoms, metadata))
     return inputs
+
+
+def _check_configured_state(QM_config):
+    """Refuse an ``input`` charge or ``nupdown`` that no stored charge or multiplicity could describe."""
+    inputs = QM_config['input']
+    if inputs.get('charge') is not None:
+        integer(inputs['charge'], 'input.charge')
+    nupdown = inputs.get('nupdown')
+    if nupdown is not None and (isinstance(nupdown, bool) or not float(nupdown).is_integer() or nupdown < 0):
+        raise ValueError(f'input.nupdown {nupdown!r} must be a nonnegative whole number, so that the labels can '
+                         'record the multiplicity VASP ran (nupdown + 1). Give each structure its own mult instead.')
+
+
+def labeled_state(calc, inputs, metadata):
+    """The charge and multiplicity VASP labeled a structure with, for the shard to store, as ORCA and Q-Chem record
+    theirs: what the structure's metadata doesn't give, ``inputs`` set. A charge comes from ``charge``, or from
+    ``nelect`` against the neutral count of the POTCARs, and a multiplicity from ``nupdown``. Without ``nupdown``,
+    an ``ispin: 2`` run fixes no multiplicity, and none is recorded."""
+    state = {}
+    if 'charge' not in metadata:
+        if inputs.get('charge') is not None:
+            state['charge'] = integer(inputs['charge'], 'input.charge')
+        elif inputs.get('nelect') is not None:
+            charge = calc.default_nelect_from_ppp() - inputs['nelect']
+            if not float(charge).is_integer():
+                raise ValueError(f'input.nelect {inputs["nelect"]!r} gives a charge of {charge:g}, which a label '
+                                 'cannot record; give a whole number of electrons.')
+            state['charge'] = int(charge)
+    if 'mult' not in metadata and inputs.get('nupdown') is not None:
+        state['mult'] = int(inputs['nupdown']) + 1
+    return state
 
 
 @alf_task('QM', validate_config=validate_vasp_config, label_settings=vasp_label_settings)
@@ -252,17 +301,18 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     molecule_object.store_results(calc.results)
 
     convergedre = re.compile('aborting loop because EDIFF is reached')
-    txt = open(directory + '/OUTCAR','r').read()
+    with open(directory + '/OUTCAR','r') as handle:
+        txt = handle.read()
     if len(convergedre.findall(txt)) == 1:
         source = ase_label_source('VASP_ase_calculator_task', 'ase.calculators.vasp.Vasp', QM_config['input'])
         setting, spacing = _kpoint_spacing(QM_config)
         if spacing is not None:
             source[setting] = spacing
-        if _slab_dipole_enabled(QM_config):
+        if _slab_dipole_enabled(QM_config) and 'surface_builder' in metadata:  # Where it applied, as below.
             source['slab_dipole_correction'] = True
         if molecule_dipole:  # Recorded where it applied, so periodic labels keep their source.
             source['molecule_dipole_correction'] = True
-        molecule_object.update_metadata({LABEL_SOURCE: source})
+        molecule_object.update_metadata({LABEL_SOURCE: source, **labeled_state(calc, calc_input, metadata)})
         molecule_object.set_converged_flag(True)
     else:
         molecule_object.set_converged_flag(False)

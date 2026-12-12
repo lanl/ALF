@@ -7,6 +7,7 @@ not the model's physics.
 """
 
 import copy
+import hashlib
 import json
 import os
 
@@ -142,6 +143,7 @@ def test_ntk_hvp_rows_are_hessian_columns(engine):
     torch.testing.assert_close(rows["hvp"][0].reshape(9, 9, 8), (h @ sketch_matrix(estimator.sketch).T).transpose(0, 1))
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("engine", ["forward", "reverse"])
 def test_ntk_selected_force_rows_match_full_scores(engine, monkeypatch):
     estimator = linear_pair_estimator(sketch_dim=8, engine=engine)
@@ -192,6 +194,8 @@ def test_ntk_reverse_rows_fall_back_to_one_gradient_per_output_when_batching_fai
         torch.testing.assert_close(looped[key], batched[key], rtol=1e-12, atol=1e-14)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_ntk_probe_estimates_match_exact_uncertainty():
     estimator = linear_pair_estimator(sketch_dim=5, seed=4, ridge=0.05)
     query = molecule(5)
@@ -334,8 +338,9 @@ def at_the_crossing():
     return results
 
 
+@pytest.mark.slow
 def test_ntk_hessian_scores_diverge_at_a_crossing(at_the_crossing):
-    for coupling, result in zip(COUPLINGS, at_the_crossing):
+    for coupling, result in zip(COUPLINGS, at_the_crossing, strict=True):
         assert result["gap"][0] == pytest.approx(2 * coupling, rel=1e-6)
     hessian = [float(result["hessian_rms_uncertainty"].max()) for result in at_the_crossing]
     assert hessian[1] > 5 * hessian[0] and hessian[2] > 5 * hessian[1]
@@ -429,8 +434,6 @@ def test_hippynn_ntk_digest_includes_extra_state(hippynn_ntk, graph):
 
 
 def test_ntk_state_digest_keeps_tensor_hashes_and_refuses_unhashable_entries():
-    import hashlib
-
     from alframework.ml_interfaces.ntk.adapter import update_state_digest
 
     state = {"weight": torch.arange(6.0).reshape(2, 3), "count": torch.tensor([3])}
@@ -491,13 +494,14 @@ def row_case(hippynn_ntk, graph, atoms, periodic):
     return graph, atoms, estimator
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("periodic", [False, True])
 def test_hippynn_ntk_rows_match_parameter_finite_differences(hippynn_ntk, graph, atoms, periodic):
     graph, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
     (_, v), _, rows = all_rows(estimator, atoms, "forward")
     plus = perturbed_predictions(estimator, graph, atoms, 1e-5, v[0])
     minus = perturbed_predictions(estimator, graph, atoms, -1e-5, v[0])
-    difference = [(a - b) / 2e-5 for a, b in zip(plus, minus)]
+    difference = [(a - b) / 2e-5 for a, b in zip(plus, minus, strict=True)]
     torch.testing.assert_close(rows["energy"][0, 0], difference[0], atol=1e-6, rtol=1e-5)
     torch.testing.assert_close(rows["forces"][0, ..., 0], difference[1], atol=1e-6, rtol=1e-5)
     torch.testing.assert_close(rows["hvp"][0, 0, ..., 0], difference[2], atol=1e-5, rtol=1e-4)
@@ -513,6 +517,7 @@ def test_hippynn_ntk_engines_give_the_same_rows(hippynn_ntk, graph, atoms, perio
         torch.testing.assert_close(reverse_values[key], values[key])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("periodic", [False, True])
 def test_ntk_direction_batches_change_memory_not_rows(hippynn_ntk, graph, atoms, periodic):
     graph, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
@@ -532,7 +537,7 @@ def test_ntk_direction_batches_change_memory_not_rows(hippynn_ntk, graph, atoms,
                                            engine="forward")
     torch.testing.assert_close(fitted.posterior.information, reference.posterior.information, rtol=1e-12, atol=1e-14)
     assert fitted.direction_batch == 5 and reference.direction_batch is None
-    for bad in (0, 2.0, True):
+    for bad in (0, True):  # The full set of bad values is tested on integer() itself.
         with pytest.raises(ValueError, match="direction_batch"):
             compute_rows(estimator.adapter, structure, request, estimator.sketch, direction_batch=bad)
 
@@ -555,6 +560,7 @@ def test_hippynn_ntk_bilinear_rows_are_symmetric(hippynn_ntk, graph, atoms):
     torch.testing.assert_close(uv["bilinear"], vu["bilinear"], rtol=1e-9, atol=1e-11)
 
 
+@pytest.mark.science
 def test_hippynn_ntk_streamed_scores_match_a_direct_solve(hippynn_ntk, graph, atoms):
     stretched = water(1.15)
     training = [atoms, stretched]
@@ -632,6 +638,7 @@ def silicon_estimator(hippynn_ntk):
                                       sketch_dim=16)
 
 
+@pytest.mark.science
 def test_hippynn_ntk_periodic_scores_are_translation_invariant(hippynn_ntk):
     """A wrapped translation or a permutation of the atoms leaves a periodic cell's scores unchanged."""
     estimator = silicon_estimator(hippynn_ntk)
@@ -662,6 +669,8 @@ def test_hippynn_ntk_energy_rows_scale_with_supercell_size(hippynn_ntk):
     assert calculator.results["alf_uncertainty"]["ntk_energy_per_atom"] == pytest.approx(small)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 @pytest.mark.parametrize("device", DEVICES)
 def test_hippynn_ntk_float32_matches_float64(hippynn_ntk, graph, atoms, device):
     training = [atoms, water(1.15)]
@@ -701,6 +710,7 @@ def hessian_fits(hippynn_ntk, graph, atoms):
             hippynn_ntk.EnergyForceNTK(graph, full, **scales, hessian_scale=0.5, hessian_fit_probes=3), probes)
 
 
+@pytest.mark.slow
 def test_hippynn_ntk_hessian_labels_add_rows(hippynn_ntk, graph, atoms):
     plain, with_fixed, with_full, _ = hessian_fits(hippynn_ntk, graph, atoms)
     assert with_fixed.posterior.counts["hessian"] == 2 * 2 * 9
@@ -708,6 +718,7 @@ def test_hippynn_ntk_hessian_labels_add_rows(hippynn_ntk, graph, atoms):
     assert "hessian" not in plain.posterior.counts
 
 
+@pytest.mark.slow
 def test_hippynn_ntk_hessian_labels_lower_hessian_variance(hippynn_ntk, graph, atoms):
     plain, with_fixed, with_full, probes = hessian_fits(hippynn_ntk, graph, atoms)
     _, rows = compute_rows(plain.adapter, plain.structure_from_atoms(atoms),
@@ -957,6 +968,7 @@ def test_hippynn_energy_ntk_basis_refuses_a_changed_model(hippynn_ntk, graph, at
         hippynn_ntk.EnergyNTK.from_basis(changed, tmp_path / "energy_ntk.npz")
 
 
+@pytest.mark.slow
 def test_hippynn_ntk_force_basis_with_hessian_rows_round_trips(hippynn_ntk, graph, atoms, tmp_path):
     frame = atoms.copy()
     frame.info["hessian"] = np.zeros((9, 9))
@@ -1166,6 +1178,7 @@ def mace_case(model, periodic):
     return atoms, adapter, estimator
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("periodic", [False, True])
 def test_mace_ntk_rows_match_parameter_finite_differences(mace_model, periodic):
     atoms, adapter, estimator = mace_case(mace_model, periodic)
@@ -1182,7 +1195,7 @@ def test_mace_ntk_rows_match_parameter_finite_differences(mace_model, periodic):
         return energy.detach(), -gradient.detach(), hvp
 
     plus, minus = predict(1e-5), predict(-1e-5)
-    for key, (a, b) in zip(("energy", "forces", "hvp"), zip(plus, minus)):
+    for key, (a, b) in zip(("energy", "forces", "hvp"), zip(plus, minus), strict=True):
         row = rows[key][0, 0, ..., 0] if key == "hvp" else rows[key][0, ..., 0]
         torch.testing.assert_close(row, (a - b) / 2e-5, atol=1e-6, rtol=1e-4)
 
@@ -1227,7 +1240,6 @@ def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None, r
     from ase.io import write
 
     from alframework.ml_interfaces.fine_tuning.mace import NTK_DEFAULTS
-    from alframework.tools.files import cached_sha256
 
     directory.mkdir(parents=True)
     torch.save(model, directory / "mace.model")
@@ -1237,7 +1249,8 @@ def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None, r
         ntk.update(rows=rows, force_scale=NTK_DEFAULTS["force_scale"] if "forces" in rows else None)
     split = {"version": 1, "seed": 0, "ntk": ntk,
              "freeze": freeze, "lora": False, "replay": False,
-             "train": {"file": "ntk_train.xyz", "sha256": cached_sha256(directory / "ntk_train.xyz"),
+             "train": {"file": "ntk_train.xyz",
+                       "sha256": hashlib.sha256((directory / "ntk_train.xyz").read_bytes()).hexdigest(),
                        "frames": [{"row": index} for index in range(len(frames))]}}
     (directory / "training_split.json").write_text(json.dumps(split))
     return directory
@@ -1430,6 +1443,7 @@ def test_uma_ntk_predicts_like_fairchem(uma_models, task):
     torch.testing.assert_close(forces[0].double(), reference['forces'].double(), atol=1e-5, rtol=1e-4)
 
 
+@pytest.mark.science
 @pytest.mark.parametrize('task', ['omol', 'oc25'])
 def test_uma_ntk_rows_match_parameter_finite_differences(uma_models, task):
     from alframework.ml_interfaces.ntk.uma import load_uma_ntk_estimator
@@ -1448,7 +1462,7 @@ def test_uma_ntk_rows_match_parameter_finite_differences(uma_models, task):
 
     # The adapter runs in float32, so the step is large and the tolerance loose.
     plus, minus = predict(1e-2), predict(-1e-2)
-    for key, a, b in zip(('energy', 'forces'), plus, minus):
+    for key, a, b in zip(('energy', 'forces'), plus, minus, strict=True):
         torch.testing.assert_close(rows[key][0, ..., 0].double(), ((a - b) / 2e-2).double(), atol=5e-5, rtol=1e-2)
 
 
@@ -1484,7 +1498,7 @@ def test_uma_ntk_scores_selected_atoms_on_periodic_slabs(uma_models):
     selections = [(len(slabs[0]) - 1, 4), (len(slabs[1]) - 1,)]  # The O adsorbate, then a surface Cu.
     observed = evaluator.observe_uncertainty_batch(numbers, positions, cells, torch.tensor(slabs[0].pbc), counts,
                                                    energies[0], forces[0], force_atom_indices=selections)
-    for observation, selection in zip(observed, selections):
+    for observation, selection in zip(observed, selections, strict=True):
         scores = observation['selected_force_uncertainty']['ntk_force_selected_max']
         assert scores.shape == (len(selection),) and np.all(np.isfinite(scores)) and np.all(scores > 0)
 

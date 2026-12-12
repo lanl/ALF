@@ -36,7 +36,7 @@ def test_random_split_is_reproducible_disjoint_and_complete():
     assert (len(train), len(valid), len(test)) == (35, 10, 5)
     np.testing.assert_array_equal(np.sort(np.concatenate([train, valid, test])), np.arange(50))
     assert all(np.array_equal(a, b) for a, b in zip(random_split(50, test_size=0.1, valid_size=0.2, seed=3),
-                                                     (train, valid, test)))
+                                                     (train, valid, test), strict=True))
     assert not np.array_equal(random_split(50, test_size=0.1, valid_size=0.2, seed=4)[1], valid)
 
 

@@ -9,10 +9,10 @@ from alframework.testing import ContractError, check_builder_task, check_engine,
 from alframework.tools.config import load_config_file
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers.fakes import spring_ensemble
+from tests.helpers.labels import PROPERTIES
 from tests.helpers.molecules import SPRING_WATER, WATER
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 
 
 def _water_builder_config():
@@ -72,6 +72,7 @@ def test_the_ase_ensemble_evaluator_keeps_the_contract():
     assert len(rows) == 2 and rows[0]["Es"] > 0
 
 
+@pytest.mark.slow
 def test_the_hippynn_batched_evaluator_keeps_the_contract(trained_ensemble):
     from alframework.ml_interfaces.hippynn.interface import load_hippynn_batched_ensemble
     rows = check_evaluator(load_hippynn_batched_ensemble(str(trained_ensemble), device="cpu"), [WATER, WATER])

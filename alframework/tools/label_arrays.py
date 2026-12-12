@@ -69,10 +69,6 @@ def atom_axes(files, species_key, coordinates_key, atom_keys=()):
     return axes
 
 
-def _frames(batch, count_key):
-    return len(batch[count_key])
-
-
 def _column_dtype(key, values):
     """One dtype for a column's groups: the widest text, or the numeric type all of them cast to safely."""
     kinds = {value.dtype.kind for value in values}
@@ -94,7 +90,7 @@ def assemble_label_arrays(batches, axes, species_key, count_key, defaults=STATE_
     """
     if not batches:
         raise ValueError('No structure groups in the label shards.')
-    counts = [_frames(batch, count_key) for batch in batches]
+    counts = [len(batch[count_key]) for batch in batches]
     total = sum(counts)
     n_atoms_max = max(np.shape(batch[species_key])[-1] for batch in batches)
     keys = list(dict.fromkeys(key for batch in batches for key in batch))

@@ -145,6 +145,8 @@ def test_reports_find_monitoring_paths_in_the_block():
     assert scaling.setting({}, 'coordinator_memory_path', 'coordinator_memory.csv') == 'coordinator_memory.csv'
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_runs_with_the_block_as_with_each_setting_in_place(tmp_path, monkeypatch):
     """The same run, with its master settings in the scaling block or each in its usual place, stores the same
     labels the same way, and the block's loop timing, trim and bounded storage all take effect."""

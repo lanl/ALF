@@ -39,7 +39,7 @@ def test_example_builds_clean_slabs_and_all_requested_sites():
         assert atoms.pbc.all()
         assert item.get_metadata()['vacuum_axes'] == ['c']
         assert atoms.cell[2, 2] - np.ptp(atoms.positions[:, 2]) == pytest.approx(20, abs=0.2)
-    clean = [item.get_atoms() for item, info in zip(candidates, metadata)
+    clean = [item.get_atoms() for item, info in zip(candidates, metadata, strict=True)
              if info['material_id'] == 'clean_cu111']
     np.testing.assert_array_equal(clean[0].cell, clean[1].cell)
     assert not np.allclose(clean[0].positions, clean[1].positions)
@@ -96,7 +96,7 @@ def test_example_stores_vasp_free_energy_and_periodic_cells(tmp_path, monkeypatc
     expected_meshes = [(11, 11, 11), (6, 11, 11)] + [(5, 5, 1)] * len(slabs)
     samples = [cu, ag, *slabs]
     labeled = [VASP_ase_calculator_task.func(item, config, str(tmp_path), coefficients) for item in samples]
-    for item, mesh in zip(labeled, expected_meshes):
+    for item, mesh in zip(labeled, expected_meshes, strict=True):
         check_mesh(item, mesh)
         assert 'LDIPOL' not in incar(item)
         if fixed := item.get_metadata().get('fixed_substrate_indices'):
@@ -123,7 +123,8 @@ def test_example_stores_vasp_free_energy_and_periodic_cells(tmp_path, monkeypatc
         result = VASP_ase_calculator_task.func(
             candidate, dict(config, slab_dipole_correction=True), str(tmp_path), coefficients)
         tags = incar(result)
-        assert result.get_metadata()['label_source']['slab_dipole_correction'] is True
+        # Recorded where it applied: on slabs, not on bulk.
+        assert result.get_metadata()['label_source'].get('slab_dipole_correction') is (None if item is cu else True)
         if item is cu:
             assert 'LDIPOL' not in tags
         else:

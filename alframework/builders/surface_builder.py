@@ -15,10 +15,11 @@ from ase.geometry import find_mic, get_layers, minkowski_reduce
 from ase.neighborlist import neighbor_list
 from scipy.spatial import Delaunay, QhullError, cKDTree
 
+from alframework.tools.config import finite_float, integer
 from alframework.builders.ligand_placement import (
     DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LENGTH_TOLERANCE, AdsorbateSampling,
-    SiteFractionSampling, adsorbates_clash, charge_metadata, check_neutral, checked_length, draw_composition,
-    draw_site_composition, eligible_surface_atoms, failing_anchor, positive_integer, prepare_adsorbates, read_geometry,
+    SiteFractionSampling, adsorbates_clash, charge_metadata, check_neutral, draw_composition,
+    draw_site_composition, eligible_surface_atoms, failing_anchor, prepare_adsorbates, read_geometry,
     MAX_VDW_RADIUS, pair_clearance, reserved_adsorbate_atoms, sample_adsorbate, source_key, vdw_clearance,
 )
 from alframework.tools.geometry import bulk_operations, periodic_gaps, slab_has_equivalent_faces
@@ -37,14 +38,14 @@ _IN_PLANE_KEYS = frozenset({'min_in_plane_A', *(f'{kind}_{axis}_A' for kind in (
 
 
 def _in_plane_bounds(config):
-    shared_min = checked_length(config.get('min_in_plane_A', 8), 'min_in_plane_A')
+    shared_min = finite_float(config.get('min_in_plane_A', 8), 'min_in_plane_A', positive=True)
     bounds = []
     for axis in ('a', 'b'):
         lower_key, upper_key = f'min_{axis}_A', f'max_{axis}_A'
-        lower = checked_length(config.get(lower_key, shared_min), lower_key)
-        upper = checked_length(config[upper_key], upper_key) if upper_key in config else float('inf')
+        lower = finite_float(config.get(lower_key, shared_min), lower_key, positive=True)
+        upper = finite_float(config[upper_key], upper_key, positive=True) if upper_key in config else float('inf')
         target_key = f'target_{axis}_A'
-        target = checked_length(config[target_key], target_key) if target_key in config else None
+        target = finite_float(config[target_key], target_key, positive=True) if target_key in config else None
         if lower > upper:
             raise ValueError(f'{lower_key} must not exceed {upper_key}')
         bounds.append((lower, upper, target))
@@ -103,7 +104,7 @@ def _bond_cutoffs(bonds):
         pair = tuple(sorted((first, second)))
         if pair in pairs:
             raise ValueError(f'Duplicate protected bond {pair}')
-        pairs[pair] = checked_length(distance, 'protected bond cutoff')
+        pairs[pair] = finite_float(distance, 'protected bond cutoff', positive=True)
     return tuple((first, second, distance) for (first, second), distance in sorted(pairs.items()))
 
 
@@ -474,9 +475,9 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
     symmetry = config.get('slab_symmetry', 'off')
     if symmetry not in ('off', 'report', 'require'):
         raise ValueError('slab_symmetry must be off, report, or require')
-    tolerance = checked_length(config.get('symmetry_tolerance_A', 0.001), 'symmetry_tolerance_A')
+    tolerance = finite_float(config.get('symmetry_tolerance_A', 0.001), 'symmetry_tolerance_A', positive=True)
     if automatic:
-        maximum = positive_integer(config['max_miller'], 'max_miller')
+        maximum = integer(config['max_miller'], 'max_miller', minimum=1)
         families = _miller_families(source, maximum, tolerance)
     else:
         millers = tuple(dict.fromkeys(_miller_index(values) for values in config['miller_indices']))
@@ -485,31 +486,32 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
         families = tuple((miller,) for miller in millers)
 
     adsorbates, counts, sampling = prepare_adsorbates(config, master_directory, seed)
-    inter_adsorbate_gap = checked_length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True)
-    max_placement_attempts = positive_integer(
-        config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS), 'max_placement_attempts')
-    max_arrangement_attempts = positive_integer(
-        config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS), 'max_arrangement_attempts')
+    inter_adsorbate_gap = finite_float(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', minimum=0)
+    max_placement_attempts = integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS),
+                                     'max_placement_attempts', minimum=1)
+    max_arrangement_attempts = integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
+                                       'max_arrangement_attempts', minimum=1)
     max_atoms, reserved = None, 0
     if 'max_atoms' in config:
-        max_atoms = positive_integer(config['max_atoms'], 'max_atoms')
+        max_atoms = integer(config['max_atoms'], 'max_atoms', minimum=1)
         reserved = reserved_adsorbate_atoms(adsorbates, counts, sampling)
     face = config.get('face', 'top')
     if face not in ('top', 'bottom', 'both'):
         raise ValueError('face must be top, bottom, or both')
-    depth = checked_length(config.get('surface_depth_A', 2), 'surface_depth_A')
-    vacuum = checked_length(config.get('vacuum_A', 15), 'vacuum_A')
-    cell_height = checked_length(config['cell_height_A'], 'cell_height_A') if 'cell_height_A' in config else None
+    depth = finite_float(config.get('surface_depth_A', 2), 'surface_depth_A', positive=True)
+    vacuum = finite_float(config.get('vacuum_A', 15), 'vacuum_A', positive=True)
+    cell_height = (finite_float(config['cell_height_A'], 'cell_height_A', positive=True)
+                   if 'cell_height_A' in config else None)
     fixed_bottom_layers = config.get('fixed_bottom_layers', 0)
     if type(fixed_bottom_layers) is not int or fixed_bottom_layers < 0:
         raise ValueError('fixed_bottom_layers must be a nonnegative integer')
-    fixed_bottom_depth = checked_length(config.get('fixed_bottom_depth_A', 0), 'fixed_bottom_depth_A', allow_zero=True)
+    fixed_bottom_depth = finite_float(config.get('fixed_bottom_depth_A', 0), 'fixed_bottom_depth_A', minimum=0)
     if fixed_bottom_layers and fixed_bottom_depth:
         raise ValueError('Set only one of fixed_bottom_layers and fixed_bottom_depth_A to a nonzero value')
     independent = config.get('allow_independent_terminations', False)
     if type(independent) is not bool:
         raise ValueError('allow_independent_terminations must be Boolean')
-    thickness = checked_length(config.get('min_slab_thickness_A', 10), 'min_slab_thickness_A')
+    thickness = finite_float(config.get('min_slab_thickness_A', 10), 'min_slab_thickness_A', positive=True)
     if prepared:
         if automatic or len(families) != 1 or symmetry != 'off' or independent or config.get('protected_bonds'):
             raise ValueError('slab_file needs one explicit facet and no bulk-cutting options')
@@ -553,7 +555,7 @@ def _material_pools(config, master_directory, seed):
         if not isinstance(name, str) or not name.strip() or name in seen:
             raise ValueError('materials entries require unique nonempty string IDs')
         seen.add(name)
-        weight = checked_length(entry.get('weight', 1), f'material {name!r} weight')
+        weight = finite_float(entry.get('weight', 1), f'material {name!r} weight', positive=True)
         settings = defaults.copy()
         if 'slab_file' in entry:
             # A prepared slab takes its size and facet from the file, so shared bulk-cutting settings don't apply to

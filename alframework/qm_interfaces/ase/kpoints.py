@@ -10,13 +10,6 @@ CELL_SPACING = 'kpoint_spacing_A_inv'
 CELL_AXES = ('a', 'b', 'c')
 
 
-def checked_spacing(value, setting=CELL_SPACING):
-    """``value`` as a finite positive spacing, or an error naming ``setting``."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-        raise ValueError(f'{setting} must be a finite positive number.')
-    return float(value)
-
-
 def check_vacuum_axes(vacuum_axes):
     if (not isinstance(vacuum_axes, (list, tuple))
             or any(not isinstance(axis, str) or axis not in CELL_AXES for axis in vacuum_axes)

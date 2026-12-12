@@ -228,6 +228,13 @@ Important HIPPYNN configuration fields include:
        options.
    * - ``cell_key``
      - HDF5 cell key for periodic training. Use ``null`` for nonperiodic data.
+   * - ``first_is_interacting``
+     - The energy head always has a per-species reference energy, in eV, fitted by linear regression on
+       the training split and then frozen, so the network learns only what the references leave and
+       every loader predicts total energies. HIPPYNN shrinks the interacting layers' readouts at
+       initialization; ``true`` keeps them at their initial scale. The default is ``false``. A member
+       that an older ALF trained with ``true`` predicts energies without its references; loading one
+       warns, and retraining fixes it.
    * - ``*_loss_weight``
      - Relative weights for energy, force, regularization, and optional
        physics terms.

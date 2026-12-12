@@ -174,6 +174,52 @@ def test_a_ground_state_member_with_nonfinite_parameters_fails_though_hippynn_re
     assert "Training complete" in (tmp_path / "model-00" / "training_log.txt").read_text()
 
 
+def test_a_hippynn_member_trained_with_first_is_interacting_predicts_total_energies(tmp_path):
+    """The per-species reference energies fitted for ``first_is_interacting`` stay in the saved model, so shifting
+    every training energy shifts what the reloaded member predicts by the same amount and leaves forces alone."""
+    pytest.importorskip("hippynn")
+    import torch
+    from ase.build import molecule
+
+    from tests.helpers.hippynn import train_tiny_member
+
+    water = molecule("H2O")
+    inputs = (torch.as_tensor(water.numbers), torch.as_tensor(water.positions, dtype=torch.float32),
+              torch.zeros(1, 3, 3), torch.zeros(3, dtype=torch.bool), [len(water)])
+    predictions = {}
+    for shift in (0.0, -1000.0):
+        torch.manual_seed(5)
+        np.random.seed(5)
+        directory = tmp_path / f"shift{shift:+.0f}"
+        member = train_tiny_member(directory, energy_shift=shift, first_is_interacting=True)
+        water.calc = HIPNN_ASE_calculator(str(member), device="cpu")
+        energies, forces = ml.load_hippynn_batched_ensemble(str(directory), device="cpu").evaluate(*inputs)
+        assert float(energies[0, 0]) == pytest.approx(water.get_potential_energy(), abs=1e-2)
+        predictions[shift] = water.get_potential_energy(), water.get_forces()
+    assert predictions[-1000.0][0] - predictions[0.0][0] == pytest.approx(-1000.0, abs=0.5)
+    np.testing.assert_allclose(predictions[-1000.0][1], predictions[0.0][1], atol=0.05)
+
+
+def test_loading_a_hippynn_member_trained_without_its_reference_energies_warns(tmp_path):
+    """Members an older ALF trained with ``first_is_interacting`` have an energy head without the per-species term."""
+    pytest.importorskip("hippynn")
+    import warnings
+
+    from hippynn.graphs import get_subgraph
+
+    from tests.helpers.hippynn import train_tiny_member
+
+    member = train_tiny_member(tmp_path, epochs=1, first_is_interacting=True)
+    model = ml.load_hippynn_checkpoint_model(member)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ml.warn_without_reference_energy(model, member)
+    head = next(node for node in get_subgraph(model.nodes_to_compute) if node.name == "node_HEnergy")
+    head.torch_module.first_is_interacting = True
+    with pytest.warns(UserWarning, match="dropped its per-species reference energies"):
+        ml.warn_without_reference_energy(model, member)
+
+
 def test_ground_state_training_reads_any_energy_key(tmp_path):
     pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_tiny_member

@@ -482,7 +482,9 @@ def train_HIPNN_model(model_dir,
         record_ntk_training_split (bool): Save the exact training rows for explicit NTK basis preparation.
         hipnn_order (str): ``'scalar'`` (HIP-NN), ``'vector'`` or ``'quadradic'`` (HIP-NN-TS), or ``'hiphop'``
             (HIP-HOP-NN, which also reads ``l_max``, ``n_max`` and ``group_norm`` from ``network_params``).
-        first_is_interacting (bool): Passed to HIPPYNN's energy target node.
+        first_is_interacting (bool): Keep the interacting layers' energy readouts at their initial scale. Either way,
+            the energy head keeps a per-species reference energy, fitted by linear regression on the training split
+            and frozen, so the model predicts total energies.
         energy_mae_loss_weight (float): MAE per-atom energy loss weight.
         energy_rmse_loss_weight (float): RMSE per-atom energy loss weight.
         total_energy_mae_loss_weight (float): MAE total energy loss weight. Typically only one of
@@ -578,7 +580,7 @@ def train_HIPNN_model(model_dir,
                 network = network_class("HIPNN", (species, positions), module_kwargs=network_params, periodic=False)
             print(electrostatics_flag)
             if not(electrostatics_flag): # Just the energy Nodes, i.e. standard HIPNN. 
-                henergy = targets.HEnergyNode("node_HEnergy",network,first_is_interacting)
+                henergy = targets.HEnergyNode("node_HEnergy", network, first_is_interacting=False)
                 sys_energy = system_energy(henergy)
                 sys_energy.db_name = energy_key
                 
@@ -676,7 +678,7 @@ def train_HIPNN_model(model_dir,
                                                periodic=cell_key is not None)
             
                 
-                henergy = targets.HEnergyNode("node_HEnergy", network_energy,first_is_interacting)
+                henergy = targets.HEnergyNode("node_HEnergy", network_energy, first_is_interacting=False)
                 sys_energy = system_energy(henergy) + coulomb_energy 
                 sys_energy.db_name = energy_key
                 
@@ -878,55 +880,20 @@ def train_HIPNN_model(model_dir,
                                           controller_options.get('fraction_train_eval', 0.1))
 
             prepared('splitting')
-            #Compute E0 values based on linear regression and remove from system energies
-            if henergy.module_kwargs["first_is_interacting"]:
-                from hippynn.networks.hipnn import compute_hipnn_e0
-                from hippynn.graphs.nodes.tags import Encoder
-                from hippynn.graphs import find_unique_relative
-                encoder = None
-                species_name = None
-                energy_name = None
-                energy_module = henergy
-                if encoder is None:
-                    encoder = find_unique_relative(energy_module, Encoder, "Constructing E0 Values")
-                if species_name is None:
-                    species_name = find_unique_relative(energy_module, inputs.SpeciesNode, "Constructing E0 Values").db_name
-                if energy_name is None:
-                    energy_name = energy_module.main_output.db_name
-                energy_module = energy_module.torch_module
+            #Ensure that float arrays are float32
+            for data_split in ["train","valid","test"]:
+                database.splits[data_split][energy_key] = (database.splits[data_split][energy_key]).to(torch.float32)
+                database.splits[data_split][energy_key + "peratom"] = database.splits[data_split][energy_key + "peratom"].to(torch.float32)
+                database.splits[data_split][coordinates_key] = database.splits[data_split][coordinates_key].to(torch.float32)
+                if not(force_key is None):
+                    database.splits[data_split][force_key] = database.splits[data_split][force_key].to(torch.float32)
 
-                # A graph node holds its torch module; a module is used as it is.
-                encoder = getattr(encoder, 'torch_module', encoder)
-                train_data = database.splits["train"]
-                z_vals = train_data[species_key]
-                t_vals = train_data[energy_key]
-
-                eovals = compute_hipnn_e0(encoder, z_vals, t_vals).detach().numpy()
-                print("Computed E0 energies from when first is interacting:", eovals)
-                SELF_ENERGY_APPROX = {k: v for k, v in zip(network_params["possible_species"][1:], eovals)}
-                SELF_ENERGY_APPROX[0] = 0
-                for data_split in ["train","valid","test"]: 
-                    self_energy = np.vectorize(SELF_ENERGY_APPROX.__getitem__)(database.splits[data_split][species_key])
-                    self_energySum = self_energy.sum(axis=1)  # Add up over atoms in system.
-                    database.splits[data_split][energy_key] = (database.splits[data_split][energy_key] - self_energySum).to(torch.float32)
-                    database.splits[data_split][energy_key + "peratom"] = (database.splits[data_split][energy_key + "peratom"] - self_energySum/torch.count_nonzero(database.splits[data_split][species_key], dim=1)).to(torch.float32)
-                    #Ensure that float arrays are float32
-                    database.splits[data_split][coordinates_key] = database.splits[data_split][coordinates_key].to(torch.float32)
-                    if not(force_key is None):
-                        database.splits[data_split][force_key] = database.splits[data_split][force_key].to(torch.float32)
-                training_modules.model.to(database.splits['train'][sys_energy.db_name].device)
-
-            else:
-                #Ensure that float arrays are float32
-                for data_split in ["train","valid","test"]:
-                    database.splits[data_split][energy_key] = (database.splits[data_split][energy_key]).to(torch.float32)
-                    database.splits[data_split][energy_key + "peratom"] = database.splits[data_split][energy_key + "peratom"].to(torch.float32)
-                    database.splits[data_split][coordinates_key] = database.splits[data_split][coordinates_key].to(torch.float32)
-                    if not(force_key is None):
-                        database.splits[data_split][force_key] = database.splits[data_split][force_key].to(torch.float32)
-
-                training_modules.model.to(database.splits['train'][sys_energy.db_name].device)
-                hierarchical_energy_initialization(henergy, database, peratom=False, energy_name=energy_key, decay_factor=1e-2)
+            training_modules.model.to(database.splits['train'][sys_energy.db_name].device)
+            # The energy head keeps a per-species reference energy, fitted by linear regression on the training split
+            # and frozen, so the saved model predicts total energies. first_is_interacting leaves the interacting
+            # layers' readouts at their initial scale instead of shrinking them.
+            hierarchical_energy_initialization(henergy, database, peratom=False, energy_name=energy_key,
+                                               decay_factor=1.0 if first_is_interacting else 1e-2)
             
             prepared('E0 values and float32 splits')
             if record_ntk_training_split:
@@ -1184,6 +1151,27 @@ def trained_energy_key(model):
     return candidates[0]
 
 
+def warn_without_reference_energy(model, member_directory):
+    """Warn if ``model`` is a ground-state member that ALF trained without its reference energies.
+
+    Before ALF kept the per-species reference energies in the energy head, a member trained with
+    ``first_is_interacting`` dropped them, so its energies are offset by a composition-dependent constant. Its
+    forces are unaffected.
+    """
+    import warnings
+
+    outputs = getattr(model, 'nodes_to_compute', None)
+    if not outputs:
+        return
+    from hippynn.graphs import get_subgraph
+    if any(node.name == 'node_HEnergy' and getattr(node.torch_module, 'first_is_interacting', False)
+           for node in get_subgraph(outputs)):
+        warnings.warn(f'The HIPPYNN member in {member_directory} was trained with first_is_interacting by an ALF '
+                      f'version that dropped its per-species reference energies, so its energies are offset by a '
+                      f'composition-dependent constant (its forces are not). Retrain it to get total energies.',
+                      stacklevel=3)
+
+
 def load_hippynn_checkpoint_model(member_directory):
     """The trained graph of one ``model-*`` member, from its ``best_checkpoint.pt``, on the CPU."""
     from alframework.ml_interfaces.hippynn.compat import checkpoints
@@ -1207,6 +1195,7 @@ def hippynn_ase_calculator(energy_node, device):
 def HIPNN_ASE_calculator(HIPNN_model_directory,energy_key=None,device="cuda:0"):
     """HIPPYNN's ASE calculator for one member. ``energy_key`` defaults to the key the member was trained with."""
     model = load_hippynn_checkpoint_model(HIPNN_model_directory)
+    warn_without_reference_energy(model, HIPNN_model_directory)
     return hippynn_ase_calculator(node_from_name(model, energy_key or trained_energy_key(model)), device)
 
 
@@ -1445,6 +1434,8 @@ class HippynnBatchedEnsemble:
             if not directories:
                 raise ValueError(f"No model-* members in {model_directory}.")
             self._members = [_load_member(directory, self.device) for directory in directories]
+            for directory, member in zip(directories, self._members):
+                warn_without_reference_energy(member, directory)
         else:
             self._members = [_member.to(self.device)]
         self.n_models = len(self._members)

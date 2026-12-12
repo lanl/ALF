@@ -185,18 +185,22 @@ class QuadraticStateEnsemble:
         )
 
 
-class QuadraticStateMember(Calculator):
-    """One member and state of QuadraticStateEnsemble as an ASE calculator, for MLMD_calculator references."""
+class StateMember(Calculator):
+    """One member and state of a state ensemble as an ASE calculator, for MLMD_calculator references.
+
+    ``ensemble`` is the state ensemble's class, QuadraticStateEnsemble unless given.
+    """
 
     implemented_properties = ["energy", "forces"]
 
-    def __init__(self, member, state):
+    def __init__(self, member, state, ensemble=None):
         super().__init__()
         self.member, self.state = member, state
+        self.ensemble = ensemble or QuadraticStateEnsemble
 
     def calculate(self, atoms=None, properties=None, system_changes=all_changes):
         super().calculate(atoms, properties, system_changes)
-        states = QuadraticStateEnsemble().predict_states([atoms])
+        states = self.ensemble().predict_states([atoms])
         self.results = {
             "energy": float(states["state_energies"][self.member, self.state, 0]),
             "forces": states["state_forces"][0][self.member, self.state],

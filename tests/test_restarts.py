@@ -464,8 +464,7 @@ def failing_seeds(tmp_path, built, unconverged=(), raises=(), qm_seconds=0.0):
 
 
 def bootstrap_shard_ids(tmp_path):
-    with h5py.File(tmp_path / "h5" / "data-0000.h5") as bootstrap:
-        return {name for group in bootstrap.values() for name in group["_id"].asstr()[()]}
+    return set(stored_ids(tmp_path / "h5" / "data-0000.h5"))
 
 
 def built_seeds(built):
@@ -811,8 +810,6 @@ def test_a_large_hold_is_written_as_bounded_pieces(tmp_path, monkeypatch):
 
 
 def test_a_fresh_run_makes_its_status_directory_before_taking_the_lock(tmp_path, monkeypatch):
-    from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver
-
     run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, []), **LOOP, status_path="run/status.json",
                    stop_when=lambda status: True)
     assert (tmp_path / "run" / "status.json.lock").exists() and (tmp_path / "run" / "status.json").exists()

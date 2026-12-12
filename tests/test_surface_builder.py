@@ -16,7 +16,6 @@ from ase.data import covalent_radii
 from ase.geometry import find_mic
 from ase.io import read, write
 from ase.neighborlist import neighbor_list
-from parsl import python_app
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
@@ -27,7 +26,8 @@ from alframework.tools.capabilities import validate_task_config
 from alframework.tools.data_shards import store_current_data
 from alframework.tools.geometry import bulk_operations, slab_has_equivalent_faces
 from tests.helpers.clearance import assert_vdw_clearance
-from tests.helpers.driver import PROPERTIES, run_alf_driver
+from tests.helpers.driver import coordinator_builders, run_alf_driver
+from tests.helpers.labels import PROPERTIES
 
 
 EXAMPLE = Path(__file__).resolve().parents[1] / 'examples' / 'surface_adsorption'
@@ -632,18 +632,6 @@ def test_material_pool_samples_by_weight_and_applies_per_material_overrides():
 
 @pytest.mark.parametrize('automatic', [False, True])
 def test_coordinator_test_builder_mode_uses_surface_app(copper, tmp_path, monkeypatch, capsys, automatic):
-    @python_app(executors=['alf_sampler_executor'])
-    def sampler(molecule_object):
-        raise AssertionError('builder test should stop before sampling')
-
-    @python_app(executors=['alf_QM_executor'])
-    def qm(molecule_object):
-        raise AssertionError('builder test should stop before labeling')
-
-    @python_app(executors=['alf_ML_executor'])
-    def ml():
-        raise AssertionError('builder test should stop before training')
-
     config = dict(copper, adsorbates=[_co_placement()])
     if automatic:
         material = dict(config, id='copper')
@@ -651,7 +639,7 @@ def test_coordinator_test_builder_mode_uses_surface_app(copper, tmp_path, monkey
         config = dict(materials=[dict(material, max_miller=1, max_atoms=250, slab_symmetry='require')],
                       min_a_A=8, max_a_A=13, min_b_A=7, max_b_A=13)
     with pytest.raises(SystemExit) as stopped:
-        run_alf_driver(tmp_path, monkeypatch, builder=surface_builder_task, sampler=sampler, qm=qm, ml=ml,
+        run_alf_driver(tmp_path, monkeypatch, **coordinator_builders(None) | {'builder': surface_builder_task},
                        builder_config=config,
                        arguments=['--test_builder'], parallel_samplers=1, target_queued_QM=1)
     assert stopped.value.code in (0, None)
@@ -762,19 +750,25 @@ def test_slab_file_refuses_a_bulk_file_too(prepared_copper, copper, tmp_path):
         build_surface('seed', dict(prepared_copper, bulk_file=copper['bulk_file']), tmp_path)
 
 
-@pytest.mark.parametrize('option', [{'miller_indices': [[1, 1, 1], [1, 0, 0]]}, {'slab_symmetry': 'report'},
-                                    {'allow_independent_terminations': True},
-                                    {'protected_bonds': [{'elements': ['Cu', 'Cu'], 'max_A': 3.0}]}],
-                         ids=['two_facets', 'symmetry', 'independent_cuts', 'protected_bonds'])
-def test_slab_file_refuses_bulk_cutting_options(prepared_copper, tmp_path, option):
-    with pytest.raises(ValueError, match='one explicit facet and no bulk-cutting options'):
-        build_surface('seed', dict(prepared_copper, **option), tmp_path)
+BULK_CUTTING = 'one explicit facet and no bulk-cutting options'
+SLAB_FILE_REFUSALS = {
+    'two_facets': ({'miller_indices': [[1, 1, 1], [1, 0, 0]]}, BULK_CUTTING),
+    'symmetry': ({'slab_symmetry': 'report'}, BULK_CUTTING),
+    'independent_cuts': ({'allow_independent_terminations': True}, BULK_CUTTING),
+    'protected_bonds': ({'protected_bonds': [{'elements': ['Cu', 'Cu'], 'max_A': 3.0}]}, BULK_CUTTING),
+    'target_a_A': ({'target_a_A': 10.}, 'remove target_a_A'),
+    'min_in_plane_A': ({'min_in_plane_A': 8.}, 'remove min_in_plane_A'),
+    'max_b_A': ({'max_b_A': 12.}, 'remove max_b_A'),
+    'too_thin': ({'min_slab_thickness_A': 20}, 'thinner than 20'),
+    # 54 substrate atoms and CO's two leave no room under 55.
+    'max_atoms': ({'adsorbates': [_co_placement()], 'max_atoms': 55}, 'exceed max_atoms'),
+}
 
 
-@pytest.mark.parametrize('option', [{'target_a_A': 10.}, {'min_in_plane_A': 8.}, {'max_b_A': 12.}])
-def test_slab_file_refuses_in_plane_size_options(prepared_copper, tmp_path, option):
-    with pytest.raises(ValueError, match=f'remove {next(iter(option))}'):
-        build_surface('seed', dict(prepared_copper, **option), tmp_path)
+@pytest.mark.parametrize('options, message', SLAB_FILE_REFUSALS.values(), ids=SLAB_FILE_REFUSALS.keys())
+def test_slab_file_refuses_options_it_cannot_honor(prepared_copper, tmp_path, options, message):
+    with pytest.raises(ValueError, match=message):
+        build_surface('seed', dict(prepared_copper, **options), tmp_path)
 
 
 def test_slab_file_refuses_a_cell_without_c_along_z(prepared_copper, tmp_path):
@@ -783,17 +777,6 @@ def test_slab_file_refuses_a_cell_without_c_along_z(prepared_copper, tmp_path):
     write(tmp_path / 'cu111.extxyz', slab)
     with pytest.raises(ValueError, match='c along \\+z'):
         build_surface('seed', prepared_copper, tmp_path)
-
-
-def test_slab_file_refuses_a_slab_thinner_than_the_minimum(prepared_copper, tmp_path):
-    with pytest.raises(ValueError, match='thinner than 20'):
-        build_surface('seed', dict(prepared_copper, min_slab_thickness_A=20), tmp_path)
-
-
-def test_slab_file_refuses_more_atoms_than_max_atoms(prepared_copper, tmp_path):
-    # 54 substrate atoms and CO's two leave no room under 55.
-    with pytest.raises(ValueError, match='exceed max_atoms'):
-        build_surface('seed', dict(prepared_copper, adsorbates=[_co_placement()], max_atoms=55), tmp_path)
 
 
 def test_adsorbate_offsets_stay_within_their_bounds(copper, tmp_path):

@@ -15,7 +15,7 @@ from alframework.builders.external_geometry_builder import external_geometry_bui
 from alframework.builders.surface_builder import surface_builder_task
 from alframework.tools.builder_outputs import builder_outputs
 from alframework.tools.molecules import MoleculesObject
-from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
+from tests.helpers.driver import MODEL_PATTERN, coordinator_builders, run_alf_driver
 
 
 def test_one_structure_or_a_list_comes_back_as_the_same_objects():
@@ -23,28 +23,6 @@ def test_one_structure_or_a_list_comes_back_as_the_same_objects():
     assert builder_outputs(molecule, "builder") == [molecule]
     assert builder_outputs([molecule], "builder")[0] is molecule
     assert builder_outputs([], "builder") == []
-
-
-def coordinator_builders(returned):
-    """Apps for a coordinator run whose builder returns ``returned(moleculeid)``; nothing after it may run."""
-
-    @python_app(executors=["alf_builder_executor"])
-    def builder(moleculeid):
-        return returned(moleculeid)
-
-    @python_app(executors=["alf_sampler_executor"])
-    def sampler(molecule_object):
-        raise AssertionError("must not reach sampling")
-
-    @python_app(executors=["alf_QM_executor"])
-    def qm(molecule_object):
-        raise AssertionError("must not reach labeling")
-
-    @python_app(executors=["alf_ML_executor"])
-    def ml(current_training_id):
-        return [True], current_training_id
-
-    return dict(builder=builder, sampler=sampler, qm=qm, ml=ml)
 
 
 UNSUPPORTED = {

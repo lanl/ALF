@@ -217,18 +217,13 @@ def test_coordinator_finishes_running_training_but_starts_no_more_after_the_budg
     if stored_at_stop(shards[-1]):
         shards = shards[:-1]
     assert not any(stored_at_stop(shard) for shard in shards)
-    before_last = sum(len(stored_ids_in(shard)) for shard in shards[:-1])
-    assert before_last < 12 <= before_last + len(stored_ids_in(shards[-1]))
+    before_last = sum(len(stored_ids(shard)) for shard in shards[:-1])
+    assert before_last < 12 <= before_last + len(stored_ids(shards[-1]))
 
 
 def stored_at_stop(shard):
     with h5py.File(shard) as handle:
         return handle.attrs.get(STORED_AT_BUDGET_STOP) == "true"
-
-
-def stored_ids_in(shard):
-    with h5py.File(shard) as handle:
-        return [name for group in handle.values() for name in group["_id"].asstr()[()]]
 
 
 def test_coordinator_stops_right_after_bootstrap_when_it_meets_the_budget(tmp_path, monkeypatch):

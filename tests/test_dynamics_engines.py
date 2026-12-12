@@ -33,7 +33,7 @@ from tests.helpers.engines import (  # noqa: E402
     DEVICE, Tether, engine_class, require_lammps, require_lammps_kokkos_cpu, require_lammps_mpi, without_net_force)
 from tests.helpers.fakes import (
     QuadraticStateEnsemble,
-    QuadraticStateMember,
+    StateMember,
     spring_ensemble,  # noqa: E402
 )
 
@@ -147,7 +147,7 @@ def test_batching_does_not_change_results(engine_name):
         grouped = run(groups, engine_name=engine_name)
         for name, expected in reference.items():
             got = grouped[name]
-            for key in ("trajectory_outcome", "step", "Es", "Fs", "temps", "frame_id"):
+            for key in ("trajectory_outcome", "step", "Es", "Fs", "temps", "random_seed", "frame_id"):
                 if DEVICE != "cpu" and key in {"Es", "Fs"}:
                     assert got.get_metadata()[key] == pytest.approx(expected.get_metadata()[key], rel=1e-12, abs=1e-12)
                 else:
@@ -225,7 +225,7 @@ def test_selected_state_well_udd_forces_match_mlmd_calculator(engine_name):
     engine = engine_class(engine_name)(
         [atoms.copy()], models, 0.5, [0.0], [np.random.RandomState(0)], calculator_options=options
     )
-    reference = MLMD_calculator([QuadraticStateMember(member, 1) for member in range(2)], **copy.deepcopy(options))
+    reference = MLMD_calculator([StateMember(member, 1) for member in range(2)], **copy.deepcopy(options))
     reference.calculate(atoms, properties=["energy", "forces"])
     np.testing.assert_allclose(engine.state.forces.cpu().numpy(), without_net_force(atoms, reference.results["forces"]),
                                atol=1e-10)
@@ -241,7 +241,10 @@ def test_selected_state_bias_leaves_observations_unbiased(engine_name):
     )
     expected = models.predict([atoms])
     assert not np.allclose(engine.state.forces.cpu().numpy(), expected["forces"][0].mean(0))
-    assert ensemble_statistics(engine.observe(0)["prediction"])[0] == pytest.approx(ensemble_statistics(expected)[0])
+    observed = engine.observe(0)["prediction"]
+    np.testing.assert_allclose(observed["forces"][0], expected["forces"][0], atol=1e-12)
+    [got], [want] = ensemble_statistics(observed), ensemble_statistics(expected)
+    assert got == pytest.approx(want, abs=1e-12)
 
 
 def test_langevin_holds_the_target_temperature(engine_name):
@@ -757,40 +760,19 @@ def test_packed_engines_refuse_to_scale_a_cell_with_fixed_atoms(engine_name):
         engine.scale_cell(1, 1.1)
 
 
-def test_packed_engines_hold_a_free_center_of_mass_beside_an_anchored_trajectory(anchored_run):
-    engine, _ = anchored_run
+def test_packed_engines_hold_fixed_atoms_and_move_the_rest_of_an_anchored_trajectory(anchored_run):
+    engine, start = anchored_run
+    # The free water beside it keeps its center of mass at rest.
     np.testing.assert_allclose(engine.atoms(0).get_momenta().sum(axis=0), 0., atol=1e-9)
-
-
-def test_packed_engines_keep_fixed_atoms_in_place(anchored_run):
-    engine, start = anchored_run
-    np.testing.assert_array_equal(engine.snapshot(1).positions[FIXED], start[FIXED])
-
-
-def test_packed_engines_keep_fixed_atoms_at_rest(anchored_run):
-    engine, _ = anchored_run
-    np.testing.assert_array_equal(engine.snapshot(1).get_momenta()[FIXED], np.zeros((2, 3)))
-
-
-def test_packed_engines_move_the_mobile_atom_of_an_anchored_trajectory(anchored_run):
-    engine, start = anchored_run
-    assert not np.allclose(engine.snapshot(1).positions[1], start[1])
-
-
-def test_packed_engines_count_three_degrees_of_freedom_per_mobile_atom(anchored_run):
-    engine, _ = anchored_run
-    assert engine.snapshot(1).get_number_of_degrees_of_freedom() == 3
-
-
-def test_packed_engines_report_raw_forces_on_fixed_atoms(anchored_run):
-    engine, start = anchored_run
+    snapshot = engine.snapshot(1)
+    np.testing.assert_array_equal(snapshot.positions[FIXED], start[FIXED])
+    np.testing.assert_array_equal(snapshot.get_momenta()[FIXED], np.zeros((2, 3)))
+    assert not np.allclose(snapshot.positions[1], start[1]), "the mobile atom moves"
+    assert snapshot.get_number_of_degrees_of_freedom() == 3
+    np.testing.assert_array_equal(np.concatenate([c.index for c in snapshot.constraints]), FIXED)
+    # Observations report the model's raw forces on the fixed atoms, the tether's -3 x.
     raw = engine.observe_physical(1)['prediction']['forces'][0][0]
     np.testing.assert_allclose(raw[FIXED], -3. * start[FIXED])
-
-
-def test_packed_engine_snapshots_keep_the_fixed_atoms(anchored_run):
-    engine, _ = anchored_run
-    np.testing.assert_array_equal(np.concatenate([c.index for c in engine.snapshot(1).constraints]), FIXED)
 
 
 def test_packed_engines_return_finished_structures_with_their_fixed_atoms(anchored_run):

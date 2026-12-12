@@ -29,10 +29,11 @@ EXECUTORS = ("alf_builder_executor", "alf_sampler_executor", "alf_QM_executor", 
 MODEL_PATTERN = "models/model-{:04d}"
 
 
-def stored_ids(h5_dir):
-    """Return the IDs of every structure saved in a directory of HDF5 shards."""
+def stored_ids(h5_path):
+    """Return the IDs of every structure saved in one HDF5 shard, or in a directory of them."""
+    h5_path = Path(h5_path)
     ids = []
-    for path in sorted(Path(h5_dir).glob("data-*.h5")):
+    for path in sorted(h5_path.glob("data-*.h5")) if h5_path.is_dir() else [h5_path]:
         with h5py.File(path) as handle:
             for group in handle.values():
                 ids.extend(value.decode() for value in group["_id"][()])
@@ -169,6 +170,30 @@ def fixed_label(molecule_object):
     molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
     molecule_object.set_converged_flag(True)
     return molecule_object
+
+
+def coordinator_builders(returned):
+    """Apps for a coordinator run whose builder returns ``returned(moleculeid)``; nothing after it may run."""
+    from parsl import python_app
+
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        return returned(moleculeid)
+
+    @python_app(executors=["alf_sampler_executor"])
+    def sampler(molecule_object):
+        raise AssertionError("must not reach sampling")
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        raise AssertionError("must not reach labeling")
+
+    @python_app(executors=["alf_ML_executor"])
+    def ml(current_training_id):
+        return [True], current_training_id
+
+    return dict(builder=builder, sampler=sampler, qm=qm, ml=ml)
 
 
 # A short loop for coordinator tests, and stand-in tasks for it.

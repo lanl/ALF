@@ -19,6 +19,11 @@ from tests.helpers.ase_qm import EMT_CONFIG, label_with_ase
 from tests.helpers.labels import PROPERTIES, unlabeled_h2
 
 
+class UnconvergedEMT(EMT):
+    """EMT that reports a failed calculation."""
+    converged = False
+
+
 @pytest.mark.parametrize('nested', [False, True])
 def test_an_in_process_calculator_labels_without_a_command(tmp_path, nested):
     config = dict(EMT_CONFIG, input={'asap_cutoff': True}) if nested else dict(EMT_CONFIG, asap_cutoff=True)
@@ -344,9 +349,7 @@ def test_scratch_is_removed_after_a_good_label_when_asked(tmp_path):
 
 
 def test_scratch_is_kept_after_a_failed_label(tmp_path, monkeypatch):
-    class Unconverged(EMT):
-        converged = False
-    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: Unconverged)
+    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: UnconvergedEMT)
     config = dict(EMT_CONFIG, remove_scratch_on_success=True)
     assert not label_with_ase(unlabeled_h2(), config, str(tmp_path), PROPERTIES).check_convergence()
     assert (tmp_path / 'h2').is_dir()
@@ -376,9 +379,7 @@ def test_a_label_records_its_calculator_and_settings_as_its_source(tmp_path):
 
 
 def test_a_failed_label_records_no_source(tmp_path, monkeypatch):
-    class Unconverged(EMT):
-        converged = False
-    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: Unconverged)
+    monkeypatch.setattr(interface, 'load_module_from_config', lambda *_: UnconvergedEMT)
     molecule = label_with_ase(unlabeled_h2(), EMT_CONFIG, str(tmp_path), PROPERTIES)
     assert 'label_source' not in molecule.get_metadata()
 

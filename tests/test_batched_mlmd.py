@@ -34,7 +34,7 @@ from alframework.tools.molecules import MoleculesObject
 from alframework.tools.annealing import annealing_schedule
 from alframework.tools.velocities import seeded_rng
 from tests.helpers.engines import require_engine
-from tests.helpers.fakes import FixedCalculator, PairSpringCalculator, QuadraticStateEnsemble, QuadraticStateMember
+from tests.helpers.fakes import FixedCalculator, PairSpringCalculator, QuadraticStateEnsemble, StateMember
 from tests.helpers.fakes import spring_ensemble as fake_ensemble
 from tests.helpers.molecules import SPRING_WATER
 
@@ -778,7 +778,7 @@ def test_ase_selected_state_bias_matches_mlmd_calculator(options):
     atoms = SPRING_WATER.copy()
     models = SelectedStateEvaluator(QuadraticStateEnsemble(), 1)
     ASEEngine([atoms], models, 0.25, [0.0], [np.random.RandomState(1)], calculator_options=options)
-    reference = MLMD_calculator([QuadraticStateMember(member, 1) for member in range(2)], **copy.deepcopy(options))
+    reference = MLMD_calculator([StateMember(member, 1) for member in range(2)], **copy.deepcopy(options))
     reference.calculate(atoms, properties=["energy", "forces"])
     np.testing.assert_allclose(atoms.get_forces(apply_constraint=False), reference.results["forces"], atol=1e-10)
     assert atoms.get_potential_energy() == pytest.approx(reference.results["energy"])

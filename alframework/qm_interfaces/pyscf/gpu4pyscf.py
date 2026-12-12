@@ -1457,7 +1457,21 @@ def validate_gpu4pyscf_task_config(QM_config, master_config=None):
     return options
 
 
-@alf_task('QM', validate_config=validate_gpu4pyscf_task_config)
+def gpu4pyscf_label_settings(QM_config):
+    """The method settings and energy offset that set what a ``gpu4pyscf_excited_state_task`` label means, for
+    :mod:`alframework.tools.label_settings`. Their defaults have never changed, so they count as given explicitly."""
+    import json
+
+    options = validate_gpu4pyscf_config(QM_config)
+    method = {key: options[key] for key in ("xc", "basis", "charge", "multiplicity", "density_fit", "auxbasis",
+                                            "grids_level", "ground_state_grid_response", "solvent")}
+    # The coordinator gives QM tasks no sampler configuration, so the offset is the QM configuration's or 0.
+    offset, _ = _energy_offset(dict(QM_config or {}), {})
+    settings = {"gpu4pyscf_method": json.loads(json.dumps(method, sort_keys=True)), "energy_offset_eV": offset}
+    return settings, set(settings)
+
+
+@alf_task('QM', validate_config=validate_gpu4pyscf_task_config, label_settings=gpu4pyscf_label_settings)
 def gpu4pyscf_excited_state_task(
     molecule_object,
     QM_config,

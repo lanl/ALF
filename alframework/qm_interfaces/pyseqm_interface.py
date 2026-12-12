@@ -159,7 +159,30 @@ def _label_alone(molecule, QM_config, runner, batch_exception):
         return [molecule]
 
 
-@alf_task('QM')
+#: PySEQM settings that set how tightly a label converges, not what it means.
+CONVERGENCE_PARAMETERS = ("scf_eps", "scf_converger")
+
+
+def pyseqm_label_settings(QM_config):
+    """The PySEQM method settings that set what a ``pyseqm_task`` label means, for
+    :mod:`alframework.tools.label_settings`: ``pyseqm_parameters`` without its convergence settings or private
+    (``_``) keys. Their defaults have never changed, so they count as given explicitly."""
+    import json
+    method = {key: value for key, value in pyseqm_parameters(dict(QM_config or {})).items()
+              if key not in CONVERGENCE_PARAMETERS and not key.startswith('_')}
+    return {"pyseqm_method": json.loads(json.dumps(method, sort_keys=True))}, {"pyseqm_method"}
+
+
+def pyseqm_excited_label_settings(QM_config):
+    """The method and energy offset that set what a PySEQM excited-state label means (AM1/CIS); see
+    :func:`pyseqm_label_settings`."""
+    config = dict(QM_config or {})
+    settings = {"pyseqm_method": {"method": str(config.get('method', 'AM1')).upper(), "excited_states": "cis"},
+                "energy_offset_eV": float(config.get('energy_offset_eV', 0.))}
+    return settings, set(settings)
+
+
+@alf_task('QM', label_settings=pyseqm_label_settings)
 def pyseqm_task(molecule_objects, QM_config):
     """Native batched PySEQM labeling on ALF's QM executor.
 
@@ -405,14 +428,14 @@ def label_pyseqm_excited_batch(molecule_objects, QM_config, properties_list,
     return molecules
 
 
-@alf_task('QM')
+@alf_task('QM', label_settings=pyseqm_excited_label_settings)
 def pyseqm_excited_state_task(molecule_object, QM_config, properties_list,
                               sampler_config=None, gpus_per_node=None):
     return label_pyseqm_excited_batch([molecule_object], QM_config, properties_list,
                                      sampler_config, gpus_per_node)[0]
 
 
-@alf_task('QM')
+@alf_task('QM', label_settings=pyseqm_excited_label_settings)
 def pyseqm_excited_state_batch_task(molecule_objects, QM_config, properties_list,
                                     sampler_config=None, gpus_per_node=None):
     return label_pyseqm_excited_batch(molecule_objects, QM_config, properties_list,

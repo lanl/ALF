@@ -224,3 +224,53 @@ def test_a_reloaded_pyscf_functional_or_basis_is_refused(tmp_path):
     for change in ({"xc": "b3lyp"}, {"basis": "def2-tzvp"}):
         with pytest.raises(ValueError, match="records pyscf_method"):
             label_settings.check_task(schema_master(tmp_path), pyscf_task, {**config, **change})
+
+
+@pytest.mark.parametrize("task_path, config", [
+    ("alframework.qm_interfaces.pyscf.pyscf_task", {"xc": "pbe", "basis": "def2-svp"}),
+    ("alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task", {}),
+    ("alframework.qm_interfaces.pyseqm_interface.pyseqm_excited_state_task", {}),
+])
+def test_a_changed_energy_offset_is_refused_but_the_same_effective_offset_is_kept(tmp_path, task_path, config):
+    """``energy_offset_eV`` is subtracted from every stored energy, so new labels with another offset would sit at
+    another energy reference. Leaving it out and giving its default, 0, are the same offset."""
+    from alframework.tools.config import load_module_from_config
+
+    task = load_module_from_config({"task": task_path}, "task")
+    label_settings.record_task(schema_master(tmp_path), task, config)
+    label_settings.check_task(schema_master(tmp_path), task, {**config, "energy_offset_eV": 0.0})
+    with pytest.raises(ValueError, match="records energy_offset_eV = 0.0"):
+        label_settings.check_task(schema_master(tmp_path), task, {**config, "energy_offset_eV": 10.0})
+
+
+def test_a_reloaded_gpu4pyscf_or_pyseqm_method_is_refused(tmp_path):
+    from alframework.qm_interfaces.pyscf.gpu4pyscf import gpu4pyscf_excited_state_task
+    from alframework.qm_interfaces.pyseqm_interface import pyseqm_task
+
+    label_settings.record_task(schema_master(tmp_path), gpu4pyscf_excited_state_task, {})
+    label_settings.check_task(schema_master(tmp_path), gpu4pyscf_excited_state_task, {"num_threads": 2})
+    with pytest.raises(ValueError, match="records gpu4pyscf_method"):
+        label_settings.check_task(schema_master(tmp_path), gpu4pyscf_excited_state_task, {"xc": "b3lyp"})
+
+    other = tmp_path / "pyseqm"
+    label_settings.record_task(schema_master(other), pyseqm_task, {"method": "AM1"})
+    label_settings.check_task(schema_master(other), pyseqm_task, {"method": "AM1", "device": "cuda", "scf_eps": 1e-6})
+    with pytest.raises(ValueError, match="records pyseqm_method"):
+        label_settings.check_task(schema_master(other), pyseqm_task, {"method": "PM3"})
+
+
+def test_a_run_recorded_without_its_offset_is_checked_against_its_shards_label_sources(tmp_path):
+    """The PySCF tasks put their offset in each label's source, so runs from before the record can be checked."""
+    import h5py
+
+    from alframework.qm_interfaces.pyscf import pyscf_task
+    from alframework.tools.label_sources import write_shard_label_sources
+
+    shard_with_schema(tmp_path, PROPERTIES)
+    with h5py.File(tmp_path / "h5" / "data-0000.h5", "a") as handle:
+        write_shard_label_sources(handle, [{"labeler": "pyscf_task", "energy_offset_eV": -5.0}])
+    config = {"xc": "pbe", "basis": "def2-svp"}
+    with pytest.raises(ValueError, match="data-0000.h5 holds labels made with energy_offset_eV -5.0"):
+        label_settings.check_task(schema_master(tmp_path), pyscf_task, config)
+    label_settings.record_task(schema_master(tmp_path), pyscf_task, {**config, "energy_offset_eV": -5.0})
+    assert recorded(tmp_path)["energy_offset_eV"] == -5.0

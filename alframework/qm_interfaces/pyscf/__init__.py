@@ -78,14 +78,16 @@ def validate_pyscf_config(QM_config, master_config=None):
 
 
 def pyscf_label_settings(QM_config):
-    """The method settings that set what a ``pyscf_task`` label means, for :mod:`alframework.tools.label_settings`:
-    a restart or a reload can't change them within one run. Their defaults have never changed, so they count as
+    """The method settings and energy offset that set what a ``pyscf_task`` label means, for
+    :mod:`alframework.tools.label_settings`: a restart or a reload can't change them within one run. Their defaults have never changed, so they count as
     given explicitly."""
     from alframework.qm_interfaces.pyscf.calculator import validate_pyscf_settings
 
     options = validate_pyscf_settings(_settings(QM_config))
     method = {key: options[key] for key in ("xc", "basis", "density_fit", "auxbasis", "grids_level", "periodic")}
-    return {"pyscf_method": method}, {"pyscf_method"}
+    # The coordinator gives QM tasks no sampler configuration, so the offset is the QM configuration's or 0.
+    offset, _ = _offset(QM_config, None)
+    return {"pyscf_method": method, "energy_offset_eV": offset}, {"pyscf_method", "energy_offset_eV"}
 
 
 def pyscf_label_source(labeler, options, *, basis, offset, offset_source, **settings):

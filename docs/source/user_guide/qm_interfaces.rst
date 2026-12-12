@@ -206,10 +206,16 @@ integration grid and number of excited states, and the energy offset and its sou
 records its ground-state grid response and solvent settings. See :doc:`teacher_student` for how a
 teacher uses these sources.
 
-Every run records which labeler made its labels in ``alf_label_settings.json``, beside the shards,
-and ``pyscf_task`` adds its functional, basis, density fitting, auxiliary basis, grid level and
-``periodic`` settings. A restart or a reloaded configuration that changes them is refused, so one
-label directory holds one reference level. A labeler's one-structure and batch tasks count as the
+Every run records which labeler made its labels in ``alf_label_settings.json``, beside the shards.
+``pyscf_task`` adds its functional, basis, density fitting, auxiliary basis, grid level and
+``periodic`` settings; ``gpu4pyscf_excited_state_task`` its functional, basis, charge, multiplicity,
+density fitting, auxiliary basis, grid level, ground-state grid response and solvent; and the PySEQM
+tasks their method and ``pyseqm_parameters``, without the SCF convergence settings. The PySCF tasks
+and the PySEQM excited-state tasks also record ``energy_offset_eV``, the energy in eV subtracted from
+every stored energy; leaving it out and setting its default, ``0``, record the same value. A restart
+or a reloaded configuration that changes any of these is refused, so one label directory holds one
+reference level and one energy reference. For a run recorded before ALF recorded the offset, the
+offset in its shards' label sources is checked instead. A labeler's one-structure and batch tasks count as the
 same labeler, so a change of batching mode is accepted. To label another way, start a separate
 label directory.
 

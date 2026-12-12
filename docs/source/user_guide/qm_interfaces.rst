@@ -999,6 +999,12 @@ the mean. A structure counts as converged only if both runs converge and agree
 within the ``Ediff`` and ``Fdiff`` values in the QM config. The workflow task's
 ``mean_if_agree`` does the same through ASE; see :ref:`qm-ase-workflows`.
 
+The ORCA tasks label nonperiodic molecules only. Each run first deletes the
+``.log``, ``.engrad`` and ``_property.txt`` files an earlier attempt left in its
+scratch directory, and counts as converged only if ORCA exits with status 0,
+its log reports a converged SCF and a normal end, and every requested property
+can be read. ``SCF_energy`` is the ``SCF Energy`` line of the property file.
+
 Q-Chem Task
 ~~~~~~~~~~~
 

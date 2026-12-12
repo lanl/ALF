@@ -12,6 +12,7 @@ from alframework.qm_interfaces.legacy import orca5_interface, qchem_DFT_interfac
 from alframework.qm_interfaces.legacy.orca5_interface import orcaGenerator
 from alframework.qm_interfaces.legacy.qchem_DFT_interface import qchemGenerator
 from alframework.tools.molecules import MoleculesObject
+from tests.helpers.ase_qm import executable
 from tests.helpers.interface_checks import (
     check_energy_force_results,
     check_molecule_result,
@@ -124,6 +125,57 @@ def test_incomplete_orca_log_counts_as_failed(tmp_path):
     log.write_text("SCF CONVERGED AFTER 6 CYCLES\n")
 
     assert not orcaGenerator().check_normal_termination(str(log))
+
+
+def test_legacy_orca_scf_energy_is_the_scf_energy_not_the_total(tmp_path):
+    """Synthetic property file in which the SCF and total energies differ, as with a correlated method."""
+    write_orca_outputs(tmp_path)
+    (tmp_path / "orca_property.txt").write_text("   SCF Energy:     -8.000000\n   Total Energy:     -9.000000\n")
+    parsed = orcaGenerator().parse_output(str(tmp_path) + "/", "orca", natom=2, properties=["SCF_energy"])
+    assert parsed["SCF_energy"] == -8.0
+
+
+def _orca_run(tmp_path, exit_code=0, write=("orca.engrad", "orca.log", "orca_property.txt")):
+    """A stand-in ORCA that writes the named result files of write_orca_outputs, then exits with exit_code."""
+    source = tmp_path / "source"
+    source.mkdir(exist_ok=True)
+    write_orca_outputs(source)
+    copies = "".join(f"shutil.copy({str(source / name)!r}, {name!r})\n" for name in write)
+    return executable(tmp_path, f"import shutil, sys\n{copies}sys.exit({exit_code})\n")
+
+
+@pytest.mark.parametrize("exit_code, write", [
+    (1, ("orca.engrad", "orca.log", "orca_property.txt")),
+    (0, ("orca.log",)),
+], ids=["failed-exit", "no-gradient-file"])
+def test_legacy_orca_never_reads_a_previous_attempts_result_files(tmp_path, h2_atoms, exit_code, write):
+    """A rerun in the same scratch directory must not pass off the earlier attempt's gradient as its own."""
+    job = tmp_path / "job"
+    job.mkdir()
+    write_orca_outputs(job)
+    generator = orcaGenerator(scratch_path=str(job) + "/", nproc=1, orca_command=_orca_run(tmp_path, exit_code, write),
+                              orcainput="engrad HF")
+    assert generator.single_point(h2_atoms, properties=["energy", "forces"]) == {"converged": False}
+    good = orcaGenerator(scratch_path=str(job) + "/", nproc=1, orca_command=_orca_run(tmp_path), orcainput="engrad HF")
+    assert good.single_point(h2_atoms, properties=["energy", "forces"])["energy"] == -2.5
+
+
+def test_legacy_orca_fails_a_truncated_gradient_or_a_missing_property(tmp_path, h2_atoms):
+    command = _orca_run(tmp_path)
+    engrad = tmp_path / "source" / "orca.engrad"
+    engrad.write_text(engrad.read_text().replace("0.600000\n", ""))
+    generator = orcaGenerator(scratch_path=str(tmp_path / "job") + "/", nproc=1, orca_command=command,
+                              orcainput="engrad HF")
+    assert generator.single_point(h2_atoms, properties=["energy", "forces"]) == {"converged": False}
+    assert generator.single_point(h2_atoms, properties=["CORR_energy"]) == {"converged": False}
+
+
+def test_legacy_orca_refuses_a_periodic_structure(tmp_path, h2_atoms):
+    periodic = h2_atoms.copy()
+    periodic.set_cell([5.0] * 3)
+    periodic.pbc = True
+    with pytest.raises(ValueError, match="nonperiodic"):
+        orcaGenerator(scratch_path=str(tmp_path) + "/").single_point(periodic)
 
 
 def test_qchem_input_file_is_correct(tmp_path):

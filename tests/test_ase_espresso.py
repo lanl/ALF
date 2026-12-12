@@ -95,15 +95,17 @@ def _moved(obj):
     (SCF_OUTPUT.replace("convergence has been achieved in  23 iterations",
                         "convergence NOT achieved after  23 iterations: stopping"), fe2h(), "did not converge"),
     (SCF_OUTPUT.replace("JOB DONE.", ""), fe2h(), "JOB DONE"),
+    (SCF_OUTPUT.replace("convergence has been achieved in  23 iterations", ""), fe2h(), "holds 0 SCF calculations"),
     (pw_output_text + _END, fe2h(), "holds 2 SCF calculations"),
     (SCF_OUTPUT, _moved(fe2h()), "positions"),
     (SCF_OUTPUT, fe2h(stretch=1.02), "cell"),
     (SCF_OUTPUT, fe2h(symbols="Co2H"), "species"),
-], ids=["unconverged", "truncated", "relaxation", "moved-atom", "other-cell", "other-species"])
+], ids=["unconverged", "truncated", "no-converged-scf", "relaxation", "moved-atom", "other-cell", "other-species"])
 def test_a_quantum_espresso_output_must_be_one_converged_scf_on_the_requested_structure(
         tmp_path, output, structure, message):
-    """Synthetic pw.x outputs: an SCF that didn't converge, a run cut short, a relaxation with an earlier converged
-    SCF, and outputs for another geometry, cell or element than the structure sent."""
+    """Synthetic pw.x outputs: an SCF that didn't converge, a run cut short, one that finished without reporting a
+    converged SCF, a relaxation with an earlier converged SCF, and outputs for another geometry, cell or element than
+    the structure sent."""
     settings = config(tmp_path, output)
     settings["input"]["pseudopotentials"]["Co"] = "Co.upf"
     obj = label_with_ase(structure, settings, str(tmp_path / "scratch"), PROPERTIES)

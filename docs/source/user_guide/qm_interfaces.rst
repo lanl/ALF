@@ -964,9 +964,12 @@ must select ``"mode": "native"``:
 
 PySEQM reports energies in eV and forces in eV/Angstrom. It doesn't support
 periodic systems, and a molecule's ``charge`` and ``mult`` come from its metadata.
-A batch holding an open-shell molecule (``mult`` other than 1) runs unrestricted,
-with PySEQM's ``UHF``, unless ``pyseqm_parameters`` sets ``UHF`` itself; without it
-PySEQM ignores ``mult``. A molecule whose SCF doesn't converge, or that can't be
+Open-shell molecules (``mult`` other than 1) run unrestricted, with PySEQM's ``UHF``,
+and singlets restricted, in separate solves, so a molecule's method doesn't depend on
+its batch. A ``UHF`` that ``pyseqm_parameters`` sets applies to every molecule; since
+PySEQM ignores ``mult`` without it, an open-shell molecule under ``UHF: false`` is
+marked unconverged with the reason, as is one whose charge and multiplicity its
+electrons can't have. A molecule whose SCF doesn't converge, or that can't be
 labeled at all, such as a periodic one, is marked unconverged, and the rest of the
 batch is kept.
 

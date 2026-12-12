@@ -20,10 +20,11 @@ Example ``QM_config``::
 
 For GPU labeling, place ``alf_QM_executor`` on GPU nodes and set ``device``.
 
-A molecule's ``charge`` and ``mult`` metadata set its state. A batch holding an
-open-shell molecule (``mult`` other than 1) runs unrestricted (PySEQM's ``UHF``),
-unless ``pyseqm_parameters`` sets ``UHF`` itself; PySEQM otherwise ignores ``mult``
-and labels a closed-shell singlet. Periodic systems are not supported.
+A molecule's ``charge`` and ``mult`` metadata set its state. Open-shell molecules
+(``mult`` other than 1) run unrestricted (PySEQM's ``UHF``) and singlets restricted, in
+separate solves, unless ``pyseqm_parameters`` sets ``UHF`` itself. PySEQM ignores ``mult``
+without ``UHF`` and labels a closed-shell singlet, so an open-shell molecule under
+``UHF: false`` fails with the reason. Periodic systems are not supported.
 """
 
 import numpy as np
@@ -116,18 +117,54 @@ def run_pyseqm(coordinates, species, parameters, device="cpu", charges=0, mult=1
         torch.set_default_dtype(previous_dtype)
 
 
+def _state_error(molecule, uhf):
+    """Why PySEQM can't label ``molecule``'s charge and multiplicity, or ``None``."""
+    metadata = molecule.get_metadata()
+    charge, mult = metadata.get("charge", 0), metadata.get("mult", 1)
+    electrons = int(molecule.get_atoms().get_atomic_numbers().sum()) - charge
+    if mult < 1 or electrons < mult - 1 or (electrons - (mult - 1)) % 2:
+        return (f"charge {charge} leaves {electrons} electrons, which can't have multiplicity {mult}; fix the "
+                "structure's charge or mult metadata")
+    if uhf is not None and not uhf and mult != 1:
+        return (f"pyseqm_parameters sets UHF false, which labels a closed-shell singlet, but this structure's "
+                f"multiplicity is {mult}; set UHF true, or leave it out to run open-shell structures unrestricted")
+    return None
+
+
 def label_pyseqm_batch(molecule_objects, QM_config, runner=run_pyseqm):
-    """Label a batch of molecules with ground-state PySEQM energies and forces."""
+    """Label a batch of molecules with ground-state PySEQM energies and forces.
+
+    Unless ``pyseqm_parameters`` sets ``UHF``, open-shell molecules run unrestricted and singlets restricted, in
+    separate solves, so a molecule's method never depends on the rest of its batch. A molecule whose charge and
+    multiplicity its electrons can't have, or an open-shell one under ``UHF: false``, fails alone with the reason.
+    """
     assert all(isinstance(molecule, MoleculesObject) for molecule in molecule_objects), \
         'molecule_objects must contain only MoleculesObject instances'
     molecule_objects = list(molecule_objects)
+    uhf = pyseqm_parameters(QM_config).get("UHF")
+    groups = {}
+    for molecule in molecule_objects:
+        error = _state_error(molecule, uhf)
+        if error is not None:
+            molecule.set_converged_flag(False)
+            molecule.update_metadata({"labeling_error": error})
+            continue
+        # A UHF the configuration sets applies to every molecule; otherwise each molecule's own state decides.
+        open_shell = molecule.get_metadata().get("mult", 1) != 1 if uhf is None else bool(uhf)
+        groups.setdefault(open_shell, []).append(molecule)
+    for open_shell, group in groups.items():
+        _label_group(group, QM_config, runner, open_shell)
+    return molecule_objects
+
+
+def _label_group(molecule_objects, QM_config, runner, open_shell):
     try:
         # Inside the try, so a molecule that can't be packed (a periodic one) fails alone below.
         coordinates, species, orders = pack_molecules(molecule_objects)
         charges = np.array([molecule.get_metadata().get("charge", 0) for molecule in molecule_objects], dtype=float)
         mult = np.array([molecule.get_metadata().get("mult", 1) for molecule in molecule_objects], dtype=float)
         parameters = pyseqm_parameters(QM_config)
-        if np.any(mult != 1):
+        if open_shell:
             parameters.setdefault("UHF", True)  # PySEQM ignores mult without it.
         energies, forces, converged = runner(coordinates, species, parameters,
                                              device=QM_config.get("device", "cpu"), charges=charges, mult=mult)
@@ -135,8 +172,9 @@ def label_pyseqm_batch(molecule_objects, QM_config, runner=run_pyseqm):
         if len(molecule_objects) == 1:
             raise
         # One bad member can fail the whole batched solve; isolate it by labeling members individually.
-        return [labeled for molecule in molecule_objects
-                for labeled in _label_alone(molecule, QM_config, runner, exc)]
+        for molecule in molecule_objects:
+            _label_alone(molecule, QM_config, runner, exc)
+        return
 
     for index, molecule in enumerate(molecule_objects):
         member_forces = restore_atom_order(forces[index], orders[index])
@@ -146,7 +184,6 @@ def label_pyseqm_batch(molecule_objects, QM_config, runner=run_pyseqm):
         if not ok:
             molecule.update_metadata({"labeling_error": "PySEQM SCF did not converge"
                                       if not converged[index] else "PySEQM returned non-finite results"})
-    return molecule_objects
 
 
 def _label_alone(molecule, QM_config, runner, batch_exception):

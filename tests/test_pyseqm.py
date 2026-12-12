@@ -90,8 +90,7 @@ def test_failed_batch_retries_one_at_a_time():
     assert "batch error" in labeled[1].get_metadata()["labeling_error"]
 
 
-def test_an_open_shell_batch_runs_unrestricted():
-    """PySEQM ignores mult without UHF, so a triplet would come back as a converged singlet."""
+def _recording_runner():
     seen = []
     run, _ = fake_runner()
 
@@ -99,12 +98,45 @@ def test_an_open_shell_batch_runs_unrestricted():
         seen.append((parameters.get("UHF"), mult.tolist()))
         return run(coordinates, species, parameters, device, charges, mult)
 
+    return recording, seen
+
+
+def test_pyseqm_labels_each_structure_restricted_or_unrestricted_by_its_own_multiplicity():
+    """PySEQM ignores mult without UHF, so an open-shell structure runs unrestricted; a singlet runs restricted
+    whatever its batch holds, as it does alone and when a failed batch is retried one structure at a time."""
+    recording, seen = _recording_runner()
     triplet, singlet = molecules(WATER, METHANOL)
     triplet.update_metadata({"mult": 3})
-    pyseqm.label_pyseqm_batch([triplet, singlet], QM_CONFIG, runner=recording)
-    pyseqm.label_pyseqm_batch(molecules(WATER, METHANOL), QM_CONFIG, runner=recording)
-    pyseqm.label_pyseqm_batch([triplet], dict(QM_CONFIG, pyseqm_parameters={"UHF": False}), runner=recording)
-    assert seen == [(True, [3.0, 1.0]), (None, [1.0, 1.0]), (False, [3.0])]
+    labeled = pyseqm.label_pyseqm_batch([triplet, singlet], QM_CONFIG, runner=recording)
+    assert all(molecule.check_convergence() for molecule in labeled)
+    pyseqm.label_pyseqm_batch(molecules(METHANOL), QM_CONFIG, runner=recording)
+    assert seen == [(True, [3.0]), (None, [1.0]), (None, [1.0])]
+    seen.clear()
+    pyseqm.label_pyseqm_batch([triplet, singlet], dict(QM_CONFIG, pyseqm_parameters={"UHF": True}),
+                              runner=recording)
+    assert seen == [(True, [3.0, 1.0])]
+
+
+def test_pyseqm_fails_an_open_shell_structure_that_UHF_false_would_label_as_a_singlet():
+    recording, seen = _recording_runner()
+    triplet, singlet = molecules(WATER, METHANOL)
+    triplet.update_metadata({"mult": 3})
+    labeled = pyseqm.label_pyseqm_batch([triplet, singlet], dict(QM_CONFIG, pyseqm_parameters={"UHF": False}),
+                                        runner=recording)
+    assert [molecule.check_convergence() for molecule in labeled] == [False, True]
+    assert "pyseqm_parameters sets UHF false" in labeled[0].get_metadata()["labeling_error"]
+    assert seen == [(False, [1.0])]
+
+
+@pytest.mark.parametrize("charge, mult", [(0, 2), (1, 1), (0, 0), (0, 13)])
+def test_pyseqm_fails_a_charge_and_multiplicity_its_electrons_cannot_have(charge, mult):
+    """Water's ten electrons allow odd multiplicities up to 11, not a doublet; a cation has nine."""
+    recording, seen = _recording_runner()
+    water, methanol = molecules(WATER, METHANOL)
+    water.update_metadata({"charge": charge, "mult": mult})
+    labeled = pyseqm.label_pyseqm_batch([water, methanol], QM_CONFIG, runner=recording)
+    assert [molecule.check_convergence() for molecule in labeled] == [False, True]
+    assert "multiplicity" in labeled[0].get_metadata()["labeling_error"]
 
 
 def test_a_periodic_molecule_keeps_its_ground_state_batch_mates():

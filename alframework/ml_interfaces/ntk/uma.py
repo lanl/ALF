@@ -187,8 +187,11 @@ def load_uma_ntk(model_directory, device='cuda:0', *, member=0, charge=None, spi
     if type(member) is not int or not 0 <= member < len(members):
         raise ValueError(f'{model_directory} has {len(members)} members, not member {member}.')
     estimator = load_uma_ntk_estimator(members[member], device=device, charge=charge, spin=spin)
-    return GroundStateNTKPackedEvaluator(estimator, force_score=force_score, force_probes=force_probes,
-                                        energy_score=energy_score, pick_force_probes=pick_force_probes)
+    evaluator = GroundStateNTKPackedEvaluator(estimator, force_score=force_score, force_probes=force_probes,
+                                             energy_score=energy_score, pick_force_probes=pick_force_probes)
+    # The sampler refuses seeds recording another state (batched_mlmd.check_evaluator_state).
+    evaluator.charge, evaluator.spin = estimator.adapter.charge, estimator.adapter.spin
+    return evaluator
 
 
 if __name__ == '__main__':

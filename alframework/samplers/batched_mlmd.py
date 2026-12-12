@@ -639,6 +639,26 @@ def task_meta_dir(sampler_config, molecule_objects):
     return path
 
 
+def check_evaluator_state(molecule, models):
+    """Refuse a seed whose metadata ``charge`` or ``mult`` differs from the evaluator's fixed state.
+
+    An evaluator with ``charge`` and ``spin`` attributes (UMA ``omol`` copies, where ``spin`` is the
+    spin multiplicity) applies them to every structure, because the engines don't pass a state per
+    structure. A seed recording another state would be sampled on one potential energy surface and
+    labeled on another. Seeds without the keys are not checked.
+    """
+    expected = {'charge': getattr(models, 'charge', None), 'mult': getattr(models, 'spin', None)}
+    metadata = molecule.get_metadata()
+    differing = {key: metadata[key] for key, value in expected.items()
+                 if value is not None and key in metadata and metadata[key] != value}
+    if differing:
+        raise ValueError(f"{molecule.get_moleculeid()} records charge {metadata.get('charge')!r} and multiplicity "
+                         f"{metadata.get('mult')!r}, but the evaluator applies charge {expected['charge']!r} and "
+                         f"spin multiplicity {expected['mult']!r} to every structure. Set charge and spin in "
+                         f"batched_calculator_options to the seeds' state, and sample structures of different "
+                         f"states in separate sampler runs.")
+
+
 def sample_trajectories(molecule_objects, models, sampler_config, engine_class=None, device=None):
     """Seed, schedule, and run MLMD for a group of molecules with a loaded ensemble.
 
@@ -774,6 +794,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
             raise ValueError(NONPERIODIC_DENSITY)
         if fixed and sampler_config.get('translate_to_center', False):
             raise ValueError('Sampling with fixed atoms (FixAtoms or FixCartesian) requires translate_to_center=false.')
+        check_evaluator_state(molecule, models)
         seed = trajectory_seed(molecule.get_moleculeid(), sampler_config.get('random_seed'))
         rng = trajectory_rng(seed)
         schedules.append(draw_schedule(sampler_config, rng))

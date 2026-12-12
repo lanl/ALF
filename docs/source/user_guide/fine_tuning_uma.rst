@@ -162,7 +162,10 @@ Charge And Spin
 ``charge`` or ``mult``, as the teacher and some builders set them, ALF stores them in the shard as
 ``total_charge`` and ``spin_multiplicity``, and fine-tuning reads them; structures without them are
 neutral singlets. The multi-trajectory sampler doesn't pass charge or spin per structure, so the sampler's
-``charge`` and ``spin`` apply to every structure sampled in a run. They default to 0 and 1.
+``charge`` and ``spin`` apply to every structure sampled in a run. They default to 0 and 1. The
+sampler stops before dynamics when a seed's metadata records a ``charge`` or ``mult`` other than
+these, since that structure would be sampled at one state and labeled at another; sample each state
+in its own sampler run. Seeds without ``charge`` or ``mult`` in their metadata aren't checked.
 
 The other tasks were pretrained at charge 0 and spin 0, and ALF samples them that way. Fine-tuning
 uses the same values for them, whatever the shard records, because UMA's charge and spin embeddings

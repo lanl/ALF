@@ -1214,6 +1214,32 @@ def test_the_batched_sampler_refuses_to_center_fixed_atoms():
         sample_trajectories([anchored_water()], fake_ensemble(), dict(GROUP_CONFIG, translate_to_center=True))
 
 
+class FixedStateSprings(list):
+    """Spring ensemble with the ``charge`` and ``spin`` attributes of a fixed-state UMA ``omol`` evaluator."""
+
+    charge, spin = 0, 1
+
+
+def water_in_state(name, **state):
+    molecule = MoleculesObject(SPRING_WATER.copy(), name)
+    molecule.update_metadata(state)
+    return molecule
+
+
+@pytest.mark.parametrize("state", [{"charge": -1}, {"mult": 3}, {"charge": 1, "mult": 2}])
+def test_the_batched_sampler_refuses_seeds_in_another_state_than_its_fixed_state_evaluator(state):
+    seeds = [water_in_state("neutral", charge=0, mult=1), water_in_state("other", **state)]
+    with pytest.raises(ValueError, match="other records .* batched_calculator_options"):
+        sample_trajectories(seeds, FixedStateSprings(fake_ensemble()), GROUP_CONFIG)
+
+
+def test_the_batched_sampler_samples_seeds_in_its_fixed_state_evaluators_state_or_without_one():
+    seeds = [water_in_state("neutral", charge=0, mult=1), water_in_state("unrecorded")]
+    returned = sample_trajectories(seeds, FixedStateSprings(fake_ensemble()), GROUP_CONFIG)
+    assert [molecule.get_moleculeid() for molecule in returned] == ["neutral", "unrecorded"]
+    assert all(molecule.get_metadata()["step"] > 0 for molecule in returned), "both seeds ran dynamics"
+
+
 def test_an_engine_of_your_own_is_named_by_its_import_path():
     from alframework.tools.sampler_coordinator import driver_settings
     from tests.helpers.engines import CountingASEEngine

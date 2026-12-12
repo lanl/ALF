@@ -151,6 +151,11 @@ stages as Parsl tasks. A master config names each stage's task by dotted path an
   `alframework/ml_interfaces/fine_tuning/uma.py`).
 - Import shared helpers from their defining module, as `docs/source/api_documentation/modules.rst` asks. Move a
   module through `alframework/_moved_modules.py` (see Code Standards).
+- Search for an existing implementation before writing a helper (principle 14). Shared checks live with their
+  concept: `integer` and `finite_float` for numeric settings, and `load_module_from_string` for dotted names, in
+  `alframework/tools/config.py`; `cached_sha256` and `resolve_path` in `alframework/tools/files.py`; `checked_state`
+  for charge and multiplicity in `alframework/tools/molecules.py`; `import_rdkit` in
+  `alframework/tools/molecular_topology.py`.
 - Every new piece arrives with its user-guide section, its contract check from `alframework.testing` where one
   exists, its tests, and an example or preview when users need one to start.
 

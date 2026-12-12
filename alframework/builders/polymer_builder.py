@@ -31,6 +31,7 @@ from ase.geometry import find_mic
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
+from alframework.tools.config import finite_float, integer, value_range
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
@@ -53,34 +54,6 @@ def _rdkit():
     except ImportError as error:
         raise ImportError('The polymer builder needs RDKit: install ALF with the topology extra.') from error
     return Chem, AllChem
-
-
-def _integer_range(value, name):
-    pair = value if isinstance(value, (list, tuple)) else [value, value]
-    if (len(pair) != 2 or any(isinstance(item, bool) or not isinstance(item, int) or item < 1 for item in pair)
-            or pair[0] > pair[1]):
-        raise ValueError(f'{name} must be a positive integer or a [low, high] pair of them.')
-    return int(pair[0]), int(pair[1])
-
-
-def _float_range(value, name):
-    pair = value if isinstance(value, (list, tuple)) else [value, value]
-    if (len(pair) != 2 or any(isinstance(item, bool) or not isinstance(item, (int, float)) or not item > 0
-                              for item in pair) or pair[0] > pair[1]):
-        raise ValueError(f'{name} must be a positive number or a [low, high] pair of them.')
-    return float(pair[0]), float(pair[1])
-
-
-def _integer_value(value, name):
-    if isinstance(value, (list, tuple)):
-        raise ValueError(f'{name} takes one value, not a range.')
-    return _integer_range(value, name)[0]
-
-
-def _float_value(value, name):
-    if isinstance(value, (list, tuple)):
-        raise ValueError(f'{name} takes one value, not a range.')
-    return _float_range(value, name)[0]
 
 
 def _wrapped(positions, box):
@@ -415,12 +388,10 @@ def _polymers(value):
         caps = entry.get('caps', [None, None])
         if not isinstance(caps, (list, tuple)) or len(caps) != 2:
             raise ValueError('caps must give the head cap and the tail cap; null means hydrogen.')
-        weight = entry.get('weight', 1.0)
-        if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not weight > 0:
-            raise ValueError('weight must be a positive number.')
         polymers.append(dict(units=units, sequence=sequence, fractions=fractions,
-                             repeats=_integer_range(entry.get('repeats', 10), 'repeats'), caps=tuple(caps),
-                             weight=float(weight), name=entry.get('name', '-co-'.join(units))))
+                             repeats=value_range(entry.get('repeats', 10), 'repeats', integer, minimum=1),
+                             caps=tuple(caps), weight=finite_float(entry.get('weight', 1.0), 'weight', positive=True),
+                             name=entry.get('name', '-co-'.join(units))))
     return polymers
 
 
@@ -473,14 +444,15 @@ def build_polymer_box(moleculeid, builder_config):
     from alframework.builders.rng import builder_rng
     rng = builder_rng(builder_config, moleculeid)
     polymers = _polymers(builder_config.get('polymers'))
-    low, high = _integer_range(builder_config.get('chains', 1), 'chains')
-    density_low, density_high = _float_range(builder_config.get('density_g_cm3', 0.5), 'density_g_cm3')
-    min_dist = _float_value(builder_config.get('min_dist_A', 1.8), 'min_dist_A')
+    low, high = value_range(builder_config.get('chains', 1), 'chains', integer, minimum=1)
+    density_low, density_high = value_range(builder_config.get('density_g_cm3', 0.5), 'density_g_cm3', finite_float,
+                                             positive=True)
+    min_dist = finite_float(builder_config.get('min_dist_A', 1.8), 'min_dist_A', positive=True)
     relax = builder_config.get('relax', True)
     if not isinstance(relax, bool):
         raise ValueError('relax must be true or false.')
-    sweeps = _integer_value(builder_config.get('sweeps', 200), 'sweeps')
-    conformers = _integer_value(builder_config.get('conformers', 8), 'conformers')
+    sweeps = integer(builder_config.get('sweeps', 200), 'sweeps', minimum=1)
+    conformers = integer(builder_config.get('conformers', 8), 'conformers', minimum=1)
     periodic = builder_config.get('periodic', True)
     if not isinstance(periodic, bool):
         raise ValueError('periodic must be true or false.')

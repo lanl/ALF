@@ -1,7 +1,14 @@
-"""Startup checks of the configuration files: keys that nothing in ALF or the configured tasks reads."""
+"""Startup checks of the configuration files: keys that nothing in ALF or the configured tasks reads, and the
+shared number checks (``alframework.tools.config.integer``, ``finite_float`` and ``value_range``) that every
+setting goes through."""
 import importlib
+import re
 import sys
 
+import numpy as np
+import pytest
+
+from alframework.tools.config import finite_float, integer, value_range
 from alframework.tools.config_keys import describe, read_names, unread_keys
 
 
@@ -57,3 +64,50 @@ def test_a_feature_a_task_declares_counts_as_read():
         return molecule_objects
 
     assert unread_keys({'sampler': {'qwzx_declared_feature': True}}, read_names([sampler])) == []
+
+
+def test_integer_settings_take_python_and_numpy_integers_and_nothing_else():
+    assert integer(3, 'n', minimum=1) == 3
+    assert type(integer(np.int64(3), 'n', minimum=1)) is int
+    for value in (True, np.bool_(True), 2.0, '3', None, [3]):
+        with pytest.raises(ValueError, match=re.escape(f"n must be an integer; received {value!r}.")):
+            integer(value, 'n')
+    with pytest.raises(ValueError, match='n must be a positive integer; received 0'):
+        integer(0, 'n', minimum=1)
+    with pytest.raises(ValueError, match='level must be an integer from 0 to 9; received 10'):
+        integer(10, 'level', 0, 9)
+
+
+def test_finite_float_settings_refuse_booleans_strings_and_non_finite_values():
+    assert finite_float(2, 'x') == 2.0 and finite_float(np.float32(1.5), 'x') == 1.5
+    for value in (True, '3', float('nan'), float('inf'), None):
+        with pytest.raises(ValueError, match='x must be a finite positive number in eV/Å; received'):
+            finite_float(value, 'x', positive=True, unit='in eV/Å')
+    with pytest.raises(ValueError, match='x must be a finite positive number'):
+        finite_float(0, 'x', positive=True)
+    assert finite_float(0, 'x', minimum=0) == 0.0
+    with pytest.raises(ValueError, match='x must be a finite number from 0 to 1; received 2'):
+        finite_float(2, 'x', 0, 1)
+
+
+def test_a_range_setting_is_one_value_or_a_low_high_pair_checked_end_by_end():
+    assert value_range(2, 'chains', integer, minimum=1) == (2, 2)
+    assert value_range([0.4, 0.6], 'density', finite_float, positive=True) == (0.4, 0.6)
+    with pytest.raises(ValueError, match='density must list its low value first'):
+        value_range([0.6, 0.4], 'density', finite_float, positive=True)
+    with pytest.raises(ValueError, match='chains must be a positive integer; received 1.5'):
+        value_range([1, 1.5], 'chains', integer, minimum=1)
+
+
+def test_settings_that_used_to_disagree_refuse_the_same_inputs():
+    """Batching accepted 2.0 and the acquisition weights accepted '1'; both are refused like everywhere else."""
+    from alframework.samplers.acquisition import acquisition_settings
+    from alframework.tools.batching import batching_settings
+    from alframework.tools.force_screen import SCHEMA, SOURCE, physical_force_exceeds
+
+    with pytest.raises(ValueError, match='batching.batch_size must be a positive integer; received 2.0'):
+        batching_settings({'batching': {'batch_size': 2.0}})
+    with pytest.raises(ValueError, match="acquisition weight 'energy' must be a finite nonnegative number"):
+        acquisition_settings({'acquisition': {'strategy': 'summed', 'weights': {'energy': '1'}}})
+    with pytest.raises(ValueError, match='max_force_cutoff must be a finite positive number'):
+        physical_force_exceeds({'schema': SCHEMA, 'source': SOURCE, 'Fmeanmax': 1.0}, '16')

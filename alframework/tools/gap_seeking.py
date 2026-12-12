@@ -10,6 +10,8 @@ The formulas work on tensors and on NumPy arrays alike, so this module needs no 
 
 import math
 
+from alframework.tools.config import finite_float
+
 FIXED_OPTIONS = {
     "mode": "levine_coe_martinez_switch",
     "switch_policy": "stay_fixed",
@@ -46,10 +48,7 @@ def gap_seeking_settings(config):
     for name in PARAMETERS:
         if name not in raw:
             raise ValueError(f"Enabled gap_seeking requires {name}.")
-        value = raw[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-            raise ValueError(f"gap_seeking.{name} must be finite and positive.")
-        settings[name] = float(value)
+        settings[name] = finite_float(raw[name], f"gap_seeking.{name}", positive=True)
     return settings
 
 

@@ -4,12 +4,13 @@ import re
 
 import numpy as np
 
+from alframework.tools.config import finite_float, integer
 from alframework.tools.geometry import periodic_gaps
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
-from .generic import _integer, ase_label_source
-from .kpoints import CELL_SPACING as _CELL_SPACING, checked_spacing, spacing_kpoints
+from .generic import ase_label_source
+from .kpoints import CELL_SPACING as _CELL_SPACING, spacing_kpoints
 
 
 _SLAB_SPACING = 'slab_kspacing_A_inv'
@@ -23,7 +24,7 @@ def _kpoint_spacing(config):
     if not chosen:
         return None, None
     setting, = chosen
-    spacing = checked_spacing(config[setting], setting)
+    spacing = finite_float(config[setting], setting, positive=True, unit='in 1/Å')
     options = config['input']
     if any(options.get(key) is not None for key in ('kpts', 'kspacing')):
         raise ValueError(f'{setting} cannot be combined with input.kpts or input.kspacing.')
@@ -185,7 +186,7 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
     setting, spacing = _kpoint_spacing(qm_config)
     if _molecule_dipole_applies(atoms, qm_config):
         inputs.update(ldipol=True, idipol=4, dipol=[0.5, 0.5, 0.5])
-    mult = _integer(metadata.get('mult', 1), 'mult', 1)
+    mult = integer(metadata.get('mult', 1), 'mult', minimum=1)
     if mult == 1 and 'mult' in metadata and inputs.get('nupdown') not in (None, 0):
         raise ValueError(f"A structure with multiplicity 1 can't use VASP nupdown {inputs['nupdown']}")
     if mult != 1:
@@ -202,7 +203,7 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
         if inputs.get('net_charge') is not None:
             # ASE gives net_charge the opposite sign of charge, and 3.29 no longer reads it.
             raise ValueError("A structure with its own charge can't also set the deprecated VASP net_charge")
-        inputs['charge'] = _integer(metadata['charge'], 'charge')
+        inputs['charge'] = integer(metadata['charge'], 'charge')
     if 'quantum_dot_builder' in metadata:
         if (qm_config.get(_SLAB_SPACING) is not None or _slab_dipole_enabled(qm_config)
                 or inputs.get('idipol') in (1, 2, 3)):
@@ -229,7 +230,7 @@ def _check_configured_state(QM_config):
     """Refuse an ``input`` charge or ``nupdown`` that no stored charge or multiplicity could describe."""
     inputs = QM_config['input']
     if inputs.get('charge') is not None:
-        _integer(inputs['charge'], 'input.charge')
+        integer(inputs['charge'], 'input.charge')
     nupdown = inputs.get('nupdown')
     if nupdown is not None and (isinstance(nupdown, bool) or not float(nupdown).is_integer() or nupdown < 0):
         raise ValueError(f'input.nupdown {nupdown!r} must be a nonnegative whole number, so that the labels can '
@@ -244,7 +245,7 @@ def labeled_state(calc, inputs, metadata):
     state = {}
     if 'charge' not in metadata:
         if inputs.get('charge') is not None:
-            state['charge'] = _integer(inputs['charge'], 'input.charge')
+            state['charge'] = integer(inputs['charge'], 'input.charge')
         elif inputs.get('nelect') is not None:
             charge = calc.default_nelect_from_ppp() - inputs['nelect']
             if not float(charge).is_integer():

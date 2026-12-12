@@ -23,9 +23,9 @@ from ase.data import chemical_symbols
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.label_validation import validate_geometry, validate_label
 from alframework.tools.molecules import MoleculesObject
-from alframework.tools.config import load_module_from_config
+from alframework.tools.config import finite_float, integer, load_module_from_config
 from alframework.tools.tasks import alf_task
-from .kpoints import CELL_SPACING, checked_spacing
+from .kpoints import CELL_SPACING
 
 # QM_config keys that are ALF settings, never calculator options.
 ALF_SETTINGS = {'ASE_calculator', 'QM_run_command', 'batching', 'input', 'initial_magnetic_moments',
@@ -38,21 +38,12 @@ STATE_KEYS = ('charge', 'mult')
 ERROR_KEYS = ('qm_error', 'qm_error_type', 'qm_failed_stage')
 
 
-def _integer(value, name, minimum=None):
-    """Return ``value`` as an int, refusing booleans, floats and anything below ``minimum``."""
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
-        raise ValueError(f'{name} must be an integer.')
-    if minimum is not None and value < minimum:
-        raise ValueError(f'{name} must be at least {minimum}.')
-    return int(value)
-
-
 def _state(atoms, charge, mult):
     """The charge and multiplicity for a molecular calculation: the atoms' own, else the configured ones."""
     if atoms.pbc.any():
         raise ValueError('The ORCA and Q-Chem tasks label nonperiodic molecules only.')
-    return (_integer(atoms.info.get('charge', charge), 'charge'),
-            _integer(atoms.info.get('mult', mult), 'mult', 1))
+    return (integer(atoms.info.get('charge', charge), 'charge'),
+            integer(atoms.info.get('mult', mult), 'mult', minimum=1))
 
 
 def _check_state_reaches(calculator_class, backend, atoms):
@@ -247,7 +238,7 @@ def _configuration(QM_config, properties=None):
         if not getattr(backend, 'KPOINT_SPACING', False):
             raise ValueError(f'{CELL_SPACING} applies to Quantum ESPRESSO here, and to VASP through '
                              'VASP_ase_calculator_task; give other calculators their k-points in input.')
-        checked_spacing(config[CELL_SPACING])
+        finite_float(config[CELL_SPACING], CELL_SPACING, positive=True, unit='in 1/Å')
         if any(options.get(key) is not None for key in ('kpts', 'kspacing')):
             raise ValueError(f'{CELL_SPACING} cannot be combined with kpts or kspacing.')
     return calculator_class, options, command, moments

@@ -64,6 +64,8 @@ import hashlib
 
 import numpy as np
 
+from alframework.tools.config import finite_float, integer
+
 STRATEGIES = ("uncertainty", "summed", "largest", "random")
 TRAJECTORY_POLICIES = ("stop", "continue")
 SELECTION_MODES = ("first_trigger", "final_frame", "cohort_top_k")
@@ -107,10 +109,8 @@ def custom_terms(sampler_config):
             raise ValueError(f'acquisition.terms {name!r} must be {{"uncertainty": ..., "cutoff": ...}}.')
         if not isinstance(term["uncertainty"], str) or not term["uncertainty"]:
             raise ValueError(f"acquisition.terms {name!r} uncertainty must name what the model reports.")
-        cutoff = term["cutoff"]
-        if isinstance(cutoff, bool) or not isinstance(cutoff, (int, float)) or not np.isfinite(cutoff) or cutoff <= 0:
-            raise ValueError(f"acquisition.terms {name!r} cutoff must be a positive number; received {cutoff!r}.")
-        terms[name] = {"uncertainty": term["uncertainty"], "cutoff": float(cutoff)}
+        cutoff = finite_float(term["cutoff"], f"acquisition.terms {name!r} cutoff", positive=True)
+        terms[name] = {"uncertainty": term["uncertainty"], "cutoff": cutoff}
     return terms
 
 
@@ -211,18 +211,6 @@ def require_members(models, sampler_config, what='The sampler\'s model'):
         raise ValueError(SINGLE_MEMBER.format(what=what))
 
 
-def _nonnegative(value, name):
-    if isinstance(value, bool) or not np.isfinite(float(value)) or float(value) < 0:
-        raise ValueError(f"{name} must be a nonnegative number; received {value!r}.")
-    return float(value)
-
-
-def _positive_integer(value, name):
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 1:
-        raise ValueError(f"{name} must be a positive integer; received {value!r}.")
-    return int(value)
-
-
 def _summed_weights(block, known=tuple(SCORE_TERMS)):
     weights = dict(block.get("weights") or {})
     shorthand = {WEIGHT_SHORTHAND[key]: block[key] for key in WEIGHT_SHORTHAND if key in block}
@@ -238,7 +226,7 @@ def _summed_weights(block, known=tuple(SCORE_TERMS)):
     unknown = set(weights) - set(known)
     if unknown:
         raise ValueError(f"Unknown acquisition score terms: {sorted(unknown)}; available: {sorted(known)}.")
-    weights = {term: _nonnegative(value, f"acquisition weight {term!r}") for term, value in weights.items()}
+    weights = {term: finite_float(value, f"acquisition weight {term!r}", minimum=0) for term, value in weights.items()}
     if not any(weights.values()):
         raise ValueError("acquisition.strategy 'summed' requires at least one positive weight.")
     return weights
@@ -262,7 +250,7 @@ def _selection(block):
     for key in ("cohort_size", "k"):
         if key not in raw:
             raise ValueError(f"acquisition.selection.mode 'cohort_top_k' requires selection.{key}.")
-        selection[key] = _positive_integer(raw[key], f"acquisition.selection.{key}")
+        selection[key] = integer(raw[key], f"acquisition.selection.{key}", minimum=1)
     group = raw.get('group_by_selected_state', False)
     if not isinstance(group, bool):
         raise ValueError('selection.group_by_selected_state must be Boolean')
@@ -270,7 +258,7 @@ def _selection(block):
         selection['group_by_selected_state'] = True
     cap = raw.get("max_candidates_per_trajectory")
     selection["max_candidates_per_trajectory"] = None if cap is None else \
-        _positive_integer(cap, "acquisition.selection.max_candidates_per_trajectory")
+        integer(cap, "acquisition.selection.max_candidates_per_trajectory", minimum=1)
     selector = raw.get("selector", "top_k")
     if selector not in COHORT_SELECTORS:
         raise ValueError(f"acquisition.selection.selector must be one of {COHORT_SELECTORS}; received {selector!r}.")

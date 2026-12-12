@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 from ase.data import atomic_numbers
 
-from alframework.builders.ligand_placement import positive_integer
+from alframework.tools.config import integer
 
 
 @dataclass(frozen=True)
@@ -49,9 +49,9 @@ def defect_requests(entries, kind, *, regions=None):
         if 'count' in entry:
             if 'min_count' in entry or 'max_count' in entry:
                 raise ValueError(f'Set either count or min_count and max_count on a {kind} entry')
-            minimum = maximum = positive_integer(entry['count'], f'{kind} count')
+            minimum = maximum = integer(entry['count'], f'{kind} count', minimum=1)
         else:
-            maximum = positive_integer(entry.get('max_count'), f'{kind} max_count')
+            maximum = integer(entry.get('max_count'), f'{kind} max_count', minimum=1)
             minimum = entry.get('min_count', 0)
             if type(minimum) is not int or not 0 <= minimum <= maximum:
                 raise ValueError(f'{kind} min_count must be an integer from zero through max_count')
@@ -120,7 +120,7 @@ def electronic_state(config):
     charge = config.get('charge', 0)
     if type(charge) is not int:
         raise ValueError('charge must be an integer')
-    mult = positive_integer(config['mult'], 'mult') if 'mult' in config else None
+    mult = integer(config['mult'], 'mult', minimum=1) if 'mult' in config else None
     return charge, mult
 
 

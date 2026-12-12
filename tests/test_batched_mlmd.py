@@ -1299,8 +1299,8 @@ def test_md_steps_end_every_trajectory_on_a_checked_final_step(dt, maxt, Ncheck,
     assert check_step(checks - 1, Ncheck, final_step) == final_step
 
 
-@pytest.mark.parametrize("settings, message", [({"maxt": 0}, "maxt must be a positive number"),
-                                               ({"dt": -0.5}, "dt must be a positive number"),
+@pytest.mark.parametrize("settings, message", [({"maxt": 0}, "maxt must be a finite positive number in ps"),
+                                               ({"dt": -0.5}, "dt must be a finite positive number in fs"),
                                                ({"Ncheck": 0}, "Ncheck must be a positive integer"),
                                                ({"Ncheck": 2.5}, "Ncheck must be a positive integer")])
 def test_md_settings_no_trajectory_could_run_with_are_refused(settings, message):

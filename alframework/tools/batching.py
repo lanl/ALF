@@ -15,7 +15,7 @@ import logging
 import time
 from collections import OrderedDict
 
-from alframework.tools.config import build_input_dict
+from alframework.tools.config import build_input_dict, integer
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.parsl_tasks import (
     FAILED_TASK_STATUSES,
@@ -29,18 +29,6 @@ logger = logging.getLogger(__name__)
 
 PARTIAL_POLICIES = ("timeout", "full_only")
 DEFAULT_MAX_WAIT_SECONDS = 5.0
-
-
-def _positive_integer(value, name):
-    if isinstance(value, bool) or int(value) != value or int(value) < 1:
-        raise ValueError(f"{name} must be a positive integer; received {value!r}.")
-    return int(value)
-
-
-def _nonnegative_integer(value, name):
-    if isinstance(value, bool) or int(value) != value or int(value) < 0:
-        raise ValueError(f"{name} must be a nonnegative integer; received {value!r}.")
-    return int(value)
 
 
 def batching_settings(config):
@@ -72,7 +60,7 @@ def batching_settings(config):
     if not wait >= 0:
         raise ValueError("batching.max_wait_seconds must be nonnegative.")
     return {
-        "batch_size": _positive_integer(block["batch_size"], "batching.batch_size"),
+        "batch_size": integer(block["batch_size"], "batching.batch_size", minimum=1),
         "partial_policy": policy,
         "max_wait_seconds": wait,
     }
@@ -125,7 +113,7 @@ class BatchBuffer:
 
     def __init__(self, batch_size, partial_policy="timeout",
                  max_wait_seconds=DEFAULT_MAX_WAIT_SECONDS, key_function=default_batch_key):
-        self.batch_size = _positive_integer(batch_size, "batch_size")
+        self.batch_size = integer(batch_size, "batch_size", minimum=1)
         if partial_policy not in PARTIAL_POLICIES:
             raise ValueError(f"partial_policy must be one of {PARTIAL_POLICIES}.")
         self.partial_policy = partial_policy
@@ -212,7 +200,7 @@ class TaskWidths:
         self._widths = {}
 
     def record(self, task, width):
-        self._widths[id(task)] = _nonnegative_integer(width, "task width")
+        self._widths[id(task)] = integer(width, "task width", minimum=0)
         return task
 
     def width(self, task):

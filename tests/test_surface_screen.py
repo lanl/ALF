@@ -63,8 +63,8 @@ def test_anomaly_check_is_off_by_default():
 @pytest.mark.parametrize(('raw', 'message'), [
     ({'enabled': 'yes'}, 'Boolean enabled setting'),
     ({'enabled': True, 'desorption_distance': 4.}, 'Unknown anomaly_check settings: desorption_distance'),
-    ({'enabled': True, 'connectivity_scale': 0.}, 'connectivity_scale must be finite and positive'),
-    ({'enabled': True, 'desorption_distance_A': float('inf')}, 'desorption_distance_A must be finite and positive'),
+    ({'enabled': True, 'connectivity_scale': 0.}, 'connectivity_scale must be a finite positive number'),
+    ({'enabled': True, 'desorption_distance_A': float('inf')}, 'desorption_distance_A must be a finite positive number'),
 ], ids=['enabled-not-boolean', 'unknown-key', 'zero-scale', 'infinite-distance'])
 def test_anomaly_check_refuses_invalid_settings(raw, message):
     with pytest.raises(ValueError, match=message):

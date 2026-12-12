@@ -20,6 +20,7 @@ import h5py
 import numpy as np
 from ase.data import atomic_numbers, chemical_symbols, covalent_radii
 
+from alframework.tools.config import finite_float, integer
 from alframework.builders.external_geometry_builder import build_external_geometries
 from alframework.builders.external_geometry_builder import molecular_collection_builder_task as rdkit_collection_builder_task
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS
@@ -83,15 +84,11 @@ def resolve_config(config, *, base_directory=None):
         path = Path(base_directory or Path.cwd()) / path
     settings['reference_geometry'] = str(path.resolve(strict=True))
     for key in ('pool_size', 'seed_size', 'threads', 'max_embedding_rounds', 'seed'):
-        value = settings[key]
-        if isinstance(value, bool) or not isinstance(value, int) or value < (0 if key == 'seed' else 1):
-            raise ValueError(f"{key} must be a {'nonnegative' if key == 'seed' else 'positive'} integer.")
+        integer(settings[key], key, minimum=0 if key == 'seed' else 1)
     if settings['seed_size'] > settings['pool_size']:
         raise ValueError("seed_size cannot exceed pool_size.")
     if 'reference_charge' in settings:
-        charge = settings['reference_charge']
-        if isinstance(charge, bool) or not isinstance(charge, int):
-            raise ValueError('reference_charge must be an integer.')
+        integer(settings['reference_charge'], 'reference_charge')
     if not isinstance(settings['polar_h'], bool):
         raise ValueError('polar_h must be Boolean.')
     scale_keys = ('bond_scales', 'angle_scales', 'xh_bond_scales', 'xh_angle_scales', 'torsion_scales')
@@ -111,8 +108,7 @@ def resolve_config(config, *, base_directory=None):
     settings['geometry_screen'] = {**DEFAULT_SETTINGS['geometry_screen'], **screen}
     numeric = {'box_size_mult': settings['box_size_mult'], **settings['geometry_screen']}
     for key, value in numeric.items():
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-            raise ValueError(f'{key} must be finite and positive.')
+        finite_float(value, key, positive=True)
     if settings['geometry_screen']['bond_min_scale'] > settings['geometry_screen']['bond_max_scale']:
         raise ValueError('bond_min_scale cannot exceed bond_max_scale.')
     return settings

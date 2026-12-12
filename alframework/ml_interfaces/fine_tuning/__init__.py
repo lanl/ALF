@@ -23,7 +23,6 @@ The adapters are ``fine_tuning.hippynn.HippynnFineTuner``, ``fine_tuning.mace.Ma
 """
 import concurrent.futures
 import json
-import math
 import os
 import queue
 import time
@@ -31,6 +30,7 @@ from importlib import import_module
 from pathlib import Path
 
 from alframework.tools import ensemble_training
+from alframework.tools.config import finite_float, integer
 from alframework.tools.gpu import HIDDEN_MASKS, mask_entries
 from alframework.tools.files import cached_sha256, write_json_atomic
 from alframework.tools.tasks import alf_task, alf_join_task, configured_executor
@@ -67,11 +67,8 @@ def fine_tune_settings(ML_config, master_directory=None):
     n_models = settings.setdefault('n_models', 4)
     # One copy suits a run that chooses frames by the model's own uncertainty; the coordinator refuses one for a run
     # whose acquisition reads the copies' disagreement (alframework.samplers.acquisition.uses_spread).
-    if isinstance(n_models, bool) or not isinstance(n_models, int) or n_models < 1:
-        raise ValueError('fine_tune.n_models must be a positive integer.')
-    seed = settings.setdefault('seed', 0)
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
-        raise ValueError('fine_tune.seed must be a nonnegative integer.')
+    integer(n_models, 'fine_tune.n_models', minimum=1)
+    integer(settings.setdefault('seed', 0), 'fine_tune.seed', minimum=0)
     if settings.setdefault('device', 'cuda') not in DEVICES:
         raise ValueError(f"fine_tune.device must be one of {DEVICES}, not {settings['device']!r}.")
     # How many processes read each shard; ML_config's own setting, shared with HIPPYNN training.
@@ -103,13 +100,9 @@ def ntk_settings(ntk, defaults):
     if 'forces' not in rows:
         merged['force_scale'] = None
     for key in ('energy_scale', 'force_scale', 'ridge_factor'):
-        value = merged[key]
-        if value is None and key == 'force_scale':
-            continue
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-            raise ValueError(f'fine_tune.ntk.{key} must be positive and finite.')
-    if type(merged['sketch_dim']) is not int or merged['sketch_dim'] < 1:
-        raise ValueError('fine_tune.ntk.sketch_dim must be a positive integer.')
+        if merged[key] is not None or key != 'force_scale':
+            finite_float(merged[key], f'fine_tune.ntk.{key}', positive=True)
+    integer(merged['sketch_dim'], 'fine_tune.ntk.sketch_dim', minimum=1)
     if type(merged['seed']) is not int or merged['seed'] < 0:
         raise ValueError('fine_tune.ntk.seed must be a nonnegative integer.')
     return merged

@@ -16,6 +16,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from alframework.tools.config import finite_float, integer
+
 TASKS = ('omol', 'omat', 'odac', 'oc20', 'oc25', 'omc')
 E0_CHOICES = ('average', 'foundation')
 MODEL_NAME = 'uma.pt'
@@ -54,13 +56,10 @@ class UmaFineTuner:
         if (settings['epochs'] is None) == (settings['steps'] is None):
             raise ValueError('Set exactly one of fine_tune.epochs and fine_tune.steps for UMA.')
         for key in ('epochs', 'steps', 'batch_size', 'max_neighbors'):
-            value = settings[key]
-            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
-                raise ValueError(f'fine_tune.{key} must be a positive integer, not {value!r}.')
-        for key in ('lr', 'weight_decay'):
-            value = settings[key]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0 or (key == 'lr' and value == 0):
-                raise ValueError(f'fine_tune.{key} must be a {"positive" if key == "lr" else "nonnegative"} number.')
+            if settings[key] is not None:
+                integer(settings[key], f'fine_tune.{key}', minimum=1)
+        finite_float(settings['lr'], 'fine_tune.lr', positive=True)
+        finite_float(settings['weight_decay'], 'fine_tune.weight_decay', minimum=0)
         if not 0 < settings['valid_fraction'] < 1:
             raise ValueError('fine_tune.valid_fraction must be between 0 and 1.')
         for key in ('freeze_backbone', 'lora'):

@@ -31,14 +31,13 @@ import numpy as np
 from ase.calculators.calculator import Calculator, all_changes
 from ase.data import chemical_symbols
 
+from alframework.tools.config import finite_float, integer
 from alframework.qm_interfaces.pyscf.gpu4pyscf import (
     GPU4PySCFDependencyError,
     GPU4PySCFError,
     GPU4PySCFGradientError,
     GPU4PySCFOutputError,
     GPU4PySCFSCFError,
-    _integer,
-    _positive_float,
     _single_device_backend,
     _to_numpy,
     run_gpu4pyscf_states,
@@ -94,19 +93,19 @@ def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
     for key in ("xc", "basis"):
         if not isinstance(options[key], str) or not options[key].strip():
             raise ValueError(f"{key} must be a nonempty string.")
-    options["charge"] = _integer(options["charge"], name="charge")
-    options["multiplicity"] = _integer(options["multiplicity"], name="multiplicity", minimum=1)
+    options["charge"] = integer(options["charge"], "charge")
+    options["multiplicity"] = integer(options["multiplicity"], "multiplicity", minimum=1)
     if not isinstance(options["density_fit"], bool):
         raise ValueError("density_fit must be true or false.")
-    options["grids_level"] = _integer(options["grids_level"], name="grids_level", minimum=0)
-    options["nroots"] = _integer(options["nroots"], name="nroots", minimum=0)
+    options["grids_level"] = integer(options["grids_level"], "grids_level", minimum=0)
+    options["nroots"] = integer(options["nroots"], "nroots", minimum=0)
     for key in ("scf_conv_tol", "tda_conv_tol", "tda_lindep", "cphf_conv_tol"):
-        options[key] = _positive_float(options[key], name=key)
+        options[key] = finite_float(options[key], key, positive=True)
     for key in ("scf_max_cycle", "tda_max_cycle", "num_threads"):
-        options[key] = _integer(options[key], name=key, minimum=1)
-    options["verbosity"] = _integer(options["verbosity"], name="verbosity", minimum=0)
+        options[key] = integer(options[key], key, minimum=1)
+    options["verbosity"] = integer(options["verbosity"], "verbosity", minimum=0)
     if options["max_memory_mb"] is not None:
-        options["max_memory_mb"] = _positive_float(options["max_memory_mb"], name="max_memory_mb")
+        options["max_memory_mb"] = finite_float(options["max_memory_mb"], "max_memory_mb", positive=True)
     if options["auxbasis"] is not None and not options["density_fit"]:
         raise ValueError("auxbasis requires density_fit=true.")
     if options["nroots"] > 0 and options["multiplicity"] != 1:
@@ -131,7 +130,7 @@ def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
     periodic["kpts"] = [int(k) for k in kpts]
     for key in ("ke_cutoff", "smearing_eV"):
         if periodic[key] is not None:
-            periodic[key] = _positive_float(periodic[key], name=f"periodic.{key}")
+            periodic[key] = finite_float(periodic[key], f"periodic.{key}", positive=True)
     if periodic["df"] == "multigrid" and periodic["kpts"] != [1, 1, 1]:
         raise ValueError("periodic.df 'multigrid' gives forces at the Gamma point only; use 'fftdf' for k-points.")
     if periodic["df"] == "gdf" and options["backend"] == "cpu":

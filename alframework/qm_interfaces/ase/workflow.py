@@ -18,6 +18,7 @@ import re
 import ase
 import numpy as np
 
+from alframework.tools.config import finite_float
 from alframework.tools.label_validation import validate_geometry, validate_label
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.label_sources import LABEL_SOURCE
@@ -132,8 +133,7 @@ def _check_repeats(stages, identities, properties, tolerances):
     if not isinstance(tolerances, dict) or set(tolerances) != set(AGREEMENT_PROPERTIES):
         raise ValueError('agreement must provide energy (eV) and forces (eV/Angstrom) tolerances.')
     for key, value in tolerances.items():
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-            raise ValueError(f'agreement {key} tolerance must be positive and finite.')
+        finite_float(value, f'agreement {key} tolerance', positive=True)
 
 
 def _settings(config, properties=None):

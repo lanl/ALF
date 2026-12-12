@@ -7,6 +7,8 @@ from ase.data import covalent_radii
 from ase.geometry import find_mic
 from scipy.sparse.csgraph import connected_components
 
+from alframework.tools.config import finite_float
+
 # The builders whose metadata lists the ligands they placed, under these keys.
 DECORATING_BUILDERS = ('surface_builder', 'quantum_dot_builder', 'nanotube_builder')
 
@@ -27,10 +29,7 @@ def anomaly_check_settings(sampler_config):
         return None
     limits = []
     for key, default in [('connectivity_scale', 1.5), ('desorption_distance_A', 4.0)]:
-        value = raw.get(key, default)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-            raise ValueError(f'anomaly_check.{key} must be finite and positive')
-        limits.append(float(value))
+        limits.append(finite_float(raw.get(key, default), f'anomaly_check.{key}', positive=True))
     return AnomalyCheckSettings(*limits)
 
 

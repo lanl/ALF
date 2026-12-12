@@ -101,7 +101,7 @@ def test_orca_and_qchem_refuse_periodic_structures_before_running(tmp_path, back
     ({'orcasimpleinput': 'EnGrad HF STO-3G', 'orca_env_file': 'env.sh'}, '/orca', PROPERTIES,
      r"Unknown ORCA options: \['orca_env_file'\]"),
     ({'orcasimpleinput': 'EnGrad HF STO-3G', 'orcablocks': '%coords end'}, '/orca', PROPERTIES, 'coords block'),
-    ({'orcasimpleinput': 'EnGrad HF STO-3G', 'mult': True}, '/orca', PROPERTIES, 'mult must be an integer'),
+    ({'orcasimpleinput': 'EnGrad HF STO-3G', 'mult': True}, '/orca', PROPERTIES, 'mult must be a positive integer; received True'),
     ({'orcasimpleinput': 'EnGrad HF STO-3G'}, None, PROPERTIES, 'ORCA needs QM_run_command'),
     ({'orcasimpleinput': 'EnGrad HF STO-3G'}, '/orca', {'quadrupole': ['q', 'system', 1.]}, 'not supported'),
 ])
@@ -160,7 +160,7 @@ def test_a_new_calculator_does_not_keep_the_previous_molecule_s_charge_and_spin(
 
 @pytest.mark.parametrize('options,error', [({'jobtype': 'OPT'}, 'SP or FORCE only'),
                                            ({'jobtype': 'SP'}, 'forces require jobtype FORCE'),
-                                           ({'nt': 0}, 'nt must be at least 1'), ({'np': True}, 'np must be an integer')])
+                                           ({'nt': 0}, 'nt must be a positive integer'), ({'np': True}, 'np must be a positive integer')])
 def test_unsupported_qchem_jobs_or_resources_stop_the_coordinator_at_startup(options, error):
     with pytest.raises(ValueError, match=error):
         interface.validate_ase_config({'ASE_calculator': 'ase.calculators.qchem.QChem', 'input': options},

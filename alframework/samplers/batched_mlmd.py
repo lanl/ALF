@@ -62,7 +62,7 @@ from alframework.tools.gpu import sampling_device, use_device
 from alframework.tools.sampler_coordinator import (apply_driver_threads, driver_settings, state_settings,
                                                   resolve_selected_state)
 from alframework.tools.annealing import annealing_schedule, check_step as md_check_step, md_steps
-from alframework.tools.config import load_module_from_config
+from alframework.tools.config import finite_float, load_module_from_config
 from alframework.tools.tasks import alf_task
 from alframework.tools.velocities import initialize_velocities, kinetic_temperature
 
@@ -218,8 +218,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
     cutoff = sampler_config.get('max_force_cutoff')
     screening = topology is not None or surface_checks is not None or cutoff is not None
     if cutoff is not None:
-        from alframework.tools.force_screen import validated_force_cutoff
-        cutoff = validated_force_cutoff(cutoff)
+        cutoff = finite_float(cutoff, 'max_force_cutoff', positive=True, unit='in eV/Å')
 
     def inspect_frame(index, observe):
         from alframework.tools.molecular_topology import validate_fixed_topology, topology_metadata
@@ -691,7 +690,6 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
     require_members(models, sampler_config)
     from alframework.tools.molecular_topology import load_reference_topologies, validate_fixed_topology, topology_metadata
     from alframework.tools.molecules import MOLECULE_ID
-    from alframework.tools.force_screen import validated_force_cutoff
     from alframework.tools.screen_audit import RuntimeScreenAudit
     from alframework.tools.surface_screen import (
         DECORATING_BUILDERS, anomaly_check_settings, prepare_surface_anomaly_check,
@@ -704,7 +702,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         set(DECORATING_BUILDERS).intersection(molecule.get_metadata())
         for molecule in original_molecules)
     if sampler_config.get('max_force_cutoff') is not None:
-        validated_force_cutoff(sampler_config['max_force_cutoff'])
+        finite_float(sampler_config['max_force_cutoff'], 'max_force_cutoff', positive=True, unit='in eV/Å')
     screening = topology is not None or check_surfaces or sampler_config.get('max_force_cutoff') is not None
     audit = RuntimeScreenAudit(original_molecules, sampler_config) if screening else None
     if states is not None:

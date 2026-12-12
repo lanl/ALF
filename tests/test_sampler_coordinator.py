@@ -604,5 +604,5 @@ def test_a_coordinator_harvests_samplers_once_all_finished_below_minimum_qm(tmp_
 @pytest.mark.parametrize("task, path", [(simple_mlmd_sampling_task, "mlmd"),
                                         (batched_mlmd.mlmd_trajectories_task, "batched")])
 def test_a_sampler_refuses_a_zero_maxt_at_startup(task, path):
-    with pytest.raises(ValueError, match="maxt must be a positive number"):
+    with pytest.raises(ValueError, match="maxt must be a finite positive number in ps"):
         SamplerCoordinator(task, path, dict(SAMPLER, maxt=0))

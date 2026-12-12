@@ -69,7 +69,7 @@ def calculate(atoms, properties=("energy", "forces"), **settings):
     ({"corrections": [{"method": "mp2", "basis": "tz"}]}, "needs method, basis and from_basis"),
     ({"corrections": [{"method": "mp2", "basis": "tz", "from_basis": "tz"}]}, "same basis set"),
     ({"corrections": [{"method": "mp2", "basis": "qz", "from_basis": "tz", "max_force_eV_A": -1}]},
-     "max_force_eV_A must be a positive"),
+     "max_force_eV_A must be a finite positive"),
     ({"reference": "restricted", "multiplicity": 3}, "needs a singlet"),
     ({"reference": "rohf"}, "reference must be one of"),
     ({"restricted_check": {"window": 0.1}}, "restricted_check may give"),

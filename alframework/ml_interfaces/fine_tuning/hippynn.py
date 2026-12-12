@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from alframework.tools.config import finite_float, integer
+
 E0_CHOICES = ('foundation', 'average')
 ARGUMENTS = 'fine_tune_args.json'
 LOG = 'fine_tune.log'
@@ -52,9 +54,7 @@ class HippynnFineTuner:
         if settings.get('E0s') not in E0_CHOICES:
             raise ValueError(f"fine_tune.E0s is required for HIPPYNN: one of {E0_CHOICES}. 'foundation' keeps the "
                              "model's atomic energies, and 'average' refits them to the labels.")
-        rate = settings['learning_rate']
-        if isinstance(rate, bool) or not isinstance(rate, (int, float)) or rate <= 0:
-            raise ValueError(f'fine_tune.learning_rate must be a positive number, not {rate!r}.')
+        finite_float(settings['learning_rate'], 'fine_tune.learning_rate', positive=True)
         from alframework.tools.splits import check_split_fractions
         try:
             check_split_fractions(settings['valid_size'],
@@ -66,11 +66,8 @@ class HippynnFineTuner:
             raise ValueError('fine_tune.freeze must be a list of node names or parameter-name prefixes.')
         if not isinstance(settings['lora'], bool):
             raise ValueError('fine_tune.lora must be true or false.')
-        rank, alpha = settings['lora_rank'], settings['lora_alpha']
-        if isinstance(rank, bool) or not isinstance(rank, int) or rank < 1:
-            raise ValueError('fine_tune.lora_rank must be a positive integer.')
-        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or alpha <= 0:
-            raise ValueError('fine_tune.lora_alpha must be a positive number.')
+        integer(settings['lora_rank'], 'fine_tune.lora_rank', minimum=1)
+        finite_float(settings['lora_alpha'], 'fine_tune.lora_alpha', positive=True)
         targets = settings['lora_targets']
         if targets is not None and (not isinstance(targets, list) or not all(isinstance(t, str) and t for t in targets)):
             raise ValueError('fine_tune.lora_targets must be a list of node names, or null for every network node.')

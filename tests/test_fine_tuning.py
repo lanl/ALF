@@ -1082,7 +1082,7 @@ def uma(tmp_path, **settings):
     (dict(epochs=None), "exactly one of fine_tune.epochs and fine_tune.steps"),
     (dict(steps=10), "exactly one of fine_tune.epochs and fine_tune.steps"),
     (dict(batch_size=0), "batch_size"),
-    (dict(lr=0), "lr must be a positive number"),
+    (dict(lr=0), "lr must be a finite positive number"),
     (dict(valid_fraction=1.5), "valid_fraction"),
     (dict(freeze_backbone="true"), "freeze_backbone must be a boolean"),
     (dict(lora_rank=0), "lora_rank must be a positive integer"),
@@ -1130,7 +1130,7 @@ def test_every_fine_tuner_reads_ntk_rows_the_same_way(tmp_path, name):
                          ({"rows": ["forces"]}, r'must be \["energy"\] or'),
                          ({"rows": "energy"}, "list of distinct row kinds"),
                          ({"rows": ["energy"], "force_scale": 0.1}, "applies only when"),
-                         ({"rows": ["energy", "forces"], "force_scale": 0}, "force_scale must be positive")):
+                         ({"rows": ["energy", "forces"], "force_scale": 0}, "force_scale must be a finite positive number")):
         with pytest.raises(ValueError, match=message):
             _ntk_tuner(name, tmp_path, ntk)
 

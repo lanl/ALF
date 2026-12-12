@@ -356,7 +356,7 @@ def test_bootstrap_spares_need_a_finite_bootstrap_and_a_count():
     assert bootstrap_spare_count({}) == 0
     assert bootstrap_spare_count({"finite_bootstrap": True, "bootstrap_spares": 3}) == 3
     for spares in (-1, 1.5, True, "3"):
-        with pytest.raises(ValueError, match="non-negative integer"):
+        with pytest.raises(ValueError, match="bootstrap_spares must be a nonnegative integer"):
             bootstrap_spare_count({"finite_bootstrap": True, "bootstrap_spares": spares})
     with pytest.raises(ValueError, match="needs finite_bootstrap"):
         bootstrap_spare_count({"bootstrap_spares": 3})

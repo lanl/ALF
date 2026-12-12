@@ -123,12 +123,6 @@ class HippynnNTKAdapter(NTKAdapter):
             raise ValueError("The energy graph has no trainable parameters.") from None
         self._digest = _graph_digest(graph) + ("" if energy_scales is None else repr(scales))
 
-    def live_parameters(self):
-        return self._parameters
-
-    def digest(self):
-        return self._digest
-
     def prepare(self, structure):
         periodic = bool(structure.pbc.any())
         if periodic and not self.periodic:

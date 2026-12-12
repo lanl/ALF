@@ -452,10 +452,6 @@ def frame_id(trajectory_id, step):
     return "{}:step-{:09d}".format(trajectory_id, int(step))
 
 
-def candidate_key(candidate):
-    return (str(candidate["trajectory_id"]), int(candidate["step"]))
-
-
 def ranking_key(candidate):
     """Sort key: highest score first, then trajectory ID, then step."""
     return (-float(candidate["ranking_score"]), str(candidate["trajectory_id"]), int(candidate["step"]))

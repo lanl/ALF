@@ -261,10 +261,6 @@ def write_lineage(ensemble_dir, settings, shards, completed=None):
     write_json_atomic(Path(ensemble_dir) / LINEAGE, record)
 
 
-def _member_dir(ensemble_dir, member):
-    return ensemble_training.member_directory(ensemble_dir, member)
-
-
 def _single_node_devices(settings, gpus_per_node):
     if settings['device'] == 'cpu':
         return ['cpu']  # Each copy uses every core, so they run one after another.
@@ -293,7 +289,8 @@ def fine_tune_ensemble(ML_config, h5_dir, model_path, current_training_id, gpus_
     def run(member):
         device = free.get()
         try:
-            return fine_tune_member(settings, shards, _member_dir(ensemble_dir, member), member, device)
+            return fine_tune_member(settings, shards, ensemble_training.member_directory(ensemble_dir, member), member,
+                                    device)
         except Exception as exc:
             print(f'Fine-tuning {int(current_training_id):04d}: member {member} failed: '
                   f'{type(exc).__name__}: {exc}', flush=True)
@@ -375,7 +372,7 @@ def fine_tune_ensemble_multinode_task(ML_config, h5_dir, model_path, current_tra
         write_label_sources(ensemble_dir, shards=shards)
 
     return ensemble_training.train_ensemble_across_nodes(
-        lambda member, attempt: _fine_tune_member_task(settings, shards, _member_dir(ensemble_dir, member), member,
-                                                       gpus_per_node, attempt),
+        lambda member, attempt: _fine_tune_member_task(
+            settings, shards, ensemble_training.member_directory(ensemble_dir, member), member, gpus_per_node, attempt),
         settings['n_models'], ensemble_dir, int(current_training_id), gpus_per_node, settings['device'],
         member_retries, executor, finish=finish)

@@ -1044,7 +1044,7 @@ def _ground_state_member_params(ML_config, h5_dir, model_path, current_training_
         general_configuration['h5_test_dir'] = h5_test_dir
     params_list = [general_configuration.copy() for i in range(n_models)]
     for i,cur_dict in enumerate(params_list):
-        cur_dict['model_dir'] = model_path.format(current_training_id) + '/model-{:02d}'.format(i)
+        cur_dict['model_dir'] = ensemble_training.member_directory(model_path.format(current_training_id), i)
         cur_dict['h5_train_dir'] = h5_dir
         cur_dict['from_multiprocessing_nGPU'] = gpus_per_node
     return params_list
@@ -2864,10 +2864,7 @@ def _excited_state_member_params(config, h5_dir, ensemble_dir, gpus_per_node, pr
     return [
         {
             "model_id": model_id,
-            "model_dir": os.path.join(
-                ensemble_dir,
-                f"model-{model_id:02d}",
-            ),
+            "model_dir": ensemble_training.member_directory(ensemble_dir, model_id),
             "h5_train_dir": str(h5_dir),
             "shards": shards,
             "properties_list": dict(properties_list),

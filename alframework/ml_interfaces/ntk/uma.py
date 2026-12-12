@@ -63,12 +63,6 @@ class UMANTKAdapter(NTKAdapter):
             raise ValueError('The UMA NTK checkpoint has no trainable head or LoRA parameters.')
         self._digest = hashlib.sha256(json.dumps(provenance, sort_keys=True).encode()).hexdigest()
 
-    def digest(self):
-        return self._digest
-
-    def live_parameters(self):
-        return self._parameters
-
     def _data(self, numbers, positions, cells, pbc, counts):
         from fairchem.core.calculate.torchsim_interface import _simstate_to_atomicdata_batch
 

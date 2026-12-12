@@ -17,12 +17,7 @@ from collections import OrderedDict
 
 from alframework.tools.config import build_input_dict, integer
 from alframework.tools.molecules import MoleculesObject
-from alframework.tools.parsl_tasks import (
-    FAILED_TASK_STATUSES,
-    SUCCESSFUL_TASK_STATUSES,
-    is_final_task,
-    ParslTaskQueue,
-)
+from alframework.tools.parsl_tasks import SUCCESSFUL_TASK_STATUSES, ParslTaskQueue
 from alframework.tools.sampled_frames import SampledFrame
 
 logger = logging.getLogger(__name__)
@@ -260,18 +255,6 @@ class BatchedTaskQueue(ParslTaskQueue):
 
     def get_number(self):
         return self._total + self.get_waiting_number()
-
-    def get_completed_number(self):
-        return int(self._count('final', is_final_task))
-
-    def get_running_number(self):
-        return super().get_running_number()
-
-    def get_exec_done_number(self):
-        return int(self._count('exec_done', lambda task: task.task_status() == 'exec_done' and task.done()))
-
-    def get_failed_number(self):
-        return int(self._count('failed', lambda task: task.task_status() in FAILED_TASK_STATUSES))
 
     def get_task_results(self, max_items=None, *, on_finished_inputs=None):
         return self._harvest(self._take_finished(max_items=max_items), self.output_types,

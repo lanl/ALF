@@ -38,7 +38,7 @@ import pandas as pd
 from alframework.tools.plot_style import GRID, MUTED, NOTE, RC, SHADE as QUEUE_SHADE, TEXT, series_colors, title_case
 from alframework.tools.plot_style import figure as _figure, key, label_end as _label_end, panel as _panel
 from alframework.tools.files import write_bytes_atomic
-from alframework.tools.plot_style import save
+from alframework.tools.plot_style import save, state_number
 from alframework.tools.run_records import load_master_config, run_records
 from alframework.tools.trajectory_summary import OWN_UNCERTAINTY_PREFIX
 
@@ -132,14 +132,6 @@ SPREADS = (("Es", "Energy spread", "eV"), ("Fs", "Mean force spread", "eV/Å"), 
            ("gap_std", "Gap spread", "eV"))
 
 
-def _whole(value):
-    """A state number as an integer when it is one (a column with gaps reads as floats), else as it is."""
-    try:
-        return int(value) if float(value).is_integer() else value
-    except (TypeError, ValueError):
-        return value
-
-
 def _peak(group, name):
     return group[f"peak_{name}"].where(group[f"peak_{name}"].notna(), group[name])
 
@@ -154,7 +146,7 @@ def spread_per_cycle(trajectories, tasks=None):
     per selected state when a run has several, the gap spread per pair of states when the pair is recorded, and the
     sampling GPU-hours per candidate when the task timeline has the cycle's sampler tasks."""
     rows = []
-    states = sorted({_whole(state) for state in trajectories["state"].dropna().unique()}, key=str) \
+    states = sorted({state_number(state) for state in trajectories["state"].dropna().unique()}, key=str) \
         if "state" in trajectories else []
     for model, group in trajectories.groupby("model"):
         outcomes = group["outcome"].dropna()
@@ -171,7 +163,7 @@ def spread_per_cycle(trajectories, tasks=None):
         if len(states) > 1:
             row["states"] = {}
             for state in states:
-                part = group[group["state"].map(_whole) == state]
+                part = group[group["state"].map(state_number) == state]
                 if len(part):
                     known = part["outcome"].dropna()
                     row["states"][str(state)] = dict(

@@ -83,12 +83,6 @@ class MACENTKAdapter(NTKAdapter):
         _mace()  # MACE allowlists e3nn's constants for torch.load before e3nn is imported.
         return cls(torch.load(path, map_location="cpu", weights_only=False), **options)
 
-    def live_parameters(self):
-        return self._parameters
-
-    def digest(self):
-        return self._digest
-
     def _graph(self, items):
         _, _, torch_geometric = _mace()
         batch = torch_geometric.batch.Batch.from_data_list(items).to(self.device)

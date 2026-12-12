@@ -110,28 +110,32 @@ import alframework.ml_interfaces.hippynn.interface
     )
 
 
-def test_trained_hippynn_checkpoints_reload_through_alf(tmp_path):
-    pytest.importorskip("hippynn")
+def test_trained_hippynn_checkpoints_reload_through_alf(trained_ensemble):
+    """Each saved member reloads through HIPPYNN's checkpoint loader, ALF's ASE calculators and ALF's batched
+    evaluator, and the two ALF loaders give that member's own predictions."""
+    import torch
+
     from alframework.ml_interfaces.hippynn.compat import checkpoints
-    load_checkpoint = checkpoints().load_checkpoint
 
-    from tests.helpers.hippynn import train_cpu_ensemble
-
-    reports = train_cpu_ensemble(tmp_path / "ensemble")
-    assert len(reports) == 2 and all(r["epochs"] >= 2 for r in reports)
-    for directory in sorted((tmp_path / "ensemble").glob("model-*")):
-        bundle = load_checkpoint(
-            str(directory / "experiment_structure.pt"),
-            str(directory / "best_checkpoint.pt"),
-            restart_db=True,
-            map_location="cpu",
-        )
+    members = sorted(trained_ensemble.glob("model-*"))
+    assert [m.name for m in members] == ["model-00", "model-01"]
+    for directory in members:
+        bundle = checkpoints().load_checkpoint(str(directory / "experiment_structure.pt"),
+                                               str(directory / "best_checkpoint.pt"), restart_db=True,
+                                               map_location="cpu")
         assert bundle["database"].coordinates_key == "coordinates"
-    for calculator in HIPNN_ASE_load_ensemble(str(tmp_path / "ensemble"), device="cpu"):
-        atoms = WATER.copy()
+    calculators = HIPNN_ASE_load_ensemble(str(trained_ensemble), device="cpu")
+    assert len(calculators) == len(members)
+    atoms = WATER.copy()
+    inputs = (torch.as_tensor(atoms.numbers), torch.as_tensor(atoms.positions, dtype=torch.float32),
+              torch.zeros(1, 3, 3), torch.zeros(3, dtype=torch.bool), [len(atoms)])
+    energies, forces = ml.load_hippynn_batched_ensemble(str(trained_ensemble), device="cpu").evaluate(*inputs)
+    assert tuple(energies.shape) == (len(members), 1)
+    for index, calculator in enumerate(calculators):
         atoms.calc = calculator
-        assert np.isfinite(atoms.get_potential_energy())
-        assert np.isfinite(atoms.get_forces()).all()
+        assert atoms.get_potential_energy() == pytest.approx(float(energies[index, 0]), abs=1e-4)
+        np.testing.assert_allclose(atoms.get_forces(), forces[index].numpy(), atol=1e-4)
+    assert float(energies[0, 0]) != pytest.approx(float(energies[1, 0]), abs=1e-6), "members were trained apart"
 
 
 @pytest.mark.parametrize("hipnn_order", ["scalar", "vector", "hiphop"])

@@ -18,6 +18,14 @@ _END = "\n\n     JOB DONE.\n"
 #: runs here.
 SCF_OUTPUT = "\n".join(_LINES[:_LINES.index("     BFGS Geometry Optimization")]) + _END
 SCF_ENERGY = -509.83425823 * units.Ry
+#: Distinct forces on each atom and axis, in pw.x's Ry/Bohr, written over the sample's zero forces.
+FORCES_RY_BOHR = np.array([[0.011, -0.022, 0.033], [-0.044, 0.055, -0.066], [0.077, 0.088, -0.099]])
+FORCED_OUTPUT = SCF_OUTPUT
+for _atom, _force in enumerate(FORCES_RY_BOHR):
+    _zero = f"atom    {_atom + 1} type  {2 if _atom < 2 else 1}   force =     0.00000000    0.00000000    0.00000000"
+    assert FORCED_OUTPUT.count(_zero) == 1
+    FORCED_OUTPUT = FORCED_OUTPUT.replace(_zero, f"atom    {_atom + 1} type  {2 if _atom < 2 else 1}   force = "
+                                          + "".join(f"{value:15.8f}" for value in _force))
 
 
 def fe2h(name="fe2h", symbols="Fe2H", stretch=1.0):
@@ -41,11 +49,12 @@ def config(tmp_path, output=SCF_OUTPUT, **extra):
 
 
 def test_a_profile_based_calculator_labels_through_its_profile(tmp_path):
-    settings = config(tmp_path, kpoint_spacing_A_inv=0.5)
+    settings = config(tmp_path, FORCED_OUTPUT, kpoint_spacing_A_inv=0.5)
     obj = label_with_ase(fe2h(), settings, str(tmp_path / "scratch"), PROPERTIES)
     assert obj.check_convergence(), obj.metadata
     assert obj.get_results()["energy"] == pytest.approx(SCF_ENERGY)
     assert np.shape(obj.get_results()["forces"]) == (3, 3)
+    np.testing.assert_allclose(obj.get_results()["forces"], FORCES_RY_BOHR * units.Ry / units.Bohr)
     written = (tmp_path / "scratch" / "fe2h" / "espresso.pwi").read_text()
     assert "tprnfor" in written and str(tmp_path / "pseudo") in written
     assert "K_POINTS automatic\n5 5 5  0 0 0" in written
@@ -63,11 +72,13 @@ def test_a_constrained_structure_is_labeled_with_the_forces_on_every_atom(tmp_pa
 
     obj = fe2h()
     obj.atoms.set_constraint(FixAtoms(indices=[0]))
-    label_with_ase(obj, config(tmp_path), str(tmp_path / "scratch"), PROPERTIES)
+    label_with_ase(obj, config(tmp_path, FORCED_OUTPUT), str(tmp_path / "scratch"), PROPERTIES)
     assert obj.check_convergence(), obj.metadata
     positions = (tmp_path / "scratch" / "fe2h" / "espresso.pwi").read_text().split("ATOMIC_POSITIONS")[1]
     assert " 0 0 0" not in positions.split("K_POINTS")[0]
     assert [type(c).__name__ for c in obj.get_atoms().constraints] == ["FixAtoms"]
+    # The fixed atom keeps its force: the label holds the calculator's results, not the constrained get_forces().
+    np.testing.assert_allclose(obj.get_results()["forces"], FORCES_RY_BOHR * units.Ry / units.Bohr)
 
 
 def _moved(obj):

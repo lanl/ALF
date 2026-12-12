@@ -8,42 +8,34 @@ import pytest
 from ase import Atoms
 
 from alframework.qm_interfaces.legacy.qchem_DFT_interface import qchemGenerator
+from tests.helpers.ase_qm import distinct_gradient, qchem_output
 
 HARTREE_IN_EV = 27.2113834
 BOHR_IN_ANGSTROM = 0.5291772083
-
-
-def qchem_stdout(natoms=2):
-    """Output with an energy of -2.5 Hartree and every gradient component 0.1 Hartree/Bohr."""
-    lines = ["Total energy in the final basis set = -2.5", "Gradient of SCF Energy"]
-    for offset in range(0, natoms, 6):
-        count = min(6, natoms - offset)
-        lines.append(" atom headers")
-        lines += [f"{axis + 1} " + " ".join(["0.1"] * count) for axis in range(3)]
-    return "\n".join(lines)
 
 
 def printing(text):
     return shlex.quote(sys.executable) + " -c " + shlex.quote(f"print({text!r})")
 
 
-@pytest.mark.parametrize("natoms", [2, 7])
+@pytest.mark.parametrize("natoms", [2, 8])
 def test_the_wrapper_runs_beside_its_input_with_the_environment_and_its_output_is_converted(tmp_path, natoms):
     script = tmp_path / "fake qchem.py"
     script.write_text("import os, sys\nfrom pathlib import Path\n"
                       'assert Path("qchem.in").exists()\n'
                       "assert Path(sys.argv[1]).is_dir()\n"
                       'assert os.environ["LOADED_FOR_QCHEM"] == "yes"\n'
-                      f"print({qchem_stdout(natoms)!r})\n")
+                      f"print({qchem_output(natoms)!r})\n")
     environment = tmp_path / "load env.sh"
     environment.write_text("export LOADED_FOR_QCHEM=yes\n")
     calc = qchemGenerator(scratch_path=str(tmp_path / "scratch space"), store_path=str(tmp_path / "stored"),
                           qchem_command=shlex.quote(sys.executable) + " " + shlex.quote(str(script)),
                           qchem_env_file=str(environment), unit={"energy": "ev", "length": "angstrom"})
-    result = calc.single_point(Atoms("H" * natoms))
+    # Neutral singlets; eight atoms span two of Q-Chem's six-atom gradient blocks.
+    result = calc.single_point(Atoms("H" * natoms, positions=[[0, 0, 0.8 * i] for i in range(natoms)]))
     assert result["converged"]
     assert result["energy"] == pytest.approx(-2.5 * HARTREE_IN_EV)
-    np.testing.assert_allclose(result["forces"], np.full((natoms, 3), -0.1 * HARTREE_IN_EV / BOHR_IN_ANGSTROM))
+    np.testing.assert_allclose(result["forces"], -distinct_gradient(natoms) * HARTREE_IN_EV / BOHR_IN_ANGSTROM)
     assert (tmp_path / "stored" / "qchem" / "qchem.out").exists()
 
 
@@ -76,7 +68,7 @@ def test_the_legacy_qchem_task_refuses_a_periodic_structure(tmp_path):
     from alframework.tools.molecules import MoleculesObject
 
     periodic = MoleculesObject(Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[5] * 3, pbc=True), "h2")
-    labeled = qchem_dft_calculator_task.func(periodic, 1, None, printing(qchem_stdout()), "METHOD b3lyp", "",
+    labeled = qchem_dft_calculator_task.func(periodic, 1, None, printing(qchem_output()), "METHOD b3lyp", "",
                                              str(tmp_path), {"energy": ["energy", "system", 1.0]})
     assert not labeled.check_convergence()
     assert "nonperiodic" in labeled.get_metadata()["qm_error"]

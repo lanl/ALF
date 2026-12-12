@@ -7,6 +7,7 @@ not the model's physics.
 """
 
 import copy
+import hashlib
 import json
 import os
 
@@ -429,8 +430,6 @@ def test_hippynn_ntk_digest_includes_extra_state(hippynn_ntk, graph):
 
 
 def test_ntk_state_digest_keeps_tensor_hashes_and_refuses_unhashable_entries():
-    import hashlib
-
     from alframework.ml_interfaces.ntk.adapter import update_state_digest
 
     state = {"weight": torch.arange(6.0).reshape(2, 3), "count": torch.tensor([3])}
@@ -1227,7 +1226,6 @@ def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None, r
     from ase.io import write
 
     from alframework.ml_interfaces.fine_tuning.mace import NTK_DEFAULTS
-    from alframework.tools.files import cached_sha256
 
     directory.mkdir(parents=True)
     torch.save(model, directory / "mace.model")
@@ -1237,7 +1235,8 @@ def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None, r
         ntk.update(rows=rows, force_scale=NTK_DEFAULTS["force_scale"] if "forces" in rows else None)
     split = {"version": 1, "seed": 0, "ntk": ntk,
              "freeze": freeze, "lora": False, "replay": False,
-             "train": {"file": "ntk_train.xyz", "sha256": cached_sha256(directory / "ntk_train.xyz"),
+             "train": {"file": "ntk_train.xyz",
+                       "sha256": hashlib.sha256((directory / "ntk_train.xyz").read_bytes()).hexdigest(),
                        "frames": [{"row": index} for index in range(len(frames))]}}
     (directory / "training_split.json").write_text(json.dumps(split))
     return directory

@@ -1,5 +1,7 @@
 """Teachers for tests: a real TorchSim model, an ASE calculator, and a scripted stand-in."""
 
+from pathlib import Path
+
 import numpy as np
 
 from alframework.qm_interfaces.teacher_interface import AseTeacher, TorchSimTeacher
@@ -52,7 +54,9 @@ class ScriptedTeacher:
 
 def load_scripted_teacher(settings, device):
     LOADS.append(settings["name"])
-    return ScriptedTeacher(settings["options"])
+    teacher = ScriptedTeacher(settings["options"])
+    teacher.weights = Path(settings["checkpoint"]).read_bytes()  # What this teacher was loaded from.
+    return teacher
 
 
 def load_broken_teacher(settings, device):

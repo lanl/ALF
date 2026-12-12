@@ -442,18 +442,6 @@ def test_geometry_manifest_lists_every_frame_in_order(tmp_path, fresh_caches):
         manifest[len(expected)]
 
 
-def test_cached_sha256_hashes_each_version_of_a_file_once(tmp_path, counted):
-    from alframework.tools.files import cached_sha256
-
-    path = tmp_path / "seed.h5"
-    path.write_bytes(b"first")
-    assert cached_sha256(path) == cached_sha256(path) == hashlib.sha256(b"first").hexdigest()
-    assert counted.hashes == 1
-    path.write_bytes(b"second, longer")
-    assert cached_sha256(path) == hashlib.sha256(b"second, longer").hexdigest()
-    assert counted.hashes == 2
-
-
 def test_geometry_manifest_reads_each_source_once_per_worker(tmp_path, counted):
     write(tmp_path / "frames.xyz", Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.7]]))
     write_frames(tmp_path / "data.h5", {"a": 2})

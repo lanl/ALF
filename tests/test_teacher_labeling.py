@@ -5,6 +5,7 @@ calculator or scripted teacher otherwise. Real MACE and UMA aren't installed in 
 separately.
 """
 
+import hashlib
 import json
 
 import h5py
@@ -15,7 +16,6 @@ from parsl import python_app
 
 from alframework.qm_interfaces import teacher_interface as ti
 from alframework.tools import data_shards, label_sources
-from alframework.tools.files import file_sha256
 from alframework.tools.labeling_coordinator import LabelingCoordinator
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers import teachers
@@ -182,17 +182,19 @@ def test_teacher_without_charge_and_spin_rejects_other_states(checkpoint, metada
 def test_a_teacher_checkpoint_replaced_in_place_is_loaded_again_and_recorded(checkpoint):
     """A worker that already holds a teacher reloads it when its checkpoint changes, and records the new hash."""
     import os
-    import time
     first = structures(1)
     label(first, config(checkpoint))
     before = checkpoint.stat()
-    time.sleep(0.05)  # Past the file system's timestamp tick, as any real rewrite would be.
-    checkpoint.write_bytes(b"weightz")  # The same size, and the old modified time restored.
+    # The same size in place, until the file system records a new change time, then the old modified time restored.
+    while checkpoint.stat().st_ctime_ns == before.st_ctime_ns:
+        checkpoint.write_bytes(b"weightz")
     os.utime(checkpoint, ns=(before.st_atime_ns, before.st_mtime_ns))
     second = structures(1)
     label(second, config(checkpoint))
     recorded = [m[0].get_metadata()[label_sources.LABEL_SOURCE]["checkpoint_sha256"] for m in (first, second)]
-    assert recorded[0] != recorded[1] and recorded[1] == file_sha256(checkpoint)
+    assert recorded == [hashlib.sha256(b"weights").hexdigest(), hashlib.sha256(b"weightz").hexdigest()]
+    [teacher] = ti._TEACHERS.values()
+    assert teacher.weights == b"weightz", "the recorded hash names the checkpoint the worker loaded"
 
 
 def test_teacher_with_charge_and_spin_receives_them(checkpoint):
@@ -323,7 +325,7 @@ def test_teacher_labels_record_the_teacher(checkpoint):
     molecule = label(structures(1), config(checkpoint))[0]
     source = molecule.get_metadata()["label_source"]
     assert source["teacher"] == "scripted-teacher"
-    assert source["checkpoint_sha256"] == file_sha256(checkpoint)
+    assert source["checkpoint_sha256"] == hashlib.sha256(b"weights").hexdigest()
     assert source["units"] == {"energy": "eV", "forces": "eV/Å"}
     assert source["loader"] == LOADER.format("scripted")
     assert source["allow_periodic"] is False
@@ -334,7 +336,7 @@ def test_store_writes_the_teacher_onto_the_shard_as_its_label_source(checkpoint,
     path = tmp_path / "data-0000.h5"
     data_shards.store_current_data(str(path), molecules, PROPERTIES)
     (source,) = label_sources.read_label_sources(path)
-    assert source["checkpoint_sha256"] == file_sha256(checkpoint)
+    assert source["checkpoint_sha256"] == hashlib.sha256(b"weights").hexdigest()
     with h5py.File(path) as handle:
         assert sum(len(group["energy"]) for group in handle.values()) == sum(m.check_convergence() for m in molecules)
 

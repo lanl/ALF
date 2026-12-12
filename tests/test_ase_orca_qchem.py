@@ -13,7 +13,8 @@ from alframework.qm_interfaces.ase.orca import create_calculator as create_orca
 from alframework.qm_interfaces.ase.qchem import create_calculator as create_qchem
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.data_shards import store_current_data
-from tests.helpers.ase_qm import executable, label_with_ase, orca_command, qchem_command, qchem_output
+from tests.helpers.ase_qm import (distinct_gradient, executable, label_with_ase, orca_command, qchem_command,
+                                  qchem_output)
 from tests.helpers.labels import PROPERTIES, unlabeled_h2
 
 
@@ -27,7 +28,7 @@ def test_qchem_runs_the_configured_command_with_the_molecule_s_charge_and_spin(t
         'input': {'method': 'hf', 'basis': 'sto-3g', 'nt': 2},
         'batching': {'mode': 'sequential', 'batch_size': 2}}
     before = deepcopy(config)
-    obj = MoleculesObject(Atoms('H' * natoms), 'charged')
+    obj = MoleculesObject(Atoms('H' * natoms, positions=[[0, 0, 0.8 * i] for i in range(natoms)]), 'charged')
     obj.update_metadata({'charge': -1, 'mult': 2})
     label_with_ase(obj, config, str(tmp_path / 'scratch space'), PROPERTIES)
     assert obj.check_convergence(), obj.metadata
@@ -37,7 +38,8 @@ def test_qchem_runs_the_configured_command_with_the_molecule_s_charge_and_spin(t
         assert field not in text
     assert config == before and obj.atoms.info == {}
     assert obj.get_results()['energy'] == pytest.approx(-2.5 * units.Hartree)
-    np.testing.assert_allclose(obj.get_results()['forces'], np.full((natoms, 3), -.1 * units.Hartree / units.Bohr))
+    # Eight atoms span two of Q-Chem's six-atom gradient blocks.
+    np.testing.assert_allclose(obj.get_results()['forces'], -distinct_gradient(natoms) * units.Hartree / units.Bohr)
 
 
 @pytest.mark.parametrize('output,exit_code,stage', [('', 0, 'validation'), ('SCF failed to converge', 0, 'calculation'),
@@ -67,7 +69,7 @@ def test_orca_runs_the_configured_command_with_the_molecule_s_charge_and_spin(tm
     assert 'QM_run_command' not in text and 'ASE_calculator' not in text
     assert obj.atoms.info == {'charge': 0, 'mult': 1} and config == before
     assert obj.get_results()['energy'] == pytest.approx(-2.5 * units.Hartree)
-    np.testing.assert_allclose(obj.get_results()['forces'], np.full((2, 3), -.1 * units.Hartree / units.Bohr))
+    np.testing.assert_allclose(obj.get_results()['forces'], -distinct_gradient(2) * units.Hartree / units.Bohr)
     np.testing.assert_allclose(obj.get_results()['dipole'], np.array([1, 2, 3]) * units.Bohr)
 
 

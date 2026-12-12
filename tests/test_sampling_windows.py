@@ -17,7 +17,7 @@ from alframework.samplers.mlmd_sampling import simple_mlmd_sampling_task
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.sampler_coordinator import SamplerCoordinator
 from alframework.tools.sampling_windows import validated_windows, window_number, windowed_config
-from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
+from tests.helpers.driver import MODEL_PATTERN, fixed_label, run_alf_driver
 from tests.helpers.engines import DEVICE
 from tests.helpers.fakes import CrossingStates
 from tests.helpers.molecules import WATER
@@ -160,9 +160,7 @@ def test_coordinator_moves_through_sampling_windows_as_labels_are_stored(tmp_pat
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):

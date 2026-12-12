@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import numpy as np
 
 from alframework.qm_interfaces.teacher_interface import AseTeacher, TorchSimTeacher
 from tests.helpers.fakes import PairSpringCalculator

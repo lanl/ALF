@@ -20,10 +20,10 @@ from alframework.tools.labeling_coordinator import LabelingCoordinator
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers import teachers
 from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
+from tests.helpers.labels import PROPERTIES
 from tests.helpers.molecules import WATER
 
 LOADER = "tests.helpers.teachers.load_{}_teacher"
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 # A QM labeler's configuration, for runs that switch between a teacher and QM.
 EMT = {"ASE_calculator": "ase.calculators.emt.EMT"}
 

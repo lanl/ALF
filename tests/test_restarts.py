@@ -19,18 +19,11 @@ from alframework.tools.label_hdf5 import LabelH5Writer
 from alframework.tools.label_sources import LABEL_SOURCE, write_label_sources
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.restarts import find_empty_directory, write_status
-from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver, stored_ids
+from tests.helpers.driver import LOOP, fixed_label, restart_tasks, run_alf_driver, stored_ids
+from tests.helpers.labels import PROPERTIES, labeled
 from tests.helpers.molecules import WATER
 
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 MAIN = Path(__file__).resolve().parents[1] / "alframework" / "__main__.py"
-
-
-def labeled(name="water-0", energy=-1.0):
-    molecule = MoleculesObject(WATER.copy(), name)
-    molecule.store_results({"energy": energy, "forces": np.zeros((len(WATER), 3))})
-    molecule.set_converged_flag(True)
-    return molecule
 
 
 def crash_inside_store_data(monkeypatch):
@@ -135,9 +128,7 @@ def coordinator_tasks():
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):
@@ -467,9 +458,7 @@ def failing_seeds(tmp_path, built, unconverged=(), raises=(), qm_seconds=0.0):
         if molecule_object.get_moleculeid() in unconverged:
             molecule_object.set_converged_flag(False)
             return molecule_object
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     return dict(tasks, qm=qm)
 
@@ -715,9 +704,7 @@ def test_budget_stop_stores_the_labels_it_holds(tmp_path, monkeypatch, capsys):
                 started.append(molecule_object.get_moleculeid())
                 position = len(started)
             wait_for(lambda: len(started) > position or training.is_set())
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):
@@ -753,9 +740,7 @@ def test_failed_labels_do_not_trigger_retraining(tmp_path, monkeypatch):
     def fails_in_active_learning(molecule_object):
         if not molecule_object.get_moleculeid().startswith("mol-boot-"):
             raise RuntimeError("SCF did not converge")
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     run = run_alf_driver(tmp_path, monkeypatch, **dict(tasks, qm=fails_in_active_learning), **LOOP,
                          stop_when=lambda status: status['lifetime_failed_QM_tasks'] >= 6)

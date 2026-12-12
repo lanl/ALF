@@ -13,7 +13,7 @@ from alframework.tools.label_parts import (
     remove_orphan_worker_parts, write_label_part)
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers.molecules import WATER
-from tests.test_restarts import PROPERTIES, labeled
+from tests.helpers.labels import PROPERTIES, labeled
 
 SCHEMA = json.dumps(PROPERTIES, sort_keys=True)
 

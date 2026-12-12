@@ -15,8 +15,8 @@ from alframework.tools.label_hdf5 import GROUP_BY
 from alframework.tools.label_parts import HDF5HeldLabels, incoming_directory, part_directory, write_label_part
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.restarts import label_h5_options, shard_frames
+from tests.helpers.labels import PROPERTIES
 
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 SCHEMA = json.dumps(PROPERTIES, sort_keys=True)
 BY_ATOM_COUNT = {'group_by': 'atom_count'}
 # Molecules of six atoms in four compositions, one of four atoms and one of seven.

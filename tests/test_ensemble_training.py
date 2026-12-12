@@ -24,7 +24,7 @@ from parsl import python_app
 from alframework.ml_interfaces.hippynn import interface as ml
 from alframework.tools import ensemble_training
 from alframework.tools.molecules import MoleculesObject
-from tests.helpers.driver import MODEL_PATTERN, loaded_parsl, run_alf_driver
+from tests.helpers.driver import MODEL_PATTERN, fixed_label, loaded_parsl, run_alf_driver
 from tests.helpers.molecules import WATER
 
 PROPERTIES = {
@@ -550,9 +550,7 @@ def coordinator_tasks(tmp_path):
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     return dict(builder=builder, sampler=sampler, qm=qm, ml=ml.train_HIPPYNN_ensemble_multinode_task,
                 ml_config={"n_models": 3, "device_string": "from_multiprocessing"}, gpus_per_node=4,

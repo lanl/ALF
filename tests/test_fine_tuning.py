@@ -7,6 +7,7 @@ commands and configurations ALF builds.
 
 import json
 import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -20,11 +21,11 @@ from alframework.ml_interfaces.fine_tuning import shard_atoms
 from alframework.ml_interfaces.fine_tuning.mace import MaceFineTuner
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.data_shards import store_current_data
-from tests.helpers.fake_fine_tuner import trained
 from tests.helpers.engines import require_engine
+from tests.helpers.fake_fine_tuner import trained
+from tests.helpers.labels import PROPERTIES, labeled
 from tests.helpers.molecules import WATER
 
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 FAKE = "tests.helpers.fake_fine_tuner.FakeFineTuner"
 MACE = "alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner"
 
@@ -32,15 +33,6 @@ MACE = "alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner"
 def ml_config(foundation, **settings):
     return {"fine_tune": {**dict(adapter=FAKE, foundation_model=str(foundation), n_models=3, seed=10, device="cpu"),
                           **settings}}
-
-
-def labeled(name, atoms=None, energy=-1.0):
-    atoms = (atoms if atoms is not None else WATER).copy()
-    molecule = MoleculesObject(atoms, name)
-    forces = np.arange(3 * len(atoms), dtype=float).reshape(-1, 3) / 10
-    molecule.store_results({"energy": energy, "forces": forces})
-    molecule.set_converged_flag(True)
-    return molecule
 
 
 @pytest.fixture
@@ -1401,6 +1393,16 @@ def test_hippynn_lora_trains_only_low_rank_factors_and_heads_and_loads_everywher
     assert not any(n.endswith("_lora_base") for n in trainable)
     network = [n for n in trainable if not n.endswith(("_lora_A", "_lora_B"))]
     assert network and all("henergy" in n or "moddict" in n for n in network)
+    # So do ALF's ASE and batched ensemble loaders, and they agree.
+    ensemble = tmp_path / "ensemble"
+    shutil.copytree(member_dir, ensemble / "model-00")
+    [calculator] = HIPNN_ASE_load_ensemble(str(ensemble), device="cpu")
+    energies, forces = load_hippynn_batched_ensemble(str(ensemble), device="cpu").evaluate(
+        torch.tensor(WATER.numbers), torch.tensor(WATER.positions), torch.zeros(1, 3, 3), [False] * 3, [3])
+    atoms = WATER.copy()
+    atoms.calc = calculator
+    assert atoms.get_potential_energy() == pytest.approx(float(energies[0, 0]), abs=1e-4)
+    np.testing.assert_allclose(atoms.get_forces(), forces[0].numpy(), atol=1e-4)
     # NTK on the adapted copy linearizes in the LoRA factors and heads only.
     from hippynn.graphs import GraphModule
     from alframework.ml_interfaces.hippynn.interface import _target

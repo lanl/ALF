@@ -17,7 +17,6 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-import numpy as np
 import parsl
 import pytest
 from parsl import python_app
@@ -25,7 +24,7 @@ from parsl import python_app
 from alframework.tools import parsl_tasks
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.parsl_tasks import cancel_blocks, release_allocations_at_exit, stop_if_executor_failed
-from tests.helpers.driver import run_alf_driver
+from tests.helpers.driver import fixed_label, run_alf_driver
 from tests.helpers.molecules import WATER
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -426,9 +425,7 @@ def coordinator_tasks():
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):

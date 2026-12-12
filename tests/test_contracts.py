@@ -9,10 +9,10 @@ from alframework.testing import ContractError, check_builder_task, check_engine,
 from alframework.tools.config import load_config_file
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers.fakes import spring_ensemble
+from tests.helpers.labels import PROPERTIES
 from tests.helpers.molecules import SPRING_WATER, WATER
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 
 
 def _water_builder_config():

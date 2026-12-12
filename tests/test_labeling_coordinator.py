@@ -7,7 +7,6 @@ import json
 import time
 
 import h5py
-import numpy as np
 import pytest
 from ase import Atoms
 from parsl import python_app
@@ -19,7 +18,7 @@ from alframework.tools.labeling_coordinator import LabelingCoordinator, labeling
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.restarts import STORED_AT_BUDGET_STOP
 from alframework.tools.config import stored_label_budget
-from tests.helpers.driver import MODEL_PATTERN, loaded_parsl, run_alf_driver, stored_ids
+from tests.helpers.driver import MODEL_PATTERN, fixed_label, loaded_parsl, run_alf_driver, stored_ids
 from tests.helpers.fakes import FakeTask
 from tests.helpers.molecules import WATER
 
@@ -27,24 +26,18 @@ FAILING_ID = "mol-boot-0000000001"
 NATIVE_CALLS = []
 
 
-def label(molecule_object):
-    molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-    molecule_object.set_converged_flag(True)
-    return molecule_object
-
-
 @python_app(executors=["alf_QM_executor"])
 def single_qm(molecule_object, QM_config):
     assert isinstance(molecule_object, MoleculesObject)
     if molecule_object.get_moleculeid() == FAILING_ID:
         raise RuntimeError("mock SCF failure")
-    return label(molecule_object)
+    return fixed_label(molecule_object)
 
 
 @python_app(executors=["alf_QM_executor"])
 def native_qm(molecule_objects, QM_config):
     NATIVE_CALLS.append([mol.get_moleculeid() for mol in molecule_objects])
-    labeled = [label(mol) for mol in molecule_objects]
+    labeled = [fixed_label(mol) for mol in molecule_objects]
     for mol in labeled:
         if mol.get_moleculeid() == FAILING_ID:
             mol.set_converged_flag(False)
@@ -55,7 +48,7 @@ def native_qm(molecule_objects, QM_config):
 def native_qm_failing_whole_batch(molecule_objects, QM_config):
     if FAILING_ID in [mol.get_moleculeid() for mol in molecule_objects]:
         raise RuntimeError("mock worker loss")
-    return [label(mol) for mol in molecule_objects]
+    return [fixed_label(mol) for mol in molecule_objects]
 
 
 @pytest.mark.parametrize(
@@ -162,7 +155,7 @@ def stop_rule_tasks(tmp_path, training_calls, builder_calls, training_seconds=0.
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object, QM_config):
-        return label(molecule_object)
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):

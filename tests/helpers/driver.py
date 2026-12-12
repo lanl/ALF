@@ -22,11 +22,11 @@ from parsl.executors import ThreadPoolExecutor
 
 from alframework.tools import config as workflow_config
 from alframework.tools.molecules import MoleculesObject
+from tests.helpers.labels import PROPERTIES
 from tests.helpers.molecules import WATER
 
 EXECUTORS = ("alf_builder_executor", "alf_sampler_executor", "alf_QM_executor", "alf_ML_executor")
 MODEL_PATTERN = "models/model-{:04d}"
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 
 
 def stored_ids(h5_dir):
@@ -164,6 +164,13 @@ def run_alf_driver(
     return run
 
 
+def fixed_label(molecule_object):
+    """Label a structure as a converged -1 eV with zero forces, the QM stand-in most coordinator tests need."""
+    molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
+    molecule_object.set_converged_flag(True)
+    return molecule_object
+
+
 # A short loop for coordinator tests, and stand-in tasks for it.
 def restart_tasks(tmp_path, built, release_training=None, qm_seconds=0.0, training_seconds=0.0):
     """Stand-ins that record every built ID. Training writes its model directory, and training 1 can wait."""
@@ -188,9 +195,7 @@ def restart_tasks(tmp_path, built, release_training=None, qm_seconds=0.0, traini
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
         time.sleep(qm_seconds)
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):

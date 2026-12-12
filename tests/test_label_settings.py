@@ -5,6 +5,7 @@ import json
 import pytest
 
 from alframework.tools import label_settings
+from tests.helpers.labels import PROPERTIES
 
 ON = {"vasp_molecule_dipole_correction": True}
 OFF = {"vasp_molecule_dipole_correction": False}
@@ -151,7 +152,6 @@ def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):
                                                        "forces": ["forces", "atomic", 1.0]}}
 
 
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 
 
 def schema_master(tmp_path, energy=1.0, units=None):

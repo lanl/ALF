@@ -18,7 +18,7 @@ from alframework.tools.parsl_tasks import ParslTaskQueue
 from alframework.tools.config import coordinator_poll_interval
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.sampler_coordinator import SamplerCoordinator, driver_settings
-from tests.helpers.driver import MODEL_PATTERN, loaded_parsl, run_alf_driver, stored_ids
+from tests.helpers.driver import MODEL_PATTERN, fixed_label, loaded_parsl, run_alf_driver, stored_ids
 from tests.helpers.engines import require_engine
 from tests.helpers.molecules import SPRING_WATER
 
@@ -92,9 +92,7 @@ def test_active_learning_loop_completes_a_full_cycle(tmp_path, monkeypatch, driv
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
         labeled.append((molecule_object.get_moleculeid(), molecule_object.get_metadata().get("cohort_id")))
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):
@@ -299,9 +297,7 @@ def test_coordinator_loop_applies_fixed_settings_on_reload(tmp_path, monkeypatch
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
-        molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-        molecule_object.set_converged_flag(True)
-        return molecule_object
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):

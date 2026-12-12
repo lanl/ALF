@@ -19,7 +19,6 @@ from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
 import math
-import os
 
 import numpy as np
 from ase import Atoms
@@ -31,6 +30,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, QhullError, cKDTree
 
+from alframework.tools.files import resolve_path
 from alframework.tools.config import finite_float, integer, value_range
 from alframework.builders.ligand_placement import (
     DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LIGAND_DEFAULTS, AdsorbateSampling,
@@ -77,8 +77,7 @@ def load_sheet(builder_config, master_directory=None):
     filename = builder_config['sheet_file']
     if not isinstance(filename, str) or not filename:
         raise ValueError('sheet_file must name a file.')
-    if master_directory and not os.path.isabs(filename):
-        filename = os.path.join(master_directory, filename)
+    filename = str(resolve_path(filename, master_directory))
     images = read(filename, index=':')
     if len(images) != 1:
         raise ValueError(f'{filename}: expected exactly one structure.')

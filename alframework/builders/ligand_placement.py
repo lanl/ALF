@@ -37,7 +37,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
 from alframework.tools.config import finite_float, integer
-from alframework.tools.files import file_key
+from alframework.tools.files import file_key, resolve_path
 
 
 _CHARGE_TOLERANCE = 1e-6
@@ -47,10 +47,7 @@ _BOND_FORMATS = {'.mol', '.mdl', '.sdf'}
 def source_key(filename, master_directory):
     if not isinstance(filename, str) or not filename:
         raise ValueError('Expected a local geometry filename')
-    path = Path(filename).expanduser()
-    if not path.is_absolute():
-        path = Path(master_directory or '.') / path
-    return file_key(path)
+    return file_key(resolve_path(filename, master_directory))
 
 
 @dataclass(frozen=True)

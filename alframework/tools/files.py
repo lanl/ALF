@@ -92,6 +92,16 @@ def hold_lock(path):
     return handle
 
 
+def resolve_path(path, master_directory=None):
+    """A configured file path as a :class:`~pathlib.Path`, with ``~`` expanded. A relative path is taken from
+    ``master_directory`` when one is given, and otherwise left relative to the working directory. Symbolic links
+    are kept; callers that need the real file call ``.resolve()``."""
+    path = Path(str(path)).expanduser()
+    if not path.is_absolute() and master_directory:
+        path = Path(str(master_directory)).expanduser() / path
+    return path
+
+
 def file_key(path):
     """Identify one version of a file without reading it.
 

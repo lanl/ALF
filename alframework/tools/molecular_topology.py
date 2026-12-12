@@ -19,6 +19,8 @@ from typing import Any
 import numpy as np
 from ase.data import covalent_radii
 
+from alframework.tools.files import resolve_path
+
 
 _SUPPORTED_REFERENCE_FORMATS = frozenset({"xyz", "mol", "mdl", "sdf"})
 _TOPOLOGY_KEYS = frozenset(
@@ -108,15 +110,7 @@ def _resolve_reference_path(
             "topology_check.reference_conformer_path is required when "
             "topology checking is enabled."
         )
-    path = Path(str(raw_path)).expanduser()
-    if not path.is_absolute():
-        base = (
-            Path(master_directory).expanduser()
-            if master_directory
-            else Path.cwd()
-        )
-        path = base / path
-    path = path.resolve()
+    path = resolve_path(raw_path, master_directory).resolve()
     if not path.is_file():
         raise FileNotFoundError(
             f"Topology reference conformer does not exist: {path}"

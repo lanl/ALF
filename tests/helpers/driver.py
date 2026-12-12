@@ -100,7 +100,11 @@ def run_alf_driver(
         "mock.qm": qm,
         "mock.ml": ml,
     }
-    monkeypatch.setattr(workflow_config, "load_module_from_string", modules.__getitem__)
+    # Every configured name is imported through this one function; names other than the mock tasks, such as a
+    # sampler's ase_calculator, still import for real.
+    load = workflow_config.load_module_from_string
+    monkeypatch.setattr(workflow_config, "load_module_from_string",
+                        lambda name: modules[name] if name in modules else load(name))
 
     master = dict(
         master_directory="pwd",

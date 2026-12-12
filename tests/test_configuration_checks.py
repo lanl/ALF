@@ -111,3 +111,14 @@ def test_settings_that_used_to_disagree_refuse_the_same_inputs():
         acquisition_settings({'acquisition': {'strategy': 'summed', 'weights': {'energy': '1'}}})
     with pytest.raises(ValueError, match='max_force_cutoff must be a finite positive number'):
         physical_force_exceeds({'schema': SCHEMA, 'source': SOURCE, 'Fmeanmax': 1.0}, '16')
+
+
+def test_one_loader_imports_every_configured_dotted_name_and_names_a_bad_one():
+    from alframework.samplers.engines.factory import engine_class
+    from alframework.tools.config import load_module_from_config, load_module_from_string
+    assert load_module_from_string('alframework.tools.config.integer') is integer
+    assert load_module_from_config({'task': 'alframework.tools.config.integer'}, 'task') is integer
+    assert engine_class('ase').__name__ == 'ASEEngine'
+    for name in ('integer', None, '.integer'):
+        with pytest.raises(ValueError, match='is not a dotted Python name'):
+            load_module_from_string(name)

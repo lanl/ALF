@@ -26,13 +26,12 @@ import json
 import os
 import queue
 import time
-from importlib import import_module
 from pathlib import Path
 
 from alframework.tools import ensemble_training
-from alframework.tools.config import finite_float, integer
+from alframework.tools.config import finite_float, integer, load_module_from_string
 from alframework.tools.gpu import HIDDEN_MASKS, mask_entries
-from alframework.tools.files import cached_sha256, write_json_atomic
+from alframework.tools.files import cached_sha256, resolve_path, write_json_atomic
 from alframework.tools.tasks import alf_task, alf_join_task, configured_executor
 
 DEVICES = ('cpu', 'cuda')
@@ -42,12 +41,6 @@ LINEAGE = 'fine_tune_lineage.json'
 # The rows each training frame adds to a fine-tuned copy's NTK basis, and so each adaptive pick adds too.
 NTK_ROWS = ('energy', 'forces')
 
-
-def _resolve(path, master_directory=None):
-    path = Path(str(path)).expanduser()
-    if not path.is_absolute() and master_directory:
-        path = Path(master_directory) / path
-    return path
 
 
 def fine_tune_settings(ML_config, master_directory=None):
@@ -59,11 +52,11 @@ def fine_tune_settings(ML_config, master_directory=None):
     for key in ('adapter', 'foundation_model'):
         if not isinstance(settings.get(key), str) or not settings[key]:
             raise ValueError(f"fine_tune.{key} must name {'an adapter class' if key == 'adapter' else 'a local model'}.")
-    settings['foundation_model'] = str(_resolve(settings['foundation_model'], master_directory))
+    settings['foundation_model'] = str(resolve_path(settings['foundation_model'], master_directory))
     # Other local files an adapter reads, such as a replay set, are resolved the same way.
     for key, value in list(settings.items()):
         if key.endswith('_file') and isinstance(value, str) and value:
-            settings[key] = str(_resolve(value, master_directory))
+            settings[key] = str(resolve_path(value, master_directory))
     n_models = settings.setdefault('n_models', 4)
     # One copy suits a run that chooses frames by the model's own uncertainty; the coordinator refuses one for a run
     # whose acquisition reads the copies' disagreement (alframework.samplers.acquisition.uses_spread).
@@ -114,8 +107,7 @@ def ntk_estimator_options(ntk):
 
 
 def load_adapter(settings):
-    module, name = settings['adapter'].rsplit('.', 1)
-    return getattr(import_module(module), name)(settings)
+    return load_module_from_string(settings['adapter'])(settings)
 
 
 def validate_fine_tune_config(ML_config, master_config=None):

@@ -26,6 +26,7 @@ the class.
 """
 
 from alframework.samplers.engines.ase import ASEEngine
+from alframework.tools.config import load_module_from_string
 
 # Import paths of the built-in engines, so that their optional attributes can be read without constructing them.
 BUILT_IN_ENGINES = {
@@ -39,10 +40,7 @@ BUILT_IN_ENGINES = {
 def engine_class(engine):
     """The engine class a built-in name or an import path names."""
     if engine in BUILT_IN_ENGINES:
-        from importlib import import_module
-        module, name = BUILT_IN_ENGINES[engine].rsplit('.', 1)
-        return getattr(import_module(module), name)
-    from alframework.tools.config import load_module_from_string
+        return load_module_from_string(BUILT_IN_ENGINES[engine])
     try:
         found = load_module_from_string(engine)
     except (ImportError, AttributeError, ValueError) as exc:

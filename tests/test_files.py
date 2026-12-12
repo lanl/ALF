@@ -85,3 +85,14 @@ def test_cached_sha256_follows_every_way_a_file_can_change(tmp_path, monkeypatch
         assert second == first and reads == []
     else:
         assert second != first and len(reads) == 1
+
+
+def test_resolve_path_takes_a_relative_path_from_the_master_directory_and_expands_home(tmp_path, monkeypatch):
+    from pathlib import Path
+    from alframework.tools.files import resolve_path
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    assert resolve_path('model.pt', tmp_path) == tmp_path / 'model.pt'
+    assert resolve_path('/data/model.pt', tmp_path) == Path('/data/model.pt')
+    assert resolve_path('~/model.pt', tmp_path) == tmp_path / 'home' / 'model.pt'
+    assert resolve_path('model.pt') == Path('model.pt')  # Without a master directory, from the working directory.
+    assert resolve_path('model.pt', '~/run') == tmp_path / 'home' / 'run' / 'model.pt'

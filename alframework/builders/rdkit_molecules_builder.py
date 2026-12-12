@@ -24,7 +24,7 @@ from alframework.tools.config import finite_float, integer
 from alframework.builders.external_geometry_builder import build_external_geometries
 from alframework.builders.external_geometry_builder import molecular_collection_builder_task as rdkit_collection_builder_task
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS
-from alframework.tools.files import cached_sha256
+from alframework.tools.files import cached_sha256, resolve_path
 from alframework.tools.molecules import MOLECULE_ID
 from alframework.tools.tasks import alf_task
 
@@ -79,10 +79,8 @@ def resolve_config(config, *, base_directory=None):
     for key in ("smiles", "reference_geometry"):
         if not isinstance(settings.get(key), str) or not settings[key].strip():
             raise ValueError(f"{key} must be a nonempty string.")
-    path = Path(settings['reference_geometry']).expanduser()
-    if not path.is_absolute():
-        path = Path(base_directory or Path.cwd()) / path
-    settings['reference_geometry'] = str(path.resolve(strict=True))
+    reference = resolve_path(settings['reference_geometry'], base_directory)
+    settings['reference_geometry'] = str(reference.resolve(strict=True))
     for key in ('pool_size', 'seed_size', 'threads', 'max_embedding_rounds', 'seed'):
         integer(settings[key], key, minimum=0 if key == 'seed' else 1)
     if settings['seed_size'] > settings['pool_size']:
@@ -474,10 +472,7 @@ def load_molecule_panel(molecules, max_atoms=None, *, config_directory=None, req
     if max_atoms is not None and (type(max_atoms) is not int or max_atoms < 2):
         raise ValueError('max_atoms must be an integer of at least two.')
     if isinstance(molecules, (str, Path)):
-        path = Path(molecules).expanduser()
-        if not path.is_absolute():
-            path = Path(config_directory or '.') / path
-        molecules = json.loads(path.read_text())
+        molecules = json.loads(resolve_path(molecules, config_directory).read_text())
     if not isinstance(molecules, list) or not molecules:
         raise ValueError('Provide a nonempty JSON list of SMILES or molecule records.')
 

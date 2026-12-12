@@ -59,22 +59,21 @@ def load_config_file(path, master_directory=None, *, working_directory=None):
     return config
 
 
-def _resolve_dotted_name(name):
-    components = name.split('.')
-    return getattr(import_module('.'.join(components[:-1])), components[-1])
-
-
 def load_module_from_string(module_field):
-    """Resolve a Python attribute from its fully qualified name.
+    """Resolve a Python attribute from its fully qualified name. Every configured task, loader, adapter and engine
+    is imported here, so that ``alframework._moved_modules`` redirects old paths for all of them.
 
     Args:
-        module_field (str): Dotted path to the attribute.
+        module_field (str): Dotted path to the attribute, such as ``alframework.samplers.engines.ase.ASEEngine``.
 
     Returns:
         object: The resolved attribute, typically a workflow task or loader.
 
     """
-    return _resolve_dotted_name(module_field)
+    if not isinstance(module_field, str) or '.' not in module_field.strip('.'):
+        raise ValueError(f'{module_field!r} is not a dotted Python name such as package.module.attribute.')
+    module, name = module_field.rsplit('.', 1)
+    return getattr(import_module(module), name)
 
 
 def load_module_from_config(config, module_field):
@@ -88,7 +87,7 @@ def load_module_from_config(config, module_field):
         object: The resolved attribute, typically a workflow task or loader.
 
     """
-    return _resolve_dotted_name(config[module_field])
+    return load_module_from_string(config[module_field])
 
 
 # The task configurations a master configuration names, by the key that holds each one's path.

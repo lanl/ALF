@@ -22,12 +22,12 @@ converged when they are finite. Every labeled molecule records the teacher as it
 import json
 import math
 import threading
-from importlib import import_module, metadata
+from importlib import metadata
 from pathlib import Path
 
 import numpy as np
-from alframework.tools.config import integer
-from alframework.tools.files import cached_sha256
+from alframework.tools.config import integer, load_module_from_string
+from alframework.tools.files import cached_sha256, resolve_path
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.molecules import checked_state
 from alframework.tools.tasks import alf_task
@@ -39,17 +39,6 @@ _TEACHERS = {}
 _LOCK = threading.RLock()
 
 
-def _resolve(path, master_directory=None):
-    path = Path(str(path)).expanduser()
-    if not path.is_absolute() and master_directory:
-        path = Path(master_directory) / path
-    return path
-
-
-def _load_function(name):
-    module, function = str(name).rsplit(".", 1)
-    return getattr(import_module(module), function)
-
 
 def teacher_settings(QM_config, master_directory=None):
     """Return the validated ``teacher`` block, with the checkpoint as an absolute path."""
@@ -60,7 +49,7 @@ def teacher_settings(QM_config, master_directory=None):
     for key in ("loader", "checkpoint"):
         if not isinstance(settings.get(key), str) or not settings[key]:
             raise ValueError(f"teacher.{key} must name a {'loader function' if key == 'loader' else 'local file'}.")
-    settings["checkpoint"] = str(_resolve(settings["checkpoint"], master_directory))
+    settings["checkpoint"] = str(resolve_path(settings["checkpoint"], master_directory))
     settings.setdefault("name", Path(settings["checkpoint"]).stem)
     settings.setdefault("dtype", "float64")
     if settings["dtype"] not in DTYPES:
@@ -104,7 +93,7 @@ def validate_teacher_config(QM_config, master_config=None):
     settings = teacher_settings(QM_config, master_config.get("master_directory"))
     if not Path(settings["checkpoint"]).is_file():
         raise ValueError(f"Teacher checkpoint not found: {settings['checkpoint']}")
-    loader = _load_function(settings["loader"])
+    loader = load_module_from_string(settings["loader"])
     check = getattr(loader, "validate_settings", None)
     if check is not None:
         check(settings)
@@ -160,7 +149,7 @@ def load_teacher(settings, device):
     key = json.dumps(settings, sort_keys=True) + "|" + device + "|" + checkpoint_sha256
     if key not in _TEACHERS:
         _TEACHERS.clear()  # Hold one teacher per worker, so a changed setting frees the old one's memory.
-        teacher = _load_function(settings["loader"])(settings, device)
+        teacher = load_module_from_string(settings["loader"])(settings, device)
         teacher.label_source = {
             "teacher": settings["name"], "loader": settings["loader"], "package": teacher.package,
             "package_version": _version(teacher.package), "checkpoint": settings["checkpoint"],

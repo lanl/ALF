@@ -1,4 +1,5 @@
-"""QM labeling interfaces: ORCA, Q-Chem, and ASE calculators.
+"""QM labeling interfaces: ORCA, Q-Chem, and ASE calculators, and the charge and multiplicity check
+(``alframework.tools.molecules.checked_state``) that every molecular labeler and the defect builders share.
 
 No QM programs run: these check input files, output parsing, and task wrappers against fixed
 outputs. Tests for further QM interfaces belong here.
@@ -102,6 +103,7 @@ def test_orca_writes_input_reads_output(tmp_path):
     np.testing.assert_allclose(parsed["hirshfeld_spin"], [0.01, 0.02])
 
 
+@pytest.mark.science
 @pytest.mark.parametrize(
     "unit,energy_scale,force_scale",
     [
@@ -291,7 +293,7 @@ def test_legacy_orca_double_run_reports_a_failed_run_instead_of_raising(tmp_path
     result = task(MoleculesObject(h2_atoms, "h2"), ORCA_CONFIG, str(tmp_path),
                   {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]})
     assert not result.check_convergence()
-    assert ("first", "second")[failed] in result.get_metadata()["labeling_error"]
+    assert ("first", "second")[failed] in result.get_metadata()["qm_error"]
 
 
 def test_legacy_orca_reads_the_correlation_energy(tmp_path):
@@ -302,3 +304,60 @@ def test_legacy_orca_reads_the_correlation_energy(tmp_path):
     values = generator.parse_output(str(tmp_path) + "/", "orca", 2, ["CORR_energy"])
     assert values["CORR_energy"] == pytest.approx(-0.25 * generator.E_unit)
 
+
+
+def _pyscf_state(atoms):
+    from alframework.qm_interfaces.pyscf.calculator import _molecule_state
+    return _molecule_state(atoms, {'charge': 0, 'multiplicity': 1})
+
+
+def _coupled_cluster_state(atoms):
+    pytest.importorskip('pyscf')
+    from alframework.qm_interfaces.pyscf.coupled_cluster import CoupledClusterCalculator
+    # The state is checked before PySCF builds anything, so this is used only for refused states.
+    CoupledClusterCalculator(method='ccsd', basis='sto-3g', reference='unrestricted').calculate(atoms, ['energy'])
+
+
+def _orca_and_qchem_state(atoms):
+    from alframework.qm_interfaces.ase.generic import _state
+    return _state(atoms, 0, 1)
+
+
+def _teacher_state(atoms):
+    from alframework.qm_interfaces.teacher_interface import _unsupported
+    from alframework.tools.molecules import MoleculesObject
+    from tests.helpers.teachers import ScriptedTeacher
+    molecule = MoleculesObject(atoms, 'h2')
+    molecule.update_metadata(dict(atoms.info))
+    reason = _unsupported(ScriptedTeacher({'charge_spin': True}), molecule, {'allow_periodic': False})
+    if reason:
+        raise ValueError(reason)
+
+
+def _defect_builder_state(atoms):
+    from alframework.builders.point_defects import check_multiplicity, electronic_state
+    charge, mult = electronic_state(dict(atoms.info))
+    check_multiplicity(atoms, charge, mult)
+
+
+CHECKS = [_pyscf_state, _coupled_cluster_state, _orca_and_qchem_state, _teacher_state, _defect_builder_state]
+REFUSED = [({'mult': 5}, 'Multiplicity 5 is impossible with 2 electrons'),
+           ({'charge': 0.9}, 'charge must be an integer; received 0.9'),
+           ({'mult': True}, 'must be a positive integer; received True')]
+
+
+@pytest.mark.parametrize('check', CHECKS, ids=lambda check: check.__name__.strip('_'))
+@pytest.mark.parametrize('state, refusal', REFUSED, ids=['impossible_mult', 'fractional_charge', 'boolean_mult'])
+def test_every_molecular_labeler_and_builder_refuses_the_same_charge_and_multiplicity(check, state, refusal):
+    """The PySCF calculator once truncated a charge of 0.9 to 0 and took True as a multiplicity of 1."""
+    with pytest.raises(ValueError, match=refusal):
+        check(Atoms('H2', positions=[[0, 0, 0], [0, 0, 0.74]], info=state))
+
+
+@pytest.mark.parametrize('check', [c for c in CHECKS if c is not _coupled_cluster_state],
+                         ids=lambda check: check.__name__.strip('_'))
+def test_every_molecular_labeler_and_builder_accepts_a_triplet_h2(check):
+    """Neutral H2 can be a triplet; a check that returns the state returns the structure's own. Coupled cluster
+    would run a calculation for an accepted state, so it is covered by the refusals."""
+    state = check(Atoms('H2', positions=[[0, 0, 0], [0, 0, 0.74]], info={'mult': 3}))
+    assert state is None or tuple(state) == (0, 3)

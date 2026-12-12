@@ -13,6 +13,7 @@ from alframework.ml_interfaces.ntk.adapter import gaussian_probes
 from alframework.ml_interfaces.ntk.posterior import Posterior
 from alframework.ml_interfaces.ntk.rows import RowRequest, compute_rows
 from alframework.ml_interfaces.ntk.sketch import Sketch
+from alframework.tools.config import finite_float, integer
 from alframework.tools.excited_state_schema import gap_key_for_pair
 
 BASIS_VERSION = 2
@@ -24,21 +25,6 @@ def read_basis_metadata(path):
     """The provenance recorded in a saved NTK basis, for example its precision."""
     with np.load(path, allow_pickle=False) as saved:
         return json.loads(saved["metadata"].item())
-
-
-def _positive(name, value):
-    if value is None:
-        return None
-    value = float(value)
-    if not math.isfinite(value) or value <= 0:
-        raise ValueError(f"{name} must be finite and positive.")
-    return value
-
-
-def _count(name, value):
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"{name} must be a nonnegative integer.")
-    return value
 
 
 def _gap_pairs(pairs, n_states):
@@ -79,17 +65,17 @@ class NTKEstimator:
                  ridge_factor=1e-3, engine="auto", probe_seed=0, sketch_store=None, fit_provenance=None,
                  direction_batch=None):
         self.adapter = adapter
-        if direction_batch is not None and (type(direction_batch) is not int or direction_batch < 1):
-            raise ValueError("direction_batch must be a positive integer or None.")
         # Forward-mode rows push this many sketch directions at once; fewer lowers peak memory, not the result.
-        self.direction_batch = direction_batch
+        self.direction_batch = (None if direction_batch is None
+                                else integer(direction_batch, "direction_batch", minimum=1))
         self._fit_provenance = deepcopy(fit_provenance)
-        self.energy_scale = _positive("energy_scale", energy_scale)
-        if self.energy_scale is None:
+        if energy_scale is None:
             raise ValueError("Give energy_scale: every NTK fit has energy rows.")
-        self.force_scale = _positive("force_scale", force_scale)
-        self.hessian_scale = _positive("hessian_scale", hessian_scale)
-        self.hessian_fit_probes = _count("hessian_fit_probes", hessian_fit_probes)
+        self.energy_scale = finite_float(energy_scale, "energy_scale", positive=True)
+        self.force_scale = None if force_scale is None else finite_float(force_scale, "force_scale", positive=True)
+        self.hessian_scale = (None if hessian_scale is None
+                              else finite_float(hessian_scale, "hessian_scale", positive=True))
+        self.hessian_fit_probes = integer(hessian_fit_probes, "hessian_fit_probes", minimum=0)
         self.engine, self.probe_seed, self.seed = engine, int(probe_seed), int(seed)
         self.sketch = Sketch(adapter.parameter_shapes(), sketch_dim, seed, device=adapter.device,
                              dtype=adapter.dtype, store=sketch_store)
@@ -261,7 +247,7 @@ class NTKEstimator:
         With ``pick_force_probes``, the same derivative pass also returns ``ntk_rows`` for adaptive selection of
         ``state`` (see :meth:`candidate_rows`).
         """
-        count = _count("force_probes", force_probes)
+        count = integer(force_probes, "force_probes", minimum=0)
         n_atoms = structure.n_atoms
         if atom_indices is not None:
             atom_indices = tuple(atom_indices)
@@ -312,7 +298,7 @@ class NTKEstimator:
         n = structure.n_atoms
         if gap_pairs is not None:
             gap_pairs = _gap_pairs(gap_pairs, len(self.state_names))
-        k_f, k_h, k_v = (_count(name, value) for name, value in
+        k_f, k_h, k_v = (integer(value, name, minimum=0) for name, value in
                          (("force_probes", force_probes), ("hessian_probes", hessian_probes),
                           ("hvp_probes", hvp_probes)))
 
@@ -377,7 +363,7 @@ class NTKEstimator:
                              "has Hessian rows.")
         if "forces" not in kinds:
             return 0
-        count = _count("pick_force_probes", force_probes)
+        count = integer(force_probes, "pick_force_probes", minimum=0)
         if not count:
             raise ValueError("A basis fitted on forces needs pick_force_probes of at least 1.")
         return count
@@ -584,7 +570,7 @@ class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
                  pick_force_probes=8):
         super().__init__(estimator)
         if "forces" in estimator.pick_kinds:
-            _count("pick_force_probes", pick_force_probes)
+            integer(pick_force_probes, "pick_force_probes", minimum=0)
             if not pick_force_probes:
                 raise ValueError("pick_force_probes must be a positive integer.")
         self.pick_force_probes = pick_force_probes

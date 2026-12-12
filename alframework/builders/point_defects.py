@@ -11,7 +11,8 @@ from dataclasses import dataclass
 import numpy as np
 from ase.data import atomic_numbers
 
-from alframework.builders.ligand_placement import positive_integer
+from alframework.tools.molecules import checked_state
+from alframework.tools.config import integer
 
 
 @dataclass(frozen=True)
@@ -49,9 +50,9 @@ def defect_requests(entries, kind, *, regions=None):
         if 'count' in entry:
             if 'min_count' in entry or 'max_count' in entry:
                 raise ValueError(f'Set either count or min_count and max_count on a {kind} entry')
-            minimum = maximum = positive_integer(entry['count'], f'{kind} count')
+            minimum = maximum = integer(entry['count'], f'{kind} count', minimum=1)
         else:
-            maximum = positive_integer(entry.get('max_count'), f'{kind} max_count')
+            maximum = integer(entry.get('max_count'), f'{kind} max_count', minimum=1)
             minimum = entry.get('min_count', 0)
             if type(minimum) is not int or not 0 <= minimum <= maximum:
                 raise ValueError(f'{kind} min_count must be an integer from zero through max_count')
@@ -117,19 +118,19 @@ def draw_vacancies(numbers, neighbors, coordination, requests, rng, *, min_coord
 
 def electronic_state(config):
     """The configured ``charge`` (an integer, default 0) and ``mult`` (a positive integer, or None)."""
-    charge = config.get('charge', 0)
-    if type(charge) is not int:
-        raise ValueError('charge must be an integer')
-    mult = positive_integer(config['mult'], 'mult') if 'mult' in config else None
+    charge = integer(config.get('charge', 0), 'charge')
+    mult = integer(config['mult'], 'mult', minimum=1) if 'mult' in config else None
     return charge, mult
 
 
 def check_multiplicity(atoms, charge, mult):
     """Refuse a multiplicity that the structure's electron count can't have."""
-    electrons = int(atoms.numbers.sum()) - charge
-    if mult is not None and (electrons < mult - 1 or (electrons - (mult - 1)) % 2):
-        needs = 'an odd' if electrons % 2 == 0 else 'an even'
-        raise ValueError(f'mult {mult} is impossible for this structure, with {electrons} electrons at charge '
-                         f'{charge}: its electron count needs {needs} mult. Vacancies and substitutions change the '
+    if mult is None:
+        return
+    try:
+        checked_state(atoms.numbers, charge, mult)
+    except ValueError as error:
+        needs = 'an odd' if (int(atoms.numbers.sum()) - charge) % 2 == 0 else 'an even'
+        raise ValueError(f'{error} This structure needs {needs} mult. Vacancies and substitutions change the '
                          'count, so a fixed mult needs defect counts that keep its parity in every structure, or '
-                         'omit mult and set the spin in the QM settings.')
+                         'omit mult and set the spin in the QM settings.') from None

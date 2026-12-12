@@ -15,7 +15,7 @@ from ase.io import read
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, validated_atom_ids
 from alframework.tools.data_shards import STATE_METADATA, STRUCTURE_STATE_DATASETS
 from alframework.tools.elements import atomic_numbers_of, symbol_text
-from alframework.tools.files import cached_sha256, file_key
+from alframework.tools.files import cached_sha256, file_key, resolve_path
 from alframework.tools.label_hdf5 import frame_boundary, validate_label_parts
 from alframework.tools.molecules import MOLECULE_ID, MoleculesObject
 from alframework.tools.tasks import alf_task
@@ -102,8 +102,7 @@ def geometry_manifest(builder_config, master_directory=None):
     root = Path(master_directory or '.').expanduser().resolve()
     blocks = []
     for source in sources:
-        path = Path(source).expanduser()
-        path = (root / path).resolve() if not path.is_absolute() else path.resolve()
+        path = resolve_path(source, root).resolve()
         fingerprint, counts = _index_source(path)
         blocks.extend((str(path), group, fingerprint, frames) for group, frames in counts)
     manifest = GeometryManifest(blocks)

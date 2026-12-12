@@ -96,6 +96,12 @@ def held_kinetic_temperature(atoms):
     return value if math.isfinite(value) else None
 
 
+def seeded_rng(seed_hex):
+    """A NumPy ``RandomState`` seeded by the first 16 bytes of the hex digest ``seed_hex``, read as little-endian
+    words, so a seed gives the same draws on every platform."""
+    return np.random.RandomState(np.frombuffer(bytes.fromhex(seed_hex)[:16], dtype='<u4'))
+
+
 def initialize_velocities(atoms, temperature_K, mode='preserve', *, molecule_id, random_seed=None,
                           initial_velocity_temperature_K=None):
     """Draw missing momenta at the override or at the thermostat's initial target by default.
@@ -127,7 +133,7 @@ def initialize_velocities(atoms, temperature_K, mode='preserve', *, molecule_id,
         material = (os.urandom(32) if random_seed is None else
                     repr(('alf.initial_velocities.v1', random_seed, str(molecule_id))).encode())
         seed = hashlib.sha256(material).hexdigest()
-        rng = np.random.RandomState(np.frombuffer(bytes.fromhex(seed)[:16], dtype='<u4'))
+        rng = seeded_rng(seed)
         momenta = rng.standard_normal((len(atoms), 3)) * np.sqrt(masses[:, None] * units.kB * temperature)
         if not has_fixed_atoms(atoms):
             momenta -= masses[:, None] * momenta.sum(axis=0) / masses.sum()

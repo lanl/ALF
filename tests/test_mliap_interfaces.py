@@ -123,7 +123,7 @@ class GhostNeighborData(CPUData):
 
     def update_pair_forces(self, fij):
         super().update_pair_forces(fij)
-        for (i, j), force in zip(zip(self.pair_i, self.pair_j), np.asarray(fij)):
+        for (i, j), force in zip(zip(self.pair_i, self.pair_j), np.asarray(fij), strict=True):
             if i < self.nlocal or self.applies_ghost_pairs:
                 self.f[i] += force
                 self.f[j] -= force

@@ -36,6 +36,7 @@ fine; a different value stops the coordinator, naming both, so neither wins sile
 when the coordinator starts, which prints what it derived, and the same values apply to each reload.
 """
 
+from alframework.tools.config import integer
 from alframework.tools.retraining import OLDER_THRESHOLD, RETRAINING, retraining_settings
 
 SIZING = 'sizing'
@@ -55,8 +56,7 @@ def sizing_block(master_config):
     if unknown:
         raise ValueError(f'{SIZING} has unknown settings {unknown}; it takes {list(SIZING_KEYS)}.')
     for key, value in block.items():
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-            raise ValueError(f'{SIZING}.{key} must be a positive integer; received {value!r}.')
+        integer(value, f'{SIZING}.{key}', minimum=1)
     if 'sampler_tasks_at_once' in block and 'trajectories_per_sampler_task' not in block:
         raise ValueError(f'{SIZING}.sampler_tasks_at_once sizes parallel_samplers, which needs '
                          'trajectories_per_sampler_task too.')

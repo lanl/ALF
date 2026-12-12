@@ -41,6 +41,8 @@ def test_the_setting_is_off_unless_true():
         status_on_change_setting({'write_status_on_change': 'yes'})
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_writes_fewer_status_files_and_ends_with_the_same_status(tmp_path, monkeypatch):
     from tests.helpers.driver import run_alf_driver
     from tests.helpers.driver import LOOP, restart_tasks

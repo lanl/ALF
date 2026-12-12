@@ -16,14 +16,13 @@ from alframework.tools.label_parts import HDF5HeldLabels, part_directory
 from alframework.tools.restarts import open_held_labels, shard_frames
 from alframework.tools.data_shards import store_current_data
 from alframework.tools.label_sources import LABEL_SOURCE, read_label_sources
-from tests.helpers.driver import run_alf_driver, stored_ids
-from tests.helpers.driver import LOOP, restart_tasks
-from tests.test_restarts import PROPERTIES, labeled
+from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver, stored_ids
+from tests.helpers.labels import PROPERTIES, labeled
 
 
 def test_snapshot_matches_legacy_layout_and_moves_with_its_parts(tmp_path):
     samples = [labeled('a'), labeled('longer-id'), labeled('last')]
-    samples[0].update_metadata({LABEL_SOURCE: {'teacher': 'first'}, 'mult': 2})
+    samples[0].update_metadata({LABEL_SOURCE: {'teacher': 'first'}, 'mult': 3})
     samples[1].update_metadata({LABEL_SOURCE: {'teacher': 'second'}, 'charge': -1})
     samples[1].get_atoms().set_chemical_symbols('H3')
     samples[2].update_metadata({LABEL_SOURCE: {'teacher': 'first'}})
@@ -95,6 +94,8 @@ def test_held_labels_recover_a_part_interrupted_before_or_after_publication(tmp_
     assert shard_frames(snapshot) == 2
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restart_after_snapshot_publication_with_real_coordinator(tmp_path, monkeypatch):
     original = HDF5HeldLabels.commit
 
@@ -121,6 +122,8 @@ def test_restart_after_snapshot_publication_with_real_coordinator(tmp_path, monk
     assert all_ids[:len(bootstrap)] == bootstrap
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_trim_runs_after_each_snapshot(tmp_path, monkeypatch):
     from alframework.tools import memory
 
@@ -175,6 +178,7 @@ def test_resume_mode_cannot_hide_pending_labels(tmp_path):
         open_held_labels(config, 0)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('workers', [1, 2])
 def test_hippynn_loader_reads_the_same_arrays_from_a_virtual_shard(tmp_path, monkeypatch, workers):
     pytest.importorskip('hippynn')

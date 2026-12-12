@@ -83,6 +83,7 @@ def test_the_sampler_coordinator_counts_structures_that_ended_without_a_frame():
     assert coordinator.take_without_label() == 0, 'each structure is counted once'
 
 
+@pytest.mark.slow
 def test_a_finished_cohort_counts_its_members_that_were_not_selected():
     from tests.test_cohorts import cohort_config, replay, sampled
 
@@ -140,6 +141,8 @@ def shard_labels(tmp_path, number):
         return sum(int(group['_id'].shape[0]) for group in handle.values())
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize('ending', sorted(ENDINGS))
 def test_a_round_of_sampled_structures_retrains_once_each_is_resolved(tmp_path, monkeypatch, capsys, ending):
     tasks = dict(restart_tasks(tmp_path, []), sampler=rejecting_sampler(lambda index: index % 2, ENDINGS[ending]))
@@ -149,12 +152,16 @@ def test_a_round_of_sampled_structures_retrains_once_each_is_resolved(tmp_path, 
     assert 1 <= shard_labels(tmp_path, 1) < 4
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_counting_labels_waits_for_that_many_labels(tmp_path, monkeypatch):
     tasks = dict(restart_tasks(tmp_path, []), sampler=rejecting_sampler(lambda index: index % 2, ENDINGS['distcut']))
     run_alf_driver(tmp_path, monkeypatch, **tasks, **ROUND, retraining={'after': 4})
     assert shard_labels(tmp_path, 1) >= 4
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_rejections_alone_never_retrain_and_their_count_survives_a_restart(tmp_path, monkeypatch):
     sampled = dict(ROUND, retraining={'after': 4, 'counts': 'sampled'})
     every = rejecting_sampler(lambda index: True, ENDINGS['distcut'])
@@ -182,6 +189,8 @@ def test_a_completed_qm_limit_below_the_retraining_count_is_refused(master):
     retraining_settings({"retraining": {"after": 10, "counts": "sampled"}, "maximum_completed_QM": 9})
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_says_when_unconverged_labels_hold_builders_at_the_completed_qm_limit(
         tmp_path, monkeypatch, capsys):
     from parsl import python_app

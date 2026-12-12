@@ -15,16 +15,17 @@ from alframework.tools.label_hdf5 import GROUP_BY
 from alframework.tools.label_parts import HDF5HeldLabels, incoming_directory, part_directory, write_label_part
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.restarts import label_h5_options, shard_frames
+from tests.helpers.labels import PROPERTIES
 
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
 SCHEMA = json.dumps(PROPERTIES, sort_keys=True)
 BY_ATOM_COUNT = {'group_by': 'atom_count'}
 # Molecules of six atoms in four compositions, one of four atoms and one of seven.
-FORMULAS = ('C2H4', 'CH3OH', 'N2H4', 'H2O2', 'CH3CN', 'C2H5')
+FORMULAS = ('C2H4', 'CH3OH', 'N2H4', 'H2O2', 'CH3CN', 'CH3NH2')
 
 
 def _labels(count, formulas=FORMULAS, periodic=False):
-    """``count`` labels of ``formulas`` in turn; with ``periodic``, one more, a periodic formic acid (five atoms)."""
+    """``count`` labels of ``formulas`` in turn; with ``periodic``, one more, a periodic formic acid (five atoms).
+    Every fourth, from the second, is an anion doublet; the formulas all have an even number of electrons."""
     labels = []
     rng = np.random.default_rng(0)
     for index in range(count + bool(periodic)):
@@ -105,6 +106,7 @@ def test_species_within_each_frame_are_sorted_as_in_formula_groups(tmp_path):
         assert frames[molecule.get_moleculeid()]['species'] == expected
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('merge_workers', [1, 2])
 def test_worker_parts_grouped_by_atom_count_publish_the_same_frames(tmp_path, merge_workers):
     labels = _labels(23)
@@ -232,7 +234,7 @@ def test_hippynn_reads_atom_count_shards_and_mixed_directories_as_formula_shards
     store_current_data(str(tmp_path / 'control' / 'data.h5'), labels, PROPERTIES)
     (tmp_path / 'mixed').mkdir()
     halves = (labels, ) if len(layouts) == 1 else (labels[:7], labels[7:])
-    for index, (layout, chunk) in enumerate(zip(layouts, halves)):
+    for index, (layout, chunk) in enumerate(zip(layouts, halves, strict=True)):
         store_current_data(str(tmp_path / 'mixed' / f'data-{index}.h5'), chunk, PROPERTIES,
                            h5_options={'group_by': layout})
     control, control_rows = load(tmp_path / 'control')

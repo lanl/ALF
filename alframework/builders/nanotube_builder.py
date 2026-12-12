@@ -19,7 +19,6 @@ from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
 import math
-import os
 
 import numpy as np
 from ase import Atoms
@@ -31,10 +30,12 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, QhullError, cKDTree
 
+from alframework.tools.files import resolve_path
+from alframework.tools.config import finite_float, integer, value_range
 from alframework.builders.ligand_placement import (
     DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LIGAND_DEFAULTS, AdsorbateSampling,
-    SiteFractionSampling, checked_length, draw_composition, draw_site_composition, eligible_surface_atoms,
-    failing_anchor, place_ligands, positive_integer, prepare_adsorbates, vdw_clearance,
+    SiteFractionSampling, draw_composition, draw_site_composition, eligible_surface_atoms,
+    failing_anchor, place_ligands, prepare_adsorbates, vdw_clearance,
 )
 from alframework.builders.point_defects import (
     check_multiplicity, defect_requests, draw_substitutions, draw_vacancies, electronic_state,
@@ -53,25 +54,12 @@ _MAX_REPEAT_INDEX = 200
 _TERMINATION_DEFAULTS = {'element': 'H', 'bond_A': 1.09}
 
 
-def _range(value, name):
-    """A positive number or a [low, high] pair, as (low, high)."""
-    if isinstance(value, (list, tuple)):
-        if len(value) != 2:
-            raise ValueError(f'{name} must be a number or a [low, high] pair.')
-        low, high = (checked_length(item, name) for item in value)
-        if low > high:
-            raise ValueError(f'{name} must list its low value first.')
-        return low, high
-    value = checked_length(value, name)
-    return value, value
-
-
 def honeycomb_sheet(elements, bond_A):
     """A two-atom honeycomb sheet, such as graphene (["C", "C"]) or an h-BN layer (["B", "N"])."""
     if not isinstance(elements, (list, tuple)) or len(elements) != 2 or any(
             element not in chemical_symbols[1:] for element in elements):
         raise ValueError('honeycomb elements must list two element symbols.')
-    a = checked_length(bond_A, 'honeycomb bond_A') * math.sqrt(3)
+    a = finite_float(bond_A, 'honeycomb bond_A', positive=True) * math.sqrt(3)
     cell = [[a, 0, 0], [a / 2, a * math.sqrt(3) / 2, 0], [0, 0, 10.0]]
     return Atoms(list(elements), scaled_positions=[[0, 0, 0.5], [1 / 3, 1 / 3, 0.5]], cell=cell,
                  pbc=[True, True, False])
@@ -89,8 +77,7 @@ def load_sheet(builder_config, master_directory=None):
     filename = builder_config['sheet_file']
     if not isinstance(filename, str) or not filename:
         raise ValueError('sheet_file must name a file.')
-    if master_directory and not os.path.isabs(filename):
-        filename = os.path.join(master_directory, filename)
+    filename = str(resolve_path(filename, master_directory))
     images = read(filename, index=':')
     if len(images) != 1:
         raise ValueError(f'{filename}: expected exactly one structure.')
@@ -233,7 +220,8 @@ def _termination(value):
     element = value.get('element', _TERMINATION_DEFAULTS['element'])
     if element not in atomic_numbers or element == 'X':
         raise ValueError('termination element must be an element symbol.')
-    return element, checked_length(value.get('bond_A', _TERMINATION_DEFAULTS['bond_A']), 'termination bond_A')
+    bond = value.get('bond_A', _TERMINATION_DEFAULTS['bond_A'])
+    return element, finite_float(bond, 'termination bond_A', positive=True)
 
 
 def _terminate(tube, cut, termination):
@@ -426,30 +414,31 @@ def _prepare_tube(config, sheet, master_directory):
     if not isinstance(decorate, bool):
         raise ValueError('decorate must be true or false.')
     if 'min_dist_A' in config:
-        min_dist = checked_length(config['min_dist_A'], 'min_dist_A')
+        min_dist = finite_float(config['min_dist_A'], 'min_dist_A', positive=True)
     else:
         min_dist = _DEFAULT_MIN_DIST_FRACTION * minimum_distance(sheet)
-    max_atoms = positive_integer(config['max_atoms'], 'max_atoms') if config.get('max_atoms') is not None else None
+    max_atoms = None if config.get('max_atoms') is None else integer(config['max_atoms'], 'max_atoms', minimum=1)
     placements, counts, sampling = prepare_adsorbates(config, master_directory, builder_seed(config),
                                                       defaults=LIGAND_DEFAULTS)
     charge, mult = electronic_state(config)
     return _Tube(
-        pairs=_chiralities(config.get('chirality')), length=_range(config.get('length_A', 10.0), 'length_A'),
-        periodic=periodic, vacuum=checked_length(config.get('vacuum_A', 10.0), 'vacuum_A', allow_zero=True),
-        shake=checked_length(config.get('shake', 0.0), 'shake', allow_zero=True),
-        bond_scale=checked_length(config.get('bond_scale', 1.2), 'bond_scale'), min_dist=min_dist,
+        pairs=_chiralities(config.get('chirality')),
+        length=value_range(config.get('length_A', 10.0), 'length_A', finite_float, positive=True),
+        periodic=periodic, vacuum=finite_float(config.get('vacuum_A', 10.0), 'vacuum_A', minimum=0),
+        shake=finite_float(config.get('shake', 0.0), 'shake', minimum=0),
+        bond_scale=finite_float(config.get('bond_scale', 1.2), 'bond_scale', positive=True), min_dist=min_dist,
         termination=termination, max_atoms=max_atoms,
         substitutions=defect_requests(config.get('substitutions', []), 'substitution'),
         vacancies=defect_requests(config.get('vacancies', []), 'vacancy'),
-        min_coordination=positive_integer(config.get('min_coordination', 2), 'min_coordination'),
-        depth=checked_length(config.get('surface_depth_A', 1), 'surface_depth_A', allow_zero=True),
+        min_coordination=integer(config.get('min_coordination', 2), 'min_coordination', minimum=1),
+        depth=finite_float(config.get('surface_depth_A', 1), 'surface_depth_A', minimum=0),
         decorate=decorate, placements=placements, counts=counts, sampling=sampling,
-        gap=checked_length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True),
+        gap=finite_float(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', minimum=0),
         vdw=vdw_clearance(config.get('vdw_clearance')),
-        tries=positive_integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS),
-                               'max_placement_attempts'),
-        arrangements=positive_integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
-                                      'max_arrangement_attempts'),
+        tries=integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS), 'max_placement_attempts',
+                      minimum=1),
+        arrangements=integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
+                             'max_arrangement_attempts', minimum=1),
         charge=charge, mult=mult, state_given='charge' in config or 'mult' in config)
 
 

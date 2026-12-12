@@ -22,7 +22,7 @@ import pandas as pd
 from matplotlib.ticker import FuncFormatter
 
 from alframework.tools.plot_style import (CATEGORICAL, GRID, LABEL, MUTED, NOTE, RC, SURFACE, WIDTH, figure,
-                                          key, label_end, panel, save, thousands, title_case)
+                                          key, panel, save, state_number, thousands, title_case)
 from alframework.tools.trajectory_summary import COLUMNS, read_trajectory_summary, trajectory_row
 
 METADATA_FILE = re.compile(r'metadata-(mol-\d+-\d+)\.p')
@@ -90,14 +90,6 @@ def _table(columns):
     for name in ("simtime", "realtime"):
         table[f"log_{name}"] = np.log10(table[name].where(table[name] > 0))
     return table
-
-
-def _whole(value):
-    """A state number as an integer when it is one (a column with gaps reads as floats), else as it is."""
-    try:
-        return int(value) if float(value).is_integer() else value
-    except (TypeError, ValueError):
-        return value
 
 
 def _chosen_models(table, most):
@@ -394,7 +386,8 @@ def analysis_plot(meta_dir=None, plot_dir=None, meta_n_cols=50, trajectory_summa
              ("simtime", "Simulated time per trajectory", "Picoseconds"),
              ("log_simtime", "Simulated time per trajectory, log scale", "log10(picoseconds)")]
     plots += [(name, f"{peak}{title}".capitalize(), unit) for name, _, _, _, title, unit in SIGNALS]
-    states = sorted({_whole(state) for state in table["state"].dropna().unique()}, key=lambda state: (str(type(state)), state))
+    states = sorted({state_number(state) for state in table["state"].dropna().unique()},
+                    key=lambda state: (str(type(state)), state))
     written, empty = [], []
 
     def path(name):
@@ -417,7 +410,7 @@ def analysis_plot(meta_dir=None, plot_dir=None, meta_n_cols=50, trajectory_summa
                         written.append(label)
             elif len(states) > 1:
                 for state in states:
-                    subset = table[table["state"].map(_whole) == state]
+                    subset = table[table["state"].map(state_number) == state]
                     label = f"{name}-state{state}"
                     if _box_plot(subset, name, f"{title}, state {state}", ylabel, path(label), models, table,
                                  threshold):

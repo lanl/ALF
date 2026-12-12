@@ -339,8 +339,8 @@ def test_an_invalid_workflow_stops_at_startup_and_writes_no_scratch(tmp_path, ch
 @pytest.mark.parametrize('damage,error', [
     ('names', 'Duplicate ASE stage name'), ('class', 'identical calculator classes'),
     ('options', 'identical calculator classes'), ('command', 'identical calculator classes'),
-    ('count', 'at least two independent stages'), ('energy', 'energy tolerance must be positive'),
-    ('forces', 'forces tolerance must be positive'), ('missing', 'must provide energy'),
+    ('count', 'at least two independent stages'), ('energy', 'energy tolerance must be a finite positive number'),
+    ('forces', 'forces tolerance must be a finite positive number'), ('missing', 'must provide energy'),
     ('properties', 'requires requested energy and forces')])
 def test_repeats_must_be_identical_and_have_both_tolerances(damage, error):
     config = settings('mean_if_agree')
@@ -374,11 +374,12 @@ def test_a_sequential_batch_of_workflows_keeps_the_labels_that_succeed(tmp_path)
     assert not (tmp_path / 'bad').exists()
 
 
-@pytest.mark.parametrize('tolerance', [0., -1., float('inf'), '0.1', None])
+# The full set of bad values is tested on finite_float() itself.
+@pytest.mark.parametrize('tolerance', [0., '0.1'])
 def test_tolerances_must_be_positive_and_finite(tolerance):
     config = settings('mean_if_agree')
     config['agreement']['energy'] = tolerance
-    with pytest.raises(ValueError, match='positive and finite'):
+    with pytest.raises(ValueError, match='energy tolerance must be a finite positive number'):
         validate_ase_workflow_config(config, {'properties_list': PROPERTIES})
 
 

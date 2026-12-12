@@ -147,7 +147,7 @@ def label_pyseqm_batch(molecule_objects, QM_config, runner=run_pyseqm):
         error = _state_error(molecule, uhf)
         if error is not None:
             molecule.set_converged_flag(False)
-            molecule.update_metadata({"labeling_error": error})
+            molecule.update_metadata({"qm_error": error})
             continue
         # A UHF the configuration sets applies to every molecule; otherwise each molecule's own state decides.
         open_shell = molecule.get_metadata().get("mult", 1) != 1 if uhf is None else bool(uhf)
@@ -182,7 +182,7 @@ def _label_group(molecule_objects, QM_config, runner, open_shell):
         molecule.store_results({"energy": float(energies[index]), "forces": member_forces})
         molecule.set_converged_flag(ok)
         if not ok:
-            molecule.update_metadata({"labeling_error": "PySEQM SCF did not converge"
+            molecule.update_metadata({"qm_error": "PySEQM SCF did not converge"
                                       if not converged[index] else "PySEQM returned non-finite results"})
 
 
@@ -191,8 +191,8 @@ def _label_alone(molecule, QM_config, runner, batch_exception):
         return label_pyseqm_batch([molecule], QM_config, runner)
     except Exception as exc:
         molecule.set_converged_flag(False)
-        molecule.update_metadata({"labeling_error": "{}: {} (batch error: {})".format(
-            type(exc).__name__, exc, batch_exception)})
+        molecule.update_metadata({"qm_error": f"{type(exc).__name__}: {exc} (batch error: {batch_exception})",
+                                  "qm_error_type": type(exc).__name__})
         return [molecule]
 
 

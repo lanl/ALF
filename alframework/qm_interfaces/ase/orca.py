@@ -9,7 +9,9 @@ import re
 
 from ase.calculators.calculator import CalculationFailed
 
-from .generic import _integer, _state
+from alframework.tools.config import integer
+
+from .generic import _state
 
 OPTIONS = {'orcasimpleinput', 'orcablocks', 'charge', 'mult', 'label'}
 # Simple-input keywords that move atoms or scan geometries, which a single-point label can't use.
@@ -69,8 +71,8 @@ def validate_config(options, command, properties=None):
         raise ValueError('orcablocks must be a string.')
     if COORDINATE_BLOCK.search(blocks):
         raise ValueError('ORCA coordinates come from the molecule, not a coords block in orcablocks.')
-    _integer(options.get('charge', 0), 'charge')
-    _integer(options.get('mult', 1), 'mult', 1)
+    integer(options.get('charge', 0), 'charge')
+    integer(options.get('mult', 1), 'mult', minimum=1)
 
 
 def create_calculator(atoms, directory, options, command):

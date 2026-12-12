@@ -7,7 +7,6 @@ import json
 import time
 
 import h5py
-import numpy as np
 import pytest
 from ase import Atoms
 from parsl import python_app
@@ -19,7 +18,7 @@ from alframework.tools.labeling_coordinator import LabelingCoordinator, labeling
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.restarts import STORED_AT_BUDGET_STOP
 from alframework.tools.config import stored_label_budget
-from tests.helpers.driver import MODEL_PATTERN, loaded_parsl, run_alf_driver, stored_ids
+from tests.helpers.driver import MODEL_PATTERN, fixed_label, loaded_parsl, run_alf_driver, stored_ids
 from tests.helpers.fakes import FakeTask
 from tests.helpers.molecules import WATER
 
@@ -27,24 +26,18 @@ FAILING_ID = "mol-boot-0000000001"
 NATIVE_CALLS = []
 
 
-def label(molecule_object):
-    molecule_object.store_results({"energy": -1.0, "forces": np.zeros((len(molecule_object), 3))})
-    molecule_object.set_converged_flag(True)
-    return molecule_object
-
-
 @python_app(executors=["alf_QM_executor"])
 def single_qm(molecule_object, QM_config):
     assert isinstance(molecule_object, MoleculesObject)
     if molecule_object.get_moleculeid() == FAILING_ID:
         raise RuntimeError("mock SCF failure")
-    return label(molecule_object)
+    return fixed_label(molecule_object)
 
 
 @python_app(executors=["alf_QM_executor"])
 def native_qm(molecule_objects, QM_config):
     NATIVE_CALLS.append([mol.get_moleculeid() for mol in molecule_objects])
-    labeled = [label(mol) for mol in molecule_objects]
+    labeled = [fixed_label(mol) for mol in molecule_objects]
     for mol in labeled:
         if mol.get_moleculeid() == FAILING_ID:
             mol.set_converged_flag(False)
@@ -55,9 +48,11 @@ def native_qm(molecule_objects, QM_config):
 def native_qm_failing_whole_batch(molecule_objects, QM_config):
     if FAILING_ID in [mol.get_moleculeid() for mol in molecule_objects]:
         raise RuntimeError("mock worker loss")
-    return [label(mol) for mol in molecule_objects]
+    return [fixed_label(mol) for mol in molecule_objects]
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "mode,batch_size",
     [(None, None), ("sequential", 2), ("sequential", 5), ("native", 2), ("native", 5)],
@@ -162,7 +157,7 @@ def stop_rule_tasks(tmp_path, training_calls, builder_calls, training_seconds=0.
 
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object, QM_config):
-        return label(molecule_object)
+        return fixed_label(molecule_object)
 
     @python_app(executors=["alf_ML_executor"])
     def ml(current_training_id):
@@ -175,6 +170,8 @@ def stop_rule_tasks(tmp_path, training_calls, builder_calls, training_seconds=0.
     return dict(builder=builder, sampler=sampler, qm=qm, ml=ml)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_stops_after_maximum_stored_labels(tmp_path, monkeypatch, capfd):
     training_calls, builder_calls = [], []
     run = run_alf_driver(
@@ -198,6 +195,8 @@ def test_coordinator_stops_after_maximum_stored_labels(tmp_path, monkeypatch, ca
     assert run.coordinator_cleaned_up, "stopping must release the allocations"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize("training_seconds", [0.0, 0.3], ids=["fast_training", "slow_training"])
 def test_coordinator_finishes_running_training_but_starts_no_more_after_the_budget(
     tmp_path, monkeypatch, training_seconds
@@ -224,8 +223,8 @@ def test_coordinator_finishes_running_training_but_starts_no_more_after_the_budg
     if stored_at_stop(shards[-1]):
         shards = shards[:-1]
     assert not any(stored_at_stop(shard) for shard in shards)
-    before_last = sum(len(stored_ids_in(shard)) for shard in shards[:-1])
-    assert before_last < 12 <= before_last + len(stored_ids_in(shards[-1]))
+    before_last = sum(len(stored_ids(shard)) for shard in shards[:-1])
+    assert before_last < 12 <= before_last + len(stored_ids(shards[-1]))
 
 
 def stored_at_stop(shard):
@@ -233,11 +232,8 @@ def stored_at_stop(shard):
         return handle.attrs.get(STORED_AT_BUDGET_STOP) == "true"
 
 
-def stored_ids_in(shard):
-    with h5py.File(shard) as handle:
-        return [name for group in handle.values() for name in group["_id"].asstr()[()]]
-
-
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_stops_right_after_bootstrap_when_it_meets_the_budget(tmp_path, monkeypatch):
     training_calls, builder_calls = [], []
     run_alf_driver(
@@ -256,7 +252,8 @@ def test_coordinator_stops_right_after_bootstrap_when_it_meets_the_budget(tmp_pa
     assert all(name.startswith("mol-boot-") for name in builder_calls), "active learning must not start"
 
 
-@pytest.mark.parametrize("budget", [0, -1, True, 2.5, "5"], ids=["zero", "negative", "boolean", "float", "string"])
+# The full set of bad values is tested on integer() itself.
+@pytest.mark.parametrize("budget", [0, True], ids=["zero", "boolean"])
 def test_maximum_stored_labels_must_be_a_positive_integer(budget):
     with pytest.raises(ValueError, match="maximum_stored_labels"):
         stored_label_budget({"maximum_stored_labels": budget})
@@ -267,6 +264,8 @@ def test_maximum_stored_labels_is_optional():
     assert stored_label_budget({"maximum_stored_labels": 5}) == 5
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_status_counts_every_structure_in_a_failed_batch(tmp_path, monkeypatch):
     @python_app(executors=["alf_builder_executor"])
     def builder(moleculeid):
@@ -320,7 +319,7 @@ def test_one_failed_label_keeps_the_others():
     labeled = labeling_module.label_sequentially(molecules, single_qm.func, {"QM_config": {}})
     assert [mol.get_moleculeid() for mol in labeled] == ["mol-boot-0000000000", FAILING_ID, "c"]
     assert [mol.check_convergence() for mol in labeled] == [True, False, True]
-    assert "mock SCF failure" in labeled[1].get_metadata()["labeling_error"]
+    assert "mock SCF failure" in labeled[1].get_metadata()["qm_error"]
     assert labeled[0].get_results()["energy"] == -1.0
 
 
@@ -390,6 +389,7 @@ def test_batched_queue_counts_molecules_not_tasks():
     assert queue.get_number() == 5 and queue.get_task_number() == 1
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("width", [1, 2])
 def test_leftover_molecules_submit_after_timeout(tmp_path, width):
     @python_app(executors=["tail"])

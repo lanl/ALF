@@ -36,7 +36,9 @@ from ase.io import read
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
-from alframework.tools.files import file_key
+from alframework.tools.config import finite_float, integer
+from alframework.tools.files import file_key, resolve_path
+from alframework.tools.molecular_topology import import_rdkit
 
 
 _CHARGE_TOLERANCE = 1e-6
@@ -46,10 +48,7 @@ _BOND_FORMATS = {'.mol', '.mdl', '.sdf'}
 def source_key(filename, master_directory):
     if not isinstance(filename, str) or not filename:
         raise ValueError('Expected a local geometry filename')
-    path = Path(filename).expanduser()
-    if not path.is_absolute():
-        path = Path(master_directory or '.') / path
-    return file_key(path)
+    return file_key(resolve_path(filename, master_directory))
 
 
 @dataclass(frozen=True)
@@ -138,15 +137,6 @@ def _coordinate_molecule(source):
     return geometry
 
 
-def _rdkit():
-    try:
-        from rdkit import Chem
-        from rdkit.Chem import AllChem
-    except ImportError as exc:
-        raise ImportError("SMILES and MOL/SDF adsorbates need RDKit. Install ALF with 'pip install .[topology]'.") from exc
-    return Chem, AllChem
-
-
 def _check_bond_graph(molecule, chem, label):
     if molecule is None or not molecule.GetNumAtoms():
         raise ValueError(f'{label}: could not parse a nonempty molecule')
@@ -170,7 +160,7 @@ def _rdkit_geometry(molecule, chem, label):
 @lru_cache(maxsize=32)
 def _bond_file_molecule(source):
     filename = source[0]
-    chem, _ = _rdkit()
+    chem, _ = import_rdkit('SMILES and MOL/SDF adsorbates')
     try:
         if Path(filename).suffix.lower() == '.sdf':
             supplier = chem.SDMolSupplier(filename, removeHs=False)
@@ -193,7 +183,7 @@ def _bond_file_molecule(source):
 
 @lru_cache(maxsize=32)
 def _smiles_molecule(smiles, seed, relax):
-    chem, all_chem = _rdkit()
+    chem, all_chem = import_rdkit('SMILES and MOL/SDF adsorbates')
     label = f'SMILES {smiles!r}'
     options = chem.SmilesParserParams()
     options.removeHs = False
@@ -272,12 +262,6 @@ DEFAULT_ARRANGEMENT_ATTEMPTS = 8
 # On a dot or a tube, a ligand binds atop one exposed atom unless its entry asks for other sites.
 LIGAND_DEFAULTS = {'mode': 'binding_sites', 'site_types': ['ontop']}
 
-def checked_length(value, name, *, allow_zero=False):
-    if (isinstance(value, bool) or not isinstance(value, (int, float))
-            or not np.isfinite(value) or value < 0 or (value == 0 and not allow_zero)):
-        raise ValueError(f'{name} must be a finite {"nonnegative" if allow_zero else "positive"} number')
-    return float(value)
-
 #: The ``vdw_clearance`` of a config that doesn't set it: the fraction of their summed van der Waals radii that atoms
 #: on different molecules keep apart.
 DEFAULT_VDW_CLEARANCE = 0.5
@@ -313,11 +297,6 @@ def pair_clearance(first, second, gap, vdw=None):
         clearance = np.maximum(clearance, vdw * (_vdw_radii(first) + _vdw_radii(second)))
     return clearance
 
-def positive_integer(value, name):
-    if type(value) is not int or value < 1:
-        raise ValueError(f'{name} must be a positive integer')
-    return value
-
 @dataclass(frozen=True)
 class Placement:
     geometry: AdsorbateInput
@@ -348,7 +327,7 @@ class SiteFractionSampling:
 DEFAULT_TILT_BINS = ((15.0, 1.0), (90.0, 1.0))
 
 def _tilt(value, name):
-    tilt = checked_length(value, name, allow_zero=True)
+    tilt = finite_float(value, name, minimum=0)
     if tilt > 90:
         raise ValueError(f'{name} must not exceed 90 degrees, not {value!r}')
     return tilt
@@ -372,7 +351,7 @@ def tilt_bins(entry):
             raise ValueError(f'tilt_bins[{index}] must be an object with max_tilt_deg and an optional weight, '
                              f'not {item!r}')
         parsed.append((_tilt(item['max_tilt_deg'], f'tilt_bins[{index}].max_tilt_deg'),
-                       checked_length(item.get('weight', 1), f'tilt_bins[{index}].weight')))
+                       finite_float(item.get('weight', 1), f'tilt_bins[{index}].weight', positive=True)))
     return tuple(parsed)
 
 def prepare_placement(entry, master_directory, seed):
@@ -402,14 +381,14 @@ def prepare_placement(entry, master_directory, seed):
     if mode == 'binding_sites' and (not kinds or any(kind not in SITE_TYPES for kind in kinds)):
         raise ValueError('site_types must select from ontop, bridge, and hollow')
     bins = tilt_bins(entry)
-    gap = checked_length(entry.get('gap_A', 0.1), 'gap_A', allow_zero=True)
+    gap = finite_float(entry.get('gap_A', 0.1), 'gap_A', minimum=0)
     elements = entry.get('surface_elements', [])
     if (not isinstance(elements, (list, tuple))
             or any(not isinstance(symbol, str) or symbol not in atomic_numbers or symbol == 'X'
                    for symbol in elements)):
         raise ValueError(f'{label}: surface_elements must be a list of chemical element symbols')
-    lateral_offset = checked_length(entry.get('max_lateral_offset_A', 0), 'max_lateral_offset_A', allow_zero=True)
-    additional_height = checked_length(entry.get('max_additional_height_A', 0), 'max_additional_height_A', allow_zero=True)
+    lateral_offset = finite_float(entry.get('max_lateral_offset_A', 0), 'max_lateral_offset_A', minimum=0)
+    additional_height = finite_float(entry.get('max_additional_height_A', 0), 'max_additional_height_A', minimum=0)
     return Placement(geometry, tuple(anchors), mode, kinds, bins, gap, tuple(elements),
                       lateral_offset, additional_height)
 
@@ -419,7 +398,7 @@ def composition_settings(entries, sampling):
             raise ValueError('adsorbate_sampling cannot be combined with explicit adsorbate counts')
         if not all('count' in entry for entry in entries):
             raise ValueError('Set count on every adsorbate entry when requesting a fixed composition')
-        return tuple(positive_integer(entry['count'], 'adsorbate count') for entry in entries), None
+        return tuple(integer(entry['count'], 'adsorbate count', minimum=1) for entry in entries), None
     if sampling is None:
         return None, None
     if not isinstance(sampling, dict) or set(sampling) - {'min_count', 'max_count', 'site_fraction', 'mode'}:
@@ -442,7 +421,7 @@ def composition_settings(entries, sampling):
         lower, upper = map(float, values)
         return None, SiteFractionSampling((lower, upper) if isinstance(value, (list, tuple)) else lower, mode)
     minimum = sampling.get('min_count', 1)
-    maximum = positive_integer(sampling.get('max_count'), 'adsorbate_sampling.max_count')
+    maximum = integer(sampling.get('max_count'), 'adsorbate_sampling.max_count', minimum=1)
     if type(minimum) is not int or not 0 <= minimum <= maximum:
         raise ValueError('adsorbate_sampling.min_count must be an integer from zero through max_count')
     return None, AdsorbateSampling(minimum, maximum, mode)

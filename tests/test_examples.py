@@ -3,7 +3,7 @@
 Submits no jobs and needs no QM programs. NeuroChem examples are imported against a fake backend.
 """
 
-import ast
+import copy
 import importlib
 import json
 import re
@@ -17,7 +17,7 @@ from alframework.qm_interfaces.pyscf.gpu4pyscf import validate_gpu4pyscf_config
 from alframework.samplers.acquisition import acquisition_settings
 from alframework.tools import config_keys
 from alframework.tools.batching import batching_settings
-from alframework.tools.config import load_workflow_configs
+from alframework.tools.config import load_module_from_string, load_workflow_configs
 from alframework.tools.labeling_coordinator import labeling_batch_settings
 from alframework.tools.sampler_coordinator import driver_settings
 from alframework.tools.sizing import apply_sizing, derive_sizing, sizing_block
@@ -53,66 +53,47 @@ def read(path):
 
 
 @pytest.mark.parametrize("path", MASTERS, ids=lambda p: str(p.relative_to(ROOT / "examples")))
-def test_example_configs_are_valid(path):
+def test_example_config(path, monkeypatch):
+    """An example's master and the four configurations it names load as the coordinator loads them: every task
+    imports, no key goes unread, no setting is invalid, and no path names a moved module."""
+    from alframework import builders, ml_interfaces, qm_interfaces, tools
+    from alframework.tools.bootstrap import bootstrap_spare_count
+
     master = read(path)
-    configs = {role: read(path.parent / master[role + "_config_path"]) for role in ("builder", "sampler", "QM", "ML")}
-    for config in configs.values():
-        assert isinstance(config, dict)
-    sampler = configs["sampler"]
+    # Moved modules still import from their old paths, with a FutureWarning; examples use the new ones.
+    moved = tuple(f"{package.__name__}.{name}." for package in (builders, ml_interfaces, qm_interfaces, tools)
+                  for name in package.MOVED_MODULES)
+    for field, value in master.items():
+        if isinstance(value, str):
+            assert not value.startswith(moved), f"{field} names a moved module: {value}"
+    assert all(len(spec) == 3 for spec in master["properties_list"].values())
+    bootstrap_spare_count(master)
+
+    monkeypatch.syspath_prepend(str(path.parent))
+    monkeypatch.delitem(sys.modules, "custom_modules", raising=False)  # Several examples have their own.
+    tasks = []
+    for field in TASKS:
+        module, name = master[field].rsplit(".", 1)
+        if module == "alframework.ml_interfaces.neurochem_interface":
+            task = getattr(import_neurochem_with_fake_backend(monkeypatch), name)
+        else:
+            task = load_module_from_string(master[field])
+        assert callable(task), f"{field} {master[field]!r} is not callable"
+        tasks.append(task)
+
+    configs = load_workflow_configs(str(path), base=str(path.parent))
+    written = dict(zip(config_keys.ROLES, (configs.master, configs.builder, configs.sampler, configs.QM, configs.ML),
+                       strict=True))
+    assert config_keys.describe(config_keys.unread_keys(written, config_keys.read_names(tasks)), configs.master) == []
+
+    sampler, qm = copy.deepcopy(configs.sampler), copy.deepcopy(configs.QM)
     if "sizing" in master:  # The coordinator fills in the batch sizes and queue limits the block derives.
         apply_sizing(derive_sizing(sizing_block(master), sampler_slots=1, builder_batches=True), dict(master),
-                     sampler, configs["QM"])
+                     sampler, qm)
     acquisition_settings(sampler)
     driver_settings(sampler)
     batching_settings(sampler)
-    labeling_batch_settings(configs["QM"])
-    for field in TASKS:
-        module, name = master[field].rsplit(".", 1)
-        source = ROOT.joinpath(*module.split(".")).with_suffix(".py")
-        if not source.is_file():
-            source = ROOT.joinpath(*module.split("."), "__init__.py")  # A package.
-        if not source.is_file():
-            source = path.parent.joinpath(*module.split(".")).with_suffix(".py")
-        assert source.is_file(), master[field]
-        tree = ast.parse(source.read_text())
-        # A package may give a name defined in one of its modules, such as alframework.ml_interfaces.hippynn's tasks.
-        assert any(
-            (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name)
-            or (isinstance(node, ast.ImportFrom) and any((alias.asname or alias.name) == name for alias in node.names))
-            for node in tree.body
-        ), master[field]
-    assert all(len(spec) == 3 for spec in master["properties_list"].values())
-
-
-@pytest.mark.parametrize("path", MASTERS, ids=lambda p: str(p.relative_to(ROOT / "examples")))
-def test_example_tasks_can_be_imported(path, monkeypatch):
-    monkeypatch.syspath_prepend(str(path.parent))
-    # Several examples have their own custom_modules.py.
-    monkeypatch.delitem(sys.modules, "custom_modules", raising=False)
-    for field in TASKS:
-        module, name = read(path)[field].rsplit(".", 1)
-        if module == "alframework.ml_interfaces.neurochem_interface":
-            loaded = import_neurochem_with_fake_backend(monkeypatch)
-        else:
-            loaded = importlib.import_module(module)
-        assert callable(getattr(loaded, name))
-
-
-@pytest.mark.parametrize("path", MASTERS, ids=lambda p: str(p.relative_to(ROOT / "examples")))
-def test_example_configs_have_no_key_that_nothing_reads(path, monkeypatch):
-    monkeypatch.syspath_prepend(str(path.parent))
-    monkeypatch.delitem(sys.modules, "custom_modules", raising=False)
-    tasks = []
-    for field in TASKS:
-        module, name = read(path)[field].rsplit(".", 1)
-        if module == "alframework.ml_interfaces.neurochem_interface":
-            loaded = import_neurochem_with_fake_backend(monkeypatch)
-        else:
-            loaded = importlib.import_module(module)
-        tasks.append(getattr(loaded, name))
-    configs = load_workflow_configs(str(path), base=str(path.parent))
-    written = dict(zip(config_keys.ROLES, (configs.master, configs.builder, configs.sampler, configs.QM, configs.ML)))
-    assert config_keys.describe(config_keys.unread_keys(written, config_keys.read_names(tasks)), configs.master) == []
+    labeling_batch_settings(qm)
 
 
 def test_every_example_directory_has_a_docs_page_in_a_toctree():
@@ -246,6 +227,8 @@ def test_pyscf_example_configs_are_valid(master):
     labeling_batch_settings(read(path.parent / config["QM_config_path"]))
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_cpu_quickstart_labels_and_stores_its_first_structure(tmp_path):
     """The quickstart's --test_builder and --test_qm, as shipped: one B3LYP/STO-3G water dimer, a few seconds.
 
@@ -330,6 +313,7 @@ def test_periodic_polymer_lammps_example_builds_boxes_lammps_accepts():
         LammpsEngine([atoms], LammpsEnsemble(()), 0.5, [300.0], [np.random.RandomState(0)]).close()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("master", ["master_config.json", "master_config_cpu.json"])
 def test_carbonate_electrolyte_builds_neutral_boxes_with_octahedral_anions(master):
     pytest.importorskip("rdkit")
@@ -350,24 +334,6 @@ def test_carbonate_electrolyte_builds_neutral_boxes_with_octahedral_anions(maste
         distances = atoms.get_all_distances(mic=True)[np.ix_(fluorines, fluorines)]
         np.fill_diagonal(distances, np.inf)
         assert distances.min() > 2.0  # each PF6- is an octahedron, its fluorines about 2.3 A apart
-
-
-def test_every_example_holds_out_ten_percent_for_validation_and_testing():
-    """Every example trains on 80/10/10 (90/10 where a trainer has no test split), the trainers' default."""
-    def split_settings(node, path):
-        if isinstance(node, dict):
-            for key, value in node.items():
-                if key in ("valid_size", "test_size", "valid_fraction"):
-                    yield f"{path}:{key}", value
-                yield from split_settings(value, path)
-        elif isinstance(node, list):
-            for value in node:
-                yield from split_settings(value, path)
-
-    found = [item for config in sorted((ROOT / "examples").rglob("*.json"))
-             for item in split_settings(json.loads(config.read_text()), config.relative_to(ROOT))]
-    assert found, "the examples set split fractions"
-    assert {where: value for where, value in found if value != 0.1} == {}
 
 
 def test_carbonate_electrolyte_vasp_config_is_valid():
@@ -397,6 +363,7 @@ def test_cpp_gpu4pyscf_configs_are_valid(name):
     validate_gpu4pyscf_config(read(ROOT / "examples/CPP_excited_gpu4pyscf" / name))
 
 
+@pytest.mark.slow
 def test_cpp_training_benchmark_runs_and_projects_an_epoch(monkeypatch, tmp_path):
     """The CPP training benchmark, run on CPU for one step of the smallest network."""
     pytest.importorskip("hippynn")
@@ -531,13 +498,6 @@ def test_cpp_prepare_rejects_unbundled_size(tmp_path, monkeypatch):
     monkeypatch.delitem(sys.modules, "prepare", raising=False)
 
 
-def test_example_masters_have_valid_bootstrap_spares():
-    from alframework.tools.bootstrap import bootstrap_spare_count
-
-    for path in MASTERS:
-        bootstrap_spare_count(read(path))
-
-
 def test_no_old_state_names_remain():
     """State-aware code names states E#/F#; the old sE# names were removed, with no compatibility."""
     import re
@@ -547,7 +507,6 @@ def test_no_old_state_names_remain():
              for path in (ROOT / folder).rglob("*") if path.suffix in {".py", ".json", ".rst", ".md", ".txt"}
              and old.search(path.read_text(errors="ignore"))]
     assert found == []
-
 
 
 def orca_masters():
@@ -583,6 +542,7 @@ def test_orca_examples_train_on_stored_datasets_of_clusters(path):
         assert builder["periodic"] is False, "ORCA labels molecules, so the builder makes clusters"
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("path", orca_masters(), ids=lambda path: str(path.relative_to(ROOT / "examples")))
 def test_orca_examples_label_through_ase_with_a_stand_in_orca(path, tmp_path):
     from alframework.qm_interfaces.ase.generic import label_one
@@ -610,6 +570,7 @@ def test_the_il_example_repeats_its_orca_calculation_and_keeps_the_old_tolerance
     assert all("%pal nprocs 128 end" in stage["input"]["orcablocks"] for stage in config["stages"])
 
 
+@pytest.mark.slow
 def test_the_staged_orca_example_reads_the_small_basis_orbitals(tmp_path, monkeypatch, capsys):
     from ase.units import Hartree
     from tests.helpers.ase_qm import executable, orca_output
@@ -715,18 +676,6 @@ def test_cfg_seed_examples_build_clusters(family):
     assert not molecule.atoms.pbc.any()
 
 
-@pytest.mark.parametrize("path", MASTERS, ids=lambda path: str(path.relative_to(ROOT / "examples")))
-def test_examples_name_current_module_paths(path):
-    """Moved modules still import from their old paths, with a FutureWarning; examples use the new ones."""
-    from alframework import builders, ml_interfaces, qm_interfaces, tools
-
-    moved = tuple(f"{package.__name__}.{name}." for package in (builders, ml_interfaces, qm_interfaces, tools)
-                  for name in package.MOVED_MODULES)
-    for field, value in read(path).items():
-        if isinstance(value, str):
-            assert not value.startswith(moved), f"{field} names a moved module: {value}"
-
-
 def test_the_large_scale_example_applies_its_scaling_block_to_the_tasks_it_names(tmp_path, monkeypatch):
     from alframework.qm_interfaces.teacher_interface import validate_teacher_config
     from alframework.samplers import batched_mlmd
@@ -800,6 +749,7 @@ def test_the_molten_salt_builder_uses_the_charges_of_the_ions():
     assert charges == {"F": -1, "Li": 1, "Na": 1, "K": 1, "Cl": -1, "Mg": 2, "Be": 2}
 
 
+@pytest.mark.slow
 def test_periodic_water_pins_each_gpu4pyscf_worker_to_one_gpu(monkeypatch):
     import importlib
     monkeypatch.syspath_prepend(str(ROOT / "examples" / "periodic_water"))

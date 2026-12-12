@@ -13,6 +13,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from alframework.tools.config import integer
 from alframework.tools.files import write_json_atomic
 from alframework.tools.gpu import VISIBILITY_VARIABLES, sampling_device
 
@@ -21,15 +22,11 @@ SHARD_POLL_SECONDS = 2
 
 
 def validated_retries(member_retries):
-    if isinstance(member_retries, bool) or not isinstance(member_retries, int) or member_retries < 0:
-        raise ValueError(f'member_retries must be a nonnegative integer, not {member_retries!r}.')
-    return member_retries
+    return integer(member_retries, 'member_retries', minimum=0)
 
 
 def validated_gpus_per_member(gpus_per_member):
-    if isinstance(gpus_per_member, bool) or not isinstance(gpus_per_member, int) or gpus_per_member < 1:
-        raise ValueError(f'gpus_per_member must be a positive integer, not {gpus_per_member!r}.')
-    return gpus_per_member
+    return integer(gpus_per_member, 'gpus_per_member', minimum=1)
 
 
 def single_gpu_members(ML_config):
@@ -59,8 +56,7 @@ def member_device(device_string, gpus_per_node, gpus_per_member=1):
 
 def validated_member_nodes(member_nodes, gpus_per_member=1):
     """``member_nodes`` after checking it, and that it shares ``gpus_per_member`` evenly."""
-    if isinstance(member_nodes, bool) or not isinstance(member_nodes, int) or member_nodes < 1:
-        raise ValueError(f'member_nodes must be a positive integer, not {member_nodes!r}.')
+    integer(member_nodes, 'member_nodes', minimum=1)
     if member_nodes > 1 and (validated_gpus_per_member(gpus_per_member) == 1 or gpus_per_member % member_nodes):
         raise ValueError(f'gpus_per_member {gpus_per_member} is a total over member_nodes {member_nodes}, so it must '
                          'be above 1 and divide evenly by it: a member on several nodes trains on all their GPUs.')
@@ -164,6 +160,19 @@ def run_members_in_slots(function, parameters, devices):
 
 def member_directory(ensemble_dir, member):
     return os.path.join(str(ensemble_dir), f'model-{member:02d}')
+
+
+def member_directories(ensemble_dir):
+    """An ensemble's ``model-*`` member directories, in member order."""
+    return sorted(Path(ensemble_dir).glob('model-*/'))
+
+
+def select_member(ensemble_dir, member):
+    """The directory of member ``member``, an integer index into :func:`member_directories`."""
+    members = member_directories(ensemble_dir)
+    if type(member) is not int or not 0 <= member < len(members):
+        raise ValueError(f'{ensemble_dir} has {len(members)} members, not member {member!r}.')
+    return members[member]
 
 
 def archive_failed_member(ensemble_dir, member, attempt):

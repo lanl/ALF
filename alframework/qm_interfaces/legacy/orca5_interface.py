@@ -153,7 +153,8 @@ class orcaGenerator():
             (bool): True if converged and False otherwise.
 
         """
-        d = open(logfile).read()
+        with open(logfile) as handle:
+            d = handle.read()
 
         return "TOTAL RUN TIME: " in d and "SCF CONVERGED AFTER" in d
 
@@ -172,9 +173,12 @@ class orcaGenerator():
 
         """
         # sign: -1: force, +1, gradient
-        outengrad = open(job_path + prefix + '.engrad','r').read()
-        outlog = open(job_path + prefix + '.log','r').read()
-        outproperty = open(job_path + prefix + '_property.txt','r').read()
+        with open(job_path + prefix + '.engrad','r') as handle:
+            outengrad = handle.read()
+        with open(job_path + prefix + '.log','r') as handle:
+            outlog = handle.read()
+        with open(job_path + prefix + '_property.txt','r') as handle:
+            outproperty = handle.read()
 
         reTOTALenergy = re.compile(r"The current total energy in Eh\n#\n([\s\S]+?)#")
         reSCFenergy = re.compile(r"SCF Energy:([\s\S]+?)\n")
@@ -306,8 +310,8 @@ def orca_double_calculator_task(molecule_object, QM_config, QM_scratch_dir, prop
     if failed:
         # A failed run has no energy or forces to compare.
         molecule_object.set_converged_flag(False)
-        molecule_object.update_metadata({'labeling_error': f'The {" and ".join(failed)} ORCA run did not terminate '
-                                                          'normally.'})
+        molecule_object.update_metadata({'qm_error': f'The {" and ".join(failed)} ORCA run did not terminate '
+                                                    'normally.'})
         molecule_object.store_results({'converged': False})
         return molecule_object
 

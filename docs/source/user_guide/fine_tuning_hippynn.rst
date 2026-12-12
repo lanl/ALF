@@ -76,7 +76,8 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
      - Dataset names in the shards. Defaults: ``energy``, ``forces``, ``species``, ``coordinates``, and
        none.
    * - ``structure_file``, ``checkpoint_file``
-     - The source files. Defaults: ``experiment_structure.pt`` and ``best_checkpoint.pt``.
+     - The source files' names inside the model directory, or inside each ``model-*`` member. Defaults:
+       ``experiment_structure.pt`` and ``best_checkpoint.pt``.
    * - ``ntk``
      - Optional post-training basis fit for one-member acquisition. Its settings are ``rows``,
        ``energy_scale`` (eV), ``force_scale`` (eV/Å), ``sketch_dim``, ``seed``, and ``ridge_factor``. Use

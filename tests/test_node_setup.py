@@ -71,6 +71,7 @@ def test_workers_can_turn_huge_pages_off_for_every_alf_task(tmp_path):
         setup_from_environment("ALF_QM", environ={"ALF_THP_DISABLE": "maybe"})
 
 
+@pytest.mark.slow
 def test_two_blocks_on_one_node_unpack_once(tmp_path):
     node = tmp_path / "node"
     node.mkdir()
@@ -84,6 +85,7 @@ def test_two_blocks_on_one_node_unpack_once(tmp_path):
     assert (directory / "unpack-count").read_text().count("ran") == 1, "a later block reuses the copy"
 
 
+@pytest.mark.slow
 def test_a_rebuilt_archive_unpacks_into_a_new_directory(tmp_path):
     node = tmp_path / "node"
     node.mkdir()
@@ -97,6 +99,7 @@ def test_a_rebuilt_archive_unpacks_into_a_new_directory(tmp_path):
     assert len([p for p in node.glob("alf-alf-*") if p.is_dir()]) == 2, "the lock files sit beside them"
 
 
+@pytest.mark.slow
 def test_an_interpreter_elsewhere_in_the_archive(tmp_path):
     node = tmp_path / "node"
     node.mkdir()
@@ -107,6 +110,7 @@ def test_an_interpreter_elsewhere_in_the_archive(tmp_path):
         worker_setup(_archive(tmp_path, name="other.tar.gz"), env_python="/usr/bin/python3")
 
 
+@pytest.mark.slow
 def test_an_archive_missing_on_the_node_stops_the_block(tmp_path):
     node = tmp_path / "node"
     node.mkdir()
@@ -154,6 +158,7 @@ def _fake_srun(tmp_path, nodes=2):
     return bin_dir
 
 
+@pytest.mark.slow
 def test_multinode_blocks_unpack_on_every_node(tmp_path):
     nodes = tmp_path / "nodes"
     for index in range(2):
@@ -173,6 +178,7 @@ def test_multinode_blocks_unpack_on_every_node(tmp_path):
     assert done.stdout.split() == [f"BIN={head}/env/bin", f"CACHE={head}/cache/miopen", "one"]
 
 
+@pytest.mark.slow
 def test_multinode_setup_stops_the_block_when_a_node_fails(tmp_path):
     nodes = tmp_path / "nodes"
     (nodes / "node0").mkdir(parents=True)

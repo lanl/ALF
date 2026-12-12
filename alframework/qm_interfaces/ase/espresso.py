@@ -16,7 +16,9 @@ import numpy as np
 from ase.calculators.calculator import CalculationFailed
 from ase.data import chemical_symbols
 
-from .kpoints import CELL_SPACING, checked_spacing, spacing_kpoints
+from alframework.tools.config import finite_float
+
+from .kpoints import CELL_SPACING, spacing_kpoints
 
 KPOINT_SPACING = True
 OPTIONS = {'input_data', 'pseudopotentials', 'kpts', 'koffset', 'kspacing'}
@@ -92,8 +94,8 @@ def options_for_structure(options, atoms, metadata, QM_config, properties):
         if any(options.get(key) is not None for key in ('kpts', 'kspacing')):
             raise ValueError(f'{CELL_SPACING} cannot be combined with kpts or kspacing.')
         if atoms.pbc.all():
-            options['kpts'] = spacing_kpoints(atoms, CELL_SPACING, checked_spacing(spacing),
-                                              metadata.get('vacuum_axes', ()))
+            spacing = finite_float(spacing, CELL_SPACING, positive=True, unit='in 1/Å')
+            options['kpts'] = spacing_kpoints(atoms, CELL_SPACING, spacing, metadata.get('vacuum_axes', ()))
             options['koffset'] = (0, 0, 0)  # Γ-centered.
         elif atoms.pbc.any():
             raise ValueError(f'{CELL_SPACING} needs a structure periodic in all directions, or in none.')

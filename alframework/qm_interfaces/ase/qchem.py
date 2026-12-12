@@ -9,7 +9,9 @@ import re
 
 from ase.calculators.qchem import QChem
 
-from .generic import _integer, _state
+from alframework.tools.config import integer
+
+from .generic import _state
 
 JOB_TYPES = ('SP', 'FORCE')
 # The multiplicity sets the spin state, so initial magnetic moments don't apply.
@@ -49,10 +51,10 @@ def method_options(options):
 
 def validate_config(options, command, properties=None):
     """Check Q-Chem settings at coordinator startup, without running Q-Chem."""
-    _integer(options.get('charge', 0), 'charge')
-    _integer(options.get('multiplicity', 1), 'multiplicity', 1)
+    integer(options.get('charge', 0), 'charge')
+    integer(options.get('multiplicity', 1), 'multiplicity', minimum=1)
     for key in ('np', 'nt'):
-        _integer(options.get(key, 1), key, 1)
+        integer(options.get(key, 1), key, minimum=1)
     reason = non_scf_method(options)
     if reason is not None:
         raise ValueError(reason)

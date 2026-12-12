@@ -1,11 +1,12 @@
 """Allocate seed molecule IDs and validate spare counts during bootstrap."""
 
+from alframework.tools.config import integer
+
 
 def bootstrap_spare_count(master_config):
     """Return the validated ``bootstrap_spares``: extra seeds a finite bootstrap labels in place of failed ones."""
     spares = master_config.get('bootstrap_spares', 0)
-    if isinstance(spares, bool) or not isinstance(spares, int) or spares < 0:
-        raise ValueError(f'bootstrap_spares must be a non-negative integer; received {spares!r}.')
+    integer(spares, 'bootstrap_spares', minimum=0)
     if spares and not master_config.get('finite_bootstrap', False):
         raise ValueError('bootstrap_spares needs finite_bootstrap: an ordinary bootstrap already keeps building '
                          'until it has enough labels.')

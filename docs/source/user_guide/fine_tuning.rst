@@ -203,7 +203,8 @@ sections below add each family's own:
    * - ``foundation_model``
      - The pretrained model every round starts from: a checkpoint file for MACE and UMA, a directory
        for HIPPYNN. A relative path is taken from the master directory, as are other settings ending
-       in ``_file``.
+       in ``_file``, except names of files inside the model directory, such as HIPPYNN's
+       ``structure_file``.
    * - ``n_models``
      - Copies per round. The default is 4. Their disagreement chooses frames, so a run needs two or more
        unless it chooses them by the model's own uncertainty (see :ref:`acquisition-own-uncertainty`).

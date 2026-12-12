@@ -20,10 +20,12 @@ import h5py
 import numpy as np
 from ase.data import atomic_numbers, chemical_symbols, covalent_radii
 
+from alframework.tools.config import finite_float, integer
 from alframework.builders.external_geometry_builder import build_external_geometries
 from alframework.builders.external_geometry_builder import molecular_collection_builder_task as rdkit_collection_builder_task
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS
-from alframework.tools.files import cached_sha256
+from alframework.tools.files import cached_sha256, resolve_path
+from alframework.tools.molecular_topology import import_rdkit
 from alframework.tools.molecules import MOLECULE_ID
 from alframework.tools.tasks import alf_task
 
@@ -53,18 +55,11 @@ EMBEDDING_SETTINGS = {
 
 COLLECTION_SCHEMA = 'alf.rdkit_collection.v1'
 SPLITS = ('train', 'validation', 'holdout')
+#: What the error names when RDKit is missing.
+RDKIT_FEATURE = 'RDKit seed preparation'
 COLLECTION_BUILDER_TASK = 'alframework.builders.rdkit_molecules_builder.rdkit_collection_builder_task'
 DEFAULT_SCREEN = {**DEFAULT_SETTINGS['geometry_screen'], 'nonbonded_min_scale': 1.25}
 
-
-
-def _rdkit():
-    try:
-        from rdkit import Chem, DistanceGeometry, __version__
-        from rdkit.Chem import AllChem, rdDistGeom
-    except ImportError as exc:
-        raise ImportError("RDKit seed preparation requires ALF's topology extra: pip install '.[topology]'.") from exc
-    return Chem, DistanceGeometry, AllChem, rdDistGeom, __version__
 
 
 def resolve_config(config, *, base_directory=None):
@@ -78,20 +73,14 @@ def resolve_config(config, *, base_directory=None):
     for key in ("smiles", "reference_geometry"):
         if not isinstance(settings.get(key), str) or not settings[key].strip():
             raise ValueError(f"{key} must be a nonempty string.")
-    path = Path(settings['reference_geometry']).expanduser()
-    if not path.is_absolute():
-        path = Path(base_directory or Path.cwd()) / path
-    settings['reference_geometry'] = str(path.resolve(strict=True))
+    reference = resolve_path(settings['reference_geometry'], base_directory)
+    settings['reference_geometry'] = str(reference.resolve(strict=True))
     for key in ('pool_size', 'seed_size', 'threads', 'max_embedding_rounds', 'seed'):
-        value = settings[key]
-        if isinstance(value, bool) or not isinstance(value, int) or value < (0 if key == 'seed' else 1):
-            raise ValueError(f"{key} must be a {'nonnegative' if key == 'seed' else 'positive'} integer.")
+        integer(settings[key], key, minimum=0 if key == 'seed' else 1)
     if settings['seed_size'] > settings['pool_size']:
         raise ValueError("seed_size cannot exceed pool_size.")
     if 'reference_charge' in settings:
-        charge = settings['reference_charge']
-        if isinstance(charge, bool) or not isinstance(charge, int):
-            raise ValueError('reference_charge must be an integer.')
+        integer(settings['reference_charge'], 'reference_charge')
     if not isinstance(settings['polar_h'], bool):
         raise ValueError('polar_h must be Boolean.')
     scale_keys = ('bond_scales', 'angle_scales', 'xh_bond_scales', 'xh_angle_scales', 'torsion_scales')
@@ -111,8 +100,7 @@ def resolve_config(config, *, base_directory=None):
     settings['geometry_screen'] = {**DEFAULT_SETTINGS['geometry_screen'], **screen}
     numeric = {'box_size_mult': settings['box_size_mult'], **settings['geometry_screen']}
     for key, value in numeric.items():
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-            raise ValueError(f'{key} must be finite and positive.')
+        finite_float(value, key, positive=True)
     if settings['geometry_screen']['bond_min_scale'] > settings['geometry_screen']['bond_max_scale']:
         raise ValueError('bond_min_scale cannot exceed bond_max_scale.')
     return settings
@@ -133,7 +121,7 @@ def stratum_seed(seed, level, round_index):
 
 
 def _connectivity_graph(molecule):
-    Chem, *_ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
     graph = Chem.RWMol()
     for atom in molecule.GetAtoms():
         graph.AddAtom(Chem.Atom(atom.GetAtomicNum()))
@@ -145,7 +133,7 @@ def _connectivity_graph(molecule):
 
 
 def _reference_context(settings):
-    Chem, *_ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
     from alframework.tools.molecular_topology import _load_rdkit_reference
 
     molecule = Chem.MolFromSmiles(settings['smiles'])
@@ -186,7 +174,9 @@ def _reference_context(settings):
 
 def widened_bounds_matrix(molecule, centers, settings, level):
     """Reference-centred 1–2/1–3 intervals and widened heavy 1–4 intervals."""
-    Chem, DistanceGeometry, _, rdDistGeom, _ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
+    from rdkit import DistanceGeometry
+    from rdkit.Chem import rdDistGeom
     bounds = np.asarray(rdDistGeom.GetMoleculeBoundsMatrix(
         molecule, set15bounds=True, scaleVDW=False, doTriangleSmoothing=True,
         useMacrocycle14config=True), dtype=float)
@@ -242,7 +232,7 @@ def geometry_failure(positions, context, screen):
 
 def generate_pool(settings, context):
     """Generate exact accepted quotas; insufficient strata fail explicitly."""
-    Chem, _, AllChem, _, _ = _rdkit()
+    Chem, AllChem = import_rdkit(RDKIT_FEATURE)
     n_levels = len(settings['bond_scales'])
     quotas = ladder_quotas(settings['pool_size'], n_levels)
     frames, strata, diagnostics = [], [], []
@@ -333,14 +323,6 @@ def select_seeds(coordinates, numbers, strata, count, n_levels):
     return selected[order], ranks[order], details
 
 
-def _sha256(path):
-    digest = hashlib.sha256()
-    with Path(path).open('rb') as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b''):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _write_geometry_h5(path, coordinates, numbers, ids, pool_indices, strata, ranks, molecule_identity=None):
     with h5py.File(path, 'w') as handle:
         handle.attrs['schema'] = SCHEMA
@@ -365,7 +347,7 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
     published = output if published_directory is None else Path(published_directory).expanduser().resolve()
     settings = resolve_config(config, base_directory=config_directory)
     context = _reference_context(settings)
-    reference_hash = _sha256(settings['reference_geometry'])
+    reference_hash = cached_sha256(settings['reference_geometry'])
     coordinates, strata, embedding = generate_pool(settings, context)
     selected, ranks, selection = select_seeds(coordinates, context['numbers'], strata,
                                               settings['seed_size'], len(settings['bond_scales']))
@@ -375,7 +357,7 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
     ids = context['native_to_reference'][order]
     pool_ranks = np.full(len(coordinates), -1, dtype=np.int64)
     pool_ranks[selected] = ranks
-    if _sha256(settings['reference_geometry']) != reference_hash:
+    if cached_sha256(settings['reference_geometry']) != reference_hash:
         raise RuntimeError('Reference geometry changed during preparation.')
     builder = {'seed_manifest_path': str(published / 'seed_manifest.json'), 'selection_seed': settings['seed']}
     screen = settings['geometry_screen']
@@ -385,9 +367,9 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
                        **{key: screen[key] for key in ('bond_min_scale', 'bond_max_scale', 'connectivity_scale')}}
     report = {'schema': SCHEMA, 'status': 'completed', 'settings': settings,
               'configuration_sha256': hashlib.sha256(json.dumps(settings, sort_keys=True, allow_nan=False).encode()).hexdigest(),
-              'reference_sha256': reference_hash, 'implementation_sha256': _sha256(__file__),
+              'reference_sha256': reference_hash, 'implementation_sha256': cached_sha256(__file__),
               'versions': {'python': platform.python_version(), 'numpy': np.__version__,
-                           'h5py': h5py.__version__, 'rdkit': _rdkit()[-1]},
+                           'h5py': h5py.__version__, 'rdkit': import_rdkit(RDKIT_FEATURE)[0].rdBase.rdkitVersion},
               'embedding_settings': {**EMBEDDING_SETTINGS, 'force_field_optimization': False},
               'native_to_reference': context['native_to_reference'].tolist(),
               'storage_to_native': order.tolist(), 'storage_to_reference': ids.tolist(),
@@ -407,14 +389,15 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
     temporary = Path(tempfile.mkdtemp(prefix=f'.{output.name}-', dir=output.parent))
     try:
         shutil.copyfile(settings['reference_geometry'], temporary / reference_name)
-        if _sha256(temporary / reference_name) != reference_hash:
+        if cached_sha256(temporary / reference_name) != reference_hash:
             raise RuntimeError('Reference geometry changed before its snapshot was written.')
         _write_geometry_h5(temporary / 'pool.h5', coordinates, numbers, ids, np.arange(len(coordinates)), strata,
                            pool_ranks, molecule_identity)
         _write_geometry_h5(temporary / 'seed.h5', coordinates[selected], numbers, ids, selected, strata[selected],
                            ranks, molecule_identity)
         (temporary / 'builder_config.json').write_text(json.dumps(builder, indent=2) + '\n')
-        report['artifacts_sha256'] = {name: _sha256(temporary / name) for name in ('pool.h5', 'seed.h5', 'builder_config.json', reference_name)}
+        report['artifacts_sha256'] = {name: cached_sha256(temporary / name)
+                                      for name in ('pool.h5', 'seed.h5', 'builder_config.json', reference_name)}
         (temporary / 'seed_manifest.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
         temporary.rename(output)
     except BaseException:
@@ -431,7 +414,8 @@ def build_rdkit_molecules(moleculeids, builder_config, h5_path=None, current_h5_
     root = Path(master_directory or '.').expanduser().resolve()
     manifest_path = Path(builder_config['seed_manifest_path']).expanduser()
     if not manifest_path.is_absolute():manifest_path = root / manifest_path
-    manifest = json.loads(manifest_path.read_text())
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
     if manifest.get('schema') != SCHEMA or manifest.get('status') != 'completed':
         raise ValueError('RDKit builder requires a completed preparation manifest')
     seed = manifest_path.parent / 'seed.h5'
@@ -452,7 +436,7 @@ def build_rdkit_molecules(moleculeids, builder_config, h5_path=None, current_h5_
         config = dict(sources=paths, selection_mode='deterministic_hash',
                       selection_seed=int(builder_config.get('selection_seed', 42)))
     molecules = build_external_geometries(moleculeids, config, master_directory)
-    manifest_sha256 = _sha256(manifest_path)
+    manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()  # The manifest this task read.
     for molecule in molecules:
         molecule.update_metadata(dict(rdkit_manifest_sha256=manifest_sha256,
                                       replay_external_bootstrap=int(current_h5_id)==0))
@@ -480,14 +464,11 @@ def rdkit_molecule_builder_task(moleculeid=None, moleculeids=None, builder_confi
 
 def load_molecule_panel(molecules, max_atoms=None, *, config_directory=None, require_training=True):
     """Canonicalize a SMILES list or JSON manifest and check molecule-level splits."""
-    Chem, *_ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
     if max_atoms is not None and (type(max_atoms) is not int or max_atoms < 2):
         raise ValueError('max_atoms must be an integer of at least two.')
     if isinstance(molecules, (str, Path)):
-        path = Path(molecules).expanduser()
-        if not path.is_absolute():
-            path = Path(config_directory or '.') / path
-        molecules = json.loads(path.read_text())
+        molecules = json.loads(resolve_path(molecules, config_directory).read_text())
     if not isinstance(molecules, list) or not molecules:
         raise ValueError('Provide a nonempty JSON list of SMILES or molecule records.')
 
@@ -519,8 +500,8 @@ def load_molecule_panel(molecules, max_atoms=None, *, config_directory=None, req
 
 
 def _reference_conformers(mol, seed, limit, threads):
-    from rdkit import Chem
-    from rdkit.Chem import AllChem, Lipinski, rdMolAlign
+    Chem, AllChem = import_rdkit(RDKIT_FEATURE)
+    from rdkit.Chem import Lipinski, rdMolAlign
 
     parameters = AllChem.ETKDGv3()
     parameters.randomSeed = seed
@@ -568,7 +549,7 @@ def _interleave_conformer_seeds(paths, output, count, identity):
 
 
 def _prepare_molecule(root, published, entry, settings, max_conformers):
-    Chem, *_ = _rdkit()
+    Chem, _ = import_rdkit(RDKIT_FEATURE)
 
     identity = entry[MOLECULE_ID]
     seed_size = settings['seed_size']

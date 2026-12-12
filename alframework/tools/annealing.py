@@ -1,8 +1,9 @@
 """Annealing schedules and the MD step plan used by sampling tasks."""
 
-import numbers
 
 import numpy as np
+
+from alframework.tools.config import finite_float, integer
 
 
 def md_steps(dt, maxt, Ncheck):
@@ -11,11 +12,9 @@ def md_steps(dt, maxt, Ncheck):
     up to ``final_step``, the first step at or past ``maxt``, where it is checked once more and stops. Check ``i``
     is at step :func:`check_step`. Both samplers and every engine follow this, so a trajectory's last frame is
     always a checked one."""
-    for name, value in (('dt', dt), ('maxt', maxt)):
-        if isinstance(value, bool) or not isinstance(value, numbers.Real) or not np.isfinite(value) or value <= 0:
-            raise ValueError(f'Sampler {name} must be a positive number; received {value!r}.')
-    if isinstance(Ncheck, bool) or not isinstance(Ncheck, numbers.Integral) or Ncheck < 1:
-        raise ValueError(f'Sampler Ncheck must be a positive integer; received {Ncheck!r}.')
+    finite_float(dt, 'Sampler dt', positive=True, unit='in fs')
+    finite_float(maxt, 'Sampler maxt', positive=True, unit='in ps')
+    integer(Ncheck, 'Sampler Ncheck', minimum=1)
     # Rounded first, so that a maxt that is a whole number of steps, such as 0.3 ps at 0.1 fs, isn't one step over.
     final_step = max(1, int(np.ceil(round(1000 * maxt / dt, 9))))
     return final_step, 1 + (final_step - 1 + Ncheck - 1) // Ncheck

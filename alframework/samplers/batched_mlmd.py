@@ -62,9 +62,9 @@ from alframework.tools.gpu import sampling_device, use_device
 from alframework.tools.sampler_coordinator import (apply_driver_threads, driver_settings, state_settings,
                                                   resolve_selected_state)
 from alframework.tools.annealing import annealing_schedule, check_step as md_check_step, md_steps
-from alframework.tools.config import load_module_from_config
+from alframework.tools.config import finite_float, load_module_from_config
 from alframework.tools.tasks import alf_task
-from alframework.tools.velocities import initialize_velocities, kinetic_temperature
+from alframework.tools.velocities import initialize_velocities, kinetic_temperature, seeded_rng
 
 
 def trajectory_seed(molecule_id, random_seed=None):
@@ -75,10 +75,6 @@ def trajectory_seed(molecule_id, random_seed=None):
     """
     material = os.urandom(32) if random_seed is None else repr((random_seed, str(molecule_id))).encode()
     return hashlib.sha256(material).hexdigest()
-
-
-def trajectory_rng(seed_hex):
-    return np.random.RandomState(np.frombuffer(bytes.fromhex(seed_hex)[:16], dtype=np.uint32))
 
 
 def _draw(rng, value_range):
@@ -218,8 +214,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
     cutoff = sampler_config.get('max_force_cutoff')
     screening = topology is not None or surface_checks is not None or cutoff is not None
     if cutoff is not None:
-        from alframework.tools.force_screen import validated_force_cutoff
-        cutoff = validated_force_cutoff(cutoff)
+        cutoff = finite_float(cutoff, 'max_force_cutoff', positive=True, unit='in eV/Å')
 
     def inspect_frame(index, observe):
         from alframework.tools.molecular_topology import validate_fixed_topology, topology_metadata
@@ -691,7 +686,6 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
     require_members(models, sampler_config)
     from alframework.tools.molecular_topology import load_reference_topologies, validate_fixed_topology, topology_metadata
     from alframework.tools.molecules import MOLECULE_ID
-    from alframework.tools.force_screen import validated_force_cutoff
     from alframework.tools.screen_audit import RuntimeScreenAudit
     from alframework.tools.surface_screen import (
         DECORATING_BUILDERS, anomaly_check_settings, prepare_surface_anomaly_check,
@@ -704,7 +698,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         set(DECORATING_BUILDERS).intersection(molecule.get_metadata())
         for molecule in original_molecules)
     if sampler_config.get('max_force_cutoff') is not None:
-        validated_force_cutoff(sampler_config['max_force_cutoff'])
+        finite_float(sampler_config['max_force_cutoff'], 'max_force_cutoff', positive=True, unit='in eV/Å')
     screening = topology is not None or check_surfaces or sampler_config.get('max_force_cutoff') is not None
     audit = RuntimeScreenAudit(original_molecules, sampler_config) if screening else None
     if states is not None:
@@ -796,7 +790,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
             raise ValueError('Sampling with fixed atoms (FixAtoms or FixCartesian) requires translate_to_center=false.')
         check_evaluator_state(molecule, models)
         seed = trajectory_seed(molecule.get_moleculeid(), sampler_config.get('random_seed'))
-        rng = trajectory_rng(seed)
+        rng = seeded_rng(seed)
         schedules.append(draw_schedule(sampler_config, rng))
         trajectory_files.append(rng.rand() <= sampler_config.get('trajectory_frequency', 0))
         seeds.append(seed)

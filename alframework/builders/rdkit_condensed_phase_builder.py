@@ -11,19 +11,10 @@ from ase.data import chemical_symbols
 
 from alframework.tools.config import build_input_dict
 from alframework.tools.label_validation import system_checker
+from alframework.tools.molecular_topology import import_rdkit
 from alframework.tools.molecules import MoleculesObject
 from alframework.builders.builders import condensed_phase_builder
 from alframework.tools.tasks import alf_task
-
-
-def _rdkit():
-    """RDKit's ``Chem`` and ``AllChem``, imported when a box is built, so ALF imports without it."""
-    try:
-        from rdkit import Chem
-        from rdkit.Chem import AllChem
-    except ImportError as error:
-        raise ImportError('The SMILES builder needs RDKit: install ALF with the topology extra.') from error
-    return Chem, AllChem
 
 
 # Ideal directions around a center with five neighbors (trigonal bipyramid) or six (octahedron).
@@ -112,7 +103,7 @@ def embedding_problem(molecule, positions):
                 angle = np.degrees(np.arccos(np.clip(np.dot(a, b) / np.linalg.norm(a) / np.linalg.norm(b), -1, 1)))
                 if angle < _MIN_ANGLE_DEG:
                     return f'a {angle:.0f}° bond angle at atom {atom.GetIdx()} ({atom.GetSymbol()})'
-    Chem, _ = _rdkit()
+    Chem, _ = import_rdkit('The SMILES builder')
     topological = Chem.GetDistanceMatrix(molecule)
     numbers = [atom.GetAtomicNum() for atom in molecule.GetAtoms()]
     for first in range(len(numbers)):
@@ -126,7 +117,7 @@ def embedding_problem(molecule, positions):
 
 def ASEfromSMILES(SMILES, random_seed=-1):
     """Embed ``SMILES`` with its hydrogens as ``ase.Atoms``. ``random_seed`` seeds RDKit; -1 leaves it unseeded."""
-    Chem, AllChem = _rdkit()
+    Chem, AllChem = import_rdkit('The SMILES builder')
     m = Chem.MolFromSmiles(SMILES)
     m = Chem.AddHs(m)
     specString=''
@@ -151,7 +142,7 @@ def ASEfromSMILES(SMILES, random_seed=-1):
 
 def formal_charge(smiles):
     """The net formal charge of a SMILES string."""
-    Chem, _ = _rdkit()
+    Chem, _ = import_rdkit('The SMILES builder')
     molecule = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
     if molecule is None:
         raise ValueError(f'{smiles!r} is not valid SMILES.')

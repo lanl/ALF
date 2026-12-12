@@ -1,8 +1,8 @@
 """How long each phase of the coordinator's loop takes, pass by pass, for finding what limits a large run.
 
 Set ``coordinator_loop_path`` in the master configuration to turn it on; unset, timing adds nothing. Each pass of
-the bootstrap and active-learning loops appends one CSV row, flushed as it is written, so a run that stops keeps
-every finished pass. Columns, in order:
+the bootstrap and active-learning loops appends one CSV row, opening and closing the file to write it, so a run that
+stops keeps every finished pass and no file handle outlives the coordinator. Columns, in order:
 
 - ``pass`` (counting from 1 in each coordinator process), ``loop`` (``bootstrap`` or ``active``), ``start`` (Unix
   seconds) and ``seconds``, the pass's time without its sleep;
@@ -32,7 +32,6 @@ class LoopTimer:
         self.enabled = bool(path)
         self.path = path
         self._clock, self._wall_clock = clock, wall_clock
-        self._file = self._writer = None
         self._pass = 0
         self._reset()
 
@@ -84,39 +83,25 @@ class LoopTimer:
                **{name: round(value, 6) for name, value in self._phases.items()}, 'sleep': round(float(sleep), 3),
                **self._counts}
         try:
-            self._open().writerow(row)
-            self._file.flush()
+            self._append(row)
         except OSError as exc:
             print(f'Could not write the coordinator loop timing {self.path}: {exc}; stopping it.', flush=True)
             self.enabled = False
-            self._discard()
         self._reset()
 
-    def _open(self):
-        if self._writer is None:
-            directory = os.path.dirname(self.path)
-            if directory:
-                os.makedirs(directory, exist_ok=True)
-            new = not os.path.exists(self.path) or os.path.getsize(self.path) == 0
-            self._file = open(self.path, 'a', newline='')
-            self._writer = csv.DictWriter(self._file, fieldnames=COLUMNS)
+    def _append(self, row):
+        directory = os.path.dirname(self.path)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        new = not os.path.exists(self.path) or os.path.getsize(self.path) == 0
+        with open(self.path, 'a', newline='') as handle:
+            writer = csv.DictWriter(handle, fieldnames=COLUMNS)
             if new:
-                self._writer.writeheader()
-        return self._writer
+                writer.writeheader()
+            writer.writerow(row)
 
     def close(self):
-        if self._file is not None:
-            self._file.close()
-            self._file = self._writer = None
-
-    def _discard(self):
-        """Let go of a file that could not be written, without flushing what it still buffers."""
-        file, self._file, self._writer = self._file, None, None
-        if file is not None:
-            try:
-                file.close()
-            except OSError:
-                pass  # The buffered rows hit the same error; the message above already said timing stopped.
+        """Nothing stays open between passes; closing is kept for callers that end the timer explicitly."""
 
 
 def coordinator_loop_timer(master_config):

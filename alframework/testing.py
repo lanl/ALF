@@ -106,9 +106,10 @@ def check_labeler_task(task, structures, *, QM_config, properties_list, **inputs
                 validate_label(label, properties_list)
             except (TypeError, ValueError, OverflowError) as exc:
                 raise ContractError(f'{label.get_moleculeid()}: a converged label ALF can\'t store: {exc}') from exc
-        elif not any(key in label.get_metadata() for key in ('labeling_error', 'qm_error')):
+        elif not any(key in label.get_metadata() for key in ('qm_error', 'labeling_error')):
             raise ContractError(f'{label.get_moleculeid()}: a failed label should say why, in its metadata\'s '
-                                'labeling_error or qm_error.')
+                                'qm_error (ALF also reads labeling_error, which labelers written for earlier '
+                                'versions record).')
     return labeled
 
 

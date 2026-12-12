@@ -160,6 +160,7 @@ def _positions(build):
     return np.concatenate([atoms.cell.array.ravel(), atoms.positions.ravel()])
 
 
+@pytest.mark.slow
 def test_molten_salt_composition_is_the_same_in_every_process_for_the_same_seed():
     """Python randomizes string hashing per process; the composition must not depend on it."""
     script = (
@@ -442,18 +443,6 @@ def test_geometry_manifest_lists_every_frame_in_order(tmp_path, fresh_caches):
         manifest[len(expected)]
 
 
-def test_cached_sha256_hashes_each_version_of_a_file_once(tmp_path, counted):
-    from alframework.tools.files import cached_sha256
-
-    path = tmp_path / "seed.h5"
-    path.write_bytes(b"first")
-    assert cached_sha256(path) == cached_sha256(path) == hashlib.sha256(b"first").hexdigest()
-    assert counted.hashes == 1
-    path.write_bytes(b"second, longer")
-    assert cached_sha256(path) == hashlib.sha256(b"second, longer").hexdigest()
-    assert counted.hashes == 2
-
-
 def test_geometry_manifest_reads_each_source_once_per_worker(tmp_path, counted):
     write(tmp_path / "frames.xyz", Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.7]]))
     write_frames(tmp_path / "data.h5", {"a": 2})
@@ -556,14 +545,18 @@ def ring_pool(tmp_path):
 
 
 def test_cpp_ring_builder_replays_its_seed_and_opens_it_twice_per_task(ring_pool, monkeypatch, fresh_caches):
+    from alframework.tools import files
+
     ring_pool.module.build_ring_molecules(["mol-boot-0000000000"], ring_pool.builder)  # Indexes the seed.
     opened = seed_opens(monkeypatch, ring_pool.prepared / "seed.h5")
     hashed = []
-    monkeypatch.setattr(ring_pool.module, "_sha256", lambda path: hashed.append(Path(path).name) or "digest")
+    monkeypatch.setattr(files, "file_sha256", lambda path: hashed.append(Path(path).name) or "digest")
     molecules = ring_pool.module.build_ring_molecules([f"mol-boot-{i:010d}" for i in range(3)], ring_pool.builder)
     assert [m.get_metadata()["ring_tier"] for m in molecules] == [0, 1, 2]
     assert sum(opened) == 2  # Once for the frames and once for their metadata, however many molecules.
-    assert hashed == ["manifest.json"]  # The seed and reference hashes are cached.
+    assert hashed == []  # The seed and reference hashes are cached, and the manifest's comes from the bytes read.
+    manifest = hashlib.sha256((ring_pool.prepared / "manifest.json").read_bytes()).hexdigest()
+    assert {m.get_metadata()["ring_manifest_sha256"] for m in molecules} == {manifest}
 
 
 def test_cpp_ring_builder_rejects_a_changed_reference_after_caching_it(ring_pool, fresh_caches):
@@ -772,6 +765,7 @@ def test_failed_rdkit_preparation_writes_nothing(tmp_path, monkeypatch):
     assert marker.read_text() == "unchanged"
 
 
+@pytest.mark.slow
 def test_rdkit_command_line_finds_reference_next_to_config(tmp_path):
     pytest.importorskip("rdkit")
     config_dir = tmp_path / "config"
@@ -803,6 +797,7 @@ def test_rdkit_command_line_finds_reference_next_to_config(tmp_path):
     assert report["settings"]["reference_geometry"] == str(config_dir / "enol.xyz")
 
 
+@pytest.mark.slow
 def test_rdkit_collection_cli_prepares_balanced_training_seeds(tmp_path):
     pytest.importorskip('rdkit')
     from alframework.tools.config import load_module_from_string

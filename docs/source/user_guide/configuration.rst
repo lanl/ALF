@@ -417,7 +417,7 @@ Labels ALF Stores
 A converged label is checked before it's held: finite positions and cell, every
 requested property present, numeric and finite after its multiplier, scalar energies
 and ``(atoms, 3)`` forces. A label that fails is held unconverged, with the reason in
-``labeling_error``, so it never counts toward a label threshold and its batch keeps the
+``qm_error``, so it never counts toward a label threshold and its batch keeps the
 rest. A shard stores fully periodic or nonperiodic frames, and the frames of one group in
 it share a layout: all periodic or all nonperiodic, all with topology atom IDs or all
 without, and one ``nac_pairs`` ordering for ``pair_atomic`` properties. A partly periodic

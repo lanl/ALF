@@ -18,12 +18,13 @@ import re
 import ase
 import numpy as np
 
+from alframework.tools.config import finite_float
 from alframework.tools.label_validation import validate_geometry, validate_label
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.tasks import alf_task
-from .generic import (ERROR_KEYS, _calculator_options, _configuration, _remove_scratch, fresh_scratch_directory,
-                      label_one, method_record, molecule_directory, remove_scratch_directory)
+from .generic import (ERROR_KEYS, _calculator_options, _configuration, _remove_scratch, finish_label,
+                      fresh_scratch_directory, label_one, method_record, molecule_directory, record_failure)
 from .kpoints import CELL_SPACING
 
 WORKFLOW_FIELDS = {'stages', 'result_mode', 'agreement', 'batching', 'remove_scratch_on_success'}
@@ -132,8 +133,7 @@ def _check_repeats(stages, identities, properties, tolerances):
     if not isinstance(tolerances, dict) or set(tolerances) != set(AGREEMENT_PROPERTIES):
         raise ValueError('agreement must provide energy (eV) and forces (eV/Angstrom) tolerances.')
     for key, value in tolerances.items():
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-            raise ValueError(f'agreement {key} tolerance must be positive and finite.')
+        finite_float(value, f'agreement {key} tolerance', positive=True)
 
 
 def _settings(config, properties=None):
@@ -280,24 +280,14 @@ def label_workflow(molecule_object, QM_config, QM_scratch_dir, properties_list):
         final.store_results(results)
         validate_label(final, properties_list)
     except Exception as error:
-        molecule_object.update_metadata({'qm_error': f'{type(error).__name__}: {error}',
-                                         'qm_error_type': type(error).__name__, 'qm_failed_stage': phase,
-                                         'qm_workflow': workflow_record})
-        return molecule_object
-    molecule_object.store_results(results)
-    molecule_object.update_metadata(deepcopy(completed[-1].metadata))
+        return record_failure(molecule_object, error, phase, qm_workflow=workflow_record)
+    metadata = deepcopy(completed[-1].metadata)
+    if mode == 'mean_if_agree':
+        metadata['qm_agreement_max_deviation'] = workflow_record['max_deviation']
+    metadata[LABEL_SOURCE] = _workflow_label_source(stages, mode, tolerances)
     # The stages' settings are in the label source, and their directories follow from the stage names, so a
     # good label carries only what differs from label to label.
-    molecule_object.metadata.pop('qm_workflow', None)
-    if mode == 'mean_if_agree':
-        molecule_object.metadata['qm_agreement_max_deviation'] = workflow_record['max_deviation']
-    molecule_object.metadata[LABEL_SOURCE] = _workflow_label_source(stages, mode, tolerances)
-    molecule_object.set_converged_flag(True)
-    for key in ERROR_KEYS:
-        molecule_object.metadata.pop(key, None)
-    if _remove_scratch(QM_config):
-        remove_scratch_directory(directory)
-    return molecule_object
+    return finish_label(molecule_object, results, metadata, QM_config, directory, clear=('qm_workflow',))
 
 
 def ase_workflow_label_settings(QM_config):

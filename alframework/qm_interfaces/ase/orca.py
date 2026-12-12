@@ -9,7 +9,9 @@ import re
 
 from ase.calculators.calculator import CalculationFailed
 
-from .generic import _integer, _state
+from alframework.tools.config import integer
+
+from .generic import _state
 
 OPTIONS = {'orcasimpleinput', 'orcablocks', 'charge', 'mult', 'label'}
 # Simple-input keywords that move atoms or scan geometries, which a single-point label can't use.
@@ -17,6 +19,23 @@ GEOMETRY_KEYWORDS = re.compile(r'c?opt|optts|neb.*|md|scan|irc|freq|numfreq')
 COORDINATE_BLOCK = re.compile(r'\bcoords\b', re.IGNORECASE)
 # The multiplicity sets the spin state, so initial magnetic moments don't apply.
 SPIN_FROM_MULTIPLICITY = True
+
+
+# orcablocks entries that set cores and memory, not what ORCA computes.
+PARALLEL_BLOCKS = (re.compile(r'%pal\b.*?\bend\b', re.IGNORECASE | re.DOTALL),
+                   re.compile(r'%maxcore\s+\S+', re.IGNORECASE))
+
+
+def method_options(options):
+    """``options`` without ``label`` and without the ``%pal`` and ``%maxcore`` entries of ``orcablocks``, which set
+    file names, cores and memory rather than what ORCA computes."""
+    options = {key: value for key, value in options.items() if key != 'label'}
+    blocks = options.get('orcablocks')
+    if isinstance(blocks, str):
+        for pattern in PARALLEL_BLOCKS:
+            blocks = pattern.sub('', blocks)
+        options['orcablocks'] = '\n'.join(line.strip() for line in blocks.splitlines() if line.strip())
+    return options
 
 
 def _orca_api():
@@ -52,8 +71,8 @@ def validate_config(options, command, properties=None):
         raise ValueError('orcablocks must be a string.')
     if COORDINATE_BLOCK.search(blocks):
         raise ValueError('ORCA coordinates come from the molecule, not a coords block in orcablocks.')
-    _integer(options.get('charge', 0), 'charge')
-    _integer(options.get('mult', 1), 'mult', 1)
+    integer(options.get('charge', 0), 'charge')
+    integer(options.get('mult', 1), 'mult', minimum=1)
 
 
 def create_calculator(atoms, directory, options, command):
@@ -68,7 +87,7 @@ def create_calculator(atoms, directory, options, command):
     return calc
 
 
-def check_completed(calc):
+def check_completed(calc, atoms):
     """Require normal termination: ASE's gradient reader only warns about an incomplete run."""
     if 'ORCA TERMINATED NORMALLY' not in Path(calc.directory, 'orca.out').read_text():
         raise CalculationFailed('ORCA output lacks normal termination.')

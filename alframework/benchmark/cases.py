@@ -7,6 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
+from alframework.tools.ensemble_training import member_directory
+
 # The CPP example's profiles (examples/CPP_excited_gpu4pyscf/prepare.py): (network_choice, n_features).
 PROFILES = {'hipnn64': (0, 64), 'hipnn100': (0, 100), 'hiphop64': (1, 64), 'hiphop100': (1, 100),
             'hiphop145': (1, 145)}
@@ -124,7 +126,7 @@ def write_untrained_members(directory, atoms, choice, params, states, members):
         torch.manual_seed(member)
         *_, loss, validation = _graph(atoms, choice, params, states)
         training_modules, _ = hippynn.experiment.assemble_for_training(loss, validation)
-        out = Path(directory) / f'model-{member:02d}'
+        out = Path(member_directory(directory, member))
         out.mkdir(parents=True)
         torch.save({'training_modules': training_modules}, out / 'experiment_structure.pt')
         torch.save(training_modules.model.state_dict(), out / 'best_model.pt')

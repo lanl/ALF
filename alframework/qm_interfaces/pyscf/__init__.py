@@ -77,6 +77,19 @@ def validate_pyscf_config(QM_config, master_config=None):
     return options
 
 
+def pyscf_label_settings(QM_config):
+    """The method settings and energy offset that set what a ``pyscf_task`` label means, for
+    :mod:`alframework.tools.label_settings`: a restart or a reload can't change them within one run. Their defaults have never changed, so they count as
+    given explicitly."""
+    from alframework.qm_interfaces.pyscf.calculator import validate_pyscf_settings
+
+    options = validate_pyscf_settings(_settings(QM_config))
+    method = {key: options[key] for key in ("xc", "basis", "density_fit", "auxbasis", "grids_level", "periodic")}
+    # The coordinator gives QM tasks no sampler configuration, so the offset is the QM configuration's or 0.
+    offset, _ = _offset(QM_config, None)
+    return {"pyscf_method": method, "energy_offset_eV": offset}, {"pyscf_method", "energy_offset_eV"}
+
+
 def pyscf_label_source(labeler, options, *, basis, offset, offset_source, **settings):
     """The label source a PySCF task records (:mod:`alframework.tools.label_sources`): the task, the backend and
     package versions, and the method settings that set what a label means.
@@ -132,7 +145,7 @@ def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_co
         metadata = molecule_object.get_metadata()
         for key in ("charge", "mult"):
             if key in metadata:
-                atoms.info[key] = int(metadata[key])
+                atoms.info[key] = metadata[key]
         if options["backend"] == "gpu":
             device = select_gpu4pyscf_device(gpus_per_node)
         calculator = PySCFCalculator(**options)
@@ -176,7 +189,7 @@ def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_co
     return molecule_object
 
 
-@alf_task('QM', validate_config=validate_pyscf_config)
+@alf_task('QM', validate_config=validate_pyscf_config, label_settings=pyscf_label_settings)
 def pyscf_task(molecule_object, QM_config, properties_list, sampler_config=None, gpus_per_node=None):
     """Label one structure with PySCF or GPU4PySCF on ALF's QM executor. Works with ``"mode": "sequential"``."""
     return label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_config, gpus_per_node)

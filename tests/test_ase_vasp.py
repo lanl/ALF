@@ -7,6 +7,9 @@ import pytest
 
 from alframework.tools.molecules import MoleculesObject
 
+#: Forces in eV/Å with a different value on every atom and axis.
+FORCES = np.array([[0.1, -0.2, 0.3], [-0.4, 0.5, -0.6], [0.7, 0.8, -0.9]])
+
 
 @pytest.mark.parametrize("matches", [0, 1, 2])
 def test_vasp_labels_converge_only_on_one_ediff_message_and_use_the_molecule_s_kpoints(
@@ -27,7 +30,7 @@ def test_vasp_labels_converge_only_on_one_ediff_message_and_use_the_molecule_s_k
             assert properties == ["energy", "forces"]
             self.directory.mkdir(parents=True)
             (self.directory / "OUTCAR").write_text("aborting loop because EDIFF is reached\n" * matches)
-            self.results = {"energy": -1.0, "forces": np.zeros((len(atoms), 3))}
+            self.results = {"energy": -7.25, "forces": FORCES[:len(atoms)].copy()}
 
     monkeypatch.setattr(ase.calculators.vasp, "Vasp", ControlledVasp)
     h2_atoms.set_cell([6, 6, 6])
@@ -40,6 +43,8 @@ def test_vasp_labels_converge_only_on_one_ediff_message_and_use_the_molecule_s_k
     assert calls == [("controlled-vasp", {"encut": 400, "kpts": [2, 2, 2]})]
     assert config["input"]["kpts"] == [1, 1, 1], "the configuration is not changed"
     if matches == 1:
+        assert result.get_results()["energy"] == -7.25  # ASE's VASP reader gives eV and eV/Å, stored as they are.
+        np.testing.assert_array_equal(result.get_results()["forces"], FORCES[:2])
         # The source is the configuration, the same for every label, not the molecule's own k-points.
         assert result.get_metadata()["label_source"] == {
             "labeler": "VASP_ase_calculator_task", "calculator": "ase.calculators.vasp.Vasp",
@@ -137,12 +142,15 @@ def test_adaptive_spacing_rejects_invalid_structure_inputs(h2_atoms, tmp_path, c
         result.reraise()
 
 
-def _fake_vasp(monkeypatch, seen):
+def _fake_vasp(monkeypatch, seen, neutral_electrons=2.0):
     """A stand-in for ASE's Vasp that records its options and atoms, and converges."""
     class FakeVasp:
         def __init__(self, directory, command, **options):
             self.directory = Path(directory)
             seen['options'] = options
+
+        def default_nelect_from_ppp(self):
+            return neutral_electrons
 
         def calculate(self, atoms, properties):
             from ase.calculators.vasp.vasp import check_atoms
@@ -296,3 +304,61 @@ def test_molecule_dipole_correction_needs_vacuum_around_the_molecule(tmp_path, m
     long_chain = Atoms('H6', positions=[[0, 0, 1.5 * k] for k in range(6)], cell=[6, 6, 6])
     with pytest.raises(ValueError, match="doesn't fit"):
         _label(tmp_path, long_chain, {})
+
+
+@pytest.mark.parametrize('options, state', [({'charge': 1}, {'charge': 1}), ({'nelect': 1}, {'charge': 1}),
+                                            ({'ispin': 2, 'nupdown': 2}, {'mult': 3}), ({'ispin': 2}, {})])
+def test_a_charge_and_spin_from_input_are_stored_with_the_label(h2_atoms, tmp_path, monkeypatch, options, state):
+    """VASP runs the configured state when a structure has none of its own, so the shard must store that state."""
+    _fake_vasp(monkeypatch, {})
+    h2_atoms.set_cell([8, 8, 8])
+    molecule = _label(tmp_path, h2_atoms, {}, input=options)
+    assert molecule.check_convergence()
+    assert {key: molecule.get_metadata()[key] for key in ('charge', 'mult') if key in molecule.get_metadata()} == state
+
+
+def test_a_structure_s_own_state_is_stored_over_the_configured_one(h2_atoms, tmp_path, monkeypatch):
+    _fake_vasp(monkeypatch, {})
+    h2_atoms.set_cell([8, 8, 8])
+    molecule = _label(tmp_path, h2_atoms, {'charge': 0, 'mult': 3}, input={'ispin': 2})
+    assert (molecule.get_metadata()['charge'], molecule.get_metadata()['mult']) == (0, 3)
+
+
+@pytest.mark.parametrize('metadata, options, match', [
+    ({'mult': 1}, {'ispin': 2, 'nupdown': 2}, 'multiplicity 1 can.t use VASP nupdown 2'),
+    ({'charge': 0.5}, {}, 'charge must be an integer'),
+])
+def test_a_structure_s_state_that_vasp_would_not_run_is_refused(h2_atoms, metadata, options, match):
+    from alframework.qm_interfaces.ase.vasp import vasp_input_for_structure
+
+    with pytest.raises(ValueError, match=match):
+        vasp_input_for_structure(h2_atoms, {'input': options}, metadata)
+
+
+@pytest.mark.parametrize('options, match', [({'charge': 0.5}, 'input.charge must be an integer'),
+                                            ({'nupdown': 0.5}, 'nupdown 0.5 must be a nonnegative whole number')])
+def test_a_configured_state_no_label_could_record_stops_at_startup(options, match):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    with pytest.raises(ValueError, match=match):
+        validate_vasp_config({'input': options})
+
+
+def test_the_slab_dipole_is_recorded_only_where_it_applied(h2_atoms, tmp_path, monkeypatch):
+    _fake_vasp(monkeypatch, {})
+    h2_atoms.set_cell([8, 8, 8])
+    h2_atoms.pbc = True
+    molecule = _label(tmp_path, h2_atoms, {}, slab_dipole_correction=True)
+    assert 'slab_dipole_correction' not in molecule.get_metadata()['label_source']
+
+
+def test_a_vasp_restart_keeps_its_spin_and_charge_tags(tmp_path):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config, vasp_label_settings
+    from alframework.tools import label_settings
+
+    master = {"h5_path": str(tmp_path / "h5" / "data-{:04d}.h5")}
+    config = {'input': {'ispin': 2, 'nupdown': 2}, 'molecule_dipole_correction': False}
+    label_settings.record(master, *vasp_label_settings(config))
+    validate_vasp_config(config, master)
+    with pytest.raises(ValueError, match='records vasp_electronic_state'):
+        validate_vasp_config(dict(config, input={'ispin': 2, 'nupdown': 0}), master)

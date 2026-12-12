@@ -17,13 +17,27 @@ from ase.io.trajectory import Trajectory
 import time
 import pickle as pkl
 
-from alframework.tools.annealing import annealing_schedule
+from alframework.tools.annealing import annealing_schedule, check_step as md_check_step, md_steps
 from alframework.tools.config import load_module_from_config
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
 from alframework.tools.velocities import has_fixed_atoms
 
 # A density schedule scales every coordinate. A cluster with no periodic axis has no box to fill, so the scaling would
 # stretch or compress its bonds.
+#: ASE Langevin friction, in ASE's inverse time units, when ``friction_per_fs`` isn't set: about 0.002 per fs.
+DEFAULT_FRICTION = 0.02
+
+
+def langevin_friction(friction_per_fs=None):
+    """ASE's Langevin friction for ``friction_per_fs`` [1/fs], or :data:`DEFAULT_FRICTION` without one, which both
+    samplers and every engine share."""
+    if friction_per_fs is None:
+        return DEFAULT_FRICTION
+    if isinstance(friction_per_fs, bool) or not np.isfinite(float(friction_per_fs)) or float(friction_per_fs) < 0:
+        raise ValueError(f'friction_per_fs must be finite and nonnegative; received {friction_per_fs!r}.')
+    return float(friction_per_fs) / units.fs
+
+
 NONPERIODIC_DENSITY = ('A density schedule (end_dens) scales every coordinate, so on a structure with no periodic '
                        'axis it would compress or stretch its bonds. Set end_dens to null for clusters.')
 from alframework.ml_interfaces.ensemble_inference import atomic_uncertainty_arrays, merge_own_uncertainty
@@ -42,7 +56,7 @@ from alframework.tools.velocities import initialize_velocities, kinetic_temperat
 def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tper, Tsrt, Tend, Ramp, Rper,
                   Rend, meta_dir=None, use_potential_specific_code=None, trajectory_interval=None, distcut=1.2, min_time=0,
                   velocity_initialization='preserve', random_seed=None, initial_velocity_temperature_K=None,
-                  Escut=None, Fscut=None, acquisition=None):
+                  Escut=None, Fscut=None, acquisition=None, friction_per_fs=None):
     """Uncertainty based MD sampling.
 
     The idea is that if the MD fails because the NNPs didn't agree on the energies and forces, then this function
@@ -128,7 +142,8 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
     constraints = list(ase_atoms.constraints)
     if not has_fixed_atoms(ase_atoms) and not any(isinstance(constraint, FixCom) for constraint in constraints):
         ase_atoms.set_constraint(constraints + [FixCom()])
-    dyn = Langevin(ase_atoms, dt * units.fs, friction=0.02, temperature_K=T, fixcm=False)
+    dyn = Langevin(ase_atoms, dt * units.fs, friction=langevin_friction(friction_per_fs), temperature_K=T,
+                   fixcm=False)
     if trajectory_interval is not None:
         trajob = Trajectory(meta_dir + "/metadata-" + molecule_object.get_moleculeid() + '.traj', mode='w', atoms=ase_atoms)
         dyn.attach(trajob.write, interval=trajectory_interval)
@@ -143,7 +158,9 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
     
     dyn.run(1)
 
-    for i in range( int( np.ceil((1000*maxt)/(dt*Ncheck)) ) ):
+    final_step, n_checks = md_steps(dt, maxt, Ncheck)
+    for i in range(n_checks):
+        step = md_check_step(i, Ncheck, final_step)
 
         # Check if MD should be ran
         if use_potential_specific_code is None:
@@ -171,11 +188,11 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
             if name in signals:
                 max_uncertainty[name] = max(signals[name], max_uncertainty.get(name, signals[name]))
         dist_min = minimum_distance(ase_atoms)
-        # After the first step and i checks of Ncheck steps, the frame is at step 1 + i * Ncheck.
-        time_ps = (1 + i * Ncheck) * dt / 1000
+        # After the first step and i checks of Ncheck steps, the frame is at step 1 + i * Ncheck, or the final step.
+        time_ps = step * dt / 1000
         # Ecrit, Fcrit and Fmcrit: the energy, mean-force and max-force spreads above Escut, Fscut and 3 Fscut.
         decision = assess_frame(signals, dist_min, time_ps, criteria, settings,
-                                trajectory_id=molecule_object.get_moleculeid(), step=1 + i * Ncheck)
+                                trajectory_id=molecule_object.get_moleculeid(), step=step)
         Ecrit, Fcrit, Fmcrit, distcrit = (decision[key] for key in ('Ecrit', 'Fcrit', 'Fmcrit', 'distcrit'))
         if decision['outcome'] != 'continue':  # rejected for distcut, or a frame to label, once min_time has passed
             # (with acquisition.distcut_frames "label", a distcut violation is a frame to label)
@@ -197,8 +214,9 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
 
         temps.append(set_temp)
 
-        # Run MD
-        dyn.run(Ncheck)
+        # Run MD, up to the final step: the trajectory ends on its last checked frame.
+        if step < final_step:
+            dyn.run(min(Ncheck, final_step - step))
 
     meta_dict = {"realtime_simulation" : time.time() - sim_start_time,
                     "Es"    : signals["Es"],
@@ -242,7 +260,8 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
                 meta_dict[key] = decision[key]
 
     if meta_dir is not None:
-        pkl.dump(meta_dict, open(meta_dir + "/metadata-" + molecule_object.get_moleculeid() + '.p', "wb"))
+        with open(meta_dir + "/metadata-" + molecule_object.get_moleculeid() + '.p', "wb") as handle:
+            pkl.dump(meta_dict, handle)
     
     ase_atoms.calc = None  # replace calculator for return
     # A FixCom left on would remove the net force from any labels read through these Atoms.

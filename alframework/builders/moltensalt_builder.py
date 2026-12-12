@@ -23,6 +23,7 @@ import ase
 import numpy as np
 from ase.data import atomic_masses, atomic_numbers
 
+from alframework.tools.config import finite_float, integer
 from alframework.builders.rng import builder_rng
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
@@ -272,12 +273,8 @@ def validate_atomic_system_config(config, master_config=None):
     if any(charge > 0 for charge in charges.values()) != any(charge < 0 for charge in charges.values()):
         raise ValueError(f'atom_charges {charges!r} needs both a positive and a negative species to make a neutral '
                          f'system, or only neutral species.')
-    target = config.get('target_num_atoms')
-    if isinstance(target, bool) or not isinstance(target, (int, np.integer)) or target < 1:
-        raise ValueError(f'target_num_atoms must be a positive integer; got {target!r}.')
-    min_distance = config.get('min_distance')
-    if isinstance(min_distance, bool) or not isinstance(min_distance, (int, float)) or min_distance <= 0:
-        raise ValueError(f'min_distance must be a positive distance in Angstroms; got {min_distance!r}.')
+    target = integer(config.get('target_num_atoms'), 'target_num_atoms', minimum=1)
+    min_distance = finite_float(config.get('min_distance'), 'min_distance', positive=True, unit='in Angstroms')
     lengths = config.get('box_length_range')
     if (not isinstance(lengths, (list, tuple)) or len(lengths) != 2
             or not all(isinstance(length, (int, float)) and not isinstance(length, bool) and length > 0

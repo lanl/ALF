@@ -45,29 +45,18 @@ from alframework.tools.data_shards import store_current_data
 from tests.helpers.driver import loaded_parsl
 
 
-@pytest.mark.parametrize(
-    "solvent",
-    [
-        {},
-        "dichloromethane",
-        {"method": "IEF-PCM"},
-        {"optical_dielectric": 0.0},
-        {"optical_dielectric": 10.0},
-        {"lebedev_order": 30},
-        {"unknown": 1},
-    ],
-    ids=[
-        "empty",
-        "not_a_dictionary",
-        "unsupported_method",
-        "zero_optical_dielectric",
-        "optical_above_static",
-        "unsupported_lebedev_order",
-        "unknown_setting",
-    ],
-)
-def test_gpu4pyscf_rejects_invalid_solvent_settings(solvent):
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize("solvent, message", [
+    ({}, "nonempty PCM configuration dictionary"),
+    ("dichloromethane", "nonempty PCM configuration dictionary"),
+    ({"method": "IEF-PCM"}, "supports C-PCM"),
+    ({"optical_dielectric": 0.0}, "solvent.optical_dielectric must be a finite positive number"),
+    ({"optical_dielectric": 10.0}, "static_dielectric >= optical_dielectric"),
+    ({"lebedev_order": 30}, "Unsupported solvent.lebedev_order"),
+    ({"unknown": 1}, "Unknown PCM solvent settings"),
+], ids=["empty", "not_a_dictionary", "unsupported_method", "zero_optical_dielectric", "optical_above_static",
+        "unsupported_lebedev_order", "unknown_setting"])
+def test_gpu4pyscf_rejects_invalid_solvent_settings(solvent, message):
+    with pytest.raises(ValueError, match=message):
         validate_gpu4pyscf_config({"solvent": solvent})
 
 
@@ -310,6 +299,7 @@ def test_scf_tda_convergence_flags_are_checked_strictly():
         _require_tda_convergence(SimpleNamespace(converged=np.asarray([1, 1])), 2)
 
 
+@pytest.mark.science
 def test_unit_conversion_turns_gradients_into_forces():
     energies, forces = convert_gpu4pyscf_atomic_units(
         np.asarray([1.0, 2.0]),
@@ -450,6 +440,11 @@ def test_missing_cupy_gives_a_clear_error(monkeypatch):
         gpu4pyscf_module._import_cupy()
 
 
+#: The stand-in's ground-state gradient in Hartree/Bohr, different on every atom and axis; excited state n adds n.
+#: The stand-in units (HARTREE2EV 2, BOHR 0.5) make a force -4 times its gradient.
+GRADIENT = np.array([[0.1, -0.2, 0.3], [-0.4, 0.5, -0.6], [0.7, 0.8, -0.9]])
+
+
 @pytest.fixture
 def fake_gpu_stack(monkeypatch):
     """Stand-ins for CuPy, PySCF and GPU4PySCF that record what the backend asks of them."""
@@ -474,9 +469,9 @@ def fake_gpu_stack(monkeypatch):
             if self.ground:
                 assert state is None
                 calls.setdefault("ground_grid_response", []).append(self.grid_response)
-                return np.full((3, 3), 0.25)
+                return GRADIENT.copy()
             calls["gradient_states"].append(state)
-            return np.full((3, 3), float(state))
+            return GRADIENT + state
 
     class FakeTD:
         def __init__(self, equilibrium=True):
@@ -492,7 +487,7 @@ def fake_gpu_stack(monkeypatch):
         def nac_method(self):
             def kernel(states):
                 calls.setdefault("nac_pairs", []).append(states)
-                return [np.zeros((3, 3))] * 3 + [np.full((3, 3), 0.125)]
+                return [np.zeros((3, 3))] * 3 + [0.125 * GRADIENT]
 
             return SimpleNamespace(kernel=kernel)
 
@@ -641,6 +636,7 @@ def test_gpu4pyscf_pcm_nac_with_missing_arrays_reports_nac_failure(fake_gpu_stac
         run_gpu4pyscf_states(_molecule().atoms, _pcm_options(compute_nacr=True), device_index=0)
 
 
+@pytest.mark.integration
 def test_gpu4pyscf_pcm_sequential_batch_keeps_successful_members(fake_backend, tmp_path):
     def run(atoms, options, **kwargs):
         if atoms.positions[0, 0] < 0:
@@ -692,7 +688,7 @@ def test_gpu4pyscf_pcm_labels_use_equilibrium_response(fake_gpu_stack, monkeypat
     assert calls["gradient_states"] == [1, 2]
     np.testing.assert_allclose(energy, [-4.0, -3.8, -3.6])
     np.testing.assert_allclose(metadata["_transition_dipoles"], 1.0)
-    np.testing.assert_allclose(nac, 0.25)
+    np.testing.assert_allclose(nac, [0.125 * GRADIENT / 0.5])
     assert metadata["qm_nac_solver"] == "solvent_pairwise"
     assert metadata["s1_gradient_source"] == "tda_gradient"
 
@@ -897,9 +893,7 @@ def test_backend_runs_rks_tda_for_every_state(fake_gpu_stack):
     assert calls["tda"].conv_tol == pytest.approx(1.0e-8)
     assert calls["tda"].max_cycle == 200
     np.testing.assert_allclose(energies, [-4.0, -3.8, -3.6])
-    np.testing.assert_allclose(forces[0], -np.ones((3, 3)))
-    np.testing.assert_allclose(forces[1], -np.full((3, 3), 4.0))
-    np.testing.assert_allclose(forces[2], -np.full((3, 3), 8.0))
+    np.testing.assert_allclose(forces, [-4 * GRADIENT, -4 * (GRADIENT + 1), -4 * (GRADIENT + 2)])
     assert {k: versions[k] for k in ("pyscf_version", "gpu4pyscf_version", "cupy_version", "s1_gradient_source")} == {
         "pyscf_version": "2.test",
         "gpu4pyscf_version": "1.test",
@@ -1110,8 +1104,9 @@ def test_labels_can_be_saved_to_hdf5(fake_backend, tmp_path):
         assert group["state_0_energy"][0] == pytest.approx(-90.0)
         assert group["state_1_energy"][0] == pytest.approx(-89.0)
         assert group["gap_01"][0] == pytest.approx(1.0)
-        assert group["state_0_forces"].shape == (1, 3, 3)
-        assert group["state_1_forces"].shape == (1, 3, 3)
+        # Sorted to H, H, O, with each state's forces moving with their atoms.
+        np.testing.assert_allclose(group["state_0_forces"][:], forces[[0]][:, [1, 2, 0]])
+        np.testing.assert_allclose(group["state_1_forces"][:], forces[[1]][:, [1, 2, 0]])
 
 
 def test_task_accepts_the_coordinator_inputs(fake_backend):
@@ -1291,7 +1286,7 @@ def test_optical_properties_are_stored(fake_backend, tmp_path):
             np.zeros((2, len(atoms), 3)),
             None,
             None,
-            {"_transition_dipoles": np.ones((1, 3)), "_oscillator_strengths": np.array([0.2])},
+            {"_transition_dipoles": np.array([[0.1, -0.2, 0.3]]), "_oscillator_strengths": np.array([0.2])},
         )
 
     fake_backend(runner)
@@ -1309,7 +1304,7 @@ def test_optical_properties_are_stored(fake_backend, tmp_path):
     store_current_data(str(tmp_path / "optics.h5"), [m], props)
     with h5py.File(tmp_path / "optics.h5") as h5:
         g = next(iter(h5.values()))
-        assert g["transition_dipoles"].shape == (1, 1, 3)
+        np.testing.assert_allclose(g["transition_dipoles"][:], [[[0.1, -0.2, 0.3]]])
         assert g["oscillator_strengths"][0, 0] == pytest.approx(0.2)
 
 
@@ -1380,8 +1375,7 @@ def test_ground_state_run_skips_tda(fake_gpu_stack):
     assert "tda" not in calls and "tda_kernel" not in calls
     assert calls["gradient_states"] == []
     np.testing.assert_allclose(energies, [-4.0])
-    assert forces.shape == (1, 3, 3)
-    np.testing.assert_allclose(forces[0], -np.ones((3, 3)))
+    np.testing.assert_allclose(forces, [-4 * GRADIENT])
     assert versions["s1_gradient_source"] == "none" and versions["qm_tda_seconds"] == 0.0
     assert nacr.shape == (0, 3, 3) and nac_pairs.shape == (0, 2)
 
@@ -1471,7 +1465,9 @@ def test_ground_state_labels_are_stored_as_energy_and_forces(fake_gpu_stack, mon
         assert (group["total_charge"][0], group["spin_multiplicity"][0]) == (0, 1)
     (frame,) = shard_atoms([path])
     assert frame.info["REF_energy"] == pytest.approx(-4.0)
-    np.testing.assert_allclose(frame.arrays["REF_forces"], -np.ones((3, 3)))
+    # The shard sorts atoms by atomic number (H, H, O), and the forces move with them.
+    np.testing.assert_allclose(frame.numbers, [1, 1, 8])
+    np.testing.assert_allclose(frame.arrays["REF_forces"], -4 * GRADIENT[[1, 2, 0]])
     assert (frame.info["charge"], frame.info["spin"]) == (0, 1)
 
 

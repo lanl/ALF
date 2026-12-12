@@ -185,12 +185,16 @@ ensembles during the ALF loop. A typical master configuration uses:
 ``train_HIPPYNN_ensemble_task`` trains each ground-state member in its own new process,
 one member at a time on each visible GPU (one at a time in all on CPU). A member whose
 process raises an error or dies is reported failed, and ALF doesn't promote an ensemble
-with a failed member. A ``device_string`` listing GPUs numbers them within the devices the
+with a failed member. So is a member whose trained parameters aren't all finite: HIPPYNN
+keeps a first epoch whose loss is NaN as the best one and still reports training complete. A ``device_string`` listing GPUs numbers them within the devices the
 scheduler made visible to the worker; ALF doesn't change those masks. The task's
 ``h5_test_dir`` reaches every member, and an ``h5_test_dir`` in ``ML_config`` that differs
 from it is an error. The test set must hold data training never reads: ALF refuses, at startup and
 again before training, an ``h5_test_dir`` that is, contains or lies inside ``h5_dir``, or that holds
-a link to a training shard. ``remove_existing=True`` isn't supported for ensemble training: give
+a link to a training shard or a training frame, one with a training frame's ``_id`` and coordinates,
+as a copied shard does. Comparing frames reads every shard's ``_id`` column, so its cost grows with
+the number of frames. A structure built from a test shard and labeled again gets a new ``_id``,
+so don't list test shards among a builder's ``sources``. ``remove_existing=True`` isn't supported for ensemble training: give
 each training a new model directory.
 
 The sampler usually loads the trained ensemble with:
@@ -224,6 +228,13 @@ Important HIPPYNN configuration fields include:
        options.
    * - ``cell_key``
      - HDF5 cell key for periodic training. Use ``null`` for nonperiodic data.
+   * - ``first_is_interacting``
+     - The energy head always has a per-species reference energy, in eV, fitted by linear regression on
+       the training split and then frozen, so the network learns only what the references leave and
+       every loader predicts total energies. HIPPYNN shrinks the interacting layers' readouts at
+       initialization; ``true`` keeps them at their initial scale. The default is ``false``. A member
+       that an older ALF trained with ``true`` predicts energies without its references; loading one
+       warns, and retraining fixes it.
    * - ``*_loss_weight``
      - Relative weights for energy, force, regularization, and optional
        physics terms.

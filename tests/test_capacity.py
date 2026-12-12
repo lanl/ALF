@@ -14,6 +14,7 @@ def _htex(label, workers, nodes, blocks):
                                   provider=SlurmProvider(nodes_per_block=nodes, max_blocks=blocks))
 
 
+@pytest.mark.slow
 def test_slots_come_from_workers_nodes_and_blocks():
     assert executor_slots(_htex('a', 4, 3, 2)) == 24
     assert executor_slots(ThreadPoolExecutor(label='t', max_threads=3)) == 3
@@ -29,6 +30,7 @@ def _pooled(launcher, workers=1, nodes=128):
                                   provider=SlurmProvider(nodes_per_block=nodes, max_blocks=1, launcher=launcher))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('launcher, pools', [
     # One pool per GPU, as a per-GPU layout starts them: Parsl counts one per node.
     (SrunLauncher(overrides='--nodes=128 --ntasks 1024 --ntasks-per-node=8 -c 7 --gpus-per-task=1'), 8),
@@ -65,6 +67,7 @@ def _report(master, **overrides):
     return capacity_report(master, executors, **arguments)
 
 
+@pytest.mark.slow
 def test_a_run_sized_to_its_executors_gets_no_warnings():
     lines, warnings = _report(dict(parallel_samplers=4096, target_queued_QM=2048, save_h5_threshold=4095))
     assert warnings == []
@@ -76,6 +79,7 @@ def test_a_run_sized_to_its_executors_gets_no_warnings():
     assert ml.startswith('ML: 4 ensemble members, 4 trained at once')
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('master, overrides, expected', [
     (dict(parallel_samplers=1024), {}, 'fills 4 of 16 sampler task slots, so 12 stay idle'),
     (dict(parallel_samplers=4100), {}, 'not a multiple of the sampler batch size 256'),
@@ -98,6 +102,8 @@ def test_unknown_executors_and_unbatched_stages_are_described_without_guessing()
     assert warnings == []
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_prints_the_report_at_startup(tmp_path, monkeypatch, capsys):
     from tests.helpers.driver import run_alf_driver
     from tests.helpers.driver import LOOP, restart_tasks
@@ -127,6 +133,7 @@ def test_workers_per_node_counts_every_pool():
     assert workers_per_node(SimpleNamespace()) is None and member_slots(SimpleNamespace()) is None
 
 
+@pytest.mark.slow
 def test_members_in_several_pools_cannot_share_a_nodes_gpus():
     """Two workers in each of four pools are eight members on a four-GPU node, though each pool has only two."""
     from alframework.tools.capacity import check_member_gpus
@@ -164,6 +171,7 @@ def test_preflight_refuses_a_member_layout_that_shares_gpus():
     assert _check_members(SimpleNamespace(join=False), {'member_nodes': 3}, {}, executors, []) == 3
 
 
+@pytest.mark.slow
 def test_a_configured_standby_executor_adds_its_slots_to_its_roles_capacity():
     """At startup a standby executor joins its role's tasks (preflight.bind_task), and the capacity report counts
     the slots of every executor the task was bound to."""

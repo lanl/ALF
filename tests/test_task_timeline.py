@@ -88,6 +88,7 @@ def _app(molecules):
     return len(molecules)
 
 
+@pytest.mark.integration
 def test_task_timeline_records_tasks_run_through_parsl(tmp_path, monkeypatch):
     from tests.helpers.driver import loaded_parsl
 

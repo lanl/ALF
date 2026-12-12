@@ -28,7 +28,6 @@ import glob
 import os
 from ase import units
 from ase.data import chemical_symbols
-import hashlib
 import json
 import math
 import traceback
@@ -38,6 +37,7 @@ from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, canonical_orders
 from alframework.tools import ensemble_training
 from alframework.ml_interfaces.hippynn.compat import node_from_name, system_energy
 from alframework.tools.excited_state_schema import derive_state_property_table, derive_gap_property_table
+from alframework.tools.files import cached_sha256, write_json_atomic
 from alframework.tools.data_shards import PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS
 from alframework.tools.molecules import MOLECULE_ID
 from alframework.tools.tasks import alf_task, alf_join_task, configured_executor
@@ -482,7 +482,9 @@ def train_HIPNN_model(model_dir,
         record_ntk_training_split (bool): Save the exact training rows for explicit NTK basis preparation.
         hipnn_order (str): ``'scalar'`` (HIP-NN), ``'vector'`` or ``'quadradic'`` (HIP-NN-TS), or ``'hiphop'``
             (HIP-HOP-NN, which also reads ``l_max``, ``n_max`` and ``group_norm`` from ``network_params``).
-        first_is_interacting (bool): Passed to HIPPYNN's energy target node.
+        first_is_interacting (bool): Keep the interacting layers' energy readouts at their initial scale. Either way,
+            the energy head keeps a per-species reference energy, fitted by linear regression on the training split
+            and frozen, so the model predicts total energies.
         energy_mae_loss_weight (float): MAE per-atom energy loss weight.
         energy_rmse_loss_weight (float): RMSE per-atom energy loss weight.
         total_energy_mae_loss_weight (float): MAE total energy loss weight. Typically only one of
@@ -578,7 +580,7 @@ def train_HIPNN_model(model_dir,
                 network = network_class("HIPNN", (species, positions), module_kwargs=network_params, periodic=False)
             print(electrostatics_flag)
             if not(electrostatics_flag): # Just the energy Nodes, i.e. standard HIPNN. 
-                henergy = targets.HEnergyNode("node_HEnergy",network,first_is_interacting)
+                henergy = targets.HEnergyNode("node_HEnergy", network, first_is_interacting=False)
                 sys_energy = system_energy(henergy)
                 sys_energy.db_name = energy_key
                 
@@ -676,7 +678,7 @@ def train_HIPNN_model(model_dir,
                                                periodic=cell_key is not None)
             
                 
-                henergy = targets.HEnergyNode("node_HEnergy", network_energy,first_is_interacting)
+                henergy = targets.HEnergyNode("node_HEnergy", network_energy, first_is_interacting=False)
                 sys_energy = system_energy(henergy) + coulomb_energy 
                 sys_energy.db_name = energy_key
                 
@@ -878,55 +880,20 @@ def train_HIPNN_model(model_dir,
                                           controller_options.get('fraction_train_eval', 0.1))
 
             prepared('splitting')
-            #Compute E0 values based on linear regression and remove from system energies
-            if henergy.module_kwargs["first_is_interacting"]:
-                from hippynn.networks.hipnn import compute_hipnn_e0
-                from hippynn.graphs.nodes.tags import Encoder
-                from hippynn.graphs import find_unique_relative
-                encoder = None
-                species_name = None
-                energy_name = None
-                energy_module = henergy
-                if encoder is None:
-                    encoder = find_unique_relative(energy_module, Encoder, "Constructing E0 Values")
-                if species_name is None:
-                    species_name = find_unique_relative(energy_module, inputs.SpeciesNode, "Constructing E0 Values").db_name
-                if energy_name is None:
-                    energy_name = energy_module.main_output.db_name
-                energy_module = energy_module.torch_module
+            #Ensure that float arrays are float32
+            for data_split in ["train","valid","test"]:
+                database.splits[data_split][energy_key] = (database.splits[data_split][energy_key]).to(torch.float32)
+                database.splits[data_split][energy_key + "peratom"] = database.splits[data_split][energy_key + "peratom"].to(torch.float32)
+                database.splits[data_split][coordinates_key] = database.splits[data_split][coordinates_key].to(torch.float32)
+                if not(force_key is None):
+                    database.splits[data_split][force_key] = database.splits[data_split][force_key].to(torch.float32)
 
-                # A graph node holds its torch module; a module is used as it is.
-                encoder = getattr(encoder, 'torch_module', encoder)
-                train_data = database.splits["train"]
-                z_vals = train_data[species_key]
-                t_vals = train_data[energy_key]
-
-                eovals = compute_hipnn_e0(encoder, z_vals, t_vals).detach().numpy()
-                print("Computed E0 energies from when first is interacting:", eovals)
-                SELF_ENERGY_APPROX = {k: v for k, v in zip(network_params["possible_species"][1:], eovals)}
-                SELF_ENERGY_APPROX[0] = 0
-                for data_split in ["train","valid","test"]: 
-                    self_energy = np.vectorize(SELF_ENERGY_APPROX.__getitem__)(database.splits[data_split][species_key])
-                    self_energySum = self_energy.sum(axis=1)  # Add up over atoms in system.
-                    database.splits[data_split][energy_key] = (database.splits[data_split][energy_key] - self_energySum).to(torch.float32)
-                    database.splits[data_split][energy_key + "peratom"] = (database.splits[data_split][energy_key + "peratom"] - self_energySum/torch.count_nonzero(database.splits[data_split][species_key], dim=1)).to(torch.float32)
-                    #Ensure that float arrays are float32
-                    database.splits[data_split][coordinates_key] = database.splits[data_split][coordinates_key].to(torch.float32)
-                    if not(force_key is None):
-                        database.splits[data_split][force_key] = database.splits[data_split][force_key].to(torch.float32)
-                training_modules.model.to(database.splits['train'][sys_energy.db_name].device)
-
-            else:
-                #Ensure that float arrays are float32
-                for data_split in ["train","valid","test"]:
-                    database.splits[data_split][energy_key] = (database.splits[data_split][energy_key]).to(torch.float32)
-                    database.splits[data_split][energy_key + "peratom"] = database.splits[data_split][energy_key + "peratom"].to(torch.float32)
-                    database.splits[data_split][coordinates_key] = database.splits[data_split][coordinates_key].to(torch.float32)
-                    if not(force_key is None):
-                        database.splits[data_split][force_key] = database.splits[data_split][force_key].to(torch.float32)
-
-                training_modules.model.to(database.splits['train'][sys_energy.db_name].device)
-                hierarchical_energy_initialization(henergy, database, peratom=False, energy_name=energy_key, decay_factor=1e-2)
+            training_modules.model.to(database.splits['train'][sys_energy.db_name].device)
+            # The energy head keeps a per-species reference energy, fitted by linear regression on the training split
+            # and frozen, so the saved model predicts total energies. first_is_interacting leaves the interacting
+            # layers' readouts at their initial scale instead of shrinking them.
+            hierarchical_energy_initialization(henergy, database, peratom=False, energy_name=energy_key,
+                                               decay_factor=1.0 if first_is_interacting else 1e-2)
             
             prepared('E0 values and float32 splits')
             if record_ntk_training_split:
@@ -973,17 +940,18 @@ def train_HIPNN_model(model_dir,
                     database=database,
                     setup_params=experiment_params,
                 )
+            require_finite_parameters(training_modules.model)
             if record_ntk_training_split:
                 write_training_split(ntk_training_split)
             # The same record an excited-state member writes, for run reports: metrics per split, per epoch,
             # and after the final test, with epoch times.
-            Path("training_summary.json").write_text(json.dumps({
+            write_json_atomic("training_summary.json", {
                 **training_record(metric_tracker),
                 "epochs": len(metric_tracker.epoch_times),
                 "gpus_per_member": gpus_per_member,
                 "member_nodes": member_nodes,
                 "split_counts": split_counts,
-            }, indent=2, allow_nan=False), encoding="utf-8")
+            }, allow_nan=False)
 
             if build_lammps_pickle:
                 from hippynn.interfaces.lammps_interface import MLIAPInterface
@@ -1076,7 +1044,7 @@ def _ground_state_member_params(ML_config, h5_dir, model_path, current_training_
         general_configuration['h5_test_dir'] = h5_test_dir
     params_list = [general_configuration.copy() for i in range(n_models)]
     for i,cur_dict in enumerate(params_list):
-        cur_dict['model_dir'] = model_path.format(current_training_id) + '/model-{:02d}'.format(i)
+        cur_dict['model_dir'] = ensemble_training.member_directory(model_path.format(current_training_id), i)
         cur_dict['h5_train_dir'] = h5_dir
         cur_dict['from_multiprocessing_nGPU'] = gpus_per_node
     return params_list
@@ -1088,14 +1056,33 @@ def _ground_state_shards(ML_config, h5_dir, h5_path, current_h5_id):
     return ensemble_training.training_shards(h5_dir, h5_path, current_h5_id, targets=targets)
 
 
+def require_finite_parameters(model):
+    """Raise unless every parameter of a trained ``model`` is finite. HIPPYNN keeps a first epoch whose loss is NaN as
+    the best one and still reports training complete, so a member that diverged at once would otherwise count as
+    complete."""
+    import torch
+
+    if not all(torch.isfinite(parameter).all() for parameter in model.parameters()):
+        raise RuntimeError('Training produced nonfinite model parameters')
+
+
 def _ground_state_member_complete(model_dir):
-    log = open(model_dir + '/training_log.txt','r').read()
+    with open(model_dir + '/training_log.txt','r') as handle:
+        log = handle.read()
     return len(re.findall('Training complete', log)) == 1
 
 
 def _ground_state_member_child(params):
     train_HIPNN_model_wrapper(params)
     return _ground_state_member_complete(params['model_dir'])
+
+
+def _training_gpu_width(count, gpus_per_node):
+    """How many of the ``count`` visible GPUs training members share: all, or ``gpus_per_node`` if fewer."""
+    width = min(count, int(gpus_per_node)) if gpus_per_node else count
+    if width < 1:
+        raise ValueError('Training GPU count must be positive.')
+    return width
 
 
 def _single_node_training_devices(ML_config, gpus_per_node):
@@ -1108,10 +1095,7 @@ def _single_node_training_devices(ML_config, gpus_per_node):
     if count < 1:
         raise RuntimeError('No GPU is visible for ensemble training; set device_string to cpu for CPU training.')
     if requested in ('from_multiprocessing','cuda','None'):
-        width = min(count, int(gpus_per_node)) if gpus_per_node else count
-        if width < 1:
-            raise ValueError('Training GPU count must be positive.')
-        return [f'cuda:{i}' for i in range(width)]
+        return [f'cuda:{i}' for i in range(_training_gpu_width(count, gpus_per_node))]
     # Explicit ordinals are relative to the scheduler's visibility; never rewrite its masks.
     devices = [_cuda_device(value, count, None, True) for value in requested.split(',')]
     if len(set(devices)) != len(devices):
@@ -1120,10 +1104,14 @@ def _single_node_training_devices(ML_config, gpus_per_node):
 
 
 def validate_ground_state_training_config(ML_config, master_config=None):
-    """Check the split fractions when ALF starts, rather than in every member after the data is read."""
+    """Check the split fractions, the declared label units and the external test set when ALF starts, rather than in
+    every member after the data is read."""
     from alframework.tools.splits import check_split_fractions
     test_size = 0 if ML_config.get('h5_test_dir') is not None else ML_config.get('test_size', .1)
     check_split_fractions(ML_config.get('valid_size', .1), test_size)
+    from alframework.tools.label_hdf5 import require_ev_labels
+    require_ev_labels(master_config, ML_config.get('energy_key', 'energy'), ML_config.get('force_key', 'forces'),
+                      "HIPPYNN training, whose models ALF's calculators and engines read in eV and eV/Å,")
     test_dir = ML_config.get('h5_test_dir') or (master_config or {}).get('h5_test_dir')
     h5_dir = (master_config or {}).get('h5_dir')
     if test_dir is not None and h5_dir is not None:
@@ -1173,6 +1161,27 @@ def trained_energy_key(model):
     return candidates[0]
 
 
+def warn_without_reference_energy(model, member_directory):
+    """Warn if ``model`` is a ground-state member that ALF trained without its reference energies.
+
+    Before ALF kept the per-species reference energies in the energy head, a member trained with
+    ``first_is_interacting`` dropped them, so its energies are offset by a composition-dependent constant. Its
+    forces are unaffected.
+    """
+    import warnings
+
+    outputs = getattr(model, 'nodes_to_compute', None)
+    if not outputs:
+        return
+    from hippynn.graphs import get_subgraph
+    if any(node.name == 'node_HEnergy' and getattr(node.torch_module, 'first_is_interacting', False)
+           for node in get_subgraph(outputs)):
+        warnings.warn(f'The HIPPYNN member in {member_directory} was trained with first_is_interacting by an ALF '
+                      f'version that dropped its per-species reference energies, so its energies are offset by a '
+                      f'composition-dependent constant (its forces are not). Retrain it to get total energies.',
+                      stacklevel=3)
+
+
 def load_hippynn_checkpoint_model(member_directory):
     """The trained graph of one ``model-*`` member, from its ``best_checkpoint.pt``, on the CPU."""
     from alframework.ml_interfaces.hippynn.compat import checkpoints
@@ -1196,6 +1205,7 @@ def hippynn_ase_calculator(energy_node, device):
 def HIPNN_ASE_calculator(HIPNN_model_directory,energy_key=None,device="cuda:0"):
     """HIPPYNN's ASE calculator for one member. ``energy_key`` defaults to the key the member was trained with."""
     model = load_hippynn_checkpoint_model(HIPNN_model_directory)
+    warn_without_reference_energy(model, HIPNN_model_directory)
     return hippynn_ase_calculator(node_from_name(model, energy_key or trained_energy_key(model)), device)
 
 
@@ -1434,6 +1444,8 @@ class HippynnBatchedEnsemble:
             if not directories:
                 raise ValueError(f"No model-* members in {model_directory}.")
             self._members = [_load_member(directory, self.device) for directory in directories]
+            for directory, member in zip(directories, self._members):
+                warn_without_reference_energy(member, directory)
         else:
             self._members = [_member.to(self.device)]
         self.n_models = len(self._members)
@@ -1850,7 +1862,7 @@ def load_excited_state_h5_arrays(h5_train_dir, properties_list, *, coordinates_k
                    atomic_numbers=sorted(elements) if mixed_molecules else species[0].tolist(),
                    possible_species=possible, state_table=states, gap_table=gaps,
                    frames=database.alf_frame_manifest,
-                   files=[dict(path=str(Path(p).resolve()), sha256=hashlib.sha256(Path(p).read_bytes()).hexdigest()) for p in paths])
+                   files=[dict(path=str(Path(p).resolve()), sha256=cached_sha256(p)) for p in paths])
     if mixed_molecules:
         summary['mixed_molecules'] = True
     if return_database:
@@ -1869,10 +1881,7 @@ def excited_training_device(device_string, model_id, gpus_per_node):
         raise RuntimeError('No GPU is available within the training worker visibility')
     requested = str(device_string)
     if requested in {'from_multiprocessing', 'cuda', 'None'}:
-        width = min(count, int(gpus_per_node)) if gpus_per_node else count
-        if width < 1:
-            raise ValueError('Training GPU count must be positive')
-        requested = f'cuda:{int(model_id) % width}'
+        requested = f'cuda:{int(model_id) % _training_gpu_width(count, gpus_per_node)}'
     from alframework.tools.gpu import _cuda_device
     return _cuda_device(requested, count, None, True)
 
@@ -1983,152 +1992,50 @@ def filter_excited_state_training_arrays(
         "static_cut_failures": {},
         "standard_deviation_failures": {},
     }
-    energy_names = [
-        str(row["energy_db_name"]) for row in state_table
-    ]
-    force_names = [
-        str(row["force_db_name"]) for row in state_table
-    ]
-    removed_static = 0
-    removed_standardized = 0
+    energy_names = [str(row["energy_db_name"]) for row in state_table]
+    force_names = [str(row["force_db_name"]) for row in state_table]
+    # Failure counts per property, and structures removed, for the cuts (False) and the std filters (True).
+    phases = {False: "static_cut_failures", True: "standard_deviation_failures"}
+    removed = {False: 0, True: 0}
 
-    def apply_one(
-        property_name: str,
-        threshold: float | None,
-        *,
-        standardized: bool,
-        summary_key: str,
-    ) -> None:
-        nonlocal active, removed_static, removed_standardized
-        failures = _property_outlier_mask(
-            arrays[property_name],
-            active,
-            threshold,
-            standardized=standardized,
-        )
-        failure_count = int(np.count_nonzero(failures))
-        summary[summary_key][property_name] = failure_count
-        if standardized:
-            removed_standardized += failure_count
-        else:
-            removed_static += failure_count
-        active &= ~failures
+    def failures_of(name, threshold, standardized):
+        failures = _property_outlier_mask(arrays[name], active, threshold, standardized=standardized)
+        summary[phases[standardized]][name] = int(np.count_nonzero(failures))
+        return failures
 
     if len(state_table) == 1:
         # Production ground-state HIPPYNN filters force cut/std first, then
         # energy cut/std, recomputing statistics after every removal.
-        apply_one(
-            force_names[0],
-            remove_high_forces_cut,
-            standardized=False,
-            summary_key="static_cut_failures",
-        )
-        apply_one(
-            force_names[0],
-            remove_high_forces_std,
-            standardized=True,
-            summary_key="standard_deviation_failures",
-        )
-        apply_one(
-            energy_names[0],
-            remove_high_energy_cut,
-            standardized=False,
-            summary_key="static_cut_failures",
-        )
-        apply_one(
-            energy_names[0],
-            remove_high_energy_std,
-            standardized=True,
-            summary_key="standard_deviation_failures",
-        )
+        for name, threshold, standardized in (
+            (force_names[0], remove_high_forces_cut, False),
+            (force_names[0], remove_high_forces_std, True),
+            (energy_names[0], remove_high_energy_cut, False),
+            (energy_names[0], remove_high_energy_std, True),
+        ):
+            failures = failures_of(name, threshold, standardized)
+            removed[standardized] += int(np.count_nonzero(failures))
+            active &= ~failures
     else:
-        static_failures = np.zeros(count, dtype=bool)
-        for property_name, threshold in (
-            *(
-                (name, remove_high_forces_cut)
-                for name in force_names
-            ),
-            *(
-                (name, remove_high_energy_cut)
-                for name in energy_names
-            ),
+        # Every state is tested against the same survivors and the union is removed, so state order doesn't matter.
+        for standardized, force_threshold, energy_threshold in (
+            (False, remove_high_forces_cut, remove_high_energy_cut),
+            (True, remove_high_forces_std, remove_high_energy_std),
         ):
-            failures = _property_outlier_mask(
-                arrays[property_name],
-                active,
-                threshold,
-                standardized=False,
-            )
-            summary["static_cut_failures"][property_name] = int(
-                np.count_nonzero(failures)
-            )
-            static_failures |= failures
-        removed_static = int(
-            np.count_nonzero(static_failures & active)
-        )
-        active &= ~static_failures
+            union = np.zeros(count, dtype=bool)
+            for name, threshold in (*((name, force_threshold) for name in force_names),
+                                    *((name, energy_threshold) for name in energy_names)):
+                union |= failures_of(name, threshold, standardized)
+            removed[standardized] = int(np.count_nonzero(union & active))
+            active &= ~union
 
-        standard_failures = np.zeros(count, dtype=bool)
-        for property_name, threshold in (
-            *(
-                (name, remove_high_forces_std)
-                for name in force_names
-            ),
-            *(
-                (name, remove_high_energy_std)
-                for name in energy_names
-            ),
-        ):
-            failures = _property_outlier_mask(
-                arrays[property_name],
-                active,
-                threshold,
-                standardized=True,
-            )
-            summary["standard_deviation_failures"][property_name] = int(
-                np.count_nonzero(failures)
-            )
-            standard_failures |= failures
-        removed_standardized = int(
-            np.count_nonzero(standard_failures & active)
-        )
-        active &= ~standard_failures
-
-    summary["removed_static_cut_union"] = int(removed_static)
-    summary["removed_standard_deviation_union"] = int(
-        removed_standardized
-    )
+    summary["removed_static_cut_union"] = removed[False]
+    summary["removed_standard_deviation_union"] = removed[True]
     summary["final_structures"] = int(np.count_nonzero(active))
     summary["per_state_failures"] = {
         str(int(row["state"])): {
-            "energy": {
-                "static_cut": int(
-                    summary["static_cut_failures"].get(
-                        str(row["energy_db_name"]),
-                        0,
-                    )
-                ),
-                "standard_deviation": int(
-                    summary["standard_deviation_failures"].get(
-                        str(row["energy_db_name"]),
-                        0,
-                    )
-                ),
-            },
-            "forces": {
-                "static_cut": int(
-                    summary["static_cut_failures"].get(
-                        str(row["force_db_name"]),
-                        0,
-                    )
-                ),
-                "standard_deviation": int(
-                    summary["standard_deviation_failures"].get(
-                        str(row["force_db_name"]),
-                        0,
-                    )
-                ),
-            },
+            kind: {short: int(summary[phases[standardized]].get(str(row[column]), 0))
+                   for short, standardized in (("static_cut", False), ("standard_deviation", True))}
+            for kind, column in (("energy", "energy_db_name"), ("forces", "force_db_name"))
         }
         for row in state_table
     }
@@ -2440,15 +2347,7 @@ def train_single_excited_state_model(
         properties_list,
     )
     gap_options = dict(config.get("gap_targets") or {})
-    gap_table = (
-        derive_gap_property_table(
-            properties_list,
-            gap_config=gap_options,
-            require_properties=True,
-        )
-        if bool(gap_options.get("enabled", False))
-        else []
-    )
+    gap_table = _excited_state_gap_table(config, properties_list)
     selected_device = excited_training_device(config.get('device_string', 'from_multiprocessing'),
                                                 model_id, from_multiprocessing_nGPU)
     recorded_device = {key: os.environ.get(key) for key in ('CUDA_VISIBLE_DEVICES', 'HIP_VISIBLE_DEVICES', 'ROCR_VISIBLE_DEVICES')}
@@ -2677,7 +2576,7 @@ def train_single_excited_state_model(
                 manifest['elemental_energies_eV'] = _initialize_shared_elemental_energies(
                     energy_outputs, database.splits['train'], species_key,
                     network_params['possible_species'], properties_list)
-            Path('training_input_manifest.json').write_text(json.dumps(manifest, indent=2))
+            write_json_atomic('training_input_manifest.json', manifest)
             initial_parameters = [p.detach().clone() for p in training_modules.model.parameters()]
 
             optimizer = torch.optim.AdamW(
@@ -2749,8 +2648,7 @@ def train_single_excited_state_model(
                     callbacks=None,
                     batch_callbacks=None,
                 )
-            if not all(torch.isfinite(p).all() for p in training_modules.model.parameters()):
-                raise RuntimeError('Training produced nonfinite model parameters')
+            require_finite_parameters(training_modules.model)
 
             summary = {
                 "model_id": int(model_id),
@@ -2859,10 +2757,7 @@ def _excited_state_member_params(config, h5_dir, ensemble_dir, gpus_per_node, pr
     return [
         {
             "model_id": model_id,
-            "model_dir": os.path.join(
-                ensemble_dir,
-                f"model-{model_id:02d}",
-            ),
+            "model_dir": ensemble_training.member_directory(ensemble_dir, model_id),
             "h5_train_dir": str(h5_dir),
             "shards": shards,
             "properties_list": dict(properties_list),
@@ -2933,7 +2828,6 @@ def train_excited_state_ensemble(
         properties_list,
     )
     gap_table = _excited_state_gap_table(config, properties_list)
-    n_models = int(config["n_models"])
     ensemble_dir = model_path.format(int(current_training_id))
     shards = ensemble_training.training_shards(h5_dir, targets=_excited_state_targets(state_table, gap_table))
     params_list = _excited_state_member_params(config, h5_dir, ensemble_dir, gpus_per_node, properties_list, shards)
@@ -2950,14 +2844,7 @@ def train_excited_state_ensemble(
 
     if all(completed):
         try:
-            if gap_table:
-                _validate_completed_ensemble(
-                    ensemble_dir,
-                    state_table,
-                    gap_table,
-                )
-            else:
-                _validate_completed_ensemble(ensemble_dir, state_table)
+            _validate_completed_ensemble(ensemble_dir, state_table, gap_table)
         except Exception as exc:
             completed = [False for _ in completed]
             ensemble_root = Path(ensemble_dir).expanduser().resolve()

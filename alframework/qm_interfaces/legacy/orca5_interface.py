@@ -103,10 +103,14 @@ class orcaGenerator():
             (dict): Dictionary that stores the desired properties of the single point calculation.
 
         """
-        #logF = open('orca_run.log','w')
-        #assert molecule.periodic() == False, 'ORCA does not support periodic boundary condition'
+        if molecule.pbc.any():
+            raise ValueError('The legacy ORCA tasks label nonperiodic molecules only; this structure is periodic.')
         job_path = self.scratch_path
         os.makedirs(job_path, exist_ok=True)
+        # A rerun in the same directory must not read an earlier attempt's results as its own.
+        for name in (prefix + ".log", prefix + ".engrad", prefix + "_property.txt"):
+            if os.path.exists(job_path + name):
+                os.remove(job_path + name)
 
         #logF.write('directory made\n')
         # prepare orca input
@@ -116,20 +120,19 @@ class orcaGenerator():
 
         # run job
         if self.orca_env_fn is None:
-            #logF.write("cd " + job_path +" ; " + self.orca_command + " " + prefix + ".inp > " + prefix + ".log\n")
-            os.system("cd " + job_path +" ; " + self.orca_command + " " + prefix + ".inp > " + prefix + ".log")
+            status = os.system("cd " + job_path +" ; " + self.orca_command + " " + prefix + ".inp > " + prefix + ".log")
         else:
-            #logF.write("source " + self.orca_env_fn + " ; cd " + job_path +" ; " + self.orca_command + " " + prefix + ".inp > " + prefix + ".log\n")
-            os.system("source " + self.orca_env_fn + " ; cd " + job_path +" ; " + self.orca_command + " " + prefix + ".inp > " + prefix + ".log")
-        #logF.close()
+            status = os.system("source " + self.orca_env_fn + " ; cd " + job_path +" ; " + self.orca_command + " " + prefix + ".inp > " + prefix + ".log")
 
-        # parse output, force and energy
-        if self.check_normal_termination( job_path + prefix + ".log"):
-            n_atom = len(molecule)
-            propertiesout = self.parse_output(job_path, prefix, n_atom, properties)
-            propertiesout['converged'] = True
-        else:
-            propertiesout = {"converged": False}
+        # parse output, force and energy: only from a run that exited normally and printed every requested property
+        propertiesout = {"converged": False}
+        if status == 0 and os.path.exists(job_path + prefix + ".log") and \
+                self.check_normal_termination(job_path + prefix + ".log"):
+            try:
+                propertiesout = self.parse_output(job_path, prefix, len(molecule), properties)
+                propertiesout['converged'] = True
+            except (OSError, IndexError, ValueError):
+                propertiesout = {"converged": False}
 
         # save files and clean up
         if self.store_path is not None:
@@ -150,7 +153,8 @@ class orcaGenerator():
             (bool): True if converged and False otherwise.
 
         """
-        d = open(logfile).read()
+        with open(logfile) as handle:
+            d = handle.read()
 
         return "TOTAL RUN TIME: " in d and "SCF CONVERGED AFTER" in d
 
@@ -169,9 +173,12 @@ class orcaGenerator():
 
         """
         # sign: -1: force, +1, gradient
-        outengrad = open(job_path + prefix + '.engrad','r').read()
-        outlog = open(job_path + prefix + '.log','r').read()
-        outproperty = open(job_path + prefix + '_property.txt','r').read()
+        with open(job_path + prefix + '.engrad','r') as handle:
+            outengrad = handle.read()
+        with open(job_path + prefix + '.log','r') as handle:
+            outlog = handle.read()
+        with open(job_path + prefix + '_property.txt','r') as handle:
+            outproperty = handle.read()
 
         reTOTALenergy = re.compile(r"The current total energy in Eh\n#\n([\s\S]+?)#")
         reSCFenergy = re.compile(r"SCF Energy:([\s\S]+?)\n")
@@ -190,7 +197,7 @@ class orcaGenerator():
         if 'energy' in properties:
             outproperties['energy'] = float(reTOTALenergy.findall(outengrad)[-1]) * self.E_unit
         if 'SCF_energy' in properties:
-            outproperties['SCF_energy'] = float(reEnergy.findall(outproperty)[-1]) * self.E_unit
+            outproperties['SCF_energy'] = float(reSCFenergy.findall(outproperty)[-1]) * self.E_unit
         if 'CORR_energy' in properties:
             outproperties['CORR_energy'] = float(reCORRenergy.findall(outproperty)[-1]) * self.E_unit
         if 'dipole' in properties:
@@ -303,8 +310,8 @@ def orca_double_calculator_task(molecule_object, QM_config, QM_scratch_dir, prop
     if failed:
         # A failed run has no energy or forces to compare.
         molecule_object.set_converged_flag(False)
-        molecule_object.update_metadata({'labeling_error': f'The {" and ".join(failed)} ORCA run did not terminate '
-                                                          'normally.'})
+        molecule_object.update_metadata({'qm_error': f'The {" and ".join(failed)} ORCA run did not terminate '
+                                                    'normally.'})
         molecule_object.store_results({'converged': False})
         return molecule_object
 

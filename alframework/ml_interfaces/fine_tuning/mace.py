@@ -12,8 +12,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from alframework.ml_interfaces.fine_tuning import ENERGY_KEY, FORCES_KEY, shard_atoms
+from alframework.ml_interfaces.fine_tuning import (BASIS_FILE, ENERGY_KEY, FORCES_KEY, NTK_DEFAULTS as SHARED_NTK,
+                                                   SPLIT_FILE, run_ntk_fit, shard_atoms)
 from alframework.ml_interfaces.torchsim_ensemble import TorchSimBatchedEnsemble
+from alframework.tools.config import finite_float, integer
 
 MODEL_NAME = 'mace'
 # With fine_tune.ntk, ALF makes each copy's training and validation split itself and records it, so the
@@ -21,11 +23,8 @@ MODEL_NAME = 'mace'
 FRAMES_FILE = 'train_frames.json'
 NTK_TRAIN, NTK_VALID = 'ntk_train.xyz', 'ntk_valid.xyz'
 TRAIN_SPLIT, VALID_SPLIT = 'train_split.xyz', 'valid_split.xyz'
-SPLIT_FILE = 'training_split.json'
-BASIS_FILE = 'ntk_basis.npz'
 NTK_PARAMETERS = ('readouts', 'trainable')
-NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3,
-                    parameters='readouts')
+NTK_DEFAULTS = dict(SHARED_NTK, parameters='readouts')
 DTYPES = ('float32', 'float64')
 E0_CHOICES = ('average', 'foundation', 'estimated')
 # Arguments ALF sets itself, from fine_tune settings or per copy.
@@ -40,13 +39,6 @@ NAIVE = dict(learning_rate=1e-3, max_num_epochs=6, options=dict(
     ema=True, ema_decay=0.999, amsgrad=True, clip_grad=1.0, weight_decay=0.0, energy_weight=10.0, forces_weight=10.0,
     scaling='rms_forces_scaling'))
 REPLAY = dict(learning_rate=1e-4, max_num_epochs=20, options=dict(NAIVE['options'], ema_decay=0.9999))
-
-
-def _positive(settings, key, kind):
-    value = settings[key]
-    kinds = (int, float) if kind is float else (kind,)
-    if isinstance(value, bool) or not isinstance(value, kinds) or value <= 0:
-        raise ValueError(f'fine_tune.{key} must be a positive {kind.__name__}, not {value!r}.')
 
 
 class MaceFineTuner:
@@ -95,13 +87,13 @@ class MaceFineTuner:
             settings['E0s'] = str({int(z): float(energy) for z, energy in e0s.items()})
         elif not (isinstance(e0s, str) and (e0s.lower() in E0_CHOICES or e0s.endswith('.json'))):
             raise ValueError(f'fine_tune.E0s must be one of {E0_CHOICES}, a dictionary, or a .json file, not {e0s!r}.')
-        _positive(settings, 'learning_rate', float)
-        _positive(settings, 'max_num_epochs', int)
-        _positive(settings, 'batch_size', int)
+        finite_float(settings['learning_rate'], 'fine_tune.learning_rate', positive=True)
+        integer(settings['max_num_epochs'], 'fine_tune.max_num_epochs', minimum=1)
+        integer(settings['batch_size'], 'fine_tune.batch_size', minimum=1)
         if not isinstance(settings['lora'], bool):
             raise ValueError('fine_tune.lora must be true or false.')
-        _positive(settings, 'lora_rank', int)
-        _positive(settings, 'lora_alpha', float)
+        integer(settings['lora_rank'], 'fine_tune.lora_rank', minimum=1)
+        finite_float(settings['lora_alpha'], 'fine_tune.lora_alpha', positive=True)
         if not 0 < settings['valid_fraction'] < 1:
             raise ValueError('fine_tune.valid_fraction must be between 0 and 1.')
         if settings['dtype'] not in DTYPES:
@@ -137,6 +129,9 @@ class MaceFineTuner:
             if dataset not in names:
                 raise ValueError(f"MACE fine-tuning reads '{dataset}' from each shard, so properties_list must store "
                                  f"'{key}' there. Set fine_tune.{key}_dataset to match.")
+        from alframework.tools.label_hdf5 import require_ev_labels
+        require_ev_labels(master_config, self.settings['energy_dataset'], self.settings['forces_dataset'],
+                          'MACE fine-tuning')
         replay = self.settings['replay_file']
         if replay is not None and not Path(replay).is_file():
             raise ValueError(f'fine_tune.replay_file not found: {replay}')
@@ -246,15 +241,8 @@ class MaceFineTuner:
             tail = log.read_text(errors='replace').strip().splitlines()[-5:]
             raise RuntimeError(f'MACE training in {member_dir} exited with {finished.returncode}: ' + ' | '.join(tail))
         if self.settings['ntk'] is not None:
-            fit_device = 'cuda:0' if device == 'cuda' else device
-            log = member_dir / 'ntk_fit.log'
-            command = [sys.executable, '-m', 'alframework.ml_interfaces.ntk.mace', str(member_dir), fit_device]
-            with log.open('w') as handle:
-                finished = subprocess.run(command, cwd=member_dir, env=environment, stdout=handle,
-                                          stderr=subprocess.STDOUT)
-            if finished.returncode:
-                tail = log.read_text(errors='replace').strip().splitlines()[-5:]
-                raise RuntimeError(f'MACE NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
+            run_ntk_fit('MACE', [sys.executable, '-m', 'alframework.ml_interfaces.ntk.mace', str(member_dir)],
+                        member_dir, device, environment)
 
     def member_complete(self, member_dir):
         files = [f'{MODEL_NAME}.model']

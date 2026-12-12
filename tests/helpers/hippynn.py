@@ -80,7 +80,8 @@ def train_cpu_ensemble(directory, members=2, *, periodic=False, interaction_laye
         output.mkdir()
         with active_directory(str(output)):
             setup_and_train(modules, database, SetupParams(controller=controller, device="cpu"))
-        assert any(not torch.equal(before, after) for before, after in zip(initial, modules.model.parameters()))
+        assert any(not torch.equal(before, after)
+                   for before, after in zip(initial, modules.model.parameters(), strict=True))
         reports.append(dict(member=output.name, epochs=controller.current_epoch))
     return reports
 
@@ -90,16 +91,17 @@ TINY_NETWORK = dict(possible_species=[0, 1, 8], n_features=4, n_sensitivities=4,
                     n_atom_layers=1, dist_soft_min=0.4, dist_soft_max=2.0, dist_hard_max=3.0)
 
 
-def write_water_shard(directory, frames=16, excited=False, charges=False, cell=None):
-    """Write ``directory/data.h5``: perturbed waters with quadratic energies, or two states when ``excited``, and
-    per-atom ``charges`` when ``charges``; with ``cell``, an edge length in Angstrom, in that periodic cube."""
+def write_water_shard(directory, frames=16, excited=False, charges=False, cell=None, energy_shift=0.0):
+    """Write ``directory/data.h5``: perturbed waters with quadratic energies plus ``energy_shift`` (eV), or two states
+    when ``excited``, and per-atom ``charges`` when ``charges``; with ``cell``, an edge length in Angstrom, in that
+    periodic cube."""
     import h5py
     import numpy as np
 
     rng = np.random.default_rng(3)
     coordinates = np.array([[0.0, 0.0, 0.0], [0.96, 0.0, 0.0], [-0.24, 0.93, 0.0]])[None]
     coordinates = coordinates + rng.normal(0.0, 0.02, (frames, 3, 3))
-    energies = (coordinates**2).sum(axis=(1, 2))
+    energies = (coordinates**2).sum(axis=(1, 2)) + energy_shift
     directory.mkdir()
     with h5py.File(directory / "data.h5", "w") as handle:
         group = handle.create_group("water")
@@ -121,9 +123,10 @@ def write_water_shard(directory, frames=16, excited=False, charges=False, cell=N
 
 
 def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_eval=1.0, energy_key="energy",
-                      electrostatics=False, cell=None):
+                      electrostatics=False, cell=None, energy_shift=0.0, **options):
     """Train one tiny water member through ALF's ground-state trainer, on CPU, and return its directory.
 
+    ``energy_shift`` (eV) is added to every training energy; ``options`` go to ``train_HIPNN_model``.
     With ``electrostatics``, the member also predicts charges (``charges``) and adds their screened Coulomb energy.
     With ``cell``, an edge length in Angstrom, the waters are in that periodic cube and the member is periodic.
     """
@@ -131,7 +134,7 @@ def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_
 
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    write_water_shard(directory / "data", charges=electrostatics, cell=cell)
+    write_water_shard(directory / "data", charges=electrostatics, cell=cell, energy_shift=energy_shift)
     if energy_key != "energy":
         import h5py
         with h5py.File(directory / "data" / "data.h5", "a") as handle:
@@ -148,5 +151,5 @@ def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_
                          scheduler_options=dict(max_batch_size=8, patience=5, factor=0.5), device_string="cpu",
                          **(dict(electrostatics_flag=True, charges_key="charges",
                                  aca_params=dict(r_coulomb_cut=4.0, coulomb_const=14.399645, screening_type=None))
-                            if electrostatics else {}))
+                            if electrostatics else {}), **options)
     return member

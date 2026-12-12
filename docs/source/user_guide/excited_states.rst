@@ -377,7 +377,7 @@ directory per member. Each member directory contains:
      - The best model with its training state, including the training database.
    * - ``training_log.txt``
      - The training log. ALF treats ``Training complete`` in it as a sign that the member
-       finished.
+       finished, once its trained parameters are all finite.
    * - ``training_summary.json``
      - The full record of the member: its seed, device, states, metrics, epochs, and split
        counts, and its data, including every training frame's file, group, frame number, and ID.

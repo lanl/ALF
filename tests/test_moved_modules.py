@@ -64,6 +64,7 @@ TOOLS_TOOLS = [("annealing", "annealing_schedule"), ("config", "build_input_dict
                ("label_sources", "write_label_sources")]
 
 
+@pytest.mark.slow
 def test_every_old_path_gives_the_new_object_once_warned_and_new_paths_import_quietly():
     """One fresh interpreter: the new modules import first, without a warning; each old path then gives the same
     object as a configuration loads it, warns once naming both paths, and is the new module itself."""

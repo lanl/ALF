@@ -19,15 +19,17 @@ A loader is called as ``loader(settings, device)`` and returns a teacher: an obj
 converged when they are finite. Every labeled molecule records the teacher as its
 ``label_source``, which storage writes onto the HDF5 shard; see :mod:`alframework.tools.label_sources`.
 """
-import hashlib
 import json
 import math
 import threading
-from importlib import import_module, metadata
+from importlib import metadata
 from pathlib import Path
 
 import numpy as np
+from alframework.tools.config import integer, load_module_from_string
+from alframework.tools.files import cached_sha256, resolve_path
 from alframework.tools.label_sources import LABEL_SOURCE
+from alframework.tools.molecules import checked_state
 from alframework.tools.tasks import alf_task
 
 TEACHER_PROPERTIES = {"energy": "system", "forces": "atomic"}
@@ -36,17 +38,6 @@ _TEACHERS = {}
 # Models such as MACE keep state between calls, so a process uses its teacher from one thread at a time.
 _LOCK = threading.RLock()
 
-
-def _resolve(path, master_directory=None):
-    path = Path(str(path)).expanduser()
-    if not path.is_absolute() and master_directory:
-        path = Path(master_directory) / path
-    return path
-
-
-def _load_function(name):
-    module, function = str(name).rsplit(".", 1)
-    return getattr(import_module(module), function)
 
 
 def teacher_settings(QM_config, master_directory=None):
@@ -58,7 +49,7 @@ def teacher_settings(QM_config, master_directory=None):
     for key in ("loader", "checkpoint"):
         if not isinstance(settings.get(key), str) or not settings[key]:
             raise ValueError(f"teacher.{key} must name a {'loader function' if key == 'loader' else 'local file'}.")
-    settings["checkpoint"] = str(_resolve(settings["checkpoint"], master_directory))
+    settings["checkpoint"] = str(resolve_path(settings["checkpoint"], master_directory))
     settings.setdefault("name", Path(settings["checkpoint"]).stem)
     settings.setdefault("dtype", "float64")
     if settings["dtype"] not in DTYPES:
@@ -71,17 +62,23 @@ def teacher_settings(QM_config, master_directory=None):
     return settings
 
 
-def file_sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _identity(source):
     """What must match for two labels to come from the same teacher."""
     return (source.get("checkpoint_sha256"), source.get("task"), source.get("loader"))
+
+
+def teacher_label_settings(QM_config, master_config=None):
+    """The teacher's label settings (:mod:`alframework.tools.label_settings`): its checkpoint hash, task and loader,
+    so a restart or a reload can't switch teachers within one run. With ``allow_mixed_labels`` the run may mix
+    labelers, and records that instead."""
+    from alframework.tools.label_settings import LABELER, MIXED
+
+    settings = teacher_settings(QM_config, (master_config or {}).get("master_directory"))
+    if settings["allow_mixed_labels"]:
+        return {LABELER: MIXED}, {LABELER}
+    identity = dict(zip(("checkpoint_sha256", "task", "loader"),
+                        (cached_sha256(settings["checkpoint"]), settings.get("task"), settings["loader"])))
+    return {"teacher": identity}, {"teacher"}
 
 
 def validate_teacher_config(QM_config, master_config=None):
@@ -96,7 +93,7 @@ def validate_teacher_config(QM_config, master_config=None):
     settings = teacher_settings(QM_config, master_config.get("master_directory"))
     if not Path(settings["checkpoint"]).is_file():
         raise ValueError(f"Teacher checkpoint not found: {settings['checkpoint']}")
-    loader = _load_function(settings["loader"])
+    loader = load_module_from_string(settings["loader"])
     check = getattr(loader, "validate_settings", None)
     if check is not None:
         check(settings)
@@ -124,10 +121,13 @@ def _validate_properties(properties):
 def _refuse_mixed_labels(settings, h5_dir):
     from alframework.tools.label_hdf5 import discover_label_shards
     from alframework.tools.label_sources import read_label_sources
+    from alframework.tools.restarts import shard_frames
 
-    expected = (file_sha256(settings["checkpoint"]), settings.get("task"), settings["loader"])
+    expected = (cached_sha256(settings["checkpoint"]), settings.get("task"), settings["loader"])
     for path in discover_label_shards(h5_dir):
         sources = read_label_sources(path)
+        if not sources and not shard_frames(path):
+            continue  # A store in which no label converged holds nothing to mix with.
         if not sources or any(_identity(source) != expected for source in sources):
             found = ("labels with no source recorded, such as legacy QM labels" if not sources
                      else "labels from another source, such as QM or another teacher")
@@ -143,15 +143,17 @@ def _device(settings, gpus_per_node):
 
 
 def load_teacher(settings, device):
-    """Return this worker's teacher for these settings, loading it the first time."""
-    key = json.dumps(settings, sort_keys=True) + "|" + device
+    """Return this worker's teacher for these settings and this version of its checkpoint, loading it the first
+    time. A checkpoint replaced at the same path is loaded again, so the model and its recorded hash agree."""
+    checkpoint_sha256 = cached_sha256(settings["checkpoint"])
+    key = json.dumps(settings, sort_keys=True) + "|" + device + "|" + checkpoint_sha256
     if key not in _TEACHERS:
         _TEACHERS.clear()  # Hold one teacher per worker, so a changed setting frees the old one's memory.
-        teacher = _load_function(settings["loader"])(settings, device)
+        teacher = load_module_from_string(settings["loader"])(settings, device)
         teacher.label_source = {
             "teacher": settings["name"], "loader": settings["loader"], "package": teacher.package,
             "package_version": _version(teacher.package), "checkpoint": settings["checkpoint"],
-            "checkpoint_sha256": file_sha256(settings["checkpoint"]), "task": settings.get("task"),
+            "checkpoint_sha256": checkpoint_sha256, "task": settings.get("task"),
             "dtype": settings["dtype"], "adapter": type(teacher).__name__, "units": {"energy": "eV", "forces": "eV/Å"},
             "charge_spin": "from molecule metadata 'charge' and 'mult'; defaults 0 and 1",
             "allow_periodic": settings["allow_periodic"], "options": settings["options"],
@@ -203,6 +205,9 @@ class AseTeacher:
         energies, forces = [], []
         for atoms in atoms_list:
             atoms = atoms.copy()
+            # ASE's cache compares geometry but not atoms.info, where a structure's charge and spin go: a result
+            # for one state must never answer for another at the same geometry.
+            self.calculator.reset()
             atoms.calc = self.calculator
             energies.append(float(atoms.get_potential_energy()))
             forces.append(np.asarray(atoms.get_forces(), dtype=float))
@@ -253,7 +258,7 @@ load_uma_teacher.validate_settings = _require_task
 
 def _fail(molecule, reason):
     molecule.set_converged_flag(False)
-    molecule.update_metadata({"labeling_error": reason})
+    molecule.update_metadata({"qm_error": reason})
 
 
 def _unsupported(teacher, molecule, settings):
@@ -266,13 +271,23 @@ def _unsupported(teacher, molecule, settings):
         if missing:
             return f"Teacher has no parameters for atomic numbers {missing}"
     charge, mult = molecule.get_metadata().get("charge", 0), molecule.get_metadata().get("mult", 1)
+    try:
+        charge, mult = integer(charge, "charge"), integer(mult, "mult", minimum=1)
+        # A teacher that takes the state gets it for a molecule only if its electrons allow it.
+        if teacher.supports_charge_spin and not atoms.get_pbc().any():
+            checked_state(atoms.numbers, charge, mult)
+    except ValueError as error:
+        return str(error)
     if not teacher.supports_charge_spin and (charge != 0 or mult != 1):
         return f"Teacher assumes neutral singlets, but this structure has charge {charge} and multiplicity {mult}"
     return None
 
 
 def _atoms(molecule, teacher):
+    """The structure the teacher labels: a copy without constraints, such as a builder's ``FixAtoms``, which belong
+    to sampling. With them, ASE would zero fixed atoms' forces or add a restraint's energy to the label."""
     atoms = molecule.get_atoms().copy()
+    atoms.set_constraint()
     if teacher.supports_charge_spin:
         atoms.info["charge"] = int(molecule.get_metadata().get("charge", 0))
         atoms.info["spin"] = int(molecule.get_metadata().get("mult", 1))
@@ -327,7 +342,7 @@ def label_with_teacher(molecule_objects, QM_config, properties_list=None, gpus_p
         master_directory (str): Resolves a relative checkpoint path.
 
     Returns:
-        (list): The same molecules, each labeled or marked unconverged with a ``labeling_error``.
+        (list): The same molecules, each labeled or marked unconverged with a ``qm_error``.
     """
     molecule_objects = list(molecule_objects)
     settings = teacher_settings(QM_config, master_directory)
@@ -348,13 +363,13 @@ def label_with_teacher(molecule_objects, QM_config, properties_list=None, gpus_p
     return molecule_objects
 
 
-@alf_task('QM', validate_config=validate_teacher_config)
+@alf_task('QM', validate_config=validate_teacher_config, label_settings=teacher_label_settings)
 def teacher_task(molecule_object, QM_config, properties_list, gpus_per_node=None, master_directory=None):
     """Label one structure with the configured teacher. Also used by ``"mode": "sequential"`` batching."""
     return label_with_teacher([molecule_object], QM_config, properties_list, gpus_per_node, master_directory)[0]
 
 
-@alf_task('QM', validate_config=validate_teacher_config)
+@alf_task('QM', validate_config=validate_teacher_config, label_settings=teacher_label_settings)
 def teacher_batch_task(molecule_objects, QM_config, properties_list, gpus_per_node=None, master_directory=None):
     """Label a batch with one forward pass of the configured teacher, for ``"mode": "native"`` batching."""
     return label_with_teacher(molecule_objects, QM_config, properties_list, gpus_per_node, master_directory)

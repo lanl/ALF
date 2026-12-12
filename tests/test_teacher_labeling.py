@@ -5,6 +5,7 @@ calculator or scripted teacher otherwise. Real MACE and UMA aren't installed in 
 separately.
 """
 
+import hashlib
 import json
 
 import h5py
@@ -19,10 +20,12 @@ from alframework.tools.labeling_coordinator import LabelingCoordinator
 from alframework.tools.molecules import MoleculesObject
 from tests.helpers import teachers
 from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
+from tests.helpers.labels import PROPERTIES
 from tests.helpers.molecules import WATER
 
 LOADER = "tests.helpers.teachers.load_{}_teacher"
-PROPERTIES = {"energy": ["energy", "system", 1.0], "forces": ["forces", "atomic", 1.0]}
+# A QM labeler's configuration, for runs that switch between a teacher and QM.
+EMT = {"ASE_calculator": "ase.calculators.emt.EMT"}
 
 
 @pytest.fixture(autouse=True)
@@ -68,6 +71,7 @@ def results(molecules):
 # Batches.
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("width", [1, 2, 4, 8])
 def test_teacher_batches_match_one_at_a_time(checkpoint, width):
     pytest.importorskip("torch_sim")
@@ -76,7 +80,7 @@ def test_teacher_batches_match_one_at_a_time(checkpoint, width):
     batched = structures(8, periodic={2, 5})
     for start in range(0, len(batched), width):
         label(batched[start:start + width], qm_config)
-    for (e1, f1), (e2, f2) in zip(results(single), results(batched)):
+    for (e1, f1), (e2, f2) in zip(results(single), results(batched), strict=True):
         assert e2 == pytest.approx(e1, abs=1e-12)
         np.testing.assert_allclose(f2, f1, atol=1e-12)
     assert all(m.check_convergence() for m in batched)
@@ -90,10 +94,11 @@ def test_teacher_returns_labels_on_the_right_molecules_in_input_order(checkpoint
     shuffled = [molecules[index] for index in order]
     returned = label(shuffled, qm_config)
     assert [m.get_moleculeid() for m in returned] == [m.get_moleculeid() for m in shuffled]
-    alone = {m.get_moleculeid(): label([m], qm_config)[0].get_results()["energy"] for m in structures(6, periodic={0, 3})}
+    alone = {m.get_moleculeid(): label([m], qm_config)[0].get_results() for m in structures(6, periodic={0, 3})}
     for molecule in returned:
-        assert molecule.get_results()["energy"] == pytest.approx(alone[molecule.get_moleculeid()], abs=1e-12)
-        assert molecule.get_results()["forces"].shape == (len(molecule.get_atoms()), 3)
+        assert molecule.get_results()["energy"] == pytest.approx(alone[molecule.get_moleculeid()]["energy"], abs=1e-12)
+        np.testing.assert_allclose(molecule.get_results()["forces"], alone[molecule.get_moleculeid()]["forces"],
+                                   atol=1e-12)
 
 
 def test_teacher_evaluates_periodic_and_open_structures_separately(checkpoint):
@@ -123,7 +128,7 @@ def test_teacher_isolates_a_structure_that_breaks_a_batch(checkpoint):
     bad = [m for m in molecules if len(m.get_atoms()) == 4]
     assert bad and all(not m.check_convergence() for m in bad)
     assert all(m.check_convergence() for m in molecules if len(m.get_atoms()) != 4)
-    error = bad[0].get_metadata()["labeling_error"]
+    error = bad[0].get_metadata()["qm_error"]
     assert "unsupported structure" in error and "batch error" in error
 
 
@@ -131,13 +136,17 @@ def test_teacher_that_returns_too_few_labels_leaves_no_structure_unlabeled(check
     """Results paired with structures would leave the extra one with no label and no reason."""
     molecules = label(structures(4), config(checkpoint, drop_last=True))
     # The batch is split until each structure is labeled alone, which the stand-in answers in full.
-    assert all(m.check_convergence() for m in molecules)
+    assert len(molecules) == 4 and all(m.check_convergence() for m in molecules)
+    for molecule in molecules:  # Each its own label, not a neighbor's of the same size.
+        energy, forces = teachers.scripted_label(molecule.get_atoms())
+        assert molecule.get_results()["energy"] == pytest.approx(energy)
+        np.testing.assert_allclose(molecule.get_results()["forces"], forces)
 
 
 def test_teacher_marks_non_finite_labels_unconverged(checkpoint):
     molecules = label(structures(2), config(checkpoint, energy=float("nan")))
     assert not any(m.check_convergence() for m in molecules)
-    assert "non-finite" in molecules[0].get_metadata()["labeling_error"]
+    assert "non-finite" in molecules[0].get_metadata()["qm_error"]
 
 
 def test_teacher_keeps_large_finite_forces(checkpoint):
@@ -164,7 +173,7 @@ def test_teacher_rejects_elements_it_has_no_parameters_for(checkpoint):
     molecules[1].get_atoms().set_atomic_numbers([8] * len(molecules[1].get_atoms()))
     label(molecules, config(checkpoint, elements=[1]))
     assert molecules[0].check_convergence() and not molecules[1].check_convergence()
-    assert "atomic numbers [8]" in molecules[1].get_metadata()["labeling_error"]
+    assert "atomic numbers [8]" in molecules[1].get_metadata()["qm_error"]
 
 
 @pytest.mark.parametrize("metadata", [{"charge": 1}, {"mult": 3}], ids=["charged", "open_shell"])
@@ -173,23 +182,49 @@ def test_teacher_without_charge_and_spin_rejects_other_states(checkpoint, metada
     molecule.update_metadata(metadata)
     label([molecule], config(checkpoint))
     assert not molecule.check_convergence()
-    assert "neutral singlets" in molecule.get_metadata()["labeling_error"]
+    assert "neutral singlets" in molecule.get_metadata()["qm_error"]
+
+
+def test_a_teacher_checkpoint_replaced_in_place_is_loaded_again_and_recorded(checkpoint):
+    """A worker that already holds a teacher reloads it when its checkpoint changes, and records the new hash."""
+    import os
+    first = structures(1)
+    label(first, config(checkpoint))
+    before = checkpoint.stat()
+    # The same size in place, until the file system records a new change time, then the old modified time restored.
+    while checkpoint.stat().st_ctime_ns == before.st_ctime_ns:
+        checkpoint.write_bytes(b"weightz")
+    os.utime(checkpoint, ns=(before.st_atime_ns, before.st_mtime_ns))
+    second = structures(1)
+    label(second, config(checkpoint))
+    recorded = [m[0].get_metadata()[label_sources.LABEL_SOURCE]["checkpoint_sha256"] for m in (first, second)]
+    assert recorded == [hashlib.sha256(b"weights").hexdigest(), hashlib.sha256(b"weightz").hexdigest()]
+    [teacher] = ti._TEACHERS.values()
+    assert teacher.weights == b"weightz", "the recorded hash names the checkpoint the worker loaded"
 
 
 def test_teacher_with_charge_and_spin_receives_them(checkpoint):
-    molecules = structures(2)
+    molecules = structures(3)  # H2, H3 and H4.
     molecules[0].update_metadata({"charge": -1, "mult": 2})
+    molecules[1].update_metadata({"mult": 2})
     label(molecules, config(checkpoint, charge_spin=True))
     teacher = next(iter(ti._TEACHERS.values()))
-    assert {(info["charge"], info["spin"]) for info in teacher.infos} == {(-1, 2), (0, 1)}
+    assert {(info["charge"], info["spin"]) for info in teacher.infos} == {(-1, 2), (0, 2), (0, 1)}
     assert all(m.check_convergence() for m in molecules)
+
+
+def test_teacher_with_charge_and_spin_refuses_a_state_the_electrons_cannot_have(checkpoint):
+    molecules = structures(2)  # H2 and H3: three electrons can't be a singlet.
+    label(molecules, config(checkpoint, charge_spin=True))
+    assert [m.check_convergence() for m in molecules] == [True, False]
+    assert "Multiplicity 1 is impossible with 3 electrons" in molecules[1].get_metadata()["qm_error"]
 
 
 def test_non_periodic_teacher_refuses_periodic_structures(checkpoint):
     molecules = structures(4, periodic={1, 2})
     label(molecules, config(checkpoint, periodic=False))
     assert [m.check_convergence() for m in molecules] == [True, False, False, True]
-    assert "allow_periodic" in molecules[1].get_metadata()["labeling_error"]
+    assert "allow_periodic" in molecules[1].get_metadata()["qm_error"]
     teacher = next(iter(ti._TEACHERS.values()))
     assert sorted(len(call) for call in teacher.calls) == [2]  # Only the open pair was evaluated.
 
@@ -220,6 +255,61 @@ def test_uma_omol_is_the_only_non_periodic_task(task, periodic):
     assert ti.uma_task_supports_periodic(task) is periodic
 
 
+# Reference values.
+
+
+def _constrained_pair():
+    from ase.constraints import FixAtoms, Hookean
+
+    atoms = Atoms("H2", positions=[[0, 0, 0], [0, 0, 1.6]])
+    free = MoleculesObject(atoms.copy(), "mol-0000-0000000000")
+    atoms.set_constraint([FixAtoms(indices=[0]), Hookean(a1=0, a2=1, rt=0.5, k=10.0)])
+    return free, MoleculesObject(atoms, "mol-0000-0000000001")
+
+
+def test_a_teacher_labels_a_constrained_structure_with_its_physical_energy_and_forces(checkpoint):
+    """A builder's FixAtoms, or a Hookean restraint, belongs to sampling: the label is the potential's own energy
+    and forces, and the structure keeps its constraints."""
+    free, constrained = _constrained_pair()
+    (free_energy, free_forces), (energy, forces) = results(label([free, constrained], config(checkpoint, "spring")))
+    assert np.abs(free_forces[0]).max() > 0.1
+    assert energy == pytest.approx(free_energy)
+    np.testing.assert_allclose(forces, free_forces)
+    assert [type(c).__name__ for c in constrained.get_atoms().constraints] == ["FixAtoms", "Hookean"]
+
+
+class _StateCalculator:
+    """An ASE calculator whose energy is the charge plus a tenth of the multiplicity, read from ``atoms.info``, and
+    whose forces are that energy on every component. ASE's cache compares positions, numbers and cell, not info."""
+
+    def __new__(cls):
+        from ase.calculators.calculator import Calculator
+
+        class StateCalculator(Calculator):
+            implemented_properties = ["energy", "forces"]
+
+            def calculate(self, atoms=None, properties=("energy",), system_changes=()):
+                super().calculate(atoms, properties, system_changes)
+                value = atoms.info["charge"] + 0.1 * atoms.info["spin"]
+                self.results = {"energy": value, "forces": np.full((len(atoms), 3), value)}
+
+        return StateCalculator()
+
+
+def test_an_ase_teacher_never_reuses_a_result_across_charge_or_multiplicity():
+    teacher = ti.AseTeacher(_StateCalculator(), "ase", supports_charge_spin=True)
+    states = [(0, 1), (1, 2), (1, 2), (0, 1), (0, 3)]
+    molecules = []
+    for index, (charge, mult) in enumerate(states):
+        molecule = MoleculesObject(Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]]), f"mol-0000-{index:010d}")
+        molecule.update_metadata({"charge": charge, "mult": mult})
+        molecules.append(molecule)
+    energies, forces = teacher.evaluate([ti._atoms(molecule, teacher) for molecule in molecules])
+    expected = [charge + 0.1 * mult for charge, mult in states]
+    np.testing.assert_allclose(energies, expected)
+    np.testing.assert_allclose([f[0, 0] for f in forces], expected)
+
+
 # Provenance.
 
 
@@ -241,7 +331,7 @@ def test_teacher_labels_record_the_teacher(checkpoint):
     molecule = label(structures(1), config(checkpoint))[0]
     source = molecule.get_metadata()["label_source"]
     assert source["teacher"] == "scripted-teacher"
-    assert source["checkpoint_sha256"] == ti.file_sha256(checkpoint)
+    assert source["checkpoint_sha256"] == hashlib.sha256(b"weights").hexdigest()
     assert source["units"] == {"energy": "eV", "forces": "eV/Å"}
     assert source["loader"] == LOADER.format("scripted")
     assert source["allow_periodic"] is False
@@ -252,7 +342,7 @@ def test_store_writes_the_teacher_onto_the_shard_as_its_label_source(checkpoint,
     path = tmp_path / "data-0000.h5"
     data_shards.store_current_data(str(path), molecules, PROPERTIES)
     (source,) = label_sources.read_label_sources(path)
-    assert source["checkpoint_sha256"] == ti.file_sha256(checkpoint)
+    assert source["checkpoint_sha256"] == hashlib.sha256(b"weights").hexdigest()
     with h5py.File(path) as handle:
         assert sum(len(group["energy"]) for group in handle.values()) == sum(m.check_convergence() for m in molecules)
 
@@ -436,6 +526,8 @@ def test_labeling_coordinator_ignores_labelers_without_a_check():
 # The real coordinator.
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "task,batching",
     [(ti.teacher_batch_task, {"mode": "native", "batch_size": 3, "max_wait_seconds": 0.05}),
@@ -486,5 +578,64 @@ def test_teacher_is_used_from_one_thread_at_a_time(checkpoint):
     qm_config = config(checkpoint, "stateful")
     with ThreadPoolExecutor(max_workers=4) as pool:
         batches = list(pool.map(lambda seed: label(structures(3, seed=seed), qm_config), range(12)))
-    errors = {m.get_metadata().get("labeling_error") for batch in batches for m in batch} - {None}
+    errors = {m.get_metadata().get("qm_error") for batch in batches for m in batch} - {None}
     assert not errors and all(m.check_convergence() for batch in batches for m in batch)
+
+
+def test_teacher_restarts_on_a_shard_in_which_no_label_converged(checkpoint, tmp_path):
+    """Such a shard records no source, which isn't a sign of labels from elsewhere."""
+    h5 = tmp_path / "h5"
+    h5.mkdir()
+    shard(h5 / "data-0000.h5", label(structures(2), config(checkpoint, energy=float("nan"))))
+    ti.validate_teacher_config(config(checkpoint), master(tmp_path, h5_dir=str(h5)))
+
+
+def run_master(tmp_path):
+    return master(tmp_path, h5_dir=str(tmp_path / "h5"), h5_path=str(tmp_path / "h5" / "data-{:04d}.h5"))
+
+
+def test_a_reloaded_teacher_with_another_checkpoint_or_task_is_refused(checkpoint, tmp_path):
+    from alframework.tools import label_settings
+
+    label_settings.record_task(run_master(tmp_path), ti.teacher_task, config(checkpoint))
+    label_settings.check_task(run_master(tmp_path), ti.teacher_batch_task, config(checkpoint))
+    other = tmp_path / "other.model"
+    other.write_bytes(b"other weights")
+    with pytest.raises(ValueError, match="records teacher"):
+        label_settings.check_task(run_master(tmp_path), ti.teacher_task, config(other))
+    retasked = config(checkpoint)
+    retasked["teacher"]["task"] = "omat"
+    with pytest.raises(ValueError, match="records teacher"):
+        label_settings.check_task(run_master(tmp_path), ti.teacher_task, retasked)
+
+
+def test_a_qm_labeler_is_refused_where_a_teacher_labeled(checkpoint, tmp_path):
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+    from alframework.tools import label_settings
+
+    label_settings.record_task(run_master(tmp_path), ti.teacher_task, config(checkpoint))
+    with pytest.raises(ValueError, match="records labeler = 'alframework.qm_interfaces.teacher_interface'"):
+        label_settings.check_task(run_master(tmp_path), ase_calculator_task, EMT)
+
+
+def test_a_qm_labeler_is_refused_on_teacher_shards_from_before_the_record(checkpoint, tmp_path):
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+    from alframework.tools import label_settings
+
+    (tmp_path / "h5").mkdir()
+    shard(tmp_path / "h5" / "data-0000.h5", label(structures(1), config(checkpoint)))
+    with pytest.raises(ValueError, match="holds labels from a teacher, but this run labels with "
+                                         "alframework.qm_interfaces.ase"):
+        label_settings.check_task(run_master(tmp_path), ase_calculator_task, EMT)
+    label_settings.record_task(run_master(tmp_path), ti.teacher_task, config(checkpoint))
+
+
+def test_a_teacher_allowed_to_mix_labels_joins_any_run_and_leaves_it_mixed(checkpoint, tmp_path):
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+    from alframework.tools import label_settings
+
+    label_settings.record_task(run_master(tmp_path), ase_calculator_task, EMT)
+    allowed = config(checkpoint)
+    allowed["teacher"]["allow_mixed_labels"] = True
+    label_settings.record_task(run_master(tmp_path), ti.teacher_task, allowed)
+    label_settings.check_task(run_master(tmp_path), ase_calculator_task, EMT)

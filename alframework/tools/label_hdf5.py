@@ -51,13 +51,54 @@ def discover_label_shards(path):
                   if path.suffix in ('.h5', '.hdf5') and path.is_file())
 
 
+def _frame_ids(path):
+    """``{(group, index): _id}`` of an HDF5 shard, reading only its ``_id`` columns; empty for a file that isn't
+    HDF5 or has no frames."""
+    if not h5py.is_hdf5(path):
+        return {}
+    ids = {}
+    with h5py.File(path, 'r') as handle:
+        for name, group in handle.items():
+            if isinstance(group, h5py.Group) and '_id' in group:
+                for index, value in enumerate(group['_id'][()]):
+                    ids[(name, index)] = value.decode() if isinstance(value, bytes) else str(value)
+    return ids
+
+
+def _coordinates(path, group, index):
+    with h5py.File(path, 'r') as handle:
+        return handle[group]['coordinates'][index]
+
+
+def _shared_frames(training, test, limit=3):
+    """Up to ``limit`` test frames that are training frames: the same ``_id`` and coordinates. A copied shard, or a virtual one
+    whose sources are training parts, holds them under new file names. Only ``_id`` columns are read, except for
+    frames whose ``_id`` matches, so the cost grows linearly with the number of frames."""
+    test_frames = {}
+    for shard in test:
+        for (group, index), frame_id in _frame_ids(shard).items():
+            test_frames.setdefault(frame_id, []).append((shard, group, index))
+    if not test_frames:
+        return []
+    shared = []
+    for shard in training:
+        for (group, index), frame_id in _frame_ids(shard).items():
+            for test_shard, test_group, test_index in test_frames.get(frame_id, ()):
+                if np.array_equal(_coordinates(shard, group, index),
+                                  _coordinates(test_shard, test_group, test_index)):
+                    shared.append(f'{frame_id} ({test_shard} and {shard})')
+                    if len(shared) == limit:
+                        return shared
+    return shared
+
+
 def check_external_test_set(training, test_dir):
     """Raise ``ValueError`` if an external test set shares data with training.
 
     ``training`` is the training directory, or its list of shards. The test set may not be the training directory,
     contain it or lie inside it, after resolving symbolic links, and none of its shards may be the same file as a
-    training shard, through a symbolic or hard link. Frames from training would otherwise be reported as test
-    frames."""
+    training shard, through a symbolic or hard link, or hold a training frame: one with the same ``_id`` and
+    coordinates, as in a copied shard. Frames from training would otherwise be reported as test frames."""
     test = Path(test_dir).expanduser().resolve()
     if isinstance(training, (str, os.PathLike)):
         train = Path(training).expanduser().resolve()
@@ -72,13 +113,19 @@ def check_external_test_set(training, test_dir):
             stat = os.stat(shard)
             files[(stat.st_dev, stat.st_ino)] = shard
     shared = []
-    for shard in (discover_label_shards(test) if test.exists() else []):
+    test_shards = discover_label_shards(test) if test.exists() else []
+    for shard in test_shards:
         stat = os.stat(shard)
         if (stat.st_dev, stat.st_ino) in files:
             shared.append(f'{shard} is {files[(stat.st_dev, stat.st_ino)]}')
     if shared:
         raise ValueError(f'h5_test_dir {str(test_dir)!r} holds training shards: {"; ".join(shared)}. An external '
                          'test set needs data training never reads.')
+    frames = _shared_frames([shard for shard in training if os.path.exists(shard)], test_shards)
+    if frames:
+        raise ValueError(f'h5_test_dir {str(test_dir)!r} holds training frames, such as '
+                         f'{"; ".join(frames)}. An external test set needs data training never reads; remove '
+                         'copies of training shards from it.')
 
 
 def _frame_value(group, key, index, static_shape):
@@ -113,6 +160,22 @@ def label_units_setting(properties, units=None):
         if key not in datasets or not isinstance(unit, str) or not unit.strip():
             raise ValueError(f'label_units[{key!r}] must name a stored dataset and give a nonempty unit string.')
     return {key: value.strip() for key, value in units.items()}
+
+
+#: ``label_units`` spellings of eV and eV/Å, compared in lowercase without spaces.
+EV, EV_PER_ANGSTROM = {'ev'}, {'ev/å', 'ev/a', 'ev/ang', 'ev/angstrom', 'ev/aa'}
+
+
+def require_ev_labels(master_config, energy_dataset, forces_dataset, trainer):
+    """Refuse ``label_units`` that declare ``energy_dataset`` or ``forces_dataset`` in units other than eV and eV/Å,
+    for a ``trainer`` whose models ALF reads in eV and eV/Å. Undeclared units aren't checked."""
+    units = (master_config or {}).get('label_units') or {}
+    for dataset, allowed, name in ((energy_dataset, EV, 'eV'), (forces_dataset, EV_PER_ANGSTROM, 'eV/Å')):
+        unit = units.get(dataset)
+        if unit is not None and str(unit).strip().lower().replace(' ', '') not in allowed:
+            raise ValueError(f'label_units[{dataset!r}] is {unit!r}, but {trainer} works in {name}; set the '
+                             f'properties_list multiplier so the stored labels are in {name}, and label_units to '
+                             'match.')
 
 
 def label_schema_attributes(properties, units=None):

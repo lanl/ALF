@@ -51,10 +51,16 @@ def require(task, task_path, feature, setting=None):
                          f'@alframework.tools.capabilities.declares({feature!r}) under @python_app.')
 
 
-def task_label_settings(task, config):
-    """The task's ``label_settings(config)``: ``(settings, explicit)``, or nothing to record for a task without one."""
+def task_label_settings(task, config, master_config=None):
+    """The task's ``label_settings(config)``: ``(settings, explicit)``, or nothing to record for a task without one.
+    A ``label_settings`` that takes a second argument gets ``master_config``, for paths relative to the run."""
     settings = getattr(getattr(task, 'func', task), 'label_settings', None)
-    return settings(config) if settings is not None else ({}, set())
+    if settings is None:
+        return {}, set()
+    import inspect
+    if len(inspect.signature(settings).parameters) > 1:
+        return settings(config, master_config)
+    return settings(config)
 
 
 def validate_task_config(task, config, master_config):

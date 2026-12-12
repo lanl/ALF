@@ -6,6 +6,7 @@ builds up to that many (``maximum_builder_structures``). :func:`builder_width` s
 """
 import inspect
 
+from alframework.tools.config import integer
 from alframework.tools.molecules import MoleculesObject
 
 
@@ -17,9 +18,7 @@ def builds_batches(builder_task):
 def builder_width(builder_task, master_config):
     """How many molecule IDs each ``builder_task`` call gets: ``maximum_builder_structures`` for a builder that
     takes ``moleculeids``, and 1 for one that takes a single ``moleculeid``, whatever the setting says."""
-    width = master_config.get('maximum_builder_structures', 1)
-    if isinstance(width, bool) or not isinstance(width, int) or width < 1:
-        raise ValueError(f'maximum_builder_structures must be a positive integer; received {width!r}.')
+    width = integer(master_config.get('maximum_builder_structures', 1), 'maximum_builder_structures', minimum=1)
     return width if builds_batches(builder_task) else 1
 
 

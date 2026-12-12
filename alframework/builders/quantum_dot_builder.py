@@ -19,10 +19,11 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, QhullError, cKDTree
 
+from alframework.tools.config import finite_float, integer
 from alframework.builders.ligand_placement import (
     DEFAULT_ARRANGEMENT_ATTEMPTS, DEFAULT_PLACEMENT_ATTEMPTS, LIGAND_DEFAULTS, AdsorbateSampling,
-    SiteFractionSampling, check_neutral, checked_length, draw_composition, draw_site_composition,
-    eligible_surface_atoms, failing_anchor, place_ligands, positive_integer, prepare_adsorbates, read_geometry,
+    SiteFractionSampling, check_neutral, draw_composition, draw_site_composition,
+    eligible_surface_atoms, failing_anchor, place_ligands, prepare_adsorbates, read_geometry,
     reserved_adsorbate_atoms, source_key, vdw_clearance,
 )
 from alframework.builders.point_defects import check_multiplicity, defect_requests, draw_vacancies, electronic_state
@@ -274,13 +275,14 @@ def _prepare_dot(config, master_directory, name=None, weight=1.0):
     decorate = config.get('decorate', True)
     if type(decorate) is not bool:
         raise ValueError('decorate must be Boolean')
-    min_coordination = positive_integer(config.get('min_coordination', 2), 'min_coordination')
-    cutoff = checked_length(config['neighbor_cutoff_A'], 'neighbor_cutoff_A') if 'neighbor_cutoff_A' in config else None
+    min_coordination = integer(config.get('min_coordination', 2), 'min_coordination', minimum=1)
+    cutoff = (finite_float(config['neighbor_cutoff_A'], 'neighbor_cutoff_A', positive=True)
+              if 'neighbor_cutoff_A' in config else None)
     placements, counts, sampling = prepare_adsorbates(config, master_directory, seed, defaults=LIGAND_DEFAULTS)
     reserved = reserved_adsorbate_atoms(placements, counts, sampling)
     atom_budget = None
     if 'max_atoms' in config:
-        atom_budget = positive_integer(config['max_atoms'], 'max_atoms') - reserved
+        atom_budget = integer(config['max_atoms'], 'max_atoms', minimum=1) - reserved
         if atom_budget < 4:
             raise ValueError(f'max_atoms leaves fewer than four parent atoms after reserving {reserved} ligand atoms')
     source_kind = 'bulk_file' if 'bulk_file' in config else 'dot_file'
@@ -290,8 +292,8 @@ def _prepare_dot(config, master_directory, name=None, weight=1.0):
         values = raw if isinstance(raw, list) else [raw]
         if not values:
             raise ValueError('radius_A must be a positive length or a nonempty list of them')
-        radii = tuple(checked_length(value, 'radius_A') for value in values)
-        minimum = checked_length(config.get('min_radius_A', 0), 'min_radius_A', allow_zero=True)
+        radii = tuple(finite_float(value, 'radius_A', positive=True) for value in values)
+        minimum = finite_float(config.get('min_radius_A', 0), 'min_radius_A', minimum=0)
         if minimum > min(radii):
             raise ValueError('min_radius_A cannot exceed radius_A')
     elif cutoff is None or 'radius_A' in config or 'min_radius_A' in config:
@@ -300,16 +302,17 @@ def _prepare_dot(config, master_directory, name=None, weight=1.0):
         name=name, weight=weight, source_kind=source_kind,
         source=source_key(config[source_kind], master_directory), radii=radii, minimum=minimum, cutoff=cutoff,
         min_coordination=min_coordination,
-        depth=checked_length(config.get('surface_depth_A', 1), 'surface_depth_A', allow_zero=True),
-        vacuum=checked_length(config.get('vacuum_A', 20), 'vacuum_A'), charge=charge, mult=mult, decorate=decorate,
+        depth=finite_float(config.get('surface_depth_A', 1), 'surface_depth_A', minimum=0),
+        vacuum=finite_float(config.get('vacuum_A', 20), 'vacuum_A', positive=True), charge=charge, mult=mult,
+        decorate=decorate,
         vacancies=defect_requests(config.get('vacancies', []), 'vacancy', regions=_REGIONS),
         placements=placements, counts=counts, sampling=sampling,
-        gap=checked_length(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', allow_zero=True),
+        gap=finite_float(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', minimum=0),
         vdw=vdw_clearance(config.get('vdw_clearance')),
-        tries=positive_integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS),
-                               'max_placement_attempts'),
-        arrangements=positive_integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
-                                      'max_arrangement_attempts'),
+        tries=integer(config.get('max_placement_attempts', DEFAULT_PLACEMENT_ATTEMPTS), 'max_placement_attempts',
+                      minimum=1),
+        arrangements=integer(config.get('max_arrangement_attempts', DEFAULT_ARRANGEMENT_ATTEMPTS),
+                             'max_arrangement_attempts', minimum=1),
         reserved=reserved, atom_budget=atom_budget)
 
 
@@ -338,7 +341,7 @@ def _dot_pool(config, master_directory):
         settings.update({key: value for key, value in entry.items() if key not in ('id', 'weight')})
         try:
             pool.append(_prepare_dot(settings, master_directory, name,
-                                     checked_length(entry.get('weight', 1), f'material {name!r} weight')))
+                                     finite_float(entry.get('weight', 1), f'material {name!r} weight', positive=True)))
         except ValueError as exc:
             raise ValueError(f'material {name!r}: {exc}') from exc
     return pool

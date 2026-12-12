@@ -23,7 +23,9 @@
 | Semiempirical ground states | `alframework.qm_interfaces.pyseqm_interface.pyseqm_task` |
 | A foundation model as the reference (MACE, UMA) | `alframework.qm_interfaces.teacher_interface.teacher_batch_task` or `teacher_task` |
 
-Q-Chem has its own task in `alframework.qm_interfaces.legacy.qchem_DFT_interface`; the QM guide covers it with ORCA.
+Q-Chem energies and forces go through `ase_calculator_task` with `ase.calculators.qchem.QChem`; the legacy task in
+`alframework.qm_interfaces.legacy.qchem_DFT_interface` remains for other Q-Chem blocks and properties. Both read the
+SCF energy, so they take Hartree-Fock and DFT methods only.
 
 ## Choosing settings
 

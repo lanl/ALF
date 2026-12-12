@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from alframework.tools.force_screen import physical_force_diagnostics, physical_force_exceeds, validated_force_cutoff
+from alframework.tools.force_screen import SCHEMA, SOURCE, physical_force_diagnostics, physical_force_exceeds
 
 
 def test_screen_uses_mean_force_across_all_states():
@@ -35,7 +35,8 @@ def test_force_at_cutoff_passes_nonfinite_fails():
         physical_force_exceeds({"Fmeanmax": 1.0}, 16.0)
 
 
-@pytest.mark.parametrize("value", [0, -1, True, np.inf, np.nan])
+# The full set of bad values is tested on finite_float() itself.
+@pytest.mark.parametrize("value", [0, True])
 def test_invalid_cutoffs_are_rejected(value):
-    with pytest.raises(ValueError, match="finite and positive"):
-        validated_force_cutoff(value)
+    with pytest.raises(ValueError, match="max_force_cutoff must be a finite positive number in eV/Å"):
+        physical_force_exceeds({"schema": SCHEMA, "source": SOURCE, "Fmeanmax": 1.0}, value)

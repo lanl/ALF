@@ -1,7 +1,7 @@
 """Quantum ESPRESSO through ASE's profile-based calculator, with a stand-in pw.x printing ASE's sample output."""
 import numpy as np
 import pytest
-from ase import Atoms
+from ase import Atoms, units
 
 from alframework.qm_interfaces.ase import espresso
 from alframework.qm_interfaces.ase import generic as interface
@@ -10,19 +10,36 @@ from tests.helpers.ase_qm import EMT_CONFIG, executable, label_with_ase
 from tests.helpers.labels import PROPERTIES
 
 pytest.importorskip("ase.calculators.espresso")
-from ase.test.fio.test_espresso import pw_output_text  # noqa: E402  The output of a 3-atom Fe2H cell.
+from ase.test.fio.test_espresso import pw_output_text  # noqa: E402  A relaxation of a 3-atom Fe2H cell.
+
+_LINES = pw_output_text.splitlines()
+_END = "\n\n     JOB DONE.\n"
+#: The first SCF of ASE's sample relaxation, ended as a single-point run ends: a synthetic fixture, since no pw.x
+#: runs here.
+SCF_OUTPUT = "\n".join(_LINES[:_LINES.index("     BFGS Geometry Optimization")]) + _END
+SCF_ENERGY = -509.83425823 * units.Ry
+#: Distinct forces on each atom and axis, in pw.x's Ry/Bohr, written over the sample's zero forces.
+FORCES_RY_BOHR = np.array([[0.011, -0.022, 0.033], [-0.044, 0.055, -0.066], [0.077, 0.088, -0.099]])
+FORCED_OUTPUT = SCF_OUTPUT
+for _atom, _force in enumerate(FORCES_RY_BOHR):
+    _zero = f"atom    {_atom + 1} type  {2 if _atom < 2 else 1}   force =     0.00000000    0.00000000    0.00000000"
+    assert FORCED_OUTPUT.count(_zero) == 1
+    FORCED_OUTPUT = FORCED_OUTPUT.replace(_zero, f"atom    {_atom + 1} type  {2 if _atom < 2 else 1}   force = "
+                                          + "".join(f"{value:15.8f}" for value in _force))
 
 
-def fe2h(name="fe2h"):
-    """The cell and atoms of ASE's sample pw.x output."""
-    atoms = Atoms("Fe2H", positions=[[0, 0, 0], [1.417, 1.47261955, 1.417], [1.417, 1.47261955, 0]],
-                  cell=[2.834, 2.94523911, 2.834], pbc=True)
+def fe2h(name="fe2h", symbols="Fe2H", stretch=1.0):
+    """The cell and atoms of the first geometry of ASE's sample pw.x output, in alat units of 5.355484 bohr."""
+    alat = 5.355484 * units.Bohr
+    atoms = Atoms(symbols, scaled_positions=[[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0]],
+                  cell=np.diag([alat, 1.01 * alat, alat]) * stretch, pbc=True)
     return MoleculesObject(atoms, name)
 
 
-def config(tmp_path, **extra):
-    output = tmp_path / "pw.out"
-    output.write_text(pw_output_text)
+def config(tmp_path, output=SCF_OUTPUT, **extra):
+    output_path = tmp_path / "pw.out"
+    output_path.write_text(output)
+    output = output_path
     command = executable(tmp_path, f"import sys\nassert sys.argv[1:3][0] == '-in'\n"
                                    f"sys.stdout.write(open({str(output)!r}).read())\n")
     return dict({"ASE_calculator": "ase.calculators.espresso.Espresso", "QM_run_command": command,
@@ -31,12 +48,15 @@ def config(tmp_path, **extra):
                            "pseudopotentials": {"Fe": "Fe.upf", "H": "H.upf"}}}, **extra)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_a_profile_based_calculator_labels_through_its_profile(tmp_path):
-    settings = config(tmp_path, kpoint_spacing_A_inv=0.5)
+    settings = config(tmp_path, FORCED_OUTPUT, kpoint_spacing_A_inv=0.5)
     obj = label_with_ase(fe2h(), settings, str(tmp_path / "scratch"), PROPERTIES)
     assert obj.check_convergence(), obj.metadata
-    assert obj.get_results()["energy"] == pytest.approx(-6936.6995904437845)
+    assert obj.get_results()["energy"] == pytest.approx(SCF_ENERGY)
     assert np.shape(obj.get_results()["forces"]) == (3, 3)
+    np.testing.assert_allclose(obj.get_results()["forces"], FORCES_RY_BOHR * units.Ry / units.Bohr)
     written = (tmp_path / "scratch" / "fe2h" / "espresso.pwi").read_text()
     assert "tprnfor" in written and str(tmp_path / "pseudo") in written
     assert "K_POINTS automatic\n5 5 5  0 0 0" in written
@@ -45,6 +65,52 @@ def test_a_profile_based_calculator_labels_through_its_profile(tmp_path):
     source = obj.metadata["label_source"]
     assert source["input"] == settings["input"] and source["kpoint_spacing_A_inv"] == 0.5
     assert str(tmp_path) not in str(source)
+
+
+@pytest.mark.science
+@pytest.mark.slow
+def test_a_constrained_structure_is_labeled_with_the_forces_on_every_atom(tmp_path):
+    """ASE writes FixAtoms to pw.x as zero force multipliers (if_pos), which would zero the label's forces on fixed
+    atoms; a builder's fixed layers belong to sampling, and the structure keeps them."""
+    from ase.constraints import FixAtoms
+
+    obj = fe2h()
+    obj.atoms.set_constraint(FixAtoms(indices=[0]))
+    label_with_ase(obj, config(tmp_path, FORCED_OUTPUT), str(tmp_path / "scratch"), PROPERTIES)
+    assert obj.check_convergence(), obj.metadata
+    positions = (tmp_path / "scratch" / "fe2h" / "espresso.pwi").read_text().split("ATOMIC_POSITIONS")[1]
+    assert " 0 0 0" not in positions.split("K_POINTS")[0]
+    assert [type(c).__name__ for c in obj.get_atoms().constraints] == ["FixAtoms"]
+    # The fixed atom keeps its force: the label holds the calculator's results, not the constrained get_forces().
+    np.testing.assert_allclose(obj.get_results()["forces"], FORCES_RY_BOHR * units.Ry / units.Bohr)
+
+
+def _moved(obj):
+    obj.atoms.positions[2, 0] += 0.5
+    return obj
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("output, structure, message", [
+    (SCF_OUTPUT.replace("convergence has been achieved in  23 iterations",
+                        "convergence NOT achieved after  23 iterations: stopping"), fe2h(), "did not converge"),
+    (SCF_OUTPUT.replace("JOB DONE.", ""), fe2h(), "JOB DONE"),
+    (SCF_OUTPUT.replace("convergence has been achieved in  23 iterations", ""), fe2h(), "holds 0 SCF calculations"),
+    (pw_output_text + _END, fe2h(), "holds 2 SCF calculations"),
+    (SCF_OUTPUT, _moved(fe2h()), "positions"),
+    (SCF_OUTPUT, fe2h(stretch=1.02), "cell"),
+    (SCF_OUTPUT, fe2h(symbols="Co2H"), "species"),
+], ids=["unconverged", "truncated", "no-converged-scf", "relaxation", "moved-atom", "other-cell", "other-species"])
+def test_a_quantum_espresso_output_must_be_one_converged_scf_on_the_requested_structure(
+        tmp_path, output, structure, message):
+    """Synthetic pw.x outputs: an SCF that didn't converge, a run cut short, one that finished without reporting a
+    converged SCF, a relaxation with an earlier converged SCF, and outputs for another geometry, cell or element than
+    the structure sent."""
+    settings = config(tmp_path, output)
+    settings["input"]["pseudopotentials"]["Co"] = "Co.upf"
+    obj = label_with_ase(structure, settings, str(tmp_path / "scratch"), PROPERTIES)
+    assert not obj.check_convergence()
+    assert message in obj.metadata["qm_error"], obj.metadata["qm_error"]
 
 
 def test_vacuum_axes_and_molecules_in_a_box_get_one_point(tmp_path):
@@ -98,6 +164,7 @@ def test_profile_and_k_point_settings_need_a_calculator_that_uses_them():
         interface.validate_ase_config(dict(EMT_CONFIG, kpoint_spacing_A_inv=0.3))
 
 
+@pytest.mark.slow
 def test_a_workflow_stage_runs_quantum_espresso_with_its_profile_and_spacing(tmp_path):
     from alframework.qm_interfaces.ase.workflow import label_workflow, validate_ase_workflow_config
 
@@ -113,3 +180,22 @@ def test_a_workflow_stage_runs_quantum_espresso_with_its_profile_and_spacing(tmp
                "result_mode": "mean_if_agree", "agreement": {"energy": 1e-3, "forces": 1e-3}}
     with pytest.raises(ValueError, match="identical"):
         validate_ase_workflow_config(repeats, {"properties_list": PROPERTIES})
+
+
+@pytest.mark.slow
+def test_a_charge_and_magnetization_from_input_data_are_stored_with_the_label(tmp_path):
+    """pw.x runs the configured state when a structure has none of its own, so the shard must store that state."""
+    settings = config(tmp_path)
+    # Fe2H has an odd number of electrons, so its cation has an even number, here with two unpaired.
+    settings["input"]["input_data"]["system"].update(tot_charge=1, nspin=2, tot_magnetization=2)
+    obj = label_with_ase(fe2h(), settings, str(tmp_path / "scratch"), PROPERTIES)
+    assert obj.check_convergence(), obj.metadata
+    assert (obj.metadata["charge"], obj.metadata["mult"]) == (1, 3)
+    own = fe2h("own")
+    own.update_metadata({"charge": 0, "mult": 2})
+    assert espresso.labeled_state(settings["input"], own.atoms.copy()) == {"charge": 1, "mult": 3}
+    own.atoms.info.update(charge=0, mult=2)
+    assert espresso.labeled_state(settings["input"], own.atoms) == {}
+    settings["input"]["input_data"]["system"]["tot_charge"] = 0.5
+    with pytest.raises(ValueError, match="tot_charge 0.5 must be a whole number"):
+        espresso.labeled_state(settings["input"], fe2h().atoms)

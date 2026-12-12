@@ -112,10 +112,10 @@ def test_polymer_builder_says_how_far_it_packed():
     ({"polymers": []}, "at least one polymer"),
     ({"polymers": [{"repeats": 3}]}, "needs repeat_unit"),
     ({"chains": 0}, "positive integer"),
-    ({"density_g_cm3": [0.6, 0.4]}, "low, high"),
-    ({"min_dist_A": [1.6, 2.0]}, "min_dist_A takes one value"),
-    ({"sweeps": [100, 200]}, "sweeps takes one value"),
-    ({"conformers": [4, 8]}, "conformers takes one value"),
+    ({"density_g_cm3": [0.6, 0.4]}, "density_g_cm3 must list its low value first"),
+    ({"min_dist_A": [1.6, 2.0]}, "min_dist_A must be a finite positive number"),
+    ({"sweeps": [100, 200]}, "sweeps must be a positive integer"),
+    ({"conformers": [4, 8]}, "conformers must be a positive integer"),
     ({"max_atoms": 10}, "more than max_atoms"),
     ({"periodic": "no"}, "periodic must be true or false"),
     ({"vacuum_A": 5.0}, "vacuum_A applies to finite clusters"),
@@ -203,16 +203,16 @@ def test_polymer_builder_refuses_bad_copolymers(polymer, message):
 def test_polymer_builder_records_each_atom_s_repeat_unit():
     chain = chain_of(["[*]OCC[*]", "[*]CC(C)[*]", "[*]OCC[*]"], ("[*]C", None))
     units, links = chain_units(chain)
-    heavy = {unit: sorted(atom.GetSymbol() for atom, owner in zip(chain.GetAtoms(), units)
+    heavy = {unit: sorted(atom.GetSymbol() for atom, owner in zip(chain.GetAtoms(), units, strict=True)
                           if owner == unit and atom.GetAtomicNum() > 1) for unit in range(3)}
     # The methyl cap belongs to the first unit, and the tail's hydrogen cap to the last.
     assert heavy == {0: ["C", "C", "C", "O"], 1: ["C", "C", "C"], 2: ["C", "C", "O"]}
-    hydrogens = [owner for atom, owner in zip(chain.GetAtoms(), units) if atom.GetAtomicNum() == 1]
+    hydrogens = [owner for atom, owner in zip(chain.GetAtoms(), units, strict=True) if atom.GetAtomicNum() == 1]
     assert [hydrogens.count(unit) for unit in range(3)] == [7, 6, 5]
     assert sorted((units[first], units[second], order) for first, second, order in links) == [
         (0, 1, 1.0), (1, 2, 1.0)]
     # Hydrogens hang from an atom of their own unit.
-    for atom, owner in zip(chain.GetAtoms(), units):
+    for atom, owner in zip(chain.GetAtoms(), units, strict=True):
         if atom.GetAtomicNum() == 1:
             assert units[atom.GetNeighbors()[0].GetIdx()] == owner
 
@@ -224,6 +224,7 @@ CLUSTERS = {"polymers": [{"repeat_unit": "[*]CC[*]", "repeats": [5, 6]},
 VALENCE = {1: 1, 6: 4, 8: 2}
 
 
+@pytest.mark.slow
 def test_polymer_builder_cuts_clusters_of_whole_capped_units():
     from ase.data import covalent_radii
     from ase.neighborlist import natural_cutoffs, neighbor_list
@@ -273,6 +274,7 @@ def test_polymer_builder_cuts_across_the_box_edge():
         assert np.ptp(cluster.positions, axis=0).max() < 10.0  # one piece, not split across the box
 
 
+@pytest.mark.slow
 def test_polymer_builder_cuts_a_cluster_from_the_example_configuration():
     import json
     from pathlib import Path

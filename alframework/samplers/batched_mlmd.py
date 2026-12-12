@@ -54,17 +54,17 @@ from alframework.samplers.acquisition import (acquisition_settings, assess_frame
 from alframework.samplers.engines.ase import (ASEEngine, OBSERVED_PROPERTIES, _PredictedMember,
                                              _StateMeanCalculator, has_fixed_atoms)
 from alframework.samplers.engines.factory import BUILT_IN_ENGINES, engine_class as named_engine_class, make_engine
-from alframework.samplers.mlmd_sampling import NONPERIODIC_DENSITY
+from alframework.samplers.mlmd_sampling import NONPERIODIC_DENSITY, langevin_friction
 from alframework.tools.gap_seeking import adjacent_pairs, gap_seeking_settings, select_trigger
 from alframework.tools.geometry import minimum_distance
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.gpu import sampling_device, use_device
 from alframework.tools.sampler_coordinator import (apply_driver_threads, driver_settings, state_settings,
                                                   resolve_selected_state)
-from alframework.tools.annealing import annealing_schedule
-from alframework.tools.config import load_module_from_config
+from alframework.tools.annealing import annealing_schedule, check_step as md_check_step, md_steps
+from alframework.tools.config import finite_float, load_module_from_config
 from alframework.tools.tasks import alf_task
-from alframework.tools.velocities import initialize_velocities, kinetic_temperature
+from alframework.tools.velocities import initialize_velocities, kinetic_temperature, seeded_rng
 
 
 def trajectory_seed(molecule_id, random_seed=None):
@@ -75,10 +75,6 @@ def trajectory_seed(molecule_id, random_seed=None):
     """
     material = os.urandom(32) if random_seed is None else repr((random_seed, str(molecule_id))).encode()
     return hashlib.sha256(material).hexdigest()
-
-
-def trajectory_rng(seed_hex):
-    return np.random.RandomState(np.frombuffer(bytes.fromhex(seed_hex)[:16], dtype=np.uint32))
 
 
 def _draw(rng, value_range):
@@ -130,10 +126,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
     keep_running = settings['trajectory_policy'] == 'continue'
     dt, maxt, Ncheck = sampler_config['dt'], sampler_config['maxt'], sampler_config['Ncheck']
     meta_dir = sampler_config.get('meta_dir')
-    n_checks = int(np.ceil((1000 * maxt) / (dt * Ncheck)))
-    if final_frame:
-        final_step = max(1, int(np.ceil(1000 * maxt / dt)))
-        n_checks = 1 + (final_step - 1 + Ncheck - 1) // Ncheck
+    final_step, n_checks = md_steps(dt, maxt, Ncheck)
     count = len(molecule_objects)
     force_atoms = settings.get("force_atoms")
     selected_sources = settings.get("selected_force_signals", ())
@@ -221,8 +214,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
     cutoff = sampler_config.get('max_force_cutoff')
     screening = topology is not None or surface_checks is not None or cutoff is not None
     if cutoff is not None:
-        from alframework.tools.force_screen import validated_force_cutoff
-        cutoff = validated_force_cutoff(cutoff)
+        cutoff = finite_float(cutoff, 'max_force_cutoff', positive=True, unit='in eV/Å')
 
     def inspect_frame(index, observe):
         from alframework.tools.molecular_topology import validate_fixed_topology, topology_metadata
@@ -272,9 +264,7 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
     for check in range(n_checks):
         # The step the trajectories are at: one first step, then Ncheck between checks. Eligibility (min_time), the
         # schedules and the recorded time all describe this frame.
-        check_step = check * Ncheck + 1
-        if final_frame:
-            check_step = min(check_step, final_step)
+        check_step = md_check_step(check, Ncheck, final_step)
         time_ps = check_step * dt / 1000
         for index in list(active):
             entry, schedule = state[index], schedules[index]
@@ -376,7 +366,8 @@ def run_mlmd_trajectories(molecule_objects, engine, schedules, sampler_config, s
                 finish(index, 'failed', exc)
         if not active:
             break
-        advance(min(Ncheck, final_step - check_step) if final_frame else Ncheck)
+        if check_step < final_step:  # The last check is at the final step, so the trajectory ends on it.
+            advance(min(Ncheck, final_step - check_step))
     for index in list(active):
         finish(index, 'completed')
     if cohort:
@@ -643,6 +634,26 @@ def task_meta_dir(sampler_config, molecule_objects):
     return path
 
 
+def check_evaluator_state(molecule, models):
+    """Refuse a seed whose metadata ``charge`` or ``mult`` differs from the evaluator's fixed state.
+
+    An evaluator with ``charge`` and ``spin`` attributes (UMA ``omol`` copies, where ``spin`` is the
+    spin multiplicity) applies them to every structure, because the engines don't pass a state per
+    structure. A seed recording another state would be sampled on one potential energy surface and
+    labeled on another. Seeds without the keys are not checked.
+    """
+    expected = {'charge': getattr(models, 'charge', None), 'mult': getattr(models, 'spin', None)}
+    metadata = molecule.get_metadata()
+    differing = {key: metadata[key] for key, value in expected.items()
+                 if value is not None and key in metadata and metadata[key] != value}
+    if differing:
+        raise ValueError(f"{molecule.get_moleculeid()} records charge {metadata.get('charge')!r} and multiplicity "
+                         f"{metadata.get('mult')!r}, but the evaluator applies charge {expected['charge']!r} and "
+                         f"spin multiplicity {expected['mult']!r} to every structure. Set charge and spin in "
+                         f"batched_calculator_options to the seeds' state, and sample structures of different "
+                         f"states in separate sampler runs.")
+
+
 def sample_trajectories(molecule_objects, models, sampler_config, engine_class=None, device=None):
     """Seed, schedule, and run MLMD for a group of molecules with a loaded ensemble.
 
@@ -675,7 +686,6 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
     require_members(models, sampler_config)
     from alframework.tools.molecular_topology import load_reference_topologies, validate_fixed_topology, topology_metadata
     from alframework.tools.molecules import MOLECULE_ID
-    from alframework.tools.force_screen import validated_force_cutoff
     from alframework.tools.screen_audit import RuntimeScreenAudit
     from alframework.tools.surface_screen import (
         DECORATING_BUILDERS, anomaly_check_settings, prepare_surface_anomaly_check,
@@ -688,7 +698,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         set(DECORATING_BUILDERS).intersection(molecule.get_metadata())
         for molecule in original_molecules)
     if sampler_config.get('max_force_cutoff') is not None:
-        validated_force_cutoff(sampler_config['max_force_cutoff'])
+        finite_float(sampler_config['max_force_cutoff'], 'max_force_cutoff', positive=True, unit='in eV/Å')
     screening = topology is not None or check_surfaces or sampler_config.get('max_force_cutoff') is not None
     audit = RuntimeScreenAudit(original_molecules, sampler_config) if screening else None
     if states is not None:
@@ -778,8 +788,9 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
             raise ValueError(NONPERIODIC_DENSITY)
         if fixed and sampler_config.get('translate_to_center', False):
             raise ValueError('Sampling with fixed atoms (FixAtoms or FixCartesian) requires translate_to_center=false.')
+        check_evaluator_state(molecule, models)
         seed = trajectory_seed(molecule.get_moleculeid(), sampler_config.get('random_seed'))
-        rng = trajectory_rng(seed)
+        rng = seeded_rng(seed)
         schedules.append(draw_schedule(sampler_config, rng))
         trajectory_files.append(rng.rand() <= sampler_config.get('trajectory_frequency', 0))
         seeds.append(seed)
@@ -798,10 +809,7 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
                    temperatures, rngs, sampler_config.get('MLMD_calculator_options'))
     friction_options = {}
     if 'friction_per_fs' in sampler_config:
-        gamma = sampler_config['friction_per_fs']
-        if isinstance(gamma, bool) or not np.isfinite(float(gamma)) or float(gamma) < 0:
-            raise ValueError('friction_per_fs must be finite and nonnegative')
-        friction_options['friction'] = float(gamma) / units.fs
+        friction_options['friction'] = langevin_friction(sampler_config['friction_per_fs'])
     apply_driver_threads(sampler_config)
     if engine_class is None:
         engine = make_engine(driver['engine'], *engine_args, device=device, **friction_options)

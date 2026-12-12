@@ -38,6 +38,7 @@ def test_empirical_formula_is_sorted_with_counts():
     assert compute_empirical_formula(["H", "O", "H", "C"]) == "C01_H02_O01"
 
 
+@pytest.mark.science
 def test_random_rotation_is_orthogonal():
     rotation = random_rotation_matrix(randnums=np.array([0.25, 0.5, 0.75]))
 
@@ -108,6 +109,7 @@ def test_unset_directories_load_and_task_configs_share_the_masters_base(tmp_path
         == f"{run}/scratch"
 
 
+@pytest.mark.science
 def test_only_converged_frames_are_saved(tmp_path):
     atoms = Atoms(
         "OH2",
@@ -136,8 +138,10 @@ def test_only_converged_frames_are_saved(tmp_path):
         assert [item.decode("utf-8") for item in group["species"][()]] == ["H", "H", "O"]
         assert [item.decode("utf-8") for item in group["_id"][()]] == ["water-0"]
         np.testing.assert_allclose(group["energy"][()], [-3.0])
-        assert group["forces"].shape == (1, 3, 3)
-        assert group["cell"].shape == (1, 3, 3)
+        # Atoms are stored sorted (H, H, O); positions and forces move with them, and forces take their multiplier.
+        np.testing.assert_allclose(group["coordinates"][0], atoms.positions[[1, 2, 0]])
+        np.testing.assert_allclose(group["forces"][0], 0.5 * np.arange(9).reshape(3, 3)[[1, 2, 0]])
+        np.testing.assert_allclose(group["cell"][0], np.eye(3) * 8.0)
 
 
 def test_store_current_data_returns_only_converged_structures(tmp_path):
@@ -243,7 +247,8 @@ def test_shards_store_charge_and_spin_when_any_structure_records_them(tmp_path):
         charged("plain", HYDROXIDE), charged("water", WATER_MOLECULE)], STATE_PROPERTIES)
     with h5py.File(tmp_path / "data-0000.h5") as handle:
         rows = {name.decode(): (int(charge), int(mult)) for group in handle.values()
-                for name, charge, mult in zip(group["_id"][()], group["total_charge"][()], group["spin_multiplicity"][()])}
+                for name, charge, mult in zip(group["_id"][()], group["total_charge"][()],
+                                              group["spin_multiplicity"][()], strict=True)}
     assert rows == {"anion": (-1, 1), "radical": (0, 2), "plain": (0, 1), "water": (0, 1)}
 
 

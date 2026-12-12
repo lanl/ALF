@@ -15,6 +15,8 @@ import os
 from collections import defaultdict, deque
 from contextlib import nullcontext
 
+from alframework.tools.config import integer
+
 READ_WORKERS = 'ALF_H5_READ_WORKERS'
 PARALLEL_MIN_BYTES = 256 * 2**20
 
@@ -177,20 +179,14 @@ def stored_bytes(file, *, handle=None):
                       if os.path.exists(os.path.join(directory, part)))
 
 
-def _positive_or_none(value, name):
-    if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
-        raise ValueError(f'{name} must be a positive integer or null; received {value!r}.')
-    return value
-
-
 def read_workers_setting(value, name='h5_read_workers'):
     """A checked ``h5_read_workers`` setting: a positive integer, or ``None`` to decide by file size."""
-    return _positive_or_none(value, name)
+    return None if value is None else integer(value, name, minimum=1)
 
 
 def read_budget_setting(value, name='h5_read_max_inflight_bytes'):
-    """A checked ``h5_read_max_inflight_bytes`` setting: a positive number of bytes, or ``None`` for no limit."""
-    return _positive_or_none(value, name)
+    """A checked ``h5_read_max_inflight_bytes`` setting: a positive whole number of bytes, or ``None`` for no limit."""
+    return None if value is None else integer(value, name, minimum=1)
 
 
 def _worker_limit(file, requested, *, handle=None):

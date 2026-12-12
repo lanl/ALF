@@ -294,7 +294,7 @@ def _loop_reference(atoms, reference):
     positions = np.asarray(atoms.get_positions(), dtype=np.float64)
     distances = np.linalg.norm(positions[:, None, :] - positions[None, :, :], axis=-1)
     violations, bond_ratios, nonbonded_ratios = [], [], []
-    for (first, second), length in zip(reference.bonds, reference.bond_lengths):
+    for (first, second), length in zip(reference.bonds, reference.bond_lengths, strict=True):
         distance = float(distances[first, second])
         ratio = distance / float(length)
         bond_ratios.append(ratio)

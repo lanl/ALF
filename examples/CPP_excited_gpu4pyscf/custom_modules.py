@@ -10,16 +10,14 @@ from alframework.tools.tasks import alf_task
 
 SCHEMA = "alf.cpp_ring_pool.v1"
 
-def _sha256(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
 def build_ring_molecules(moleculeids, builder_config, h5_path=None, current_h5_id=0, master_directory=None):
     """Sequential finite bootstrap, then deterministic closed-shard replay."""
     from alframework.builders.external_geometry_builder import build_external_geometries
     root = Path(master_directory or '.').expanduser().resolve()
     path = Path(builder_config['seed_manifest_path']).expanduser()
     path = path if path.is_absolute() else root/path
-    manifest = json.loads(path.read_text())
+    manifest_bytes = path.read_bytes()
+    manifest = json.loads(manifest_bytes)
     if manifest.get('schema') != SCHEMA or manifest.get('status') != 'completed':
         raise ValueError('Ring builder requires a completed preparation manifest')
     # Hashed once per worker per version of each file, not on every task.
@@ -41,7 +39,7 @@ def build_ring_molecules(moleculeids, builder_config, h5_path=None, current_h5_i
         replay = dict(sources=sources, selection_mode='deterministic_hash',
                       selection_seed=builder_config.get('selection_seed', 42))
     molecules = build_external_geometries(moleculeids, replay, root)
-    manifest_sha256 = _sha256(path)
+    manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()  # The manifest this task read.
     for molecule in molecules:
         molecule.update_metadata(dict(ring_manifest_sha256=manifest_sha256, ring_size=manifest['ring_size'],
                                       replay_external_bootstrap=int(current_h5_id)==0))

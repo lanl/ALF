@@ -31,7 +31,7 @@ from alframework.samplers.acquisition import cohort_selection
 from alframework.tools.batching import (
     BatchedSubmitter, SampledFrameQueue, StartupSettings, batching_settings, check_full_only, default_batch_key,
 )
-from alframework.tools.config import stored_label_budget
+from alframework.tools.config import integer, stored_label_budget
 from alframework.tools.sampled_frames import FrameRetirement, data_by_reference_settings
 from alframework.tools.capabilities import require
 from alframework.tools.cohorts import CohortPool
@@ -68,7 +68,7 @@ def state_settings(config):
         if not isinstance(states, (list, tuple)) or not states:
             raise ValueError('State selection requires a nonempty state list')
         for state in states:
-            _state_index(state)
+            integer(state, 'state_selection state', minimum=0)
         if len(set(states)) != len(states):
             raise ValueError('State cycling cannot contain duplicate states')
         unknown = set(policy) - {'mode', 'state', 'states', 'block_size'}
@@ -78,8 +78,7 @@ def state_settings(config):
             block = policy['block_size']
             if policy['mode'] != 'batch_cycle':
                 raise ValueError('state_selection.block_size requires batch_cycle mode')
-            if isinstance(block, bool) or not isinstance(block, int) or block < 1:
-                raise ValueError('state_selection.block_size must be a positive integer')
+            integer(block, 'state_selection.block_size', minimum=1)
     pair = None
     if 'gap_uncertainty' in config:
         gap = config['gap_uncertainty']
@@ -92,23 +91,18 @@ def state_settings(config):
         if not isinstance(pair, (tuple, list)) or len(pair) != 2:
             raise ValueError('gap_uncertainty requires a pair of ordered states')
         for state in pair:
-            _state_index(state)
+            integer(state, 'gap_uncertainty pair state', minimum=0)
         if pair[0] >= pair[1]:
             raise ValueError('Gap pair must be lower state followed by upper state')
     return dict(policy=policy, gap_pair=pair, gap_seeking=seeking)
-
-
-def _state_index(value):
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError('Selected state must be a nonnegative integer')
-    return value
 
 
 def resolve_selected_state(molecule, settings, ordinal=None):
     metadata = molecule.get_metadata()
     policy = settings['policy']
     if 'selected_state' in metadata:
-        state, source = _state_index(metadata['selected_state']), metadata.get('selected_state_source', 'metadata')
+        state = integer(metadata['selected_state'], 'Selected state', minimum=0)
+        source = metadata.get('selected_state_source', 'metadata')
     elif policy is None:
         raise ValueError('Excited-state sampling requires selected_state metadata or state_selection')
     elif policy['mode'] == 'fixed':
@@ -187,6 +181,14 @@ def driver_settings(sampler_config):
     return {"strategy": strategy, "engine": engine, "batching": batching, "threads": driver_threads(sampler_config)}
 
 
+def check_md_duration(sampler_config):
+    """Refuse a ``dt``, ``maxt`` or ``Ncheck`` no trajectory could run with, before any sampler task does. A sampler
+    task of your own that doesn't use them needn't set them."""
+    if all(key in sampler_config for key in ('dt', 'maxt', 'Ncheck')):
+        from alframework.tools.annealing import md_steps
+        md_steps(sampler_config['dt'], sampler_config['maxt'], sampler_config['Ncheck'])
+
+
 class SamplerCoordinator(BatchedSubmitter):
     """Submit sampler work; ``queue`` replaces ``sampler_task_queue``.
 
@@ -200,6 +202,7 @@ class SamplerCoordinator(BatchedSubmitter):
 
     def __init__(self, sampler_task, sampler_task_path, sampler_config, master_config=None, *, start_spool=True):
         velocity_initialization_settings(sampler_config)
+        check_md_duration(sampler_config)
         parameters = inspect.signature(sampler_task.func).parameters
         for setting, default in (('returned_metadata', 'full'), ('returned_momenta', True)):
             if sampler_config.get(setting, default) == default:
@@ -254,6 +257,7 @@ class SamplerCoordinator(BatchedSubmitter):
         for number in range(len(self._windows or ())):
             # A window that would fail later, such as gap-seeking with UDD, should stop the run now.
             driver_settings(windowed_config(sampler_config, self._windows, number))
+            check_md_duration(windowed_config(sampler_config, self._windows, number))
         self.driver = driver_settings(sampler_config)
         settings = self.driver["batching"] or {"batch_size": 1, "partial_policy": "timeout",
                                                "max_wait_seconds": 0.0}
@@ -305,6 +309,15 @@ class SamplerCoordinator(BatchedSubmitter):
         elif self.multi_trajectory:
             molecule_object.update_metadata({"sampling_model_id": _lookup("current_model_id", input_dicts)})
         super().submit(molecule_object, input_dicts)
+
+    def submit_ready(self, input_dicts, flush=False):
+        """Submit every ready batch. A partial batch pinned to a model older than the current one is submitted
+        too: structures sampled from now on are pinned to a newer model, so it could never fill."""
+        if self.batched and not flush:
+            current = _lookup("current_model_id", input_dicts)
+            position = -2 if self._states is not None else -1
+            flush = lambda key: key[position] is not None and key[position] < current
+        return super().submit_ready(input_dicts, flush)
 
     def _group_task(self, group, input_dicts):
         # Every member of a group shares one model generation (see _model_batch_key).

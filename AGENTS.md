@@ -209,10 +209,15 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
 ## Commands
 
 ```bash
-python -m pytest                      # full suite; optional packages that aren't installed skip
-python -m pytest -m "not slow"        # quick local run without the process-starting tests
+python -m pytest -m "not slow and not integration"   # fast tier, for checks while you work
+python -m pytest -m science                           # numerical and physical properties
+python -m pytest -m integration                       # real coordinator and Parsl runs
+python -m pytest                                      # full suite; optional packages that aren't installed skip
 python -m pytest tests/test_ntk.py -k mace
 ```
+
+The markers are defined in `pytest.ini`. Run the fast tier while you work, then the modules you changed and the
+full suite before a commit.
 
 Optional dependencies skip when missing, so a local pass covers only what your environment has; the CI jobs are
 the full check.
@@ -285,8 +290,10 @@ unrelated code; fix a deviation only where you are changing that code anyway, or
   (`tests/test_<topic>.py`) so new tools fit in existing files, and each starts with a docstring saying what it
   covers.
 - **Mechanics.** A test must not be able to pass while checking nothing. Skip on missing packages with
-  `pytest.importorskip` or the helpers in `tests/helpers/engines.py`. Mark tests that start processes or a real
-  coordinator with `@pytest.mark.slow`. Linux-only and GPU tests skip elsewhere.
+  `pytest.importorskip` or the helpers in `tests/helpers/engines.py`. Mark a test `slow` when it trains a model, uses a
+  training fixture, starts processes, or takes more than about half a second; `integration` when it drives a real
+  coordinator, Parsl or `python -m alframework`; and `science` when it checks a numerical or physical property
+  against an independent value. Linux-only and GPU tests skip elsewhere.
 
 ## Docs Standards
 

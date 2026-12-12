@@ -72,6 +72,7 @@ def test_the_ase_ensemble_evaluator_keeps_the_contract():
     assert len(rows) == 2 and rows[0]["Es"] > 0
 
 
+@pytest.mark.slow
 def test_the_hippynn_batched_evaluator_keeps_the_contract(trained_ensemble):
     from alframework.ml_interfaces.hippynn.interface import load_hippynn_batched_ensemble
     rows = check_evaluator(load_hippynn_batched_ensemble(str(trained_ensemble), device="cpu"), [WATER, WATER])

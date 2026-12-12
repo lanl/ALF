@@ -154,6 +154,7 @@ def test_numbered_paths_find_rounds_after_a_removed_one(tmp_path):
     assert [number for number, _ in found] == [1, 2, 10]
 
 
+@pytest.mark.slow
 def test_a_live_runs_timeline_cut_short_by_a_killed_worker_still_reports(tmp_path):
     """A worker killed while writing leaves half a line; the report reads the rest, as of a finished run."""
     run = make_run(tmp_path / "run")
@@ -166,6 +167,7 @@ def test_a_live_runs_timeline_cut_short_by_a_killed_worker_still_reports(tmp_pat
     assert summary["skipped"] == [] and summary["stages"] == complete["stages"]
 
 
+@pytest.mark.slow
 def test_the_report_writes_every_figure_and_a_summary(tmp_path):
     out = tmp_path / "report"
     written = run_report.write_report(make_run(tmp_path / "run"), out)
@@ -194,6 +196,7 @@ def test_the_report_writes_every_figure_and_a_summary(tmp_path):
         assert (out / name).stat().st_size > 0
 
 
+@pytest.mark.slow
 def test_the_run_report_leaves_the_budget_stop_shard_out_of_its_iterations(tmp_path, monkeypatch):
     from alframework.tools.restarts import STORED_AT_BUDGET_STOP
 
@@ -228,6 +231,7 @@ def test_a_run_without_records_gets_a_summary_saying_what_was_missing(tmp_path):
     assert len(summary["skipped"]) == len(run_report.FIGURES)
 
 
+@pytest.mark.slow
 def test_the_summary_lists_the_alf_version_of_every_coordinator_start(tmp_path):
     from alframework.tools import provenance
 
@@ -241,6 +245,7 @@ def test_the_summary_lists_the_alf_version_of_every_coordinator_start(tmp_path):
     assert starts[0]["time"] <= starts[1]["time"]
 
 
+@pytest.mark.slow
 def test_the_command_writes_the_report_into_the_run(tmp_path, capsys):
     run_dir = make_run(tmp_path / "run", with_memory=False)
     run_report.main([str(run_dir)])
@@ -248,6 +253,7 @@ def test_the_command_writes_the_report_into_the_run(tmp_path, capsys):
     assert "run_report.json" in capsys.readouterr().out
 
 
+@pytest.mark.slow
 def test_the_coordinator_refreshes_the_report_in_its_own_process(tmp_path):
     from alframework.tools.progress_plots import ProgressPlots
     run_dir = make_run(tmp_path / "run")
@@ -259,6 +265,7 @@ def test_the_coordinator_refreshes_the_report_in_its_own_process(tmp_path):
     assert json.loads((tmp_path / "live" / "run_report.json").read_text())["skipped"] == []
 
 
+@pytest.mark.slow
 def test_an_excited_state_run_is_reported_per_state(tmp_path):
     out = tmp_path / "report"
     written = run_report.write_report(make_run(tmp_path / "run", excited=True), out)
@@ -291,6 +298,7 @@ def test_every_state_keeps_a_line_past_the_palette():
     assert colors[:8] == list(CATEGORICAL) and colors[8:] == [OVERFLOW] * 3
 
 
+@pytest.mark.slow
 def test_the_training_figure_shows_energy_errors_before_force_errors(tmp_path, monkeypatch):
     import matplotlib.pyplot as plt
     run = make_run(tmp_path / "run")
@@ -318,6 +326,7 @@ def _rendered_figures(monkeypatch, draw):
     return kept
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("excited", [False, True], ids=["ground_state", "excited_states"])
 def test_no_text_overlaps_in_any_report_figure(tmp_path, monkeypatch, excited):
     import matplotlib.pyplot as plt
@@ -331,6 +340,7 @@ def test_no_text_overlaps_in_any_report_figure(tmp_path, monkeypatch, excited):
         plt.close(fig)
 
 
+@pytest.mark.slow
 def test_no_text_overlaps_in_any_progress_plot(tmp_path, monkeypatch):
     import matplotlib.pyplot as plt
     from alframework.tools.plot_style import overlapping_text, text_outside
@@ -363,6 +373,7 @@ def test_no_text_overlaps_in_any_progress_plot(tmp_path, monkeypatch):
         plt.close(fig)
 
 
+@pytest.mark.slow
 def test_a_models_own_uncertainty_gets_its_own_spread_panel(tmp_path, monkeypatch):
     import matplotlib.pyplot as plt
     from alframework.tools.plot_style import overlapping_text, text_outside

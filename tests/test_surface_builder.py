@@ -630,6 +630,7 @@ def test_material_pool_samples_by_weight_and_applies_per_material_overrides():
         build_surface('pool-0', config, EXAMPLE)
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize('automatic', [False, True])
 def test_coordinator_test_builder_mode_uses_surface_app(copper, tmp_path, monkeypatch, capsys, automatic):
     config = dict(copper, adsorbates=[_co_placement()])

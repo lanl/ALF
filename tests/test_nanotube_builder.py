@@ -25,6 +25,7 @@ def radii(tube):
     return np.linalg.norm(tube.positions[:, :2] - center, axis=1)
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("n,m", [(6, 0), (5, 5), (6, 4)])
 def test_nanotube_builder_rolls_a_honeycomb_like_ase(n, m):
     tube, _, geometry = roll(honeycomb_sheet(["C", "C"], 1.42), n, m, 1)

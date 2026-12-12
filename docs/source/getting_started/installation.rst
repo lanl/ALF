@@ -49,8 +49,15 @@ These tests run without external QM executables, pre-trained ML models, GPUs, or
 a cluster. Tests that exercise the ALF coordinator run real Parsl tasks on local
 threads. Tests that need an optional package, such as HIPPYNN or RDKit, are
 skipped when it is missing, and pytest prints the reason at the end of its
-output. A few tests train real models in several processes and take tens of seconds each; they are marked
-``slow``, and ``python -m pytest -m "not slow"`` leaves them out for a quick run.
+output. Tests that train models, start processes or take more than about half a second are marked ``slow``, and tests
+that drive a real coordinator or Parsl are marked ``integration``. Leave both out for a quick run:
+
+.. code-block:: bash
+
+   python -m pytest -m "not slow and not integration"
+
+``python -m pytest -m science`` runs the tests that check numerical and physical properties, such as unit
+conversions, finite differences and periodic invariance, against independent values.
 
 Documentation Install
 ---------------------

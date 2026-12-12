@@ -18,6 +18,7 @@ from alframework.tools import ensemble_training as training
 from tests.helpers.fakes import training_member
 
 
+@pytest.mark.slow
 def test_a_member_that_dies_does_not_hang_training_or_stop_later_members(tmp_path):
     code = """
 import json, sys

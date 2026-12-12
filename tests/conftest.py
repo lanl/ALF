@@ -75,6 +75,11 @@ def trained_periodic_ensemble(tmp_path_factory):
     return directory
 
 
-@pytest.fixture(params=["trained_ensemble", "trained_periodic_ensemble"])
+# Both ensembles are trained, so every test that uses one is slow.
+TRAINED = (pytest.param("trained_ensemble", marks=pytest.mark.slow),
+           pytest.param("trained_periodic_ensemble", marks=pytest.mark.slow))
+
+
+@pytest.fixture(params=TRAINED)
 def neighbor_ensemble(request):
     return request.getfixturevalue(request.param)

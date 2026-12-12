@@ -82,6 +82,8 @@ def test_unknown_phases_counts_and_loops_are_refused(tmp_path):
         coordinator_loop_timer({'coordinator_loop_path': ''})
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_times_every_pass_of_both_loops(tmp_path, monkeypatch):
     from tests.helpers.driver import run_alf_driver
     from tests.helpers.driver import LOOP, restart_tasks

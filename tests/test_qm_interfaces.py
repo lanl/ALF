@@ -103,6 +103,7 @@ def test_orca_writes_input_reads_output(tmp_path):
     np.testing.assert_allclose(parsed["hirshfeld_spin"], [0.01, 0.02])
 
 
+@pytest.mark.science
 @pytest.mark.parametrize(
     "unit,energy_scale,force_scale",
     [

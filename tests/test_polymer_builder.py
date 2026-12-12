@@ -224,6 +224,7 @@ CLUSTERS = {"polymers": [{"repeat_unit": "[*]CC[*]", "repeats": [5, 6]},
 VALENCE = {1: 1, 6: 4, 8: 2}
 
 
+@pytest.mark.slow
 def test_polymer_builder_cuts_clusters_of_whole_capped_units():
     from ase.data import covalent_radii
     from ase.neighborlist import natural_cutoffs, neighbor_list
@@ -273,6 +274,7 @@ def test_polymer_builder_cuts_across_the_box_edge():
         assert np.ptp(cluster.positions, axis=0).max() < 10.0  # one piece, not split across the box
 
 
+@pytest.mark.slow
 def test_polymer_builder_cuts_a_cluster_from_the_example_configuration():
     import json
     from pathlib import Path

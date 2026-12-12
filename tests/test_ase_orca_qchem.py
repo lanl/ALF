@@ -18,6 +18,8 @@ from tests.helpers.ase_qm import (distinct_gradient, executable, label_with_ase,
 from tests.helpers.labels import PROPERTIES, unlabeled_h2
 
 
+@pytest.mark.science
+@pytest.mark.slow
 @pytest.mark.parametrize('natoms', [2, 8])
 def test_qchem_runs_the_configured_command_with_the_molecule_s_charge_and_spin(tmp_path, natoms):
     command = executable(tmp_path, 'import sys\nfrom pathlib import Path\n'
@@ -42,6 +44,7 @@ def test_qchem_runs_the_configured_command_with_the_molecule_s_charge_and_spin(t
     np.testing.assert_allclose(obj.get_results()['forces'], -distinct_gradient(natoms) * units.Hartree / units.Bohr)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('output,exit_code,stage', [('', 0, 'validation'), ('SCF failed to converge', 0, 'calculation'),
                                                (qchem_output().replace('-2.5000000000', 'nan'), 0, 'validation'),
                                                (qchem_output(), 7, 'calculation')])
@@ -53,6 +56,8 @@ def test_a_failed_or_unreadable_qchem_run_is_unconverged_with_its_error(tmp_path
     assert obj.metadata['qm_failed_stage'] == stage
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_orca_runs_the_configured_command_with_the_molecule_s_charge_and_spin(tmp_path):
     config = {'ASE_calculator': 'ase.calculators.orca.ORCA', 'QM_run_command': orca_command(tmp_path),
               'input': {'orcasimpleinput': 'EnGrad HF STO-3G', 'orcablocks': '%pal nprocs 2 end',
@@ -73,6 +78,7 @@ def test_orca_runs_the_configured_command_with_the_molecule_s_charge_and_spin(tm
     np.testing.assert_allclose(obj.get_results()['dipole'], np.array([1, 2, 3]) * units.Bohr)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('changes', [{'normal': False}, {'energy': 'nan'}, {'dipole': False},
                                      {'gradient': False}, {'exit_code': 7}])
 def test_a_failed_or_incomplete_orca_run_does_not_become_a_label(tmp_path, changes):
@@ -136,6 +142,7 @@ def test_qchem_without_a_command_uses_ase_s_command_and_cpu_flags(tmp_path):
     assert calc.command == 'qchem -np 2 -nt 3 PREFIX.inp PREFIX.out'
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('backend', ['orca', 'qchem'])
 def test_a_new_calculator_does_not_keep_the_previous_molecule_s_charge_and_spin(tmp_path, backend):
     if backend == 'orca':
@@ -169,6 +176,7 @@ def test_unsupported_qchem_jobs_or_resources_stop_the_coordinator_at_startup(opt
                                       {'properties_list': PROPERTIES})
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('backend', ['orca', 'qchem'])
 def test_configured_charge_and_spin_are_stored_with_the_label(tmp_path, backend):
     if backend == 'orca':

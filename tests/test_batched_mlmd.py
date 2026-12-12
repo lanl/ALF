@@ -68,6 +68,7 @@ def run_new(atoms_list, config, schedules, rngs, models=None):
     return run_mlmd_trajectories(molecules, engine, schedules, config), engine
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("engine", ["ase", "torchsim", "alchemi"])
 def test_selected_ensemble_forces_follow_trajectory_masks_and_cohort_frame(engine):
     require_engine(engine)
@@ -155,6 +156,7 @@ def test_scalar_ase_acquisition_records_selected_ensemble_forces():
     np.testing.assert_allclose(meta["selected_force_uncertainty"][signal], [5.0, 0.2])
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_single_trajectory_matches_legacy_mlmd_sampling(case):
     config, schedule = CASES[case]
@@ -237,6 +239,7 @@ def sample_in_groups(groups):
     return results
 
 
+@pytest.mark.slow
 def test_batching_does_not_change_results():
     inputs = mixed_inputs()
     reference = sample_in_groups([[m] for m in inputs])
@@ -567,6 +570,7 @@ def test_trajectory_files_still_go_to_the_task_directory_without_metadata_files(
     assert sorted(p.suffix for p in task.iterdir()) == [".traj", ".traj"]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("ncheck", [1, 5, 7, 10, 125])
 def test_step_timing_is_recorded_every_100_steps(tmp_path, ncheck):
     """Timing analyses read delta_realtime_step_<n> (the 100 steps ending at step n) from these files."""
@@ -607,6 +611,7 @@ def test_step_timing_does_not_record_unfinished_intervals():
     assert "delta_realtime_step_200" not in meta
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("ncheck", [5, 7, 125])
 def test_timing_boundaries_preserve_dynamics_and_selected_frames(monkeypatch, ncheck):
     config = dict(GROUP_CONFIG, dt=0.5, maxt=0.125, Ncheck=ncheck, Escut=-1.0, min_time=0.10)
@@ -664,6 +669,7 @@ def test_a_frame_is_checked_at_the_time_it_has_reached(min_time):
     assert legacy.get_atoms() is not None and legacy.get_metadata()["simulationtime"] == pytest.approx(0.0005)
 
 
+@pytest.mark.slow
 def test_fom_settings_label_the_frame_after_the_full_trajectory():
     """Labeling every trajectory after its full length: ALF does it with cutoffs that always trigger and
     min_time between its last two checks, which see steps 199 and 200, at 0.0995 and 0.1 ps (maxt)."""
@@ -680,6 +686,8 @@ def test_fom_settings_label_the_frame_after_the_full_trajectory():
     assert molecules[0].get_metadata()["trajectory_outcome"] == "completed", "min_time past maxt labels nothing"
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_trained_hippynn_gives_same_results_batched(trained_ensemble):
 
     models = HIPNN_ASE_load_ensemble(str(trained_ensemble), device="cpu")
@@ -772,6 +780,7 @@ SELECTED_STATE_BIAS = {
 }
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("options", SELECTED_STATE_BIAS.values(), ids=SELECTED_STATE_BIAS.keys())
 def test_ase_selected_state_bias_matches_mlmd_calculator(options):
     pytest.importorskip("torch")
@@ -1167,6 +1176,7 @@ def test_returned_momenta_is_checked_before_any_task_runs(tmp_path):
 
 
 
+@pytest.mark.science
 @pytest.mark.parametrize('frozen', [False, True])
 def test_the_ase_engine_keeps_fixed_atoms_or_holds_the_center_of_mass(frozen):
     from ase.constraints import FixAtoms

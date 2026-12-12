@@ -38,6 +38,7 @@ def test_empirical_formula_is_sorted_with_counts():
     assert compute_empirical_formula(["H", "O", "H", "C"]) == "C01_H02_O01"
 
 
+@pytest.mark.science
 def test_random_rotation_is_orthogonal():
     rotation = random_rotation_matrix(randnums=np.array([0.25, 0.5, 0.75]))
 
@@ -108,6 +109,7 @@ def test_unset_directories_load_and_task_configs_share_the_masters_base(tmp_path
         == f"{run}/scratch"
 
 
+@pytest.mark.science
 def test_only_converged_frames_are_saved(tmp_path):
     atoms = Atoms(
         "OH2",

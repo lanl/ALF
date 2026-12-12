@@ -140,6 +140,8 @@ def test_sampling_window_change_is_announced_once(capsys):
     assert "window 1" in capsys.readouterr().out
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_moves_through_sampling_windows_as_labels_are_stored(tmp_path, monkeypatch):
     start = {
         **CUTOFFS,

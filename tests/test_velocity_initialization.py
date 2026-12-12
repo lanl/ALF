@@ -183,6 +183,7 @@ def sample(names, config):
             for molecule in sample_trajectories(molecules, ensemble(128), config, device='cpu')}
 
 
+@pytest.mark.science
 @pytest.mark.parametrize('engine', ['ase', 'torchsim', 'alchemi'])
 @pytest.mark.parametrize('initial_temperature', [None, 600.0])
 def test_every_engine_starts_hot_at_the_requested_temperature(engine, initial_temperature):
@@ -219,6 +220,7 @@ def test_by_default_a_batched_trajectory_starts_cold_and_the_thermostat_warms_it
     assert 0.0 < metadata['kinetic_temperature_K'] < metadata['thermostat_temperature_K'] == 400.0
 
 
+@pytest.mark.science
 def test_a_thermal_draw_has_no_net_momentum_and_its_temperature_counts_3n_minus_3():
     """The samplers hold each structure's center of mass at rest, so the draw leaves none, and the remaining
     Gaussian components are Maxwell-Boltzmann at the target over 3N - 3 degrees of freedom. For a 3-atom molecule,
@@ -235,6 +237,7 @@ def test_a_thermal_draw_has_no_net_momentum_and_its_temperature_counts_3n_minus_
     assert np.mean(reported) == pytest.approx(300.0, abs=12.0)
 
 
+@pytest.mark.science
 def test_the_starting_temperature_of_given_momenta_leaves_out_their_center_of_mass_motion():
     atoms = Atoms('H2', positions=[[0, 0, 0], [0.74, 0, 0]])
     atoms.set_momenta([[1.0, 0, 0], [1.0, 0, 0]])  # moving together: no motion left once the drift is held

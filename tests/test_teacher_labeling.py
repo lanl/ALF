@@ -71,6 +71,7 @@ def results(molecules):
 # Batches.
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("width", [1, 2, 4, 8])
 def test_teacher_batches_match_one_at_a_time(checkpoint, width):
     pytest.importorskip("torch_sim")
@@ -525,6 +526,8 @@ def test_labeling_coordinator_ignores_labelers_without_a_check():
 # The real coordinator.
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "task,batching",
     [(ti.teacher_batch_task, {"mode": "native", "batch_size": 3, "max_wait_seconds": 0.05}),

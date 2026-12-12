@@ -175,6 +175,7 @@ def seqm():
     return pytest.importorskip("seqm.ElectronicStructure")
 
 
+@pytest.mark.science
 def test_batch_matches_individual_runs(seqm):
     batch = pyseqm.label_pyseqm_batch(molecules(METHANOL, WATER, METHANOL), QM_CONFIG)
     singles = [pyseqm.label_pyseqm_batch(molecules(atoms), QM_CONFIG)[0] for atoms in (METHANOL, WATER)]
@@ -285,6 +286,7 @@ def test_unsupported_settings_fail_with_a_reason(config, reason):
     assert reason in out[0].get_metadata()["qm_error"]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("runner, match", [(sleep_child, "exceeded"), (crash_child, "without results")])
 def test_stuck_or_crashed_cis_solver_is_cleaned_up(runner, match):
     before = {p.pid for p in mp.active_children()}
@@ -300,6 +302,7 @@ def test_stuck_or_crashed_cis_solver_is_cleaned_up(runner, match):
     assert {p.pid for p in mp.active_children()} == before
 
 
+@pytest.mark.slow
 def test_cis_solver_process_returns_its_results():
     params = {"excited_states": {"method": "cis", "n_states": 3, "tolerance": 1e-8}}
     xyz, numbers, _ = pyseqm.pack_molecules(molecules(WATER))

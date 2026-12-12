@@ -145,6 +145,8 @@ def shard_names(tmp_path):
     return sorted(name for name in os.listdir(tmp_path / "h5") if name != RECORD)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_restarts_after_a_crash_during_the_first_store(tmp_path, monkeypatch):
     with monkeypatch.context() as crash:
         crash_inside_store_data(crash)
@@ -160,6 +162,8 @@ def test_coordinator_restarts_after_a_crash_during_the_first_store(tmp_path, mon
     assert not list((tmp_path / "h5").glob("*.partial"))
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_starts_with_a_partial_shard_left_by_a_crash(tmp_path, monkeypatch):
     (tmp_path / "h5").mkdir()
     (tmp_path / "h5" / "data-0000.h5.partial").write_bytes(b"half a shard")
@@ -169,6 +173,8 @@ def test_coordinator_starts_with_a_partial_shard_left_by_a_crash(tmp_path, monke
     assert not list((tmp_path / "h5").glob("*.partial"))
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize('phase', ['bootstrap', 'sampling'])
 def test_coordinator_recovers_when_every_builder_in_a_wave_fails(tmp_path, monkeypatch, phase):
     """A lost worker must free builder capacity even when it leaves no successful result."""
@@ -233,6 +239,7 @@ def lock_is_free(lock):
     return check.returncode == 0
 
 
+@pytest.mark.slow
 def test_lock_refuses_a_second_holder_and_names_the_first(tmp_path):
     lock = tmp_path / "status.json.lock"
     holder = start_holder(lock)
@@ -245,6 +252,7 @@ def test_lock_refuses_a_second_holder_and_names_the_first(tmp_path):
         holder.wait()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("ending", ["exits", "is_killed"])
 def test_lock_is_released_when_its_holder_ends(tmp_path, ending):
     import signal
@@ -257,6 +265,8 @@ def test_lock_is_released_when_its_holder_ends(tmp_path, ending):
     assert lock_is_free(lock)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_refuses_to_start_while_another_holds_the_run(tmp_path, monkeypatch):
     holder = start_holder(tmp_path / "status.json.lock")
     try:
@@ -303,6 +313,8 @@ def test_held_labels_count_converged_labels_apart_from_failed_ones(tmp_path):
     assert HeldLabels(tmp_path / "held").converged() == 2, "a new process counts the same"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize('failure', ['unconverged', 'exception'])
 def test_retraining_waits_for_new_converged_labels(tmp_path, monkeypatch, failure):
     import threading
@@ -402,6 +414,8 @@ def assert_stored_once(tmp_path):
     return set(ids)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restart_during_a_bootstrap_keeps_its_finished_labels(tmp_path, monkeypatch):
     built = []
     run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, built), **LOOP,
@@ -416,6 +430,8 @@ def test_restart_during_a_bootstrap_keeps_its_finished_labels(tmp_path, monkeypa
     assert_stored_once(tmp_path)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restarted_finite_bootstrap_rebuilds_exactly_what_it_lacks(tmp_path, monkeypatch, capsys):
     built = []
     finite = dict(LOOP, finite_bootstrap=True)
@@ -471,6 +487,8 @@ def built_seeds(built):
     return {name for name in built if name.startswith("mol-boot-")}
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_finite_bootstrap_without_failures_labels_no_spares(tmp_path, monkeypatch):
     built = []
     run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, built),
@@ -479,6 +497,8 @@ def test_finite_bootstrap_without_failures_labels_no_spares(tmp_path, monkeypatc
     assert bootstrap_shard_ids(tmp_path) == boot(*range(6))
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_failed_seeds_are_replaced_by_spares(tmp_path, monkeypatch, capsys):
     built = []
     run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, built, unconverged=[1], raises=[3]),
@@ -489,6 +509,8 @@ def test_failed_seeds_are_replaced_by_spares(tmp_path, monkeypatch, capsys):
         in capsys.readouterr().out
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_bootstrap_trains_on_what_it_has_once_the_spares_are_used(tmp_path, monkeypatch, capsys):
     built = []
     result = run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, built, unconverged=[1], raises=[3]),
@@ -520,6 +542,8 @@ def losing_builders(tmp_path, built, lost):
     return dict(restart_tasks(tmp_path, built), builder=builder)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_seed_lost_with_its_builder_is_replaced_by_a_spare(tmp_path, monkeypatch, capsys):
     built = []
     result = run_alf_driver(tmp_path, monkeypatch, **losing_builders(tmp_path, built, lost=[2]),
@@ -534,6 +558,8 @@ def test_a_seed_lost_with_its_builder_is_replaced_by_a_spare(tmp_path, monkeypat
 FULL_ONLY_QM = {"batching": {"mode": "sequential", "batch_size": 2, "partial_policy": "full_only"}}
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize("bootstrap_set, lost, labels", [(5, [], boot(*range(5))),
                                                          (6, [1], boot(0, 2, 3, 4, 5))],
                          ids=["seeds-not-a-multiple-of-the-batch", "seed-lost-with-its-builder"])
@@ -548,12 +574,16 @@ def test_finite_bootstrap_sends_a_partial_full_only_batch_once_every_seed_is_bui
     assert result.status["current_model_id"] >= 0, "the bootstrap finished and trained"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_finite_bootstrap_without_a_converged_label_stops(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="no seed gave a converged label"):
         run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, [], unconverged=range(8)),
                        **dict(LOOP, finite_bootstrap=True, bootstrap_spares=2), timeout=30)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restarted_bootstrap_keeps_counting_failed_seeds(tmp_path, monkeypatch):
     built = []
     finite = dict(LOOP, finite_bootstrap=True, bootstrap_spares=2)
@@ -566,6 +596,8 @@ def test_restarted_bootstrap_keeps_counting_failed_seeds(tmp_path, monkeypatch):
     assert "mol-boot-0000000007" not in built, "one failure, so one spare"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_labels_finished_during_training_survive_a_crash(tmp_path, monkeypatch):
     import threading
 
@@ -605,6 +637,8 @@ def crash_saving_status(monkeypatch, when, settle=0.0):
     monkeypatch.setattr(restarts, "write_status", write_or_crash)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restart_after_a_crash_between_a_store_and_saving_status(tmp_path, monkeypatch, capsys):
     built = []
     with monkeypatch.context() as crash:
@@ -624,6 +658,8 @@ def test_restart_after_a_crash_between_a_store_and_saving_status(tmp_path, monke
     assert_stored_once(tmp_path)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restart_after_a_crash_between_a_store_and_clearing_its_held_labels(tmp_path, monkeypatch):
     from alframework.tools.restarts import HeldLabels
 
@@ -649,6 +685,8 @@ def test_restart_after_a_crash_between_a_store_and_clearing_its_held_labels(tmp_
 WIDE = dict(LOOP, parallel_samplers=4, target_queued_QM=4, save_h5_threshold=6)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restart_never_reuses_a_molecule_id(tmp_path, monkeypatch):
     built = []
     with monkeypatch.context() as crash:
@@ -677,6 +715,8 @@ def test_restart_never_reuses_a_molecule_id(tmp_path, monkeypatch):
     assert_stored_once(tmp_path)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_budget_stop_stores_the_labels_it_holds(tmp_path, monkeypatch, capsys):
     from alframework.tools.restarts import STORED_AT_BUDGET_STOP
 
@@ -728,6 +768,8 @@ def test_budget_stop_stores_the_labels_it_holds(tmp_path, monkeypatch, capsys):
     assert len(ids) > 8
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_failed_labels_do_not_trigger_retraining(tmp_path, monkeypatch):
     """A stream of failed calculations must not retrain on the unchanged bootstrap."""
     from parsl import python_app
@@ -809,6 +851,8 @@ def test_a_large_hold_is_written_as_bounded_pieces(tmp_path, monkeypatch):
     assert HeldLabels(tmp_path / "held").successful() == 6, "a restart counts the same"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_fresh_run_makes_its_status_directory_before_taking_the_lock(tmp_path, monkeypatch):
     run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, []), **LOOP, status_path="run/status.json",
                    stop_when=lambda status: True)

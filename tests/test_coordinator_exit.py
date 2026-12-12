@@ -135,6 +135,8 @@ def start_coordinator(tmp_path, ml_task, parsl_config="local", arguments=(), tra
         start_new_session=new_session)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_test_qm_reports_why_a_label_failed(tmp_path):
     """A failed label has no results to print; --test_qm says why it failed and exits with an error."""
     coordinator = start_coordinator(tmp_path, "trains", arguments=["--test_qm"], builder="water", sampler="unchanged",
@@ -146,6 +148,8 @@ def test_test_qm_reports_why_a_label_failed(tmp_path):
     assert_cleaned_up(tmp_path)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize('extra,error', [
     ({'label_units': {'energy': 'eV'}}, None),
     ({'label_units': {'missing': 'eV'}}, 'must name a stored dataset'),
@@ -163,6 +167,8 @@ def test_check_config_never_starts_the_run(tmp_path, extra, error):
         path.name for path in tmp_path.iterdir()}
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_check_config_warns_about_a_master_key_nothing_reads(tmp_path):
     coordinator = start_coordinator(tmp_path, 'trains', arguments=['--check_config'], trained_labels=False,
                                     master_extra={'target_queued_qm': 5})
@@ -173,6 +179,8 @@ def test_check_config_warns_about_a_master_key_nothing_reads(tmp_path):
     assert output.count('Nothing in ALF or the configured tasks reads') == 1
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize("arguments,recorded", [([], True), (["--test_ml"], False)], ids=["run", "test_ml"])
 def test_a_coordinator_run_records_its_alf_version(tmp_path, arguments, recorded):
     import alframework
@@ -198,6 +206,8 @@ def assert_cleaned_up(tmp_path):
     assert NOT_CLEANED_UP not in log
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "ml_task,arguments,expected_code,expected_output",
     [
@@ -270,6 +280,8 @@ def real_coordinator(tmp_path):
         subprocess.run(["kill", "-9", pid], capture_output=True)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_sigterm_during_multinode_training_releases_everything(tmp_path, real_coordinator):
     """Slurm sends SIGTERM for ``scancel`` and at walltime. Training would otherwise last 300 s."""
     started = real_coordinator("slow_multinode")
@@ -286,6 +298,8 @@ def test_coordinator_sigterm_during_multinode_training_releases_everything(tmp_p
     assert not _workers_for(tmp_path), "the worker pool outlived the coordinator"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_ctrl_c_in_a_terminal_releases_everything(tmp_path, real_coordinator):
     """Ctrl-C signals the terminal's whole foreground process group, so Parsl's interchanges stop along with
     the coordinator. Parsl's cleanup then waits forever for an interchange's answer (seen on an HPC system, with
@@ -435,6 +449,8 @@ def coordinator_tasks():
                 target_queued_QM=2, save_h5_threshold=3, maximum_completed_QM=8)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "ready,trained",
     [(lambda status: True, False), (lambda status: status["current_model_id"] >= 0, True)],

@@ -97,6 +97,8 @@ def test_the_builder_check_rejects_nonfinite_results(value):
     assert not system_checker(molecule, kill_on_fail=False, print_error=False)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_finite_bootstrap_replaces_an_invalid_label_and_trains_only_on_valid_data(tmp_path, monkeypatch):
     trained = []
 

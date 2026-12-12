@@ -94,6 +94,8 @@ def test_held_labels_recover_a_part_interrupted_before_or_after_publication(tmp_
     assert shard_frames(snapshot) == 2
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restart_after_snapshot_publication_with_real_coordinator(tmp_path, monkeypatch):
     original = HDF5HeldLabels.commit
 
@@ -120,6 +122,8 @@ def test_restart_after_snapshot_publication_with_real_coordinator(tmp_path, monk
     assert all_ids[:len(bootstrap)] == bootstrap
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_trim_runs_after_each_snapshot(tmp_path, monkeypatch):
     from alframework.tools import memory
 
@@ -174,6 +178,7 @@ def test_resume_mode_cannot_hide_pending_labels(tmp_path):
         open_held_labels(config, 0)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('workers', [1, 2])
 def test_hippynn_loader_reads_the_same_arrays_from_a_virtual_shard(tmp_path, monkeypatch, workers):
     pytest.importorskip('hippynn')

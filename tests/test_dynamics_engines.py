@@ -127,6 +127,7 @@ def run(groups, config=CONFIG, models=spring_ensemble, engine_name="torchsim"):
     return results
 
 
+@pytest.mark.science
 def test_zero_friction_langevin_matches_velocity_verlet(engine_name):
     reference = WATER.copy()
     reference.calc = MLMD_calculator(spring_ensemble())
@@ -183,6 +184,7 @@ def test_labeling_close_contacts_leaves_final_frame_dynamics_unchanged(engine_na
     assert contacts >= 1
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("strategy", ["uncertainty", "summed"])
 def test_batching_does_not_change_candidates(engine_name, strategy):
     config = dict(
@@ -205,6 +207,7 @@ def test_batching_does_not_change_candidates(engine_name, strategy):
     assert max(len(r.get_metadata()["acquisition_candidates"]) for r in single.values()) > 1
 
 
+@pytest.mark.science
 def test_well_udd_forces_match_mlmd_calculator(engine_name):
     options = {"well_params": {"r_start": 0.5, "force": 0.1}, "udd_bias_weight": 0.3}
     atoms = Atoms("OH2CH", positions=np.random.default_rng(0).normal(size=(5, 3)) * 1.6)
@@ -218,6 +221,7 @@ def test_well_udd_forces_match_mlmd_calculator(engine_name):
     assert float(engine.state.energy[0]) == pytest.approx(calculator.results["energy"])
 
 
+@pytest.mark.science
 def test_selected_state_well_udd_forces_match_mlmd_calculator(engine_name):
     options = {"well_params": {"r_start": 0.5, "force": 0.1}, "udd_bias_weight": 0.3}
     atoms = Atoms("OH2CH", positions=np.random.default_rng(0).normal(size=(5, 3)) * 1.6)
@@ -247,6 +251,8 @@ def test_selected_state_bias_leaves_observations_unbiased(engine_name):
     assert got == pytest.approx(want, abs=1e-12)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_langevin_holds_the_target_temperature(engine_name):
     rng = np.random.default_rng(0)
     systems = [Atoms("H" * 8, positions=rng.normal(size=(8, 3)) * 0.05) for _ in range(32)]
@@ -342,6 +348,8 @@ def test_one_failed_trajectory_spares_the_others(engine_name, pooled):
             )
 
 
+@pytest.mark.science
+@pytest.mark.slow
 @pytest.mark.parametrize("periodic", [False, True], ids=["molecular", "periodic"])
 def test_batched_hippynn_matches_ase_calculators(periodic, engine_name, trained_ensemble):
     import torch
@@ -432,6 +440,7 @@ def test_batched_hippynn_rebuilds_pairs_for_a_different_batch(neighbor_ensemble)
     assert batched.pairs.builds == 3
 
 
+@pytest.mark.slow
 def test_periodic_trained_hippynn_uses_shared_pairs(trained_periodic_ensemble):
     from hippynn.graphs.nodes.inputs import CellNode
 
@@ -449,6 +458,7 @@ def test_periodic_trained_hippynn_uses_shared_pairs(trained_periodic_ensemble):
         _batched_and_reference(batched, trained_periodic_ensemble, systems)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("backend", ["ase", "vesin", "torch_linked_cell", "torch_n2", "auto"])
 def test_zero_skin_rebuilds_neighbors_even_for_identical_coordinates(trained_periodic_ensemble, backend):
     """Every shared neighbor search gives HIPPYNN's own ASE calculators' results, in a skewed cell and one smaller
@@ -462,6 +472,7 @@ def test_zero_skin_rebuilds_neighbors_even_for_identical_coordinates(trained_per
     assert batched.pairs.builds == 2
 
 
+@pytest.mark.slow
 def test_batched_hippynn_selects_the_requested_kernels(trained_ensemble):
     import hippynn
 
@@ -473,12 +484,15 @@ def test_batched_hippynn_selects_the_requested_kernels(trained_ensemble):
         hippynn.custom_kernels.set_custom_kernels(previous or "pytorch")
 
 
+@pytest.mark.slow
 def test_batched_hippynn_rejects_a_negative_skin(trained_ensemble):
     batched = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, pair_skin=-0.1)
     with pytest.raises(ValueError, match="pair_skin"):
         _batched_and_reference(batched, trained_ensemble, _periodic_waters(5, SKEWED_AND_SMALL[:1]))
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_batched_hippynn_sampling_uncertainty_matches_ase(engine_name, trained_ensemble):
 
     batched = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE)
@@ -704,6 +718,7 @@ def _center_of_mass_motion(atoms):
     return atoms.get_center_of_mass(), (atoms.get_momenta() * 1.0).sum(axis=0) / masses.sum()
 
 
+@pytest.mark.science
 def test_packed_engines_hold_each_center_of_mass_at_rest(engine_name):
     """Momenta start, and stay, without center-of-mass motion even under a force with a net component (the
     tether), and finished systems return without the FixCom the engine counted their temperature with."""
@@ -908,6 +923,7 @@ def lammps_library():
             libraries[-1].lammps_mpi_finalize()
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("periodic", [False, True], ids=["molecular", "periodic"])
 def test_lammps_mean_matches_hippynn_ase_ensemble(periodic, lammps_library, request):
     from alframework.samplers.engines._lammps_worker import Worker
@@ -1013,6 +1029,7 @@ def _close_worker(worker, lammps_library):
         lammps_library.append(worker.lmp.lib)
 
 
+@pytest.mark.slow
 def test_lammps_loads_an_electrostatics_model(electrostatics_ensemble, lammps_library):
     worker = _initialized_worker(electrostatics_ensemble, lammps_library)
     try:
@@ -1024,6 +1041,7 @@ def test_lammps_loads_an_electrostatics_model(electrostatics_ensemble, lammps_li
         _close_worker(worker, lammps_library)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
 def test_lammps_writes_model_charges_into_q(electrostatics_ensemble, lammps_library, kokkos):
     import inspect
@@ -1217,6 +1235,7 @@ def test_lammps_observations_include_the_evaluators_uncertainty_scores():
     assert prediction["uncertainty"] == [{"ntk_energy": 0.25}]
 
 
+@pytest.mark.slow
 def test_lammps_fails_a_trajectory_whose_periodic_box_changes(trained_periodic_ensemble, lammps_library):
     from alframework.samplers.engines._lammps_worker import Worker
     from alframework.samplers.engines.lammps import LammpsEnsemble
@@ -1233,6 +1252,7 @@ def test_lammps_fails_a_trajectory_whose_periodic_box_changes(trained_periodic_e
         _close_worker(worker, lammps_library)
 
 
+@pytest.mark.slow
 def test_lammps_refuses_an_evaluator_that_disagrees(trained_ensemble, lammps_library):
     with pytest.raises(ValueError, match="LAMMPS and the observation evaluator disagree"):
         _initialized_worker(trained_ensemble, lammps_library,
@@ -1465,6 +1485,8 @@ def _triclinic_waters():
     return atoms
 
 
+@pytest.mark.science
+@pytest.mark.slow
 @pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
 def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(trained_periodic_ensemble, lammps_library,
                                                                            kokkos):
@@ -1500,6 +1522,7 @@ def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(traine
         _close_worker(worker, lammps_library)
 
 
+@pytest.mark.slow
 def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodic_ensemble, lammps_library):
     from alframework.samplers.engines._lammps_worker import Worker
     from alframework.samplers.engines.lammps import LammpsEnsemble
@@ -1524,6 +1547,8 @@ def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodi
         _close_worker(worker, lammps_library)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 @pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
 def test_lammps_applies_wells_and_udd_as_the_ase_calculator_does(trained_ensemble, lammps_library, kokkos):
     from alframework.samplers.engines._lammps_worker import Worker

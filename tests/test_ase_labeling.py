@@ -198,6 +198,8 @@ def test_pyscf_through_the_generic_task_matches_pyscf_task(tmp_path):
     np.testing.assert_allclose(generic.get_results()['forces'], specialized.get_results()['F0'], atol=1e-9)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize('batched', [False, True])
 def test_the_coordinator_replaces_a_failed_ase_label_and_a_restart_keeps_its_shards(tmp_path, monkeypatch, batched):
     import json
@@ -238,6 +240,7 @@ def test_the_coordinator_replaces_a_failed_ase_label_and_a_restart_keeps_its_sha
     assert shards == {path.name: path.read_bytes() for path in (tmp_path / 'h5').glob('*.h5')}
 
 
+@pytest.mark.slow
 def test_startup_checks_survive_the_plain_decorator_the_docs_build_uses():
     # docs/source/conf.py replaces Parsl's python_app with a decorator that returns the plain function.
     subprocess.run([sys.executable, '-B', '-c', '''

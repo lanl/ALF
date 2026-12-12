@@ -51,6 +51,8 @@ def native_qm_failing_whole_batch(molecule_objects, QM_config):
     return [fixed_label(mol) for mol in molecule_objects]
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize(
     "mode,batch_size",
     [(None, None), ("sequential", 2), ("sequential", 5), ("native", 2), ("native", 5)],
@@ -168,6 +170,8 @@ def stop_rule_tasks(tmp_path, training_calls, builder_calls, training_seconds=0.
     return dict(builder=builder, sampler=sampler, qm=qm, ml=ml)
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_stops_after_maximum_stored_labels(tmp_path, monkeypatch, capfd):
     training_calls, builder_calls = [], []
     run = run_alf_driver(
@@ -191,6 +195,8 @@ def test_coordinator_stops_after_maximum_stored_labels(tmp_path, monkeypatch, ca
     assert run.coordinator_cleaned_up, "stopping must release the allocations"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.parametrize("training_seconds", [0.0, 0.3], ids=["fast_training", "slow_training"])
 def test_coordinator_finishes_running_training_but_starts_no_more_after_the_budget(
     tmp_path, monkeypatch, training_seconds
@@ -226,6 +232,8 @@ def stored_at_stop(shard):
         return handle.attrs.get(STORED_AT_BUDGET_STOP) == "true"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_coordinator_stops_right_after_bootstrap_when_it_meets_the_budget(tmp_path, monkeypatch):
     training_calls, builder_calls = [], []
     run_alf_driver(
@@ -256,6 +264,8 @@ def test_maximum_stored_labels_is_optional():
     assert stored_label_budget({"maximum_stored_labels": 5}) == 5
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_status_counts_every_structure_in_a_failed_batch(tmp_path, monkeypatch):
     @python_app(executors=["alf_builder_executor"])
     def builder(moleculeid):
@@ -379,6 +389,7 @@ def test_batched_queue_counts_molecules_not_tasks():
     assert queue.get_number() == 5 and queue.get_task_number() == 1
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("width", [1, 2])
 def test_leftover_molecules_submit_after_timeout(tmp_path, width):
     @python_app(executors=["tail"])

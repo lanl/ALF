@@ -48,6 +48,8 @@ def config(tmp_path, output=SCF_OUTPUT, **extra):
                            "pseudopotentials": {"Fe": "Fe.upf", "H": "H.upf"}}}, **extra)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_a_profile_based_calculator_labels_through_its_profile(tmp_path):
     settings = config(tmp_path, FORCED_OUTPUT, kpoint_spacing_A_inv=0.5)
     obj = label_with_ase(fe2h(), settings, str(tmp_path / "scratch"), PROPERTIES)
@@ -65,6 +67,8 @@ def test_a_profile_based_calculator_labels_through_its_profile(tmp_path):
     assert str(tmp_path) not in str(source)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_a_constrained_structure_is_labeled_with_the_forces_on_every_atom(tmp_path):
     """ASE writes FixAtoms to pw.x as zero force multipliers (if_pos), which would zero the label's forces on fixed
     atoms; a builder's fixed layers belong to sampling, and the structure keeps them."""
@@ -86,6 +90,7 @@ def _moved(obj):
     return obj
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("output, structure, message", [
     (SCF_OUTPUT.replace("convergence has been achieved in  23 iterations",
                         "convergence NOT achieved after  23 iterations: stopping"), fe2h(), "did not converge"),
@@ -157,6 +162,7 @@ def test_profile_and_k_point_settings_need_a_calculator_that_uses_them():
         interface.validate_ase_config(dict(EMT_CONFIG, kpoint_spacing_A_inv=0.3))
 
 
+@pytest.mark.slow
 def test_a_workflow_stage_runs_quantum_espresso_with_its_profile_and_spacing(tmp_path):
     from alframework.qm_interfaces.ase.workflow import label_workflow, validate_ase_workflow_config
 
@@ -174,6 +180,7 @@ def test_a_workflow_stage_runs_quantum_espresso_with_its_profile_and_spacing(tmp
         validate_ase_workflow_config(repeats, {"properties_list": PROPERTIES})
 
 
+@pytest.mark.slow
 def test_a_charge_and_magnetization_from_input_data_are_stored_with_the_label(tmp_path):
     """pw.x runs the configured state when a structure has none of its own, so the shard must store that state."""
     settings = config(tmp_path)

@@ -57,6 +57,7 @@ def paired(request):
     return dict(config=config, metal=metal, capped=capped, bare=bare, parent=parent)
 
 
+@pytest.mark.slow
 def test_spherical_parent_is_stoichiometric(paired):
     assert len(set(Counter(paired['parent'].get_atoms().numbers).values())) == 1
 
@@ -154,6 +155,7 @@ def test_vdw_clearance_keeps_crowded_ligands_apart_from_each_other_and_the_dot_b
     assert broken  # At 0, the covalent clearances alone let some of these dots break it.
 
 
+@pytest.mark.slow
 def test_ligands_name_vdw_clearance_when_they_do_not_fit():
     pytest.importorskip('rdkit')
     config = dict(BASE, bulk_file='CdSe.extxyz', vdw_clearance=0.5, adsorbates=[dict(METHYLAMINE, count=200)])
@@ -183,6 +185,7 @@ def vacancy_dots(vacancy, ids=range(20), **options):
     return [build_quantum_dot(f'vacancy-{i}', config, BULKS) for i in ids]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('element', ['Cd', 'Se'])
 def test_vacancies_keep_every_remaining_atom_at_min_coordination(element):
     for dot in vacancy_dots(dict(element=element, region='surface', count=3)):
@@ -294,6 +297,7 @@ def pool_draws():
     return [report(build_quantum_dot(f'pool-{i}', POOL, BULKS)) for i in range(40)]
 
 
+@pytest.mark.slow
 def test_material_pool_draws_materials_by_weight(pool_draws):
     drawn = Counter(draw['material_id'] for draw in pool_draws)
     assert set(drawn) == {'CdSe', 'HgTe'} and drawn['HgTe'] > 2 * drawn['CdSe']
@@ -445,6 +449,7 @@ def test_quantum_dot_builder_refuses_a_bulk_that_is_not_binary(copper_bulk):
         build_quantum_dot('copper', dict(BASE, bulk_file='Cu.extxyz'), copper_bulk)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(('formula', 'structure', 'lattice'), [('GaAs', 'zincblende', 5.65), ('PbS', 'rocksalt', 5.94)])
 def test_quantum_dot_builder_cuts_a_dot_from_any_binary_compound(tmp_path, formula, structure, lattice):
     write(tmp_path / f'{formula}.extxyz', bulk(formula, structure, a=lattice, cubic=True))

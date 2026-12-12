@@ -55,6 +55,7 @@ def mlmd_reference(calculators, atoms, well_params=None):
     return calculator.results
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("well_params", [None, {"r_start": 0.5, "force": 0.1}], ids=["no_well", "with_well"])
 def test_uncertainty_matches_mlmd_calculator(well_params):
     calculators = fake_ensemble()
@@ -327,6 +328,8 @@ def test_top_k_ignores_input_order():
     assert frame_id("mol-0000-0000000007", 40) == "mol-0000-0000000007:step-000000040"
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_trained_hippynn_uncertainty_matches_mlmd_calculator(trained_ensemble):
 
     calculators = HIPNN_ASE_load_ensemble(str(trained_ensemble), device="cpu")
@@ -485,6 +488,7 @@ def test_adaptive_ntk_refuses_rows_from_two_bases():
         select_ntk_candidates(pool, 2)
 
 
+@pytest.mark.science
 def test_adaptive_ntk_rank_one_updates_match_fresh_solves():
     """36 selections from 43 frames, past the point where the selector refactors its precision."""
     from alframework.samplers.adaptive_ntk import select_ntk_candidates

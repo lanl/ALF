@@ -160,6 +160,7 @@ def _positions(build):
     return np.concatenate([atoms.cell.array.ravel(), atoms.positions.ravel()])
 
 
+@pytest.mark.slow
 def test_molten_salt_composition_is_the_same_in_every_process_for_the_same_seed():
     """Python randomizes string hashing per process; the composition must not depend on it."""
     script = (
@@ -764,6 +765,7 @@ def test_failed_rdkit_preparation_writes_nothing(tmp_path, monkeypatch):
     assert marker.read_text() == "unchanged"
 
 
+@pytest.mark.slow
 def test_rdkit_command_line_finds_reference_next_to_config(tmp_path):
     pytest.importorskip("rdkit")
     config_dir = tmp_path / "config"
@@ -795,6 +797,7 @@ def test_rdkit_command_line_finds_reference_next_to_config(tmp_path):
     assert report["settings"]["reference_geometry"] == str(config_dir / "enol.xyz")
 
 
+@pytest.mark.slow
 def test_rdkit_collection_cli_prepares_balanced_training_seeds(tmp_path):
     pytest.importorskip('rdkit')
     from alframework.tools.config import load_module_from_string

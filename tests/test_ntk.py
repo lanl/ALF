@@ -143,6 +143,7 @@ def test_ntk_hvp_rows_are_hessian_columns(engine):
     torch.testing.assert_close(rows["hvp"][0].reshape(9, 9, 8), (h @ sketch_matrix(estimator.sketch).T).transpose(0, 1))
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("engine", ["forward", "reverse"])
 def test_ntk_selected_force_rows_match_full_scores(engine, monkeypatch):
     estimator = linear_pair_estimator(sketch_dim=8, engine=engine)
@@ -193,6 +194,8 @@ def test_ntk_reverse_rows_fall_back_to_one_gradient_per_output_when_batching_fai
         torch.testing.assert_close(looped[key], batched[key], rtol=1e-12, atol=1e-14)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 def test_ntk_probe_estimates_match_exact_uncertainty():
     estimator = linear_pair_estimator(sketch_dim=5, seed=4, ridge=0.05)
     query = molecule(5)
@@ -335,6 +338,7 @@ def at_the_crossing():
     return results
 
 
+@pytest.mark.slow
 def test_ntk_hessian_scores_diverge_at_a_crossing(at_the_crossing):
     for coupling, result in zip(COUPLINGS, at_the_crossing, strict=True):
         assert result["gap"][0] == pytest.approx(2 * coupling, rel=1e-6)
@@ -490,6 +494,7 @@ def row_case(hippynn_ntk, graph, atoms, periodic):
     return graph, atoms, estimator
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("periodic", [False, True])
 def test_hippynn_ntk_rows_match_parameter_finite_differences(hippynn_ntk, graph, atoms, periodic):
     graph, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
@@ -512,6 +517,7 @@ def test_hippynn_ntk_engines_give_the_same_rows(hippynn_ntk, graph, atoms, perio
         torch.testing.assert_close(reverse_values[key], values[key])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("periodic", [False, True])
 def test_ntk_direction_batches_change_memory_not_rows(hippynn_ntk, graph, atoms, periodic):
     graph, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
@@ -554,6 +560,7 @@ def test_hippynn_ntk_bilinear_rows_are_symmetric(hippynn_ntk, graph, atoms):
     torch.testing.assert_close(uv["bilinear"], vu["bilinear"], rtol=1e-9, atol=1e-11)
 
 
+@pytest.mark.science
 def test_hippynn_ntk_streamed_scores_match_a_direct_solve(hippynn_ntk, graph, atoms):
     stretched = water(1.15)
     training = [atoms, stretched]
@@ -631,6 +638,7 @@ def silicon_estimator(hippynn_ntk):
                                       sketch_dim=16)
 
 
+@pytest.mark.science
 def test_hippynn_ntk_periodic_scores_are_translation_invariant(hippynn_ntk):
     """A wrapped translation or a permutation of the atoms leaves a periodic cell's scores unchanged."""
     estimator = silicon_estimator(hippynn_ntk)
@@ -661,6 +669,8 @@ def test_hippynn_ntk_energy_rows_scale_with_supercell_size(hippynn_ntk):
     assert calculator.results["alf_uncertainty"]["ntk_energy_per_atom"] == pytest.approx(small)
 
 
+@pytest.mark.science
+@pytest.mark.slow
 @pytest.mark.parametrize("device", DEVICES)
 def test_hippynn_ntk_float32_matches_float64(hippynn_ntk, graph, atoms, device):
     training = [atoms, water(1.15)]
@@ -700,6 +710,7 @@ def hessian_fits(hippynn_ntk, graph, atoms):
             hippynn_ntk.EnergyForceNTK(graph, full, **scales, hessian_scale=0.5, hessian_fit_probes=3), probes)
 
 
+@pytest.mark.slow
 def test_hippynn_ntk_hessian_labels_add_rows(hippynn_ntk, graph, atoms):
     plain, with_fixed, with_full, _ = hessian_fits(hippynn_ntk, graph, atoms)
     assert with_fixed.posterior.counts["hessian"] == 2 * 2 * 9
@@ -707,6 +718,7 @@ def test_hippynn_ntk_hessian_labels_add_rows(hippynn_ntk, graph, atoms):
     assert "hessian" not in plain.posterior.counts
 
 
+@pytest.mark.slow
 def test_hippynn_ntk_hessian_labels_lower_hessian_variance(hippynn_ntk, graph, atoms):
     plain, with_fixed, with_full, probes = hessian_fits(hippynn_ntk, graph, atoms)
     _, rows = compute_rows(plain.adapter, plain.structure_from_atoms(atoms),
@@ -956,6 +968,7 @@ def test_hippynn_energy_ntk_basis_refuses_a_changed_model(hippynn_ntk, graph, at
         hippynn_ntk.EnergyNTK.from_basis(changed, tmp_path / "energy_ntk.npz")
 
 
+@pytest.mark.slow
 def test_hippynn_ntk_force_basis_with_hessian_rows_round_trips(hippynn_ntk, graph, atoms, tmp_path):
     frame = atoms.copy()
     frame.info["hessian"] = np.zeros((9, 9))
@@ -1165,6 +1178,7 @@ def mace_case(model, periodic):
     return atoms, adapter, estimator
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("periodic", [False, True])
 def test_mace_ntk_rows_match_parameter_finite_differences(mace_model, periodic):
     atoms, adapter, estimator = mace_case(mace_model, periodic)
@@ -1429,6 +1443,7 @@ def test_uma_ntk_predicts_like_fairchem(uma_models, task):
     torch.testing.assert_close(forces[0].double(), reference['forces'].double(), atol=1e-5, rtol=1e-4)
 
 
+@pytest.mark.science
 @pytest.mark.parametrize('task', ['omol', 'oc25'])
 def test_uma_ntk_rows_match_parameter_finite_differences(uma_models, task):
     from alframework.ml_interfaces.ntk.uma import load_uma_ntk_estimator

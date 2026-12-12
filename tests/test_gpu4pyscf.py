@@ -299,6 +299,7 @@ def test_scf_tda_convergence_flags_are_checked_strictly():
         _require_tda_convergence(SimpleNamespace(converged=np.asarray([1, 1])), 2)
 
 
+@pytest.mark.science
 def test_unit_conversion_turns_gradients_into_forces():
     energies, forces = convert_gpu4pyscf_atomic_units(
         np.asarray([1.0, 2.0]),
@@ -635,6 +636,7 @@ def test_gpu4pyscf_pcm_nac_with_missing_arrays_reports_nac_failure(fake_gpu_stac
         run_gpu4pyscf_states(_molecule().atoms, _pcm_options(compute_nacr=True), device_index=0)
 
 
+@pytest.mark.integration
 def test_gpu4pyscf_pcm_sequential_batch_keeps_successful_members(fake_backend, tmp_path):
     def run(atoms, options, **kwargs):
         if atoms.positions[0, 0] < 0:

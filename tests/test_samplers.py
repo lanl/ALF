@@ -433,6 +433,7 @@ def _random_structures():
     return dict(cubic=cubic, skewed=skewed, tiny=tiny, gas=gas, slab=slab, molecule=molecule, coincident=coincident)
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("name", list(_random_structures()))
 def test_minimum_distance_matches_the_all_pairs_minimum_image(name):
     atoms = _random_structures()[name]
@@ -570,6 +571,7 @@ def test_serial_sampler_refuses_a_density_schedule_for_a_cluster():
         mlmd_sampling(MoleculesObject(atoms, "cluster"), MLMD_calculator(models, well_params=None), **config)
 
 
+@pytest.mark.science
 def test_dynamics_biases_agree_on_numpy_and_torch():
     torch = pytest.importorskip("torch")
     from alframework.samplers.engines.biases import udd_coefficients, well_atom_energies_forces

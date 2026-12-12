@@ -67,6 +67,7 @@ def test_a_worker_part_screens_labels_and_records_why_each_was_rejected(tmp_path
     assert _write([nothing], snapshot).path is None, 'no part without a converged label'
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('merge_workers', [1, 2])
 def test_merged_worker_parts_publish_the_same_snapshot_as_the_coordinators_parts(tmp_path, merge_workers):
     samples = _labels(7)
@@ -94,6 +95,7 @@ def test_merged_worker_parts_publish_the_same_snapshot_as_the_coordinators_parts
     assert len(merged) <= 3, 'merged into parts of about batch_size labels'
 
 
+@pytest.mark.slow
 def test_a_restart_counts_adopted_receipts_once_before_and_after_the_merge(tmp_path):
     snapshot = tmp_path / 'h5' / 'data-0000.h5'
     held = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=2)
@@ -233,6 +235,8 @@ def test_labels_by_reference_needs_native_qm_batching():
     assert LabelReceipt in coordinator.queue.output_types
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_stores_the_same_labels_with_labels_by_reference(tmp_path, monkeypatch):
     """The same finite bootstrap, labeled the usual way and by reference, stores the same labels in its first
     shard; by reference, the QM workers wrote them and the coordinator only merged them. Grouped by atom count, the
@@ -273,6 +277,8 @@ def test_the_coordinator_stores_the_same_labels_with_labels_by_reference(tmp_pat
     assert groups['by_reference_atom_count'] != groups['coordinator']
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_real_parsl_worker_writes_the_part_and_returns_its_receipt(tmp_path, monkeypatch):
     """On a worker process, as at scale: the receipt crosses Parsl's serialization and the labeler is imported
     by its path in the worker."""
@@ -361,6 +367,7 @@ def _described(snapshot):
     return described
 
 
+@pytest.mark.slow
 def test_a_snapshot_maps_its_parts_as_hdf5s_virtual_layout_would(tmp_path, monkeypatch):
     from alframework.tools import label_parts
     snapshot = tmp_path / 'h5' / 'data-0000.h5'
@@ -395,6 +402,7 @@ def test_publishing_after_a_merge_reuses_the_merged_parts_layouts(tmp_path, monk
     assert not scanned, 'the snapshot was built from the layouts the merge recorded'
 
 
+@pytest.mark.slow
 def test_a_restart_after_merge_removes_every_worker_part_it_published(tmp_path):
     """The coordinator stops after merging but before publishing; the restart publishes and cleans up all parts."""
     snapshot = tmp_path / 'h5' / 'data-0000.h5'

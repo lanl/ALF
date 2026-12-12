@@ -18,6 +18,8 @@ def printing(text):
     return shlex.quote(sys.executable) + " -c " + shlex.quote(f"print({text!r})")
 
 
+@pytest.mark.science
+@pytest.mark.slow
 @pytest.mark.parametrize("natoms", [2, 8])
 def test_the_wrapper_runs_beside_its_input_with_the_environment_and_its_output_is_converted(tmp_path, natoms):
     script = tmp_path / "fake qchem.py"
@@ -46,6 +48,7 @@ def test_a_failed_command_or_environment_is_unconverged(tmp_path, command, envir
     assert not result["converged"] and "exited" in result["error"]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("text", ["", "Total energy in the final basis set = -1",
                                   "Total energy in the final basis set = nan",
                                   "Gradient of SCF Energy\nheader\n1 nope"])

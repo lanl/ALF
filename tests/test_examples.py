@@ -227,6 +227,8 @@ def test_pyscf_example_configs_are_valid(master):
     labeling_batch_settings(read(path.parent / config["QM_config_path"]))
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_cpu_quickstart_labels_and_stores_its_first_structure(tmp_path):
     """The quickstart's --test_builder and --test_qm, as shipped: one B3LYP/STO-3G water dimer, a few seconds.
 
@@ -311,6 +313,7 @@ def test_periodic_polymer_lammps_example_builds_boxes_lammps_accepts():
         LammpsEngine([atoms], LammpsEnsemble(()), 0.5, [300.0], [np.random.RandomState(0)]).close()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("master", ["master_config.json", "master_config_cpu.json"])
 def test_carbonate_electrolyte_builds_neutral_boxes_with_octahedral_anions(master):
     pytest.importorskip("rdkit")
@@ -360,6 +363,7 @@ def test_cpp_gpu4pyscf_configs_are_valid(name):
     validate_gpu4pyscf_config(read(ROOT / "examples/CPP_excited_gpu4pyscf" / name))
 
 
+@pytest.mark.slow
 def test_cpp_training_benchmark_runs_and_projects_an_epoch(monkeypatch, tmp_path):
     """The CPP training benchmark, run on CPU for one step of the smallest network."""
     pytest.importorskip("hippynn")
@@ -538,6 +542,7 @@ def test_orca_examples_train_on_stored_datasets_of_clusters(path):
         assert builder["periodic"] is False, "ORCA labels molecules, so the builder makes clusters"
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("path", orca_masters(), ids=lambda path: str(path.relative_to(ROOT / "examples")))
 def test_orca_examples_label_through_ase_with_a_stand_in_orca(path, tmp_path):
     from alframework.qm_interfaces.ase.generic import label_one
@@ -565,6 +570,7 @@ def test_the_il_example_repeats_its_orca_calculation_and_keeps_the_old_tolerance
     assert all("%pal nprocs 128 end" in stage["input"]["orcablocks"] for stage in config["stages"])
 
 
+@pytest.mark.slow
 def test_the_staged_orca_example_reads_the_small_basis_orbitals(tmp_path, monkeypatch, capsys):
     from ase.units import Hartree
     from tests.helpers.ase_qm import executable, orca_output
@@ -743,6 +749,7 @@ def test_the_molten_salt_builder_uses_the_charges_of_the_ions():
     assert charges == {"F": -1, "Li": 1, "Na": 1, "K": 1, "Cl": -1, "Mg": 2, "Be": 2}
 
 
+@pytest.mark.slow
 def test_periodic_water_pins_each_gpu4pyscf_worker_to_one_gpu(monkeypatch):
     import importlib
     monkeypatch.syspath_prepend(str(ROOT / "examples" / "periodic_water"))

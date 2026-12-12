@@ -106,6 +106,7 @@ def test_species_within_each_frame_are_sorted_as_in_formula_groups(tmp_path):
         assert frames[molecule.get_moleculeid()]['species'] == expected
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('merge_workers', [1, 2])
 def test_worker_parts_grouped_by_atom_count_publish_the_same_frames(tmp_path, merge_workers):
     labels = _labels(23)

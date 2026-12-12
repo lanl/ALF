@@ -141,6 +141,8 @@ def test_a_setting_the_record_lacks_must_be_explicit_when_labels_exist(tmp_path)
     label_settings.check(master(tmp_path), {**OFF, "new_setting": 1}, explicit={"new_setting"})
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 def test_the_coordinator_records_its_labelers_settings(tmp_path, monkeypatch):
     from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver
 

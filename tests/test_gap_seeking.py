@@ -123,6 +123,7 @@ def test_gap_seeking_trigger_rejects_a_nonfinite_gap():
         select_trigger([0.0, float("inf")], [(0, 1)], 0.05)
 
 
+@pytest.mark.science
 def test_gap_seeking_formula_matches_the_fork_on_hand_computed_values():
     # Same inputs as the fork's formula test: E = 2.0 and 2.02, forces 2.0 and 5.0, sigma 3.5, alpha 0.05.
     gap = 0.02
@@ -135,6 +136,7 @@ def test_gap_seeking_formula_matches_the_fork_on_hand_computed_values():
     np.testing.assert_allclose(forces, 3.5 + derivative * 3.0)
 
 
+@pytest.mark.science
 def test_gap_seeking_force_is_the_gradient_of_its_energy():
     # Two states with analytic energies E = k x^2 + c, so F = -2 k x.
     x0 = np.array([[0.3, -0.2, 0.1], [0.5, 0.4, -0.6]])
@@ -258,6 +260,7 @@ def expected_surface(positions, pair):
     return gap_seeking_energy_forces(float(energies[lower]), float(energies[upper]), forces[lower], forces[upper], 3.5, 0.05)
 
 
+@pytest.mark.science
 def test_gap_seeking_forces_match_the_formula_after_a_switch(engine_kind):
     engine, _ = build_engine(engine_kind, [NEAR_FIRST_PAIR])
     propagation_forces(engine, 0)  # Forces already computed on the selected state must not be reused.

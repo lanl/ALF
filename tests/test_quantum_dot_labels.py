@@ -190,6 +190,7 @@ def sampled(tmp_path_factory):
                 frames=pool.ready())
 
 
+@pytest.mark.slow
 def test_a_broken_ligand_ends_its_trajectory(sampled):
     assert sampled['broken']['screen_reject_reason'] == 'adsorbate_fragmentation'
 

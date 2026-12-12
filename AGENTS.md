@@ -77,6 +77,22 @@ loop. When a proposed change conflicts with these principles, raise the specific
     and site-specific details outside these branches. Use portable placeholders in examples for usernames, paths,
     job IDs, partitions, and accounts.
 
+14. **Prefer reuse and straightforward control flow.** Before introducing a new helper, search the repository for
+    an existing implementation of the same operation. Reuse or extend an existing implementation when its
+    responsibilities match. Keep one authoritative implementation of shared scientific conventions, validation
+    rules, configuration resolution, unit conversions, file identity, and data transformations. Avoid private
+    helpers that merely rename another function, forward arguments unchanged, wrap a trivial expression used once,
+    or duplicate functionality already provided by Python, NumPy, ASE, upstream libraries, or ALF. Inline simple
+    operations when doing so makes the calling code easier to understand. Extract a function when it removes
+    meaningful duplication, encapsulates an important convention, isolates a dependency, establishes a useful
+    testing boundary, or makes a complex operation substantially easier to understand. Don't introduce a new
+    utility module for every shared function; place shared behavior in the existing module that owns the relevant
+    concept. When consolidating implementations, identify behavioral differences before choosing a common
+    implementation, preserve scientifically meaningful distinctions, and test any intentional change in behavior.
+    Prefer fewer, well-defined interfaces over layers of wrappers and convenience functions: a developer should be
+    able to follow a scientific operation from configuration to execution without navigating unnecessary
+    indirection.
+
 ## Verification
 
 Exercise changes through the entry point users actually call. ALF's stage checks run one piece of the loop in the

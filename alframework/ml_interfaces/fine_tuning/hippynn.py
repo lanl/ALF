@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from alframework.ml_interfaces.fine_tuning import NTK_DEFAULTS, run_ntk_fit
 from alframework.tools.config import finite_float, integer
 
 E0_CHOICES = ('foundation', 'average')
@@ -27,7 +28,6 @@ DEFAULTS = dict(learning_rate=1e-4, scheduler_options={}, controller_options={},
                 record_ntk_training_split=False, ntk=None)
 CONTROLLER_DEFAULTS = dict(batch_size=32, eval_batch_size=64, max_epochs=200, termination_patience=51)
 SCHEDULER_DEFAULTS = dict(max_batch_size=64, patience=20, factor=0.5)
-NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3)
 
 
 class HippynnFineTuner:
@@ -159,19 +159,12 @@ class HippynnFineTuner:
             tail = source.read_text(errors='replace').strip().splitlines()[-3:]
             raise RuntimeError(f'HIPPYNN fine-tuning in {member_dir} exited with {finished.returncode}: ' + ' | '.join(tail))
         if self.settings['ntk'] is not None:
-            fit_device = 'cuda:0' if device == 'cuda' else device
             command = [sys.executable, '-m', 'alframework.ml_interfaces.hippynn.ntk_basis', 'prepare',
-                       str(Path(member_dir).resolve()), '--device', fit_device]
+                       str(Path(member_dir).resolve())]
             for key, value in self.settings['ntk'].items():
                 if key != 'rows' and value is not None:  # Without force rows, prepare omits --force-scale.
                     command.extend((f'--{key.replace("_", "-")}', str(value)))
-            log = Path(member_dir) / 'ntk_fit.log'
-            with log.open('w') as handle:
-                finished = subprocess.run(command, cwd=member_dir, env=environment, stdout=handle,
-                                          stderr=subprocess.STDOUT)
-            if finished.returncode:
-                tail = log.read_text(errors='replace').strip().splitlines()[-5:]
-                raise RuntimeError(f'HIPPYNN NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
+            run_ntk_fit('HIPPYNN', [*command, '--device'], member_dir, device, environment)
 
     def member_complete(self, member_dir):
         member_dir = Path(member_dir)

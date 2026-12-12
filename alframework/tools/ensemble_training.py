@@ -162,6 +162,19 @@ def member_directory(ensemble_dir, member):
     return os.path.join(str(ensemble_dir), f'model-{member:02d}')
 
 
+def member_directories(ensemble_dir):
+    """An ensemble's ``model-*`` member directories, in member order."""
+    return sorted(Path(ensemble_dir).glob('model-*/'))
+
+
+def select_member(ensemble_dir, member):
+    """The directory of member ``member``, an integer index into :func:`member_directories`."""
+    members = member_directories(ensemble_dir)
+    if type(member) is not int or not 0 <= member < len(members):
+        raise ValueError(f'{ensemble_dir} has {len(members)} members, not member {member!r}.')
+    return members[member]
+
+
 def archive_failed_member(ensemble_dir, member, attempt):
     """Rename a failed member's directory, out of the ``model-*`` pattern that loaders read.
 

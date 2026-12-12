@@ -243,10 +243,9 @@ def load_mace_ntk_estimator(member_directory, device="cpu", *, head=None):
 def load_mace_ntk(model_directory, device="cuda:0", *, member=0, head=None, force_score="projected",
                   force_probes=8, energy_score=False, pick_force_probes=8):
     """Load one fine-tuned MACE copy for packed dynamics with NTK acquisition, molecular or periodic."""
-    members = sorted(Path(model_directory).glob("model-*/"))
-    if type(member) is not int or not 0 <= member < len(members):
-        raise ValueError(f"{model_directory} has {len(members)} members, not member {member}.")
-    estimator = load_mace_ntk_estimator(members[member], device=device, head=head)
+    from alframework.tools.ensemble_training import select_member
+
+    estimator = load_mace_ntk_estimator(select_member(model_directory, member), device=device, head=head)
     return GroundStateNTKPackedEvaluator(estimator, force_score=force_score, force_probes=force_probes,
                                         energy_score=energy_score, pick_force_probes=pick_force_probes)
 

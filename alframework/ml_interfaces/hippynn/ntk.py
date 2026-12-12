@@ -322,10 +322,9 @@ def load_hippynn_excited_state_ntk_estimator(model_directory, properties_list, *
     ``direction_batch`` bounds how many sketch directions each forward-mode pass holds in memory, which
     otherwise grows with the square of the atom count; it doesn't change the fit, so it isn't part of the match.
     """
-    members = sorted(Path(model_directory).glob("model-*/"))
-    if not 0 <= member < len(members):
-        raise ValueError(f"{model_directory} has {len(members)} members, not a member {member}.")
-    directory = members[member]
+    from alframework.tools.ensemble_training import select_member
+
+    directory = select_member(model_directory, member)
     files, frames, indices, mixed_molecules = _member_training_split(directory)
     checksums = [entry["sha256"] for entry in files]
     if shards is None:

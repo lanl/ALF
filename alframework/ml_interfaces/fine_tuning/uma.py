@@ -16,6 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from alframework.ml_interfaces.fine_tuning import BASIS_FILE, NTK_DEFAULTS, SPLIT_FILE, run_ntk_fit
 from alframework.tools.config import finite_float, integer
 
 TASKS = ('omol', 'omat', 'odac', 'oc20', 'oc25', 'omc')
@@ -25,9 +26,6 @@ ARGUMENTS = 'fine_tune_args.json'
 CONFIG = 'fine_tune.yaml'
 LOG = 'train.log'
 LORA_FILE = 'uma_lora.pt'
-SPLIT_FILE = 'training_split.json'
-BASIS_FILE = 'ntk_basis.npz'
-NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3)
 # As fairchem's template sets them; raise epochs for a small label set.
 DEFAULTS = dict(epochs=1, steps=None, batch_size=2, lr=4e-4, weight_decay=1e-3, max_neighbors=300,
                 valid_fraction=0.1, energy_dataset='energy', forces_dataset='forces',
@@ -118,15 +116,8 @@ class UmaFineTuner:
             tail = log.read_text(errors='replace').strip().splitlines()[-3:]
             raise RuntimeError(f'UMA fine-tuning in {member_dir} exited with {finished.returncode}: ' + ' | '.join(tail))
         if self.settings['ntk'] is not None:
-            fit_device = 'cuda:0' if device == 'cuda' else device
-            log = member_dir / 'ntk_fit.log'
-            command = [sys.executable, '-m', 'alframework.ml_interfaces.ntk.uma', str(member_dir), fit_device]
-            with log.open('w') as handle:
-                finished = subprocess.run(command, cwd=member_dir, env=environment, stdout=handle,
-                                          stderr=subprocess.STDOUT)
-            if finished.returncode:
-                tail = log.read_text(errors='replace').strip().splitlines()[-5:]
-                raise RuntimeError(f'UMA NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
+            run_ntk_fit('UMA', [sys.executable, '-m', 'alframework.ml_interfaces.ntk.uma', str(member_dir)],
+                        member_dir, device, environment)
 
     def member_complete(self, member_dir):
         files = [MODEL_NAME]

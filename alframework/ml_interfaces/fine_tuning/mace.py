@@ -12,7 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from alframework.ml_interfaces.fine_tuning import ENERGY_KEY, FORCES_KEY, shard_atoms
+from alframework.ml_interfaces.fine_tuning import (BASIS_FILE, ENERGY_KEY, FORCES_KEY, NTK_DEFAULTS as SHARED_NTK,
+                                                   SPLIT_FILE, run_ntk_fit, shard_atoms)
 from alframework.ml_interfaces.torchsim_ensemble import TorchSimBatchedEnsemble
 from alframework.tools.config import finite_float, integer
 
@@ -22,11 +23,8 @@ MODEL_NAME = 'mace'
 FRAMES_FILE = 'train_frames.json'
 NTK_TRAIN, NTK_VALID = 'ntk_train.xyz', 'ntk_valid.xyz'
 TRAIN_SPLIT, VALID_SPLIT = 'train_split.xyz', 'valid_split.xyz'
-SPLIT_FILE = 'training_split.json'
-BASIS_FILE = 'ntk_basis.npz'
 NTK_PARAMETERS = ('readouts', 'trainable')
-NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3,
-                    parameters='readouts')
+NTK_DEFAULTS = dict(SHARED_NTK, parameters='readouts')
 DTYPES = ('float32', 'float64')
 E0_CHOICES = ('average', 'foundation', 'estimated')
 # Arguments ALF sets itself, from fine_tune settings or per copy.
@@ -243,15 +241,8 @@ class MaceFineTuner:
             tail = log.read_text(errors='replace').strip().splitlines()[-5:]
             raise RuntimeError(f'MACE training in {member_dir} exited with {finished.returncode}: ' + ' | '.join(tail))
         if self.settings['ntk'] is not None:
-            fit_device = 'cuda:0' if device == 'cuda' else device
-            log = member_dir / 'ntk_fit.log'
-            command = [sys.executable, '-m', 'alframework.ml_interfaces.ntk.mace', str(member_dir), fit_device]
-            with log.open('w') as handle:
-                finished = subprocess.run(command, cwd=member_dir, env=environment, stdout=handle,
-                                          stderr=subprocess.STDOUT)
-            if finished.returncode:
-                tail = log.read_text(errors='replace').strip().splitlines()[-5:]
-                raise RuntimeError(f'MACE NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
+            run_ntk_fit('MACE', [sys.executable, '-m', 'alframework.ml_interfaces.ntk.mace', str(member_dir)],
+                        member_dir, device, environment)
 
     def member_complete(self, member_dir):
         files = [f'{MODEL_NAME}.model']

@@ -40,6 +40,10 @@ ENERGY_KEY, FORCES_KEY = 'REF_energy', 'REF_forces'
 LINEAGE = 'fine_tune_lineage.json'
 # The rows each training frame adds to a fine-tuned copy's NTK basis, and so each adaptive pick adds too.
 NTK_ROWS = ('energy', 'forces')
+#: A fine-tuned copy's record of its training split and NTK settings, and its fitted NTK basis.
+SPLIT_FILE, BASIS_FILE = 'training_split.json', 'ntk_basis.npz'
+#: ``fine_tune.ntk`` defaults every family shares: scales in eV and eV/Å, sketch size, seed and ridge factor.
+NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3)
 
 
 
@@ -106,6 +110,20 @@ def ntk_settings(ntk, defaults):
 def ntk_estimator_options(ntk):
     """The ``NTKEstimator`` keywords of a recorded ``fine_tune.ntk``."""
     return {key: value for key, value in ntk.items() if key not in ('rows', 'parameters')}
+
+
+def run_ntk_fit(family, command, member_dir, device, environment):
+    """Fit a fine-tuned copy's NTK basis with ``command`` (an argument list ending in the device) in a child
+    process, logging to ``ntk_fit.log`` in ``member_dir``; on failure, raise with the log's last lines."""
+    import subprocess
+
+    log = Path(member_dir) / 'ntk_fit.log'
+    with log.open('w') as handle:
+        finished = subprocess.run([*command, 'cuda:0' if device == 'cuda' else device], cwd=member_dir,
+                                  env=environment, stdout=handle, stderr=subprocess.STDOUT)
+    if finished.returncode:
+        tail = log.read_text(errors='replace').strip().splitlines()[-5:]
+        raise RuntimeError(f'{family} NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
 
 
 def load_adapter(settings):

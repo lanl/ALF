@@ -6,10 +6,14 @@ adds what each structure needs: forces and stress when they are requested, a k-p
 must be ``scf``.
 
 ASE reads ``pw.x``'s total energy, which with smearing is the free energy the forces are derivatives of, as both
-``energy`` and ``free_energy``.
+``energy`` and ``free_energy``. ASE reads the last results in the output whether or not the SCF converged, and
+discards the geometry it prints, so :func:`check_completed` checks both.
 """
 from copy import deepcopy
+from pathlib import Path
 
+import numpy as np
+from ase.calculators.calculator import CalculationFailed
 from ase.data import chemical_symbols
 
 from .kpoints import CELL_SPACING, checked_spacing, spacing_kpoints
@@ -129,3 +133,37 @@ def labeled_state(options, atoms):
                              'labels can record the multiplicity. Give each structure its own mult instead.')
         state['mult'] = abs(int(magnetization)) + 1
     return state
+
+
+#: Tolerances for comparing the structure ``pw.x`` printed with the one sent: fractional coordinates, which ``pw.x``
+#: prints to seven decimals in alat units, and the cell, relative, since ``alat`` itself is printed to four.
+FRACTION_TOLERANCE, CELL_TOLERANCE = 1e-5, 1e-4
+
+
+def check_completed(calc, atoms):
+    """Require one converged SCF on ``atoms``, in a run that finished.
+
+    ``pw.x`` prints ``JOB DONE`` when it finishes, ``convergence has been achieved`` after each converged SCF and
+    ``convergence NOT achieved`` after one that isn't; an ``scf`` run has one SCF. The structure it printed must be
+    the one ALF sent: the same elements in the same order, the same cell, and the same positions, modulo the cell.
+    """
+    from ase.io import read
+
+    path = Path(calc.directory, calc.template.outputname)
+    text = path.read_text()
+    if 'JOB DONE' not in text:
+        raise CalculationFailed(f'{path} lacks JOB DONE: pw.x did not finish.')
+    if 'convergence NOT achieved' in text:
+        raise CalculationFailed(f'{path}: the SCF did not converge.')
+    converged = text.count('convergence has been achieved')
+    if converged != 1:
+        raise CalculationFailed(f'{path} holds {converged} SCF calculations; an scf label has one.')
+    printed = read(path, format='espresso-out', index=-1)
+    if printed.get_chemical_symbols() != atoms.get_chemical_symbols():
+        raise CalculationFailed(f'{path} is for species {printed.get_chemical_symbols()}, not '
+                                f'{atoms.get_chemical_symbols()}.')
+    if not np.allclose(printed.cell.array, atoms.cell.array, rtol=CELL_TOLERANCE, atol=CELL_TOLERANCE):
+        raise CalculationFailed(f'{path} is for another cell than the structure sent.')
+    shift = printed.cell.scaled_positions(printed.positions) - atoms.cell.scaled_positions(atoms.positions)
+    if np.abs(shift - np.round(shift)).max() > FRACTION_TOLERANCE:
+        raise CalculationFailed(f'{path} is for other atomic positions than the structure sent.')

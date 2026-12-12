@@ -1,7 +1,7 @@
 """Quantum ESPRESSO through ASE's profile-based calculator, with a stand-in pw.x printing ASE's sample output."""
 import numpy as np
 import pytest
-from ase import Atoms
+from ase import Atoms, units
 
 from alframework.qm_interfaces.ase import espresso
 from alframework.qm_interfaces.ase import generic as interface
@@ -10,19 +10,28 @@ from tests.helpers.ase_qm import EMT_CONFIG, executable, label_with_ase
 from tests.helpers.labels import PROPERTIES
 
 pytest.importorskip("ase.calculators.espresso")
-from ase.test.fio.test_espresso import pw_output_text  # noqa: E402  The output of a 3-atom Fe2H cell.
+from ase.test.fio.test_espresso import pw_output_text  # noqa: E402  A relaxation of a 3-atom Fe2H cell.
+
+_LINES = pw_output_text.splitlines()
+_END = "\n\n     JOB DONE.\n"
+#: The first SCF of ASE's sample relaxation, ended as a single-point run ends: a synthetic fixture, since no pw.x
+#: runs here.
+SCF_OUTPUT = "\n".join(_LINES[:_LINES.index("     BFGS Geometry Optimization")]) + _END
+SCF_ENERGY = -509.83425823 * units.Ry
 
 
-def fe2h(name="fe2h"):
-    """The cell and atoms of ASE's sample pw.x output."""
-    atoms = Atoms("Fe2H", positions=[[0, 0, 0], [1.417, 1.47261955, 1.417], [1.417, 1.47261955, 0]],
-                  cell=[2.834, 2.94523911, 2.834], pbc=True)
+def fe2h(name="fe2h", symbols="Fe2H", stretch=1.0):
+    """The cell and atoms of the first geometry of ASE's sample pw.x output, in alat units of 5.355484 bohr."""
+    alat = 5.355484 * units.Bohr
+    atoms = Atoms(symbols, scaled_positions=[[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0]],
+                  cell=np.diag([alat, 1.01 * alat, alat]) * stretch, pbc=True)
     return MoleculesObject(atoms, name)
 
 
-def config(tmp_path, **extra):
-    output = tmp_path / "pw.out"
-    output.write_text(pw_output_text)
+def config(tmp_path, output=SCF_OUTPUT, **extra):
+    output_path = tmp_path / "pw.out"
+    output_path.write_text(output)
+    output = output_path
     command = executable(tmp_path, f"import sys\nassert sys.argv[1:3][0] == '-in'\n"
                                    f"sys.stdout.write(open({str(output)!r}).read())\n")
     return dict({"ASE_calculator": "ase.calculators.espresso.Espresso", "QM_run_command": command,
@@ -35,7 +44,7 @@ def test_a_profile_based_calculator_labels_through_its_profile(tmp_path):
     settings = config(tmp_path, kpoint_spacing_A_inv=0.5)
     obj = label_with_ase(fe2h(), settings, str(tmp_path / "scratch"), PROPERTIES)
     assert obj.check_convergence(), obj.metadata
-    assert obj.get_results()["energy"] == pytest.approx(-6936.6995904437845)
+    assert obj.get_results()["energy"] == pytest.approx(SCF_ENERGY)
     assert np.shape(obj.get_results()["forces"]) == (3, 3)
     written = (tmp_path / "scratch" / "fe2h" / "espresso.pwi").read_text()
     assert "tprnfor" in written and str(tmp_path / "pseudo") in written
@@ -59,6 +68,31 @@ def test_a_constrained_structure_is_labeled_with_the_forces_on_every_atom(tmp_pa
     positions = (tmp_path / "scratch" / "fe2h" / "espresso.pwi").read_text().split("ATOMIC_POSITIONS")[1]
     assert " 0 0 0" not in positions.split("K_POINTS")[0]
     assert [type(c).__name__ for c in obj.get_atoms().constraints] == ["FixAtoms"]
+
+
+def _moved(obj):
+    obj.atoms.positions[2, 0] += 0.5
+    return obj
+
+
+@pytest.mark.parametrize("output, structure, message", [
+    (SCF_OUTPUT.replace("convergence has been achieved in  23 iterations",
+                        "convergence NOT achieved after  23 iterations: stopping"), fe2h(), "did not converge"),
+    (SCF_OUTPUT.replace("JOB DONE.", ""), fe2h(), "JOB DONE"),
+    (pw_output_text + _END, fe2h(), "holds 2 SCF calculations"),
+    (SCF_OUTPUT, _moved(fe2h()), "positions"),
+    (SCF_OUTPUT, fe2h(stretch=1.02), "cell"),
+    (SCF_OUTPUT, fe2h(symbols="Co2H"), "species"),
+], ids=["unconverged", "truncated", "relaxation", "moved-atom", "other-cell", "other-species"])
+def test_a_quantum_espresso_output_must_be_one_converged_scf_on_the_requested_structure(
+        tmp_path, output, structure, message):
+    """Synthetic pw.x outputs: an SCF that didn't converge, a run cut short, a relaxation with an earlier converged
+    SCF, and outputs for another geometry, cell or element than the structure sent."""
+    settings = config(tmp_path, output)
+    settings["input"]["pseudopotentials"]["Co"] = "Co.upf"
+    obj = label_with_ase(structure, settings, str(tmp_path / "scratch"), PROPERTIES)
+    assert not obj.check_convergence()
+    assert message in obj.metadata["qm_error"], obj.metadata["qm_error"]
 
 
 def test_vacuum_axes_and_molecules_in_a_box_get_one_point(tmp_path):

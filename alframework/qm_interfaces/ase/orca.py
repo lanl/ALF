@@ -85,7 +85,7 @@ def create_calculator(atoms, directory, options, command):
     return calc
 
 
-def check_completed(calc):
+def check_completed(calc, atoms):
     """Require normal termination: ASE's gradient reader only warns about an incomplete run."""
     if 'ORCA TERMINATED NORMALLY' not in Path(calc.directory, 'orca.out').read_text():
         raise CalculationFailed('ORCA output lacks normal termination.')

@@ -447,7 +447,7 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
         stage = 'calculation'
         calc.calculate(atoms=atoms, properties=list(properties_list), system_changes=all_changes)
         if hasattr(backend, 'check_completed'):
-            backend.check_completed(calc)
+            backend.check_completed(calc, atoms)
         stage = 'validation'
         _check_converged(calc)
         _check_same_geometry(atoms, molecule_object.get_atoms())

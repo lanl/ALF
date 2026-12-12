@@ -630,6 +630,11 @@ For each structure, ALF adds:
   ``input_data`` sets, which must be whole numbers, and its label stores that charge and the
   multiplicity ``tot_magnetization`` + 1.
 
+After each run, ALF reads ``pw.x``'s output and fails the label unless the run printed ``JOB DONE``,
+holds exactly one SCF, which converged, and printed the structure ALF sent: the same elements in the
+same order, the same cell, and the same positions modulo the cell. ASE would otherwise read the last
+energy printed, converged or not.
+
 A structure that is periodic in no direction is a molecule in a box: ``pw.x`` is still periodic, so its
 cell must hold enough vacuum, and ALF uses the Γ point alone. Without ``kpoint_spacing_A_inv``, give
 ``kpts`` in ``input``, or leave it out for the Γ point.

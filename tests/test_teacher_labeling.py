@@ -222,6 +222,61 @@ def test_uma_omol_is_the_only_non_periodic_task(task, periodic):
     assert ti.uma_task_supports_periodic(task) is periodic
 
 
+# Reference values.
+
+
+def _constrained_pair():
+    from ase.constraints import FixAtoms, Hookean
+
+    atoms = Atoms("H2", positions=[[0, 0, 0], [0, 0, 1.6]])
+    free = MoleculesObject(atoms.copy(), "mol-0000-0000000000")
+    atoms.set_constraint([FixAtoms(indices=[0]), Hookean(a1=0, a2=1, rt=0.5, k=10.0)])
+    return free, MoleculesObject(atoms, "mol-0000-0000000001")
+
+
+def test_a_teacher_labels_a_constrained_structure_with_its_physical_energy_and_forces(checkpoint):
+    """A builder's FixAtoms, or a Hookean restraint, belongs to sampling: the label is the potential's own energy
+    and forces, and the structure keeps its constraints."""
+    free, constrained = _constrained_pair()
+    (free_energy, free_forces), (energy, forces) = results(label([free, constrained], config(checkpoint, "spring")))
+    assert np.abs(free_forces[0]).max() > 0.1
+    assert energy == pytest.approx(free_energy)
+    np.testing.assert_allclose(forces, free_forces)
+    assert [type(c).__name__ for c in constrained.get_atoms().constraints] == ["FixAtoms", "Hookean"]
+
+
+class _StateCalculator:
+    """An ASE calculator whose energy is the charge plus a tenth of the multiplicity, read from ``atoms.info``, and
+    whose forces are that energy on every component. ASE's cache compares positions, numbers and cell, not info."""
+
+    def __new__(cls):
+        from ase.calculators.calculator import Calculator
+
+        class StateCalculator(Calculator):
+            implemented_properties = ["energy", "forces"]
+
+            def calculate(self, atoms=None, properties=("energy",), system_changes=()):
+                super().calculate(atoms, properties, system_changes)
+                value = atoms.info["charge"] + 0.1 * atoms.info["spin"]
+                self.results = {"energy": value, "forces": np.full((len(atoms), 3), value)}
+
+        return StateCalculator()
+
+
+def test_an_ase_teacher_never_reuses_a_result_across_charge_or_multiplicity():
+    teacher = ti.AseTeacher(_StateCalculator(), "ase", supports_charge_spin=True)
+    states = [(0, 1), (1, 2), (1, 2), (0, 1), (0, 3)]
+    molecules = []
+    for index, (charge, mult) in enumerate(states):
+        molecule = MoleculesObject(Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]]), f"mol-0000-{index:010d}")
+        molecule.update_metadata({"charge": charge, "mult": mult})
+        molecules.append(molecule)
+    energies, forces = teacher.evaluate([ti._atoms(molecule, teacher) for molecule in molecules])
+    expected = [charge + 0.1 * mult for charge, mult in states]
+    np.testing.assert_allclose(energies, expected)
+    np.testing.assert_allclose([f[0, 0] for f in forces], expected)
+
+
 # Provenance.
 
 

@@ -337,8 +337,13 @@ def molecule_directory(molecule_object, scratch):
 
 
 def _working_atoms(molecule_object, moments=None):
-    """A copy of the geometry to calculate on, carrying the molecule's charge, multiplicity and initial moments."""
+    """A copy of the geometry to calculate on, carrying the molecule's charge, multiplicity and initial moments.
+
+    The copy has no constraints. A builder's ``FixAtoms`` belongs to sampling; a label is a single point that needs
+    the forces on every atom, and Quantum ESPRESSO, for one, would zero fixed atoms' forces through ``if_pos``.
+    """
     atoms = molecule_object.get_atoms().copy()
+    atoms.set_constraint()
     atoms.info = deepcopy(atoms.info)
     for key in STATE_KEYS:
         if key in molecule_object.metadata:

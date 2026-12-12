@@ -47,6 +47,20 @@ def test_a_profile_based_calculator_labels_through_its_profile(tmp_path):
     assert str(tmp_path) not in str(source)
 
 
+def test_a_constrained_structure_is_labeled_with_the_forces_on_every_atom(tmp_path):
+    """ASE writes FixAtoms to pw.x as zero force multipliers (if_pos), which would zero the label's forces on fixed
+    atoms; a builder's fixed layers belong to sampling, and the structure keeps them."""
+    from ase.constraints import FixAtoms
+
+    obj = fe2h()
+    obj.atoms.set_constraint(FixAtoms(indices=[0]))
+    label_with_ase(obj, config(tmp_path), str(tmp_path / "scratch"), PROPERTIES)
+    assert obj.check_convergence(), obj.metadata
+    positions = (tmp_path / "scratch" / "fe2h" / "espresso.pwi").read_text().split("ATOMIC_POSITIONS")[1]
+    assert " 0 0 0" not in positions.split("K_POINTS")[0]
+    assert [type(c).__name__ for c in obj.get_atoms().constraints] == ["FixAtoms"]
+
+
 def test_vacuum_axes_and_molecules_in_a_box_get_one_point(tmp_path):
     settings = config(tmp_path, kpoint_spacing_A_inv=0.5)
     options = settings["input"]

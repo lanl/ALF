@@ -232,6 +232,9 @@ class AseTeacher:
         energies, forces = [], []
         for atoms in atoms_list:
             atoms = atoms.copy()
+            # ASE's cache compares geometry but not atoms.info, where a structure's charge and spin go: a result
+            # for one state must never answer for another at the same geometry.
+            self.calculator.reset()
             atoms.calc = self.calculator
             energies.append(float(atoms.get_potential_energy()))
             forces.append(np.asarray(atoms.get_forces(), dtype=float))
@@ -301,7 +304,10 @@ def _unsupported(teacher, molecule, settings):
 
 
 def _atoms(molecule, teacher):
+    """The structure the teacher labels: a copy without constraints, such as a builder's ``FixAtoms``, which belong
+    to sampling. With them, ASE would zero fixed atoms' forces or add a restraint's energy to the label."""
     atoms = molecule.get_atoms().copy()
+    atoms.set_constraint()
     if teacher.supports_charge_spin:
         atoms.info["charge"] = int(molecule.get_metadata().get("charge", 0))
         atoms.info["spin"] = int(molecule.get_metadata().get("mult", 1))

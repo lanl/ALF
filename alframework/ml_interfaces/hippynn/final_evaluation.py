@@ -145,7 +145,9 @@ class FinalEvaluation:
 
         from matplotlib import pyplot as plt
 
-        location = Path(maker.make_full_location(os.path.join(when, name)))
+        # The directory HIPPYNN 0.1.3's PlotMaker.make_full_location made; its development branch removed it.
+        location = Path(maker.save_dir, when, name)
+        location.mkdir(parents=True, exist_ok=True)
         print(f'Making plots. Saved location: {location}')
         histograms = iter(zip(edges, counts))
         for plot in maker.plotters:

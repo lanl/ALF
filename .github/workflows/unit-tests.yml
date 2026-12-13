@@ -9,10 +9,32 @@ on:
     branches:
       - main
       - development
+  # Pushes and pull requests test HIPPYNN's release, so a change in an upstream branch can't block unrelated work.
+  # Given a hippynn requirement, a run tests that HIPPYNN instead, in the jobs that use it; the nightly workflow on
+  # main tests lanl/hippynn development this way, and a maintainer can do the same by hand.
+  workflow_dispatch:
+    inputs:
+      hippynn:
+        description: A pip requirement for an upstream HIPPYNN to test in place of the release.
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      ref:
+        description: The ALF branch, tag or commit to test; empty tests the caller's commit.
+        type: string
+        default: ''
+      hippynn:
+        description: A pip requirement for an upstream HIPPYNN to test in place of the release.
+        type: string
+        default: ''
 
 jobs:
   test:
+    name: test (${{ matrix.dependencies }}, ${{ matrix.python }}${{ inputs.hippynn && ', upstream hippynn' || '' }})
     runs-on: ubuntu-latest
+    env:
+      HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,10 +51,32 @@ jobs:
         dependencies: [base, hippynn, engines, mace, uma]
         # Both supported Pythons; the LAMMPS jobs below use 3.14.
         python: ['3.12', '3.14']
+        # An upstream HIPPYNN run keeps the jobs that install HIPPYNN, on Python 3.14, which HIPPYNN's development
+        # branch requires.
+        exclude: ${{ fromJSON(inputs.hippynn && '[{"dependencies":"base"},{"dependencies":"mace"},{"dependencies":"uma"},{"python":"3.12"}]' || '[]') }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # A workflow_call runs in the caller's context, whose commit is not the one tested when ref is given.
+      - name: Show the tested commit
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          git log -1 --format='Testing ALF %H (%s)'
+          echo 'The run was started from ${{ github.repository }} at ${{ github.sha }}.'
+          if [ -n "$REF" ]; then
+            # A branch is checked out from its remote-tracking ref; a tag or commit names itself.
+            expected=$(git rev-parse --verify --quiet "refs/remotes/origin/$REF^{commit}" \
+              || git rev-parse --verify "$REF^{commit}")
+            if [ "$(git rev-parse HEAD)" != "$expected" ]; then
+              echo "::error::The checkout is $(git rev-parse HEAD), not $REF ($expected)."
+              exit 1
+            fi
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -45,12 +89,12 @@ jobs:
           case "${{ matrix.dependencies }}" in
             hippynn)
               python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-              python -m pip install ".[tests,full]" "hippynn[full]"
+              python -m pip install ".[tests,full]" "$HIPPYNN_REQUIREMENT"
               ;;
             engines)
               # ALCHEMI pulls in torchvision, whose PyPI build doesn't work with CPU-only torch.
               python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-              python -m pip install ".[tests,full,topology,torchsim,vesin,alchemi]" "hippynn[full]" \
+              python -m pip install ".[tests,full,topology,torchsim,vesin,alchemi]" "$HIPPYNN_REQUIREMENT" \
                 "git+https://github.com/lanl/PYSEQM@52850b4"
               ;;
             mace)
@@ -129,21 +173,35 @@ jobs:
   # The lammps dynamics engine with HIPPYNN and MACE members. conda-forge's Linux CPU builds of LAMMPS
   # include Python ML-IAP, so this job installs LAMMPS with micromamba: once without MPI, and once with MPICH and
   # mpi4py, for trajectories over several MPI ranks.
+  #
+  # Named per-atom outputs, such as charges, need an MLIAPInterface that takes atom_properties, which HIPPYNN's
+  # release and development branch don't have yet; their tests skip there. Until lanl/hippynn development has it,
+  # one more MPICH job tests a pinned HIPPYNN commit that does, and requires those tests to run. This pin is for CI
+  # only; ALF's dependencies don't change. Remove the atom_properties entry once lanl/hippynn development
+  # has the feature.
   lammps:
+    name: lammps (${{ matrix.mpi }}${{ matrix.hippynn == 'atom_properties' && ', hippynn atom_properties' || '' }}${{ inputs.hippynn && ', upstream hippynn' || '' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
+        mpi: [nompi, mpich]
+        hippynn: [release, atom_properties]
         include:
           - mpi: nompi
             packages: ""
           - mpi: mpich
             packages: mpi4py
-    name: lammps (${{ matrix.mpi }})
-    # MPICH's UCX layer can abort in MPI_Init on a runner's network device (uct_iface_open on mana_0). Every rank
-    # runs on one machine, so shared memory and TCP are all it needs.
+        # Pushes and pull requests: nompi and mpich with the release, and mpich with the pinned commit. An upstream
+        # HIPPYNN run: nompi and mpich with that HIPPYNN.
+        exclude: ${{ fromJSON(inputs.hippynn && '[{"hippynn":"atom_properties"}]' || '[{"mpi":"nompi","hippynn":"atom_properties"}]') }}
     env:
+      # MPICH's UCX layer can abort in MPI_Init on a runner's network device (uct_iface_open on mana_0). Every rank
+      # runs on one machine, so shared memory and TCP are all it needs.
       UCX_TLS: self,sm,tcp
+      HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
+      # Temporary, for CI only: a HIPPYNN commit whose MLIAPInterface takes atom_properties.
+      ATOM_PROPERTIES_HIPPYNN: hippynn[full] @ git+https://github.com/pjlohr-LANL/hippynn@d1ab7e97e9c1f80eb709254a079179222de7b333
     defaults:
       run:
         shell: bash -el {0}
@@ -151,6 +209,25 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # A workflow_call runs in the caller's context, whose commit is not the one tested when ref is given.
+      - name: Show the tested commit
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          git log -1 --format='Testing ALF %H (%s)'
+          echo 'The run was started from ${{ github.repository }} at ${{ github.sha }}.'
+          if [ -n "$REF" ]; then
+            # A branch is checked out from its remote-tracking ref; a tag or commit names itself.
+            expected=$(git rev-parse --verify --quiet "refs/remotes/origin/$REF^{commit}" \
+              || git rev-parse --verify "$REF^{commit}")
+            if [ "$(git rev-parse HEAD)" != "$expected" ]; then
+              echo "::error::The checkout is $(git rev-parse HEAD), not $REF ($expected)."
+              exit 1
+            fi
+          fi
 
       - name: Set up Python and LAMMPS
         uses: mamba-org/setup-micromamba@v3
@@ -169,7 +246,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install ".[tests,full,torchsim,teacher-mace]" "hippynn[full]"
+          if [ "${{ matrix.hippynn }}" = atom_properties ]; then
+            HIPPYNN_REQUIREMENT=$ATOM_PROPERTIES_HIPPYNN
+          fi
+          python -m pip install ".[tests,full,torchsim,teacher-mace]" "$HIPPYNN_REQUIREMENT"
           python -m pip check
 
       # The LAMMPS tests skip without LAMMPS, so without this check a broken install would look like a
@@ -191,9 +271,38 @@ jobs:
           if '${{ matrix.mpi }}' == 'mpich':
               import mpi4py.MPI
               assert instance.has_mpi_support, 'This LAMMPS library has no MPI.'
+          if '${{ matrix.hippynn }}' == 'atom_properties':
+              import inspect
+              assert 'atom_properties' in inspect.signature(MLIAPInterface.__init__).parameters, \
+                  'This HIPPYNN\'s MLIAPInterface takes no atom_properties.'
           instance.close()
           EOF
           if [ "${{ matrix.mpi }}" = mpich ]; then command -v mpiexec; fi
 
       - name: Run pytest
-        run: python -m pytest -k "lammps or mliap"
+        # -rs lists why each skipped test skipped.
+        run: python -m pytest -k "lammps or mliap" -rs --junitxml=lammps-tests.xml
+
+      # A skip would otherwise pass for coverage. conda-forge's CPU LAMMPS has no KOKKOS, so the kokkos-cpu variants
+      # of these tests skip here; they run wherever LAMMPS has KOKKOS.
+      - name: Confirm the per-atom output tests ran
+        if: matrix.hippynn == 'atom_properties'
+        run: |
+          python - <<'EOF'
+          import xml.etree.ElementTree as ElementTree
+
+          required = {
+              'test_lammps_writes_model_charges_into_q[plain]',
+              'test_lammps_dumps_atom_output_arrays_by_id[plain]',
+              'test_lammps_reports_atom_output_width_mismatches',
+              'test_lammps_rank_without_atoms_joins_udd_and_keeps_atom_outputs',
+          }
+          outcomes = {}
+          for case in ElementTree.parse('lammps-tests.xml').iter('testcase'):
+              if case.get('name') in required:
+                  results = [child.tag for child in case if child.tag in ('skipped', 'failure', 'error')]
+                  outcomes[case.get('name')] = results[0] if results else 'passed'
+          problems = {name: outcomes.get(name, 'missing') for name in required if outcomes.get(name) != 'passed'}
+          assert not problems, f'Required per-atom output tests did not pass: {problems}'
+          print('Ran and passed:', ', '.join(sorted(required)))
+          EOF

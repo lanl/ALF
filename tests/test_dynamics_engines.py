@@ -1476,9 +1476,9 @@ def test_lammps_splits_a_finite_molecule_across_mpi_ranks(trained_two_layer_ense
     assert "1 by 1 by 1 MPI" not in log  # LAMMPS split the molecule between ranks.
 
 def _triclinic_waters():
-    """Waters in an oblique periodic cell, one O-H pair across a tilted boundary, and the first water fixed."""
+    """Waters in an oblique periodic cell, the third within 2.6 Angstrom of the first across tilted faces."""
     cell = np.array([[7.0, 0.0, 0.0], [-3.1, 6.6, 0.0], [1.2, 0.9, 7.4]])
-    centers = np.array([[0.3, 0.2, 0.3], [0.7, 0.6, 0.4], [0.2, 0.8, 0.8]]) @ cell
+    centers = np.array([[0.3, 0.2, 0.3], [0.7, 0.6, 0.4], [0.2, 0.85, 0.6]]) @ cell
     positions = np.concatenate([[center, center + [0.96, 0, 0], center + [-0.24, 0.93, 0]] for center in centers])
     atoms = Atoms("OH2" * 3, positions=positions, cell=cell, pbc=True)
     atoms.rotate(25, "z", rotate_cell=True)  # Off LAMMPS's axes, so the frame rotation matters.
@@ -1498,10 +1498,13 @@ def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(traine
     _require_coupling(kokkos)
     atoms = _triclinic_waters()
     atoms.set_velocities(np.random.default_rng(1).normal(scale=0.01, size=(len(atoms), 3)))
+    # LAMMPS gets one hydrogen a tilted lattice vector outside the cell; the reference keeps it inside.
+    unwrapped = atoms.copy()
+    unwrapped.positions[4] += atoms.cell[1]
     reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(trained_periodic_ensemble), device=DEVICE))
     worker = Worker()
     try:
-        worker.initialize(atoms, LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
+        worker.initialize(unwrapped, LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
                           _worker_settings(fixed=[0, 1, 2],
                                            **({"gpu": False, "kokkos": kokkos} if DEVICE == "cpu" else {})))
         expected = reference.predict([atoms])
@@ -1510,7 +1513,8 @@ def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(traine
         positions, velocities = worker.advance(20)
         np.testing.assert_allclose(positions[:3], atoms.positions[:3], atol=1e-10)
         np.testing.assert_allclose(velocities[:3], 0.0, atol=1e-10)
-        assert np.abs(positions[3:] - atoms.positions[3:]).max() > 1e-4
+        assert np.abs(positions[3:] - unwrapped.positions[3:]).max() > 1e-4
+        assert np.abs(positions - unwrapped.positions).max() < 0.5  # Unwrapped as given, not moved into the cell.
         # Unwrapped positions in ASE's frame: the members agree with LAMMPS at the new frame too (under NVE, LAMMPS's
         # forces are the model's alone).
         moved = atoms.copy()

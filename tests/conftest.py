@@ -65,13 +65,17 @@ def trained_ensemble(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def trained_periodic_ensemble(tmp_path_factory):
-    """Periodic-trained vector HIPPYNN members, including a real cell input and periodic pair finder."""
+    """Periodic-trained vector HIPPYNN members, including a real cell input and periodic pair finder.
+
+    They have two interaction layers, so in LAMMPS their ghost atoms need neighbors of their own (or exchanged
+    features), and pairs centered on ghost atoms carry force.
+    """
     pytest.importorskip("torch")
     pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_cpu_ensemble
 
     directory = tmp_path_factory.mktemp("trained-periodic") / "ensemble"
-    train_cpu_ensemble(directory, periodic=True)
+    train_cpu_ensemble(directory, periodic=True, interaction_layers=2)
     return directory
 
 

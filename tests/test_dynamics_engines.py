@@ -1068,11 +1068,14 @@ def test_lammps_writes_model_charges_into_q(electrostatics_ensemble, lammps_libr
         charges = charges.detach().numpy().reshape(-1)
         np.testing.assert_allclose(worker.lmp.numpy.extract_atom("q")[:3], charges, atol=1e-6)
         np.testing.assert_array_equal(worker.lmp.numpy.extract_atom("d_energy_std")[:3], 0.0)  # One member.
-        # The field's force on each atom is its model charge times the field (V/Angstrom, so eV/Angstrom).
-        model_forces = worker.evaluator.predict([water])["forces"][0].mean(axis=0)
-        np.testing.assert_allclose(worker._gather("f") - model_forces, np.outer(charges, [0, 0, 0.1]), atol=1e-5)
         positions, velocities = worker.advance(2)  # fix efield acts on the model charges.
         assert np.isfinite(positions).all() and np.isfinite(velocities).all()
+        # The field's force on each atom is its model charge times the field (V/Angstrom, so eV/Angstrom): LAMMPS's
+        # forces with and without the field, at the same positions, so that both carry the same model forces.
+        with_field, charges = worker._gather("f"), np.asarray(worker.lmp.gather_atoms("q", 1, 1))  # By atom ID.
+        worker.lmp.command("unfix alf_test_field")
+        worker._run("run 0")
+        np.testing.assert_allclose(with_field - worker._gather("f"), np.outer(charges, [0, 0, 0.1]), atol=1e-5)
     finally:
         _close_worker(worker, lammps_library)
 

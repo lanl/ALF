@@ -204,7 +204,10 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
 - CI tests Python 3.12 and 3.14 (`.github/workflows/unit-tests.yml`), in separate base, HIPPYNN, engines, MACE and
   UMA jobs plus LAMMPS jobs. Mirror the job that matches your change.
 - HIPPYNN: ALF supports its pip release and its development branch. Features that need the development branch are
-  gated in `alframework/ml_interfaces/hippynn/compat.py`.
+  gated in `alframework/ml_interfaces/hippynn/compat.py`. Pushes and pull requests test the release. A nightly run
+  tests lanl/hippynn `development` in the HIPPYNN, engines and LAMMPS jobs; run the Unit Tests workflow by hand with
+  a `hippynn` requirement to do the same for any HIPPYNN. Until lanl/hippynn `development` has `MLIAPInterface`'s
+  `atom_properties`, one MPICH LAMMPS job tests a pinned HIPPYNN commit that does.
 
 ## Commands
 

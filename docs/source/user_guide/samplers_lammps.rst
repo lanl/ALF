@@ -300,17 +300,25 @@ dumps, computes and other fixes read them as ``d_<name>`` and ``d2_<name>[i]``.
 
 Each value names a model output, such as ``"charges"``, or is ``{"output": ..., "reduce": ...}``, with
 ``"reduce"`` either ``"mean"`` (default) or ``"std"``, the spread over the members, and ``"columns"`` for arrays.
-``"atom_energies"`` with ``"std"`` is the members' spread of each atom's energy, a per-atom uncertainty, for any
-members. Other outputs need members that compute them: HIPPYNN members name outputs by ``db_name`` or node name.
+The spread is the population standard deviation, which divides by the number of members, as in ALF's other
+ensemble spreads; HIPPYNN's own ensemble graphs use the sample standard deviation instead. Values are in the
+model's own units: ALF doesn't convert them.
+
+``"atom_energies"`` with ``"std"`` is the members' spread of each atom's energy, for any members, including those
+of HIPPYNN 0.1.3. Atom energies are each model's own division of its total energy among the atoms, so this spread
+shows where the members disagree in a way that depends on that division; it isn't the spread of the forces or of
+the total energy. Other outputs, such as charges, and their spread need members that compute them: HIPPYNN members
+name outputs by ``db_name`` or node name, and need a HIPPYNN whose ``MLIAPInterface`` takes ``atom_properties``.
 
 The values are written for the local atoms during the force evaluation, so fixes later in the same step, such as
 ``fix efield``, and computes, dumps and variables see the current values. Pair styles that read the charges of
 ghost atoms don't. With ``fix efield`` and the model's charges, the field's force on each atom is its charge
-times the field; the force from charges that change with geometry isn't included. A model trained with
-electrostatics already includes its Coulomb energy, so don't add a LAMMPS Coulomb pair style on top.
+times the field. When the charges change with geometry, the force from that change isn't included, so the
+dynamics don't follow the gradient of an energy in the field. A model trained with electrostatics already includes
+its Coulomb energy, so don't add a LAMMPS Coulomb pair style on top.
 
-An applied field of 0.05 V/Angstrom along z on the model's charges, with each atom's energy spread available to
-computes and dumps as ``d_energy_std``:
+An applied field of 0.05 V/Angstrom along z on the model's charges, with the members' spread of each atom's charge
+and energy available to computes and dumps as ``d_charge_std`` and ``d_energy_std``:
 
 .. code-block:: json
 
@@ -318,7 +326,11 @@ computes and dumps as ``d_energy_std``:
      "driver": {"strategy": "single", "engine": "lammps"},
      "device": "cpu",
      "lammps": {
-       "atom_properties": {"q": "charges", "d_energy_std": {"output": "atom_energies", "reduce": "std"}},
+       "atom_properties": {
+         "q": "charges",
+         "d_charge_std": {"output": "charges", "reduce": "std"},
+         "d_energy_std": {"output": "atom_energies", "reduce": "std"}
+       },
        "commands": ["fix field all efield 0.0 0.0 0.05"]
      }
    }

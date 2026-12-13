@@ -8,7 +8,9 @@ provide such objects, for example HIPPYNN's ``MLIAPInterface`` and MACE's ``LAMM
 LAMMPS data that passes on what it reads, including KOKKOS ghost exchanges, and keeps what it writes. The ensemble
 then writes the member mean to LAMMPS, so LAMMPS propagates the ensemble's mean energy and forces. It also keeps
 per-atom outputs: ``atom_energy_std``, the spread of the members' atom energies, for any members, and the mean and
-spread (``<name>_std``) of any per-atom values the members report in their ``atom_property_values``.
+spread (``<name>_std``) of any per-atom values the members report in their ``atom_property_values``. Each spread is
+the population standard deviation over the members, as in ALF's other ensembles. A step without local atoms, or one
+whose member evaluation fails, leaves ``atom_property_values`` empty.
 
 With ``udd_bias_weight``, LAMMPS propagates uncertainty-driven dynamics instead of the plain mean, with the same
 bias as the other engines (:mod:`alframework.samplers.engines.biases`): each member's energy, summed over MPI ranks,
@@ -187,6 +189,7 @@ class MLIAPEnsemble(MLIAPUnified):
     def compute_forces(self, data):
         import torch
 
+        self.atom_property_values = {}  # No values from an earlier step survive an empty or failed evaluation.
         writes = []
         for member in self.members:
             stand_in = _stand_in(data)

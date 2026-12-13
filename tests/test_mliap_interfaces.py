@@ -65,8 +65,13 @@ class Member:
         self.pair_forces = np.array(pair_forces, dtype=float)
         self.atom_property_values = {} if charges is None else {"charges": torch.tensor(charges)[:, None]}
         self.saw_kokkos = None
+        self.fails = False
 
     def compute_forces(self, data):
+        if self.fails:
+            raise RuntimeError("member evaluation failed")
+        if data.nlocal == 0:  # As the model packages do, without local atoms they write nothing.
+            return
         self.saw_kokkos = "kokkos" in data.__class__.__module__.lower()
         if hasattr(data, "forward_exchange"):
             data.forward_exchange()
@@ -186,19 +191,31 @@ def test_mliap_ensemble_applies_the_udd_bias_of_the_other_engines(data, comm):
     np.testing.assert_allclose(ensemble.atom_property_values["atom_energy_std"].numpy(), [1.0, 2.0])
 
 
-def test_mliap_ensemble_with_no_local_atoms_still_joins_the_udd_sum():
-    class Counting(OtherRank):
-        calls = 0
+@pytest.mark.parametrize("second", ["no-local-atoms", "member-fails"])
+def test_mliap_ensemble_keeps_no_atom_outputs_from_an_earlier_evaluation(second):
+    """A rank without local atoms still joins the UDD sum, and neither it nor a failed member keeps the previous
+    step's atom outputs."""
+    class Recording(OtherRank):
+        def __init__(self, energies):
+            super().__init__(energies)
+            self.sent = []
 
         def allreduce(self, value):
-            Counting.calls += 1
-            np.testing.assert_array_equal(value, [0.0, 0.0])
-            return value + self.energies
+            self.sent.append(np.array(value))
+            return super().allreduce(value)
 
-    class Silent(Member):
-        def compute_forces(self, data):
-            pass
-
+    comm = Recording([1.0, 2.0])
+    ensemble = MLIAPEnsemble(members(), udd_bias_weight=0.5, comm=comm)
+    ensemble.compute_forces(CPUData())
+    assert set(ensemble.atom_property_values) == {"atom_energy_std", "charges", "charges_std"}
     data = CPUData()
-    MLIAPEnsemble([Silent([], []), Silent([], [])], udd_bias_weight=0.5, comm=Counting([1.0, 2.0])).compute_forces(data)
-    assert Counting.calls == 1 and "energy" not in data.written
+    if second == "no-local-atoms":
+        data.nlocal = 0
+        ensemble.compute_forces(data)
+        assert "energy" not in data.written
+        np.testing.assert_array_equal(comm.sent[-1], [0.0, 0.0])
+    else:
+        ensemble.members[1].fails = True
+        with pytest.raises(RuntimeError, match="member evaluation failed"):
+            ensemble.compute_forces(data)
+    assert ensemble.atom_property_values == {}

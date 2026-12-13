@@ -153,8 +153,9 @@ def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
     atoms = WATER.copy()
     atoms.calc = calculator
     assert np.isfinite(atoms.get_potential_energy()) and np.isfinite(atoms.get_forces()).all()
-    network = {"scalar": "Hipnn(", "vector": "HipnnVec(", "hiphop": "HipHopNNModule("}[hipnn_order]
-    assert network in repr(calculator.module)
+    network = {"scalar": "Hipnn(", "vector": "HipnnVec(", "hiphop": "HipHopnnModule("}[hipnn_order]
+    # HIPPYNN 0.1.3 spells the HIP-HOP-NN module HipHopNNModule; its development branch, HipHopnnModule.
+    assert network.lower() in repr(calculator.module).lower()
     # valid_size and test_size 0.25 are fractions of all 16 frames.
     summary = json.loads((member / "training_summary.json").read_text())
     assert summary["split_counts"] == {"train": 8, "valid": 4, "test": 4}

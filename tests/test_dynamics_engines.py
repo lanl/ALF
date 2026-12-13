@@ -1068,11 +1068,14 @@ def test_lammps_writes_model_charges_into_q(electrostatics_ensemble, lammps_libr
         charges = charges.detach().numpy().reshape(-1)
         np.testing.assert_allclose(worker.lmp.numpy.extract_atom("q")[:3], charges, atol=1e-6)
         np.testing.assert_array_equal(worker.lmp.numpy.extract_atom("d_energy_std")[:3], 0.0)  # One member.
-        # The field's force on each atom is its model charge times the field (V/Angstrom, so eV/Angstrom).
-        model_forces = worker.evaluator.predict([water])["forces"][0].mean(axis=0)
-        np.testing.assert_allclose(worker._gather("f") - model_forces, np.outer(charges, [0, 0, 0.1]), atol=1e-5)
         positions, velocities = worker.advance(2)  # fix efield acts on the model charges.
         assert np.isfinite(positions).all() and np.isfinite(velocities).all()
+        # The field's force on each atom is its model charge times the field (V/Angstrom, so eV/Angstrom): LAMMPS's
+        # forces with and without the field, at the same positions, so that both carry the same model forces.
+        with_field, charges = worker._gather("f"), np.asarray(worker.lmp.gather_atoms("q", 1, 1))  # By atom ID.
+        worker.lmp.command("unfix alf_test_field")
+        worker._run("run 0")
+        np.testing.assert_allclose(with_field - worker._gather("f"), np.outer(charges, [0, 0, 0.1]), atol=1e-5)
     finally:
         _close_worker(worker, lammps_library)
 
@@ -1475,10 +1478,67 @@ def test_lammps_splits_a_finite_molecule_across_mpi_ranks(trained_two_layer_ense
     log = (tmp_path / "ranks-4" / "log.lammps").read_text()
     assert "1 by 1 by 1 MPI" not in log  # LAMMPS split the molecule between ranks.
 
+
+@pytest.mark.slow
+def test_lammps_rank_without_atoms_joins_udd_and_keeps_atom_outputs(trained_periodic_ensemble, monkeypatch, tmp_path):
+    """A rank that owns no atoms still joins UDD's energy sum over ranks, and the per-atom outputs dumped from two ranks
+    match one process. With ``atom_properties`` in HIPPYNN, a named per-atom node's spread matches ALF's own."""
+    import inspect
+
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    if DEVICE != "cpu":
+        pytest.skip("Plain ML-IAP ghost neighbors run on the CPU.")
+    launcher = require_lammps_mpi()
+    from hippynn.interfaces.lammps_interface import MLIAPInterface  # Imports LAMMPS's ML-IAP.
+
+    # One water in a 10 Angstrom box, a hydrogen across the x boundary: two ranks leave one rank without atoms.
+    water = Atoms("OH2", positions=[[0.25, 2.0, 2.0], [9.30, 2.0, 2.0], [0.25, 2.96, 2.0]], cell=[10] * 3, pbc=True)
+    water.set_velocities(np.random.default_rng(0).normal(scale=0.02, size=(3, 3)))
+    fields = {"d_energy_std": {"output": "atom_energies", "reduce": "std"}}
+    named = "atom_properties" in inspect.signature(MLIAPInterface.__init__).parameters
+    if named:
+        fields["d_named_std"] = {"output": "henergy.atom_energies", "reduce": "std"}
+    columns = " ".join(["id", "proc", *fields])
+    commands = [f"dump outputs all custom 1 ${{alf_trajectory_dir}}/outputs.dump {columns}",
+                "dump_modify outputs sort id format float %.12g"]
+    results = {}
+    for ranks in (None, 2):
+        if ranks is None:
+            monkeypatch.delenv("PARSL_MPI_PREFIX", raising=False)
+        else:
+            monkeypatch.setenv("PARSL_MPI_PREFIX", f"{launcher} -n {ranks}")
+        config = {"driver": {"threads": 1}, "lammps": {"atom_properties": fields, "commands": commands}}
+        models = LammpsEngine.load_models(trained_periodic_ensemble, "cpu", config)
+        engine = LammpsEngine([water.copy()], models, 0.5, [0.0], [np.random.RandomState(0)],
+                              {"udd_bias_weight": 0.5}, device="cpu", friction=0)
+        engine.attach_directory(0, tmp_path / f"ranks-{ranks}")
+        try:
+            # A rank that skipped UDD's energy sum would leave the other waiting, and the run would not finish.
+            assert not engine.step([0], 5)
+            positions = engine.atoms(0).get_positions()
+        finally:
+            engine.close()
+        results[ranks] = positions, _read_atom_output_dump(tmp_path / f"ranks-{ranks}" / "outputs.dump")
+    log = (tmp_path / "ranks-2" / "log.lammps").read_text()
+    assert "MPI processor grid" in log and "1 by 1 by 1 MPI" not in log
+    (single, single_frames), (split, split_frames) = results[None], results[2]
+    assert [step for step, _ in split_frames] == [step for step, _ in single_frames] == list(range(6))
+    for frame in (frame for _, frame in split_frames):
+        assert len(set(frame[:, 1])) == 1  # One rank owns all three atoms; the other owns none.
+    np.testing.assert_allclose(split, single, atol=1e-6)
+    for (_, one), (_, two) in zip(single_frames, split_frames):
+        np.testing.assert_array_equal(two[:, 0], [1, 2, 3])
+        np.testing.assert_allclose(two[:, 2:], one[:, 2:], atol=1e-6)
+    assert np.abs(single_frames[-1][1][:, 2]).max() > 0
+    if named:
+        for _, frame in split_frames:
+            np.testing.assert_allclose(frame[:, 3], frame[:, 2], atol=1e-6)
+
 def _triclinic_waters():
-    """Waters in an oblique periodic cell, one O-H pair across a tilted boundary, and the first water fixed."""
+    """Waters in an oblique periodic cell, the third within 2.6 Angstrom of the first across tilted faces."""
     cell = np.array([[7.0, 0.0, 0.0], [-3.1, 6.6, 0.0], [1.2, 0.9, 7.4]])
-    centers = np.array([[0.3, 0.2, 0.3], [0.7, 0.6, 0.4], [0.2, 0.8, 0.8]]) @ cell
+    centers = np.array([[0.3, 0.2, 0.3], [0.7, 0.6, 0.4], [0.2, 0.85, 0.6]]) @ cell
     positions = np.concatenate([[center, center + [0.96, 0, 0], center + [-0.24, 0.93, 0]] for center in centers])
     atoms = Atoms("OH2" * 3, positions=positions, cell=cell, pbc=True)
     atoms.rotate(25, "z", rotate_cell=True)  # Off LAMMPS's axes, so the frame rotation matters.
@@ -1498,10 +1558,13 @@ def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(traine
     _require_coupling(kokkos)
     atoms = _triclinic_waters()
     atoms.set_velocities(np.random.default_rng(1).normal(scale=0.01, size=(len(atoms), 3)))
+    # LAMMPS gets one hydrogen a tilted lattice vector outside the cell; the reference keeps it inside.
+    unwrapped = atoms.copy()
+    unwrapped.positions[4] += atoms.cell[1]
     reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(trained_periodic_ensemble), device=DEVICE))
     worker = Worker()
     try:
-        worker.initialize(atoms, LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
+        worker.initialize(unwrapped, LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
                           _worker_settings(fixed=[0, 1, 2],
                                            **({"gpu": False, "kokkos": kokkos} if DEVICE == "cpu" else {})))
         expected = reference.predict([atoms])
@@ -1510,7 +1573,8 @@ def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(traine
         positions, velocities = worker.advance(20)
         np.testing.assert_allclose(positions[:3], atoms.positions[:3], atol=1e-10)
         np.testing.assert_allclose(velocities[:3], 0.0, atol=1e-10)
-        assert np.abs(positions[3:] - atoms.positions[3:]).max() > 1e-4
+        assert np.abs(positions[3:] - unwrapped.positions[3:]).max() > 1e-4
+        assert np.abs(positions - unwrapped.positions).max() < 0.5  # Unwrapped as given, not moved into the cell.
         # Unwrapped positions in ASE's frame: the members agree with LAMMPS at the new frame too (under NVE, LAMMPS's
         # forces are the model's alone).
         moved = atoms.copy()

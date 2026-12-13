@@ -1,0 +1,22 @@
+name: Nightly Development Tests
+
+# GitHub runs scheduled workflows only from the default branch, so this one lives on main. Each night it runs the
+# development branch's Unit Tests, as development defines them, against development's code: once as pull requests
+# run them, which catches changes in unpinned dependencies, and once with lanl/hippynn development in place of
+# HIPPYNN's release. Neither blocks pull requests.
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+jobs:
+  released:
+    uses: lanl/ALF/.github/workflows/unit-tests.yml@development
+    with:
+      ref: development
+
+  upstream-hippynn:
+    uses: lanl/ALF/.github/workflows/unit-tests.yml@development
+    with:
+      ref: development
+      hippynn: hippynn[full] @ git+https://github.com/lanl/hippynn@development

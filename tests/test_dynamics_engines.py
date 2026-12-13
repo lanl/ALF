@@ -7,6 +7,7 @@ torch. Set ALF_TEST_ENGINE_DEVICE to run on a GPU.
 """
 
 import copy
+import re
 import sys
 from pathlib import Path
 
@@ -1534,6 +1535,57 @@ def test_lammps_rank_without_atoms_joins_udd_and_keeps_atom_outputs(trained_peri
     if named:
         for _, frame in split_frames:
             np.testing.assert_allclose(frame[:, 3], frame[:, 2], atol=1e-6)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
+def test_lammps_ranks_without_local_atoms_keep_the_trajectory(trained_two_layer_ensemble, monkeypatch, tmp_path,
+                                                               kokkos):
+    """Four ranks split a long periodic box with one water: one rank owns it, one holds only its ghost atoms across the
+    periodic boundary, and two hold nothing. With members of two interaction layers, which exchange features between
+    ranks under KOKKOS and need ghost neighbors without it, and with UDD, whose energies sum over ranks, the ranks
+    follow the trajectory of one process."""
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    if DEVICE != "cpu":
+        pytest.skip("This test runs its four ranks on the CPU.")
+    _require_coupling(kokkos)
+    launcher = require_lammps_mpi()
+    if kokkos:
+        from tests.helpers.mliap import hippynn_exchanges_without_local_atoms
+
+        if not hippynn_exchanges_without_local_atoms():
+            pytest.skip("This HIPPYNN skips the feature exchange on KOKKOS ranks without local atoms (0.1.3 does), "
+                        "so the other ranks would wait forever.")
+    water = Atoms("OH2", positions=[[1.0, 5.0, 5.0], [1.96, 5.0, 5.0], [0.76, 5.93, 5.0]], cell=[60, 10, 10], pbc=True)
+    water.set_velocities(np.random.default_rng(0).normal(scale=0.02, size=(3, 3)))
+    trajectories = {}
+    for ranks in (None, 4):
+        if ranks is None:
+            monkeypatch.delenv("PARSL_MPI_PREFIX", raising=False)
+        else:
+            monkeypatch.setenv("PARSL_MPI_PREFIX", f"{launcher} -n {ranks}")
+        config = {"driver": {"threads": 1}, "lammps": {"kokkos": kokkos}}
+        models = LammpsEngine.load_models(trained_two_layer_ensemble, "cpu", config)
+        engine = LammpsEngine([water.copy()], models, 0.5, [0.0], [np.random.RandomState(0)],
+                              {"udd_bias_weight": 0.5}, device="cpu", friction=0)
+        engine.attach_directory(0, tmp_path / f"ranks-{ranks}")
+        try:
+            # A rank that skipped a collective, or failed alone, would leave the others waiting.
+            assert not engine.step([0], 5)
+            trajectories[ranks] = engine.atoms(0).get_positions()
+        finally:
+            engine.close()
+    log = (tmp_path / "ranks-4" / "log.lammps").read_text()
+    assert "4 by 1 by 1 MPI processor grid" in log
+    # The first bins of LAMMPS's histograms over ranks count the ranks without local atoms and those without ghosts.
+    # Three own nothing and two hold no ghosts; the owner holds ghosts of its periodic images, so one rank holds
+    # ghosts only and two hold nothing at all.
+    counts = {name: int(re.search(rf"^{name}:.*\nHistogram: (\d+)", log, re.M).group(1))
+              for name in ("Nlocal", "Nghost")}
+    assert counts == {"Nlocal": 3, "Nghost": 2}
+    np.testing.assert_allclose(trajectories[4], trajectories[None], atol=1e-6)
+
 
 def _triclinic_waters():
     """Waters in an oblique periodic cell, the third within 2.6 Angstrom of the first across tilted faces."""

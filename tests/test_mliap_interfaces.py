@@ -2,7 +2,8 @@
 
 Stand-in members write known numbers through the two write paths the model packages use (assigning ``eatoms`` on the
 CPU, or copying into a tensor view of it under KOKKOS) into a stand-in for LAMMPS's ``MLIAPData``, so these tests need
-neither LAMMPS nor a model package.
+neither LAMMPS nor a model package. One test gives the ensemble untrained HIPPYNN members, whichever HIPPYNN is
+installed, on ranks without local atoms.
 """
 
 import numpy as np
@@ -11,13 +12,14 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from alframework.ml_interfaces.mliap import MLIAPEnsemble  # noqa: E402
+from tests.helpers.mliap import KokkosRankWithoutLocalAtoms, RankWithoutLocalAtoms, hippynn_member  # noqa: E402
 
 
 class CPUData:
     """What LAMMPS's CPU ML-IAP coupling gives a model: write-only eatoms and update_pair_forces."""
 
     def __init__(self):
-        self.ntotal = self.nlocal = 2
+        self.ntotal = self.nlocal = self.nlistatoms = 2
         self.npairs = 2
         self.f = np.zeros((2, 3))
         self.written = {}
@@ -36,7 +38,7 @@ class KokkosData:
     """What the KOKKOS coupling gives: a tensor view of eatoms, update_pair_forces_cpu, and ghost exchanges."""
 
     def __init__(self):
-        self.ntotal = self.nlocal = 2
+        self.ntotal = self.nlocal = self.nlistatoms = 2
         self.npairs = 2
         self.eatoms = torch.zeros(2, dtype=torch.float64)
         self.energy = None
@@ -70,7 +72,7 @@ class Member:
     def compute_forces(self, data):
         if self.fails:
             raise RuntimeError("member evaluation failed")
-        if data.nlocal == 0:  # As the model packages do, without local atoms they write nothing.
+        if data.nlistatoms == 0:  # As HIPPYNN 0.1.3 does, without local atoms it writes nothing.
             return
         self.saw_kokkos = "kokkos" in data.__class__.__module__.lower()
         if hasattr(data, "forward_exchange"):
@@ -164,6 +166,18 @@ class OtherRank:
         return value + self.energies
 
 
+class RecordingRank(OtherRank):
+    """OtherRank that also keeps what this rank sent."""
+
+    def __init__(self, energies):
+        super().__init__(energies)
+        self.sent = []
+
+    def allreduce(self, value):
+        self.sent.append(np.array(value))
+        return super().allreduce(value)
+
+
 @pytest.mark.parametrize("data", [CPUData, KokkosData], ids=["cpu", "kokkos"])
 @pytest.mark.parametrize("comm", [None, OtherRank([4.0, -2.0])], ids=["one-rank", "two-ranks"])
 def test_mliap_ensemble_applies_the_udd_bias_of_the_other_engines(data, comm):
@@ -195,27 +209,39 @@ def test_mliap_ensemble_applies_the_udd_bias_of_the_other_engines(data, comm):
 def test_mliap_ensemble_keeps_no_atom_outputs_from_an_earlier_evaluation(second):
     """A rank without local atoms still joins the UDD sum, and neither it nor a failed member keeps the previous
     step's atom outputs."""
-    class Recording(OtherRank):
-        def __init__(self, energies):
-            super().__init__(energies)
-            self.sent = []
-
-        def allreduce(self, value):
-            self.sent.append(np.array(value))
-            return super().allreduce(value)
-
-    comm = Recording([1.0, 2.0])
+    comm = RecordingRank([1.0, 2.0])
     ensemble = MLIAPEnsemble(members(), udd_bias_weight=0.5, comm=comm)
     ensemble.compute_forces(CPUData())
     assert set(ensemble.atom_property_values) == {"atom_energy_std", "charges", "charges_std"}
     data = CPUData()
     if second == "no-local-atoms":
-        data.nlocal = 0
+        data.nlocal = data.nlistatoms = 0
         ensemble.compute_forces(data)
-        assert "energy" not in data.written
+        assert data.written == {"energy": 0.0}  # LAMMPS would otherwise keep this rank's last energy.
         np.testing.assert_array_equal(comm.sent[-1], [0.0, 0.0])
     else:
         ensemble.members[1].fails = True
         with pytest.raises(RuntimeError, match="member evaluation failed"):
             ensemble.compute_forces(data)
     assert ensemble.atom_property_values == {}
+
+
+@pytest.mark.parametrize("ghosts", [False, True], ids=["no-atoms", "ghosts-only"])
+@pytest.mark.parametrize("data", [RankWithoutLocalAtoms, KokkosRankWithoutLocalAtoms], ids=["plain", "kokkos"])
+def test_mliap_ensemble_of_hippynn_members_on_a_rank_without_local_atoms(data, ghosts):
+    """Whether HIPPYNN writes nothing there (0.1.3) or a zero energy and, under KOKKOS, exchanges features and writes
+    zero pair forces, the ensemble passes every exchange on, joins the UDD sum, and writes zero energy."""
+    members = [hippynn_member(0), hippynn_member(1)]
+    alone = data(ghosts)
+    for member in members:  # The exchanges each member makes by itself, which the other ranks wait for.
+        member.compute_forces(alone)
+    comm = RecordingRank([1.0, 2.0])
+    ensemble, received = MLIAPEnsemble(members, udd_bias_weight=0.5, comm=comm), []
+    ensemble.atom_property_callback = lambda values, written_to: received.append(values)
+    rank = data(ghosts)
+    ensemble.compute_forces(rank)
+    assert rank.exchanges == alone.exchanges
+    np.testing.assert_array_equal(comm.sent[-1], [0.0, 0.0])
+    assert rank.energy == 0.0
+    assert all(fij.shape == (rank.npairs, 3) and not fij.any() for fij in rank.pair_forces)
+    assert ensemble.atom_property_values == {} and received == []

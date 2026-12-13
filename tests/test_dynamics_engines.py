@@ -1478,6 +1478,63 @@ def test_lammps_splits_a_finite_molecule_across_mpi_ranks(trained_two_layer_ense
     log = (tmp_path / "ranks-4" / "log.lammps").read_text()
     assert "1 by 1 by 1 MPI" not in log  # LAMMPS split the molecule between ranks.
 
+
+@pytest.mark.slow
+def test_lammps_rank_without_atoms_joins_udd_and_keeps_atom_outputs(trained_periodic_ensemble, monkeypatch, tmp_path):
+    """A rank that owns no atoms still joins UDD's energy sum over ranks, and the per-atom outputs dumped from two ranks
+    match one process. With ``atom_properties`` in HIPPYNN, a named per-atom node's spread matches ALF's own."""
+    import inspect
+
+    from alframework.samplers.engines.lammps import LammpsEngine
+
+    if DEVICE != "cpu":
+        pytest.skip("Plain ML-IAP ghost neighbors run on the CPU.")
+    launcher = require_lammps_mpi()
+    from hippynn.interfaces.lammps_interface import MLIAPInterface  # Imports LAMMPS's ML-IAP.
+
+    # One water in a 10 Angstrom box, a hydrogen across the x boundary: two ranks leave one rank without atoms.
+    water = Atoms("OH2", positions=[[0.25, 2.0, 2.0], [9.30, 2.0, 2.0], [0.25, 2.96, 2.0]], cell=[10] * 3, pbc=True)
+    water.set_velocities(np.random.default_rng(0).normal(scale=0.02, size=(3, 3)))
+    fields = {"d_energy_std": {"output": "atom_energies", "reduce": "std"}}
+    named = "atom_properties" in inspect.signature(MLIAPInterface.__init__).parameters
+    if named:
+        fields["d_named_std"] = {"output": "henergy.atom_energies", "reduce": "std"}
+    columns = " ".join(["id", "proc", *fields])
+    commands = [f"dump outputs all custom 1 ${{alf_trajectory_dir}}/outputs.dump {columns}",
+                "dump_modify outputs sort id format float %.12g"]
+    results = {}
+    for ranks in (None, 2):
+        if ranks is None:
+            monkeypatch.delenv("PARSL_MPI_PREFIX", raising=False)
+        else:
+            monkeypatch.setenv("PARSL_MPI_PREFIX", f"{launcher} -n {ranks}")
+        config = {"driver": {"threads": 1}, "lammps": {"atom_properties": fields, "commands": commands}}
+        models = LammpsEngine.load_models(trained_periodic_ensemble, "cpu", config)
+        engine = LammpsEngine([water.copy()], models, 0.5, [0.0], [np.random.RandomState(0)],
+                              {"udd_bias_weight": 0.5}, device="cpu", friction=0)
+        engine.attach_directory(0, tmp_path / f"ranks-{ranks}")
+        try:
+            # A rank that skipped UDD's energy sum would leave the other waiting, and the run would not finish.
+            assert not engine.step([0], 5)
+            positions = engine.atoms(0).get_positions()
+        finally:
+            engine.close()
+        results[ranks] = positions, _read_atom_output_dump(tmp_path / f"ranks-{ranks}" / "outputs.dump")
+    log = (tmp_path / "ranks-2" / "log.lammps").read_text()
+    assert "MPI processor grid" in log and "1 by 1 by 1 MPI" not in log
+    (single, single_frames), (split, split_frames) = results[None], results[2]
+    assert [step for step, _ in split_frames] == [step for step, _ in single_frames] == list(range(6))
+    for frame in (frame for _, frame in split_frames):
+        assert len(set(frame[:, 1])) == 1  # One rank owns all three atoms; the other owns none.
+    np.testing.assert_allclose(split, single, atol=1e-6)
+    for (_, one), (_, two) in zip(single_frames, split_frames):
+        np.testing.assert_array_equal(two[:, 0], [1, 2, 3])
+        np.testing.assert_allclose(two[:, 2:], one[:, 2:], atol=1e-6)
+    assert np.abs(single_frames[-1][1][:, 2]).max() > 0
+    if named:
+        for _, frame in split_frames:
+            np.testing.assert_allclose(frame[:, 3], frame[:, 2], atol=1e-6)
+
 def _triclinic_waters():
     """Waters in an oblique periodic cell, the third within 2.6 Angstrom of the first across tilted faces."""
     cell = np.array([[7.0, 0.0, 0.0], [-3.1, 6.6, 0.0], [1.2, 0.9, 7.4]])

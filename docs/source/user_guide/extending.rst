@@ -159,7 +159,9 @@ the ALF QM task signature:
 The ``results`` dictionary should use the same property names requested in
 ``properties_list``. Custom tasks should document the units they place in
 ``MoleculesObject.results`` so the master configuration can apply the
-correct HDF5 conversion factor.
+correct HDF5 conversion factor. A ``stress`` result is six values in ASE's Voigt order and sign, for
+fully periodic cells only; see :ref:`qm-stress-labels`. A foundation model labels through a teacher
+loader rather than a task; its contract is in :doc:`teacher_student`.
 
 **Implementation checklist.** Before using a new QM backend in production, check that:
 

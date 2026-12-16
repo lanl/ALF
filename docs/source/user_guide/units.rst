@@ -99,7 +99,7 @@ Units Each Part Of ALF Uses
      - Hartree and Hartree/Bohr
      - ``27.211386024367243`` and ``51.422067090480645``, giving eV and eV/Å
    * - ASE calculators, including VASP, and ORCA and Q-Chem through ASE
-     - eV and eV/Å
+     - eV and eV/Å, and stress in eV/Å³
      - ``1.0``
    * - PySEQM
      - eV and eV/Å

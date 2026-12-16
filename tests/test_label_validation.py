@@ -142,6 +142,7 @@ def test_a_finite_bootstrap_replaces_an_invalid_label_and_trains_only_on_valid_d
     (dict(PROPERTIES, energy=["energy", "system", float("nan")]), "finite number as its multiplier"),
     (dict(PROPERTIES, energy=["", "system", 1.0]), "nonempty dataset name"),
     (dict(PROPERTIES, dE01=["dE01", "atomic", 1.0]), "is an energy, so its scope is system"),
+    (dict(PROPERTIES, stress=["stress", "atomic", 1.0]), "holds a stress, one per periodic cell"),
     (dict(PROPERTIES, dE1_2=["dE1_2", "system", 1.0]), "write 'dE12'"),
     ({}, "nonempty dictionary"),
     (dict(PROPERTIES, forces=["coordinates", "atomic", 1.0]), "'coordinates', a dataset ALF writes itself"),
@@ -256,3 +257,26 @@ def test_a_system_property_returned_as_a_list_stores_like_an_array(tmp_path, mul
     store_current_data(str(tmp_path / "data.h5"), [molecule], properties)
     with h5py.File(tmp_path / "data.h5") as handle:
         np.testing.assert_allclose(handle["H02"]["dipole"][()], [[2.0, 4.0, 6.0]])
+
+
+STRESS = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]) * 1e-3
+
+
+@pytest.mark.parametrize("pbc, stress, message", [
+    (False, STRESS, r"defined for fully periodic cells, and this structure has pbc \[False, False, False\]"),
+    (True, np.diag(STRESS[:3]), r"must have shape \(6,\), in ASE's Voigt order"),
+    (True, STRESS[:3], r"must have shape \(6,\)"),
+], ids=["nonperiodic", "full_tensor", "three_components"])
+def test_a_stress_label_is_a_voigt_vector_of_a_periodic_cell(tmp_path, pbc, stress, message):
+    properties = dict(PROPERTIES, stress=["stress", "system", 1.0])
+    good, bad = labeled_h2("good", pbc=True), labeled_h2("bad", pbc=pbc)
+    good.qm_results["stress"], bad.qm_results["stress"] = STRESS, stress
+    screen_labels([good, bad], properties)
+    assert good.check_convergence() and not bad.check_convergence()
+    assert re.search(message, bad.metadata["qm_error"]), bad.metadata["qm_error"]
+    assert "drop 'stress' from properties_list" in bad.metadata["qm_error"] or pbc
+    assert store_current_data(str(tmp_path / "stress.h5"), [good], properties) == 1
+    with h5py.File(tmp_path / "stress.h5", "r") as handle:
+        groups = list(handle)
+        assert len(groups) == 1
+        np.testing.assert_array_equal(handle[groups[0]]["stress"][()], STRESS[None])

@@ -149,6 +149,20 @@ def frame_boundary(group, index):
     return cell, pbc
 
 
+def require_periodic_stress(group, dataset, context):
+    """Raise ``ValueError`` for the first frame of ``group`` that stores the stress ``dataset`` but isn't periodic in
+    all three directions, by :func:`frame_boundary`; stress is defined for periodic cells only, and a trainer would
+    otherwise fit a meaningless target. ``context`` names the shard and group."""
+    if dataset not in group:
+        return
+    for index in range(len(group[dataset])):
+        pbc = frame_boundary(group, index)[1]
+        if not pbc.all():
+            raise ValueError(f'{context} frame {index} stores the stress {dataset!r} but has pbc {pbc.tolist()}; '
+                             'stress is defined only for cells periodic in all three directions, so remove this '
+                             'frame from the shards, or train without stress.')
+
+
 def label_units_setting(properties, units=None):
     """Units declared for the stored HDF5 columns."""
     if units is None:
@@ -162,20 +176,41 @@ def label_units_setting(properties, units=None):
     return {key: value.strip() for key, value in units.items()}
 
 
-#: ``label_units`` spellings of eV and eV/Å, compared in lowercase without spaces.
+#: ``label_units`` spellings of eV, eV/Å and eV/Å³, compared in lowercase without spaces.
 EV, EV_PER_ANGSTROM = {'ev'}, {'ev/å', 'ev/a', 'ev/ang', 'ev/angstrom', 'ev/aa'}
+EV_PER_ANGSTROM3 = {f'{unit}{power}' for unit in EV_PER_ANGSTROM for power in ('^3', '3', '**3', '³')}
 
 
-def require_ev_labels(master_config, energy_dataset, forces_dataset, trainer):
-    """Refuse ``label_units`` that declare ``energy_dataset`` or ``forces_dataset`` in units other than eV and eV/Å,
-    for a ``trainer`` whose models ALF reads in eV and eV/Å. Undeclared units aren't checked."""
+def ev_units(energy_dataset, forces_dataset, stress_dataset=None):
+    """For a trainer whose models ALF reads in eV, eV/Å and eV/Å³: each named dataset, mapped to the ``label_units``
+    spellings it may declare and the unit's name."""
+    return {dataset: rule for dataset, rule in ((energy_dataset, (EV, 'eV')),
+                                                (forces_dataset, (EV_PER_ANGSTROM, 'eV/Å')),
+                                                (stress_dataset, (EV_PER_ANGSTROM3, 'eV/Å³'))) if dataset is not None}
+
+
+def _allowed_unit(unit, spellings):
+    return str(unit).strip().lower().replace(' ', '') in spellings
+
+
+def require_ev_labels(master_config, energy_dataset, forces_dataset, trainer, stress_dataset=None):
+    """Refuse ``label_units`` that declare ``energy_dataset``, ``forces_dataset`` or ``stress_dataset`` in units other
+    than eV, eV/Å and eV/Å³, for a ``trainer`` whose models ALF reads in those units. Undeclared units aren't
+    checked."""
     units = (master_config or {}).get('label_units') or {}
-    for dataset, allowed, name in ((energy_dataset, EV, 'eV'), (forces_dataset, EV_PER_ANGSTROM, 'eV/Å')):
+    for dataset, (allowed, name) in ev_units(energy_dataset, forces_dataset, stress_dataset).items():
         unit = units.get(dataset)
-        if unit is not None and str(unit).strip().lower().replace(' ', '') not in allowed:
+        if unit is not None and not _allowed_unit(unit, allowed):
             raise ValueError(f'label_units[{dataset!r}] is {unit!r}, but {trainer} works in {name}; set the '
                              f'properties_list multiplier so the stored labels are in {name}, and label_units to '
                              'match.')
+
+
+def validate_test_set_units(test_dir, energy_dataset, forces_dataset, stress_dataset=None):
+    """Check the shards of an external test set as :func:`validate_training_units` checks a round's, for a trainer
+    whose models ALF reads in eV, eV/Å and eV/Å³: the labels the test reads each declare one unit, and that one."""
+    required = ev_units(energy_dataset, forces_dataset, stress_dataset)
+    validate_training_units(discover_label_shards(test_dir), list(required), required)
 
 
 def label_schema_attributes(properties, units=None):
@@ -187,8 +222,10 @@ def label_schema_attributes(properties, units=None):
     return attributes
 
 
-def validate_training_units(shards, targets=None):
-    """Check explicit units across one training inventory, including legacy shards."""
+def validate_training_units(shards, targets=None, required=None):
+    """Check explicit units across one training inventory, including legacy shards: each dataset in ``targets`` (all,
+    by default) declares one unit in every shard that declares one, and a dataset in ``required``, a mapping like
+    :func:`ev_units` gives, declares one of its allowed units."""
     targets = None if targets is None else set(targets)
     declared = {}
     units_by_shard = {}
@@ -203,6 +240,11 @@ def validate_training_units(shards, targets=None):
             if unit != previous_unit:
                 raise ValueError(f'{path}: {key!r} declares units {unit!r}, but {previous_path} declares '
                                  f'{previous_unit!r}.')
+    for key, (allowed, name) in (required or {}).items():
+        unit, path = declared.get(key, (None, None))
+        if unit is not None and not _allowed_unit(unit, allowed):
+            raise ValueError(f'{path}: {key!r} declares units {unit!r}, but the trainer works in {name}; train on '
+                             f'shards labeled with the properties_list multiplier that stores {name}.')
     unknown = sorted({key for units in units_by_shard.values() for key in declared if key not in units})
     if unknown:
         warnings.warn(f'Training shards mix declared and unknown stored units for {", ".join(unknown)}.',

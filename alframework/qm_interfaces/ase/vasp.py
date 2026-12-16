@@ -36,6 +36,7 @@ def _kpoint_spacing(config):
 def validate_vasp_config(QM_config, master_config=None):
     """Check optional per-structure VASP settings at startup, and that the labels match those already stored."""
     _require_single_point(QM_config)
+    _require_stress_tensor(QM_config, (master_config or {}).get('properties_list'))
     _check_configured_state(QM_config)
     _kpoint_spacing(QM_config)
     _slab_dipole_enabled(QM_config)
@@ -123,6 +124,25 @@ def _require_single_point(config):
     if nsw is not None and int(nsw) > 0 and (ibrion is None or int(ibrion) != -1):
         raise ValueError(f'VASP input nsw={nsw} with ibrion={ibrion} moves the ions, but ALF stores each label on '
                          'the geometry it was given. Set nsw to 0, or ibrion to -1, for a single point.')
+
+
+def _require_stress_tensor(config, properties):
+    """Refuse an input for which VASP computes no full stress tensor when ``properties_list`` asks for stress. VASP
+    computes it for ``isif`` 2 or more, and only the trace for 1; ``isif`` defaults to 0 with ``ibrion`` 0 or
+    ``lhfcalc``, and to 2 otherwise."""
+    if 'stress' not in (properties or {}):
+        return
+    options = config['input']
+    isif, ibrion, lhfcalc = options.get('isif'), options.get('ibrion'), options.get('lhfcalc')
+    if isif is not None and int(isif) < 2:
+        raise ValueError(f'properties_list asks for stress, but VASP input isif={isif} computes '
+                         f'{"only its trace" if int(isif) == 1 else "none"}; set isif to 2 for the full stress '
+                         'tensor at a fixed cell, or drop stress from properties_list.')
+    hybrid = lhfcalc is True or str(lhfcalc).strip('.').lower() in ('true', 't')
+    if isif is None and (hybrid or (ibrion is not None and int(ibrion) == 0)):
+        raise ValueError(f'properties_list asks for stress, but VASP input {"lhfcalc" if hybrid else "ibrion=0"} '
+                         'makes isif default to 0, which computes no stress; set isif to 2 in input, or drop '
+                         'stress from properties_list.')
 
 
 def _periodic_for_vasp(atoms):

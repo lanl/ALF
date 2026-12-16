@@ -223,6 +223,25 @@ def test_vasp_labels_single_points_only(options, refused):
         validate_vasp_config({'input': options})
 
 
+@pytest.mark.parametrize('options, message', [
+    ({'isif': 2}, None), ({}, None), ({'isif': 3, 'lhfcalc': True}, None),
+    ({'isif': 0}, 'isif=0 computes none'), ({'isif': 1}, 'isif=1 computes only its trace'),
+    ({'lhfcalc': True}, 'lhfcalc makes isif default to 0'), ({'lhfcalc': '.TRUE.'}, 'lhfcalc makes isif default'),
+    ({'nsw': 0, 'ibrion': 0}, 'ibrion=0 makes isif default to 0'),
+], ids=['isif_2', 'default', 'hybrid_isif_3', 'isif_0', 'isif_1', 'hybrid', 'hybrid_string', 'ibrion_0'])
+def test_vasp_labels_stress_only_with_the_full_stress_tensor(options, message):
+    """VASP computes the full stress tensor for isif 2 or more; its default is 0 with lhfcalc or ibrion 0."""
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    properties = {'energy': ['energy', 'system', 1.0], 'stress': ['stress', 'system', 1.0]}
+    validate_vasp_config({'input': dict(options)}, {'properties_list': {'energy': properties['energy']}})
+    if message is None:
+        validate_vasp_config({'input': dict(options)}, {'properties_list': properties})
+    else:
+        with pytest.raises(ValueError, match=f'properties_list asks for stress, but VASP input {message}'):
+            validate_vasp_config({'input': dict(options)}, {'properties_list': properties})
+
+
 def test_the_vasp_examples_label_single_points():
     import json
 

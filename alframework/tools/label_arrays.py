@@ -98,7 +98,10 @@ def assemble_label_arrays(batches, axes, species_key, count_key, defaults=STATE_
     for key in keys:
         present = [(batch[key], count) for batch, count in zip(batches, counts) if key in batch]
         if len(present) != len(batches) and key not in defaults:
-            raise ValueError(f'{key!r} is stored in some label groups but not in others.')
+            lacking = sum(count for batch, count in zip(batches, counts) if key not in batch)
+            raise ValueError(f'{key!r} is stored in {len(present)} of {len(batches)} label groups, and the other '
+                             f'{lacking} frames lack it. A trainer that reads it needs it in every group: train on '
+                             'shards that all store it, or leave it out of the training settings.')
         values = [np.asarray(value) for value, _ in present]
         axis = axes.get(key)
         trailing = set()

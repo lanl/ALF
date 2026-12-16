@@ -44,6 +44,10 @@ To label with Quantum ESPRESSO instead, run with ``master_config_espresso.json``
 ``pseudo_dir`` and the pseudopotential files for your library; see :ref:`qm-quantum-espresso`. To also store the stress, add ``"stress": ["stress", "system", 1.0]`` to
 ``properties_list``; on the CPU, that needs ``"df": "fftdf"``.
 
+To train on the stress as well, set ``"stress_key": "stress"`` in ``hippynn_config.json``, beside
+``cell_key``; see ``stress_key`` in :doc:`../user_guide/ml_interfaces`. Start a new
+``h5_dir`` when adding the stress to a run, since ALF refuses to mix labels with and without it.
+
 Running
 -------
 

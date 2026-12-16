@@ -925,12 +925,14 @@ def lammps_library():
 
 
 @pytest.mark.science
-@pytest.mark.parametrize("periodic", [False, True], ids=["molecular", "periodic"])
-def test_lammps_mean_matches_hippynn_ase_ensemble(periodic, lammps_library, request):
+@pytest.mark.parametrize("fixture, periodic", [
+    ("trained_ensemble", False), ("trained_periodic_ensemble", True),
+    pytest.param("stress_ensemble", True, marks=pytest.mark.slow)], ids=["molecular", "periodic", "stress_trained"])
+def test_lammps_mean_matches_hippynn_ase_ensemble(fixture, periodic, lammps_library, request):
     from alframework.samplers.engines._lammps_worker import Worker
     from alframework.samplers.engines.lammps import LammpsEnsemble
 
-    ensemble = request.getfixturevalue("trained_periodic_ensemble" if periodic else "trained_ensemble")
+    ensemble = request.getfixturevalue(fixture)
     atoms = _lammps_water(periodic)
     worker = Worker()
     try:
@@ -987,6 +989,16 @@ def test_lammps_sampled_frame_reaches_the_labeler(trained_ensemble, monkeypatch,
     (result,) = label_sampled_frames(frames, "lammps_test_labeler.task", {})
     assert result.get_metadata()["labeler_ran"]
     assert result.get_atoms().get_chemical_symbols() == ["O", "H", "H"]
+
+
+@pytest.fixture(scope="module")
+def stress_ensemble(tmp_path_factory):
+    """One periodic member trained by ALF's trainer on stress, whose energy graph scales its inputs by a strain."""
+    require_lammps()  # Only LAMMPS tests use it; skip before training.
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    return train_tiny_member(tmp_path_factory.mktemp("stress") / "ensemble", cell=6.0, stress=True).parent
 
 
 @pytest.fixture(scope="module")

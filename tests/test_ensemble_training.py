@@ -678,20 +678,25 @@ def test_multinode_control_loop_records_label_sources_once_members_finish(tmp_pa
     assert outcome.result(timeout=30) == ([True], 3) and events == ["finish"]
 
 
-def test_a_round_whose_shards_declare_different_units_trains_no_member(tmp_path):
-    """Training freezes the round's shards and checks their declared units before it starts any member."""
+@pytest.mark.parametrize("units, message", [
+    (("eV", "Hartree"), "'energy' declares units 'Hartree', but .*data-0000.h5 declares 'eV'"),
+    (("Hartree", "Hartree"), "'energy' declares units 'Hartree', but the trainer works in eV;"),
+], ids=["inconsistent", "not_ev"])
+def test_a_round_whose_shards_declare_wrong_units_trains_no_member(tmp_path, units, message):
+    """Training freezes the round's shards and checks their declared units before it starts any member: the same unit
+    in every shard, and the one the trainer works in."""
     from parsl.app.errors import RemoteExceptionWrapper
     from alframework.tools.data_shards import store_current_data
     from tests.helpers.labels import PROPERTIES, labeled_h2
 
     h5 = tmp_path / "h5"
     h5.mkdir()
-    store_current_data(str(h5 / "data-0000.h5"), [labeled_h2("a")], PROPERTIES, label_units={"energy": "eV"})
-    store_current_data(str(h5 / "data-0001.h5"), [labeled_h2("b")], PROPERTIES, label_units={"energy": "Hartree"})
+    for index, (name, unit) in enumerate(zip("ab", units)):
+        store_current_data(str(h5 / f"data-000{index}.h5"), [labeled_h2(name)], PROPERTIES, label_units={"energy": unit})
     config = dict(n_models=2, energy_key="energy", force_key="forces", species_key="species",
                   coordinates_key="coordinates", device_string="cpu")
     result = ml.train_HIPPYNN_ensemble_task.func(config, str(h5), str(tmp_path / "model-{}"), 0, 0)
-    with pytest.raises(ValueError, match="'energy' declares units 'Hartree'"):
+    with pytest.raises(ValueError, match=message):
         if isinstance(result, RemoteExceptionWrapper):
             result.reraise()
         raise AssertionError(f"training ran: {result}")

@@ -143,6 +143,20 @@ def test_teacher_that_returns_too_few_labels_leaves_no_structure_unlabeled(check
         np.testing.assert_allclose(molecule.get_results()["forces"], forces)
 
 
+@pytest.mark.parametrize("options, properties, returned", [
+    ({"unasked_stress": True}, PROPERTIES, 3),
+    ({}, dict(PROPERTIES, stress=["stress", "system", 1.0]), 2)], ids=["unasked_stress", "missing_stress"])
+def test_teacher_whose_evaluate_returns_the_wrong_lists_stops_without_splitting_the_batch(checkpoint, options,
+                                                                                        properties, returned):
+    """A loader's mistake is named once, rather than recorded as a failure of every structure after the batch is
+    split down to single structures."""
+    with pytest.raises(TypeError, match=f"teacher.loader '{LOADER.format('scripted')}' built a teacher whose "
+                                        f"evaluate returned {returned} lists"):
+        ti.label_with_teacher(structures(4, periodic=range(4)), config(checkpoint, **options), properties)
+    [teacher] = ti._TEACHERS.values()
+    assert teacher.calls == [[2, 3, 4, 2]]
+
+
 def test_teacher_marks_non_finite_labels_unconverged(checkpoint):
     molecules = label(structures(2), config(checkpoint, energy=float("nan")))
     assert not any(m.check_convergence() for m in molecules)
@@ -411,10 +425,12 @@ def master(tmp_path, **settings):
         (lambda c: c["teacher"].update(dtype="float16"), "teacher.dtype"),
         (lambda c: c["teacher"].update(allow_mixed_labels="yes"), "allow_mixed_labels"),
         (lambda c: c["teacher"].update(allow_periodic=1), "allow_periodic"),
+        (lambda c: c["teacher"].update(options={"compute_stress": "no"}),
+         "teacher.options.compute_stress must be true or false, not 'no'"),
         (lambda c: c.pop("teacher"), "'teacher' block"),
     ],
     ids=["no_loader", "no_checkpoint", "missing_checkpoint", "bad_dtype", "bad_mixed_flag", "bad_periodic_flag",
-         "no_block"],
+         "bad_stress_flag", "no_block"],
 )
 def test_teacher_config_mistakes_stop_alf_at_startup(checkpoint, tmp_path, change, message):
     qm_config = config(checkpoint)
@@ -431,12 +447,93 @@ def test_teacher_config_mistakes_stop_alf_at_startup(checkpoint, tmp_path, chang
         ({"energy": ["energy", "system", 1.0], "dipole": ["dipole", "system", 1.0]}, "not 'dipole'"),
         ({"energy": ["energy", "atomic", 1.0]}, "must be 'system'"),
         ({"forces": ["forces", "atomic", 1.0]}, "needs an 'energy'"),
+        ({"energy": ["energy", "system", 1.0], "stress": ["stress", "atomic", 1.0]}, "'stress'\\] must be 'system'"),
+        ({"energy": ["energy", "system", 1.0], "stress": ["stress", "system", 160.2]}, "eV, eV/Å and eV/Å³"),
+        ({"energy": ["energy", "system", 1.0], "stress": ["stress", "system", 1.0]},
+         "teacher.loader 'tests.helpers.teachers.load_scripted_teacher' doesn't declare supports_stress"),
     ],
-    ids=["hartree_energy", "hartree_forces", "other_property", "wrong_scope", "no_energy"],
+    ids=["hartree_energy", "hartree_forces", "other_property", "wrong_scope", "no_energy", "stress_scope", "gpa_stress",
+         "stress_unsupported"],
 )
 def test_teacher_refuses_properties_it_cannot_give(checkpoint, tmp_path, properties, message):
     with pytest.raises(ValueError, match=message):
         ti.validate_teacher_config(config(checkpoint), dict(master(tmp_path), properties_list=properties))
+
+
+def _stress_teacher(kind, checkpoint, directory):
+    """The QM configuration of a real TorchSim teacher with random weights, after skipping if its package is missing,
+    and the strain step and tolerances its precision allows."""
+    pytest.importorskip("torch_sim")
+    if kind == "lennard_jones":
+        return config(checkpoint, kind), dict(step=1e-6, rtol=1e-5, atol=1e-9)
+    if kind == "mace":
+        pytest.importorskip("mace")
+        import torch
+
+        from tests.helpers.mace import tiny_mace
+
+        torch.save(tiny_mace([1]), directory / "tiny.model")
+        teacher = dict(loader="alframework.qm_interfaces.teacher_interface.load_mace_teacher",
+                       checkpoint=str(directory / "tiny.model"))
+        tolerances = dict(step=1e-6, rtol=1e-5, atol=1e-9)
+    else:
+        pytest.importorskip("fairchem.core")
+        from alframework.ml_interfaces.fine_tuning.uma import MODEL_NAME
+        from tests.helpers.uma import tiny_uma_member
+
+        source = tiny_uma_member(directory / "uma", "omat", [Atoms("H", cell=[3.0] * 3, pbc=True)])
+        teacher = dict(loader="alframework.qm_interfaces.teacher_interface.load_uma_teacher",
+                       checkpoint=str(source / MODEL_NAME), task="omat")
+        # UMA computes in float32 whatever the teacher's dtype. Its energy's rounding, which varies with the CPU, enters
+        # the difference divided by the step; a 1% strain keeps it, and the step's own error, well inside atol.
+        tolerances = dict(step=1e-2, rtol=1e-3, atol=1e-7)
+    return {"teacher": dict(teacher, device="cpu", name=f"tiny-{kind}")}, tolerances
+
+
+@pytest.mark.science
+@pytest.mark.parametrize("kind", ["lennard_jones", pytest.param("mace", marks=pytest.mark.slow),
+                                  pytest.param("uma", marks=pytest.mark.slow)])
+def test_a_teacher_labels_the_stress_of_a_periodic_cell_as_the_strain_derivative_of_its_energy(
+        kind, checkpoint, tmp_path):
+    """A teacher's stress, from TorchSim or from the MACE and UMA loaders, is stored as ASE's Voigt (1/V) dE/dε of its
+    own energy, and a structure that isn't periodic is refused without failing its batch."""
+    qm_config, tolerances = _stress_teacher(kind, checkpoint, tmp_path)
+    stressed = dict(PROPERTIES, stress=["stress", "system", 1.0])
+    ti.validate_teacher_config(qm_config, {"properties_list": stressed})
+    # properties_list decides what is stored; the models' own compute_stress option can't turn requested stress off,
+    # and without stress requested it reaches the model once.
+    unstressed = {"teacher": dict(qm_config["teacher"], options={"compute_stress": False})}
+    with pytest.raises(ValueError, match="teacher.options.compute_stress is false, but properties_list asks for stress"):
+        ti.validate_teacher_config(unstressed, {"properties_list": stressed})
+    rng = np.random.default_rng(4)
+    # Sparse enough that no atom has more than 20 neighbors within 5 Å, the tiny UMA's limit.
+    box = Atoms("H4", positions=rng.uniform(0, 6.0, (4, 3)), cell=[[6.0, 0.3, 0.0], [0.0, 6.3, 0.4], [0.2, 0.0, 6.6]],
+                pbc=True)
+    periodic, molecule = MoleculesObject(box, "box"), structures(1)[0]
+    ti.label_with_teacher([periodic, molecule], qm_config, stressed)
+    assert periodic.check_convergence() and not molecule.check_convergence()
+    assert "defined for fully periodic cells" in molecule.get_metadata()["qm_error"]
+    assert periodic.get_metadata()[label_sources.LABEL_SOURCE]["units"]["stress"] == "eV/Å³"
+
+    def energy(deformation):
+        strained = box.copy()
+        strained.set_cell(box.cell.array @ deformation, scale_atoms=True)
+        labeled = MoleculesObject(strained, "strained")
+        ti.label_with_teacher([labeled], unstressed, PROPERTIES)
+        return labeled.get_results()["energy"]
+
+    step, derivative = tolerances["step"], np.zeros((3, 3))
+    for i in range(3):
+        for j in range(3):
+            strain = np.zeros((3, 3))
+            strain[i, j] = step
+            derivative[i, j] = (energy(np.eye(3) + strain) - energy(np.eye(3) - strain)) / (2 * step) / box.get_volume()
+    from ase.stress import full_3x3_to_voigt_6_stress
+
+    expected = full_3x3_to_voigt_6_stress(0.5 * (derivative + derivative.T))
+    assert np.abs(expected).max() > 1e-4
+    np.testing.assert_allclose(periodic.get_results()["stress"], expected, rtol=tolerances["rtol"],
+                               atol=tolerances["atol"])
 
 
 def test_uma_teacher_needs_a_task(checkpoint, tmp_path):

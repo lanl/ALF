@@ -329,7 +329,8 @@ def _teacher_state(atoms):
     from tests.helpers.teachers import ScriptedTeacher
     molecule = MoleculesObject(atoms, 'h2')
     molecule.update_metadata(dict(atoms.info))
-    reason = _unsupported(ScriptedTeacher({'charge_spin': True}), molecule, {'allow_periodic': False})
+    settings = {'allow_periodic': False, 'compute_stress': False}
+    reason = _unsupported(ScriptedTeacher({'charge_spin': True}), molecule, settings)
     if reason:
         raise ValueError(reason)
 

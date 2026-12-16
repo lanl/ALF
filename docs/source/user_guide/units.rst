@@ -111,7 +111,7 @@ Units Each Part Of ALF Uses
      - Converted to eV and eV/Å by the task. Dipoles stay in atomic units.
      - ``1.0``
    * - Foundation-model teachers
-     - eV and eV/Å
+     - eV and eV/Å, and stress in eV/Å³
      - Must be ``1.0``. ALF stops at startup otherwise; see
        :ref:`qm-teacher-labeling`.
 

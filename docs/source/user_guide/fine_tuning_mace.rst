@@ -62,6 +62,11 @@ The sampler loads the copies for batched MD, with ``mlmd_trajectories_task`` as 
    * - ``energy_dataset``, ``forces_dataset``
      - The HDF5 datasets read from each shard. Defaults: ``energy`` and ``forces``, which must match
        ``properties_list``.
+   * - ``stress_dataset``
+     - Optional. The HDF5 dataset of reference stress, in eV/Å³, which turns on training on it through
+       MACE's ``stress_key``; the default, ``null``, leaves it off. ``mace_options.loss`` then defaults to
+       ``stress``, and may be ``huber`` or ``universal``, MACE's other losses that include the stress; ALF
+       refuses any other. ``mace_options.stress_weight`` sets its weight, MACE's own default otherwise.
    * - ``ntk``
      - Fit an NTK basis on each copy after training, for single-model acquisition. ``null`` is the
        default. A supplied block can set ``rows``, ``energy_scale`` (eV), ``force_scale`` (eV/Å),

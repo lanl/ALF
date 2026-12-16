@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from alframework.ml_interfaces.fine_tuning import (BASIS_FILE, ENERGY_KEY, FORCES_KEY, NTK_DEFAULTS as SHARED_NTK,
-                                                   SPLIT_FILE, run_ntk_fit, shard_atoms)
+                                                   SPLIT_FILE, STRESS_KEY, run_ntk_fit, shard_atoms)
 from alframework.ml_interfaces.torchsim_ensemble import TorchSimBatchedEnsemble
 from alframework.tools.config import finite_float, integer
 
@@ -29,7 +29,7 @@ DTYPES = ('float32', 'float64')
 E0_CHOICES = ('average', 'foundation', 'estimated')
 # Arguments ALF sets itself, from fine_tune settings or per copy.
 MANAGED = {'name', 'seed', 'train_file', 'valid_file', 'valid_fraction', 'foundation_model', 'E0s',
-           'energy_key', 'forces_key', 'lr', 'max_num_epochs', 'batch_size', 'valid_batch_size', 'device',
+           'energy_key', 'forces_key', 'stress_key', 'lr', 'max_num_epochs', 'batch_size', 'valid_batch_size', 'device',
            'default_dtype', 'multiheads_finetuning', 'pt_train_file', 'freeze', 'lora', 'lora_rank', 'lora_alpha',
            'model_dir', 'work_dir', 'log_dir', 'checkpoints_dir', 'results_dir'}
 # Defaults from MACE's own fine-tuning guidance (mace-docs, "Fine-tuning foundation models"), which
@@ -39,6 +39,8 @@ NAIVE = dict(learning_rate=1e-3, max_num_epochs=6, options=dict(
     ema=True, ema_decay=0.999, amsgrad=True, clip_grad=1.0, weight_decay=0.0, energy_weight=10.0, forces_weight=10.0,
     scaling='rms_forces_scaling'))
 REPLAY = dict(learning_rate=1e-4, max_num_epochs=20, options=dict(NAIVE['options'], ema_decay=0.9999))
+#: MACE losses that include stress; with ``stress_dataset``, ``mace_options.loss`` defaults to the first.
+STRESS_LOSSES = ('stress', 'huber', 'universal')
 
 
 class MaceFineTuner:
@@ -60,6 +62,10 @@ class MaceFineTuner:
     ``ridge_factor``, and ``parameters``. ``parameters`` is ``"readouts"`` (the default), the readout
     layers, or ``"trainable"``, the parameters ``freeze`` left trainable. LoRA is merged into the weights,
     so it allows only ``"readouts"``.
+
+    ``stress_dataset`` names the shard dataset of reference stress (eV/Å³, in ASE's Voigt order and sign) to train
+    on as well, through MACE's stress loss: ``mace_options.loss`` defaults to ``"stress"``, and may be
+    ``"huber"`` or ``"universal"``; ``mace_options.stress_weight`` sets its weight, MACE's own default otherwise.
     """
 
     def __init__(self, settings):
@@ -77,6 +83,7 @@ class MaceFineTuner:
         settings.setdefault('replay_file', None)
         settings.setdefault('energy_dataset', 'energy')
         settings.setdefault('forces_dataset', 'forces')
+        settings.setdefault('stress_dataset', None)
         settings.setdefault('mace_options', {})
         settings.setdefault('ntk', None)
         if 'E0s' not in settings:
@@ -107,6 +114,12 @@ class MaceFineTuner:
         clash = sorted(MANAGED & set(options))
         if clash:
             raise ValueError(f'fine_tune.mace_options may not set {clash}; ALF sets them from fine_tune settings.')
+        if settings['stress_dataset'] is not None:
+            options = {'loss': STRESS_LOSSES[0], **options}
+            if options['loss'] not in STRESS_LOSSES:
+                raise ValueError(f"fine_tune.mace_options.loss is {options['loss']!r}, which leaves out the stress "
+                                 f'that fine_tune.stress_dataset asks for; use one of {STRESS_LOSSES}, or remove '
+                                 'stress_dataset.')
         ntk = settings['ntk']
         if ntk is not None:
             from alframework.ml_interfaces.fine_tuning import ntk_settings
@@ -129,9 +142,12 @@ class MaceFineTuner:
             if dataset not in names:
                 raise ValueError(f"MACE fine-tuning reads '{dataset}' from each shard, so properties_list must store "
                                  f"'{key}' there. Set fine_tune.{key}_dataset to match.")
+        if self.settings['stress_dataset'] is not None:
+            from alframework.tools.label_validation import require_stored_stress
+            require_stored_stress(properties, self.settings['stress_dataset'], 'fine_tune.stress_dataset')
         from alframework.tools.label_hdf5 import require_ev_labels
         require_ev_labels(master_config, self.settings['energy_dataset'], self.settings['forces_dataset'],
-                          'MACE fine-tuning')
+                          'MACE fine-tuning', stress_dataset=self.settings['stress_dataset'])
         replay = self.settings['replay_file']
         if replay is not None and not Path(replay).is_file():
             raise ValueError(f'fine_tune.replay_file not found: {replay}')
@@ -148,13 +164,13 @@ class MaceFineTuner:
         return dict(package='mace-torch', package_version=package_version)
 
     def prepare_data(self, shards, member_dir):
-        """Write every labeled frame in ``shards`` to ``member_dir/train.xyz``, in eV and eV/Å."""
+        """Write every labeled frame in ``shards`` to ``member_dir/train.xyz``, in eV, eV/Å and eV/Å³."""
         from ase.io import write
         record = self.settings['ntk'] is not None
         frames = shard_atoms(shards, self.settings['energy_dataset'], self.settings['forces_dataset'],
                              self.settings.get('h5_read_workers'),
                              max_inflight_bytes=self.settings.get('h5_read_max_inflight_bytes'),
-                             include_frame_ids=record)
+                             include_frame_ids=record, stress_dataset=self.settings['stress_dataset'])
         if not frames:
             raise ValueError('There are no labeled frames to fine-tune on.')
         from alframework.tools.files import replaced_atomically, write_json_atomic
@@ -174,6 +190,8 @@ class MaceFineTuner:
                          max_num_epochs=s['max_num_epochs'], batch_size=s['batch_size'],
                          valid_batch_size=s['batch_size'], device=device, default_dtype=s['dtype'],
                          multiheads_finetuning=s['replay_file'] is not None)
+        if s['stress_dataset'] is not None:
+            arguments['stress_key'] = STRESS_KEY
         if s['replay_file'] is not None:
             arguments['pt_train_file'] = s['replay_file']
         if s['freeze'] is not None:

@@ -1128,20 +1128,11 @@ def _random_mace_ensemble(directory, num_interactions):
     """Two small random MACE members for water."""
     pytest.importorskip("mace")
     import torch
-    from e3nn import o3
-    from mace import modules
+
+    from tests.helpers.mace import tiny_mace
 
     for seed in (0, 1):
-        with torch.random.fork_rng():
-            torch.manual_seed(seed)
-            block = modules.interaction_classes["RealAgnosticResidualInteractionBlock"]
-            model = modules.ScaleShiftMACE(
-                r_max=3.0, num_bessel=4, num_polynomial_cutoff=5, max_ell=1, interaction_cls=block,
-                interaction_cls_first=block, num_interactions=num_interactions, num_elements=2, hidden_irreps=o3.Irreps("4x0e + 4x1o"),
-                MLP_irreps=o3.Irreps("4x0e"), gate=torch.nn.functional.silu, atomic_energies=np.zeros(2),
-                avg_num_neighbors=2.0, atomic_numbers=[1, 8], correlation=2, radial_type="bessel",
-                atomic_inter_scale=1.0, atomic_inter_shift=0.0,
-            ).double().eval()
+        model = tiny_mace([1, 8], seed, r_max=3.0, max_ell=1, num_interactions=num_interactions, avg_num_neighbors=2.0)
         member = directory / f"model-{seed:02d}"
         member.mkdir(parents=True)
         torch.save(model, member / "mace.model")

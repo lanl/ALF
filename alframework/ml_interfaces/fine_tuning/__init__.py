@@ -36,7 +36,7 @@ from alframework.tools.tasks import alf_task, alf_join_task, configured_executor
 
 DEVICES = ('cpu', 'cuda')
 # Where shard_atoms puts each frame's labels, as MACE's extended XYZ names them.
-ENERGY_KEY, FORCES_KEY = 'REF_energy', 'REF_forces'
+ENERGY_KEY, FORCES_KEY, STRESS_KEY = 'REF_energy', 'REF_forces', 'REF_stress'
 LINEAGE = 'fine_tune_lineage.json'
 # The rows each training frame adds to a fine-tuned copy's NTK basis, and so each adaptive pick adds too.
 NTK_ROWS = ('energy', 'forces')
@@ -139,16 +139,26 @@ def validate_fine_tune_config(ML_config, master_config=None):
     load_adapter(settings).validate(master_config)
 
 
-def _label_targets(settings):
+def _training_shards(settings, h5_dir, h5_path, current_h5_id):
+    """A round's shards, frozen by :func:`alframework.tools.ensemble_training.training_shards` once the labels the
+    copies train on are checked: each declares one unit across the shards, and eV, eV/Å or eV/Å³ for energy,
+    forces and stress."""
+    from alframework.tools.label_hdf5 import ev_units
+    stress = quadrupole = None
     # A multi-state adapter names its state datasets; shards with the first state's labels train it.
     energies, forces = settings.get('energy_datasets'), settings.get('forces_datasets')
     if energies and forces:
-        return energies[0], forces[0], None
-    if settings.get('n_states'):
-        return 'E0', 'F0', None
-    return (settings.get('energy_dataset', settings.get('energy_key', 'energy')),
-            settings.get('forces_dataset', settings.get('force_key', 'forces')),
-            settings.get('quadrupole_key'))
+        energy, force = energies[0], forces[0]
+    elif settings.get('n_states'):
+        energy, force = 'E0', 'F0'
+    else:
+        energy = settings.get('energy_dataset', settings.get('energy_key', 'energy'))
+        force = settings.get('forces_dataset', settings.get('force_key', 'forces'))
+        stress = settings.get('stress_dataset', settings.get('stress_key'))
+        quadrupole = settings.get('quadrupole_key')
+    return ensemble_training.training_shards(h5_dir, h5_path, current_h5_id,
+                                             targets=(energy, force, stress, quadrupole),
+                                             required=ev_units(energy, force, stress))
 
 
 def split_frames(frames, fraction, seed):
@@ -161,8 +171,9 @@ def split_frames(frames, fraction, seed):
 
 
 def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_workers=None, *,
-                max_inflight_bytes=None, include_frame_ids=False):
-    """Read ALF shards as ``ase.Atoms`` carrying ``REF_energy`` and ``REF_forces``.
+                max_inflight_bytes=None, include_frame_ids=False, stress_dataset=None):
+    """Read ALF shards as ``ase.Atoms`` carrying ``REF_energy`` and ``REF_forces``, and with ``stress_dataset``,
+    ``REF_stress``: the Voigt stress in eV/Å³, in ASE's order and sign.
 
     A frame's cell and periodicity follow :func:`alframework.tools.label_hdf5.frame_boundary`: an explicit ``pbc``
     wins, a stored cell otherwise means periodic, and a partly periodic frame is refused.
@@ -177,9 +188,11 @@ def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_w
     from alframework.tools.data_shards import STRUCTURE_STATE_DATASETS
     from alframework.tools.elements import atomic_numbers_of
     from alframework.tools.h5_parallel import read_shard
-    from alframework.tools.label_hdf5 import frame_boundary
+    from alframework.tools.label_hdf5 import frame_boundary, require_periodic_stress
 
     keys = {'species', 'coordinates', 'cell', 'pbc', energy_dataset, forces_dataset, *STRUCTURE_STATE_DATASETS}
+    if stress_dataset is not None:
+        keys.add(stress_dataset)
     if include_frame_ids:
         keys.add('_id')
     frames = []
@@ -196,6 +209,13 @@ def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_w
             if forces is None:
                 raise ValueError(f'{shard}:{group["path"].lstrip("/")} has no {forces_dataset!r} dataset to '
                                  'fine-tune forces on.')
+            stresses = None if stress_dataset is None else group.get(stress_dataset)
+            if stress_dataset is not None and stresses is None:
+                raise ValueError(f'{shard}:{group["path"].lstrip("/")} has no {stress_dataset!r} dataset to '
+                                 'fine-tune stress on; set fine_tune.stress_dataset to the dataset that holds the '
+                                 'stress, or train on shards that store it.')
+            if stress_dataset is not None:
+                require_periodic_stress(group, stress_dataset, f'{shard}:{group["path"].lstrip("/")}')
             ids = group.get('_id')
             for index in range(len(energies)):
                 cell, pbc = frame_boundary(group, index)
@@ -207,6 +227,8 @@ def shard_atoms(shards, energy_dataset='energy', forces_dataset='forces', read_w
                               cell=cell, pbc=pbc)
                 atoms.info[ENERGY_KEY] = float(energies[index])
                 atoms.arrays[FORCES_KEY] = np.asarray(forces[index], dtype=float)
+                if stresses is not None:
+                    atoms.info[STRESS_KEY] = np.asarray(stresses[index], dtype=float)
                 if include_frame_ids:
                     atoms.info['alf_frame'] = dict(shard=source, group=group['path'], row=index,
                                                    id=None if ids is None else str(ids[index]))
@@ -295,7 +317,7 @@ def fine_tune_ensemble(ML_config, h5_dir, model_path, current_training_id, gpus_
                        current_h5_id=None, master_directory=None):
     """Fine-tune every copy on this worker, one per GPU at a time. Returns ``(completed, training_id)``."""
     settings = fine_tune_settings(ML_config, master_directory)
-    shards = ensemble_training.training_shards(h5_dir, h5_path, current_h5_id, targets=_label_targets(settings))
+    shards = _training_shards(settings, h5_dir, h5_path, current_h5_id)
     ensemble_dir = model_path.format(int(current_training_id))
     root = Path(ensemble_dir)
     if root.exists() and any(root.iterdir()):
@@ -372,7 +394,7 @@ def fine_tune_ensemble_multinode_task(ML_config, h5_dir, model_path, current_tra
     root = Path(ensemble_dir)
     if root.exists() and any(root.iterdir()):
         raise FileExistsError(f'Refusing to overwrite nonempty ensemble directory {root}')
-    shards = ensemble_training.training_shards(h5_dir, h5_path, current_h5_id, targets=_label_targets(settings))
+    shards = _training_shards(settings, h5_dir, h5_path, current_h5_id)
     executor = configured_executor('ML')
 
     def finish():

@@ -224,6 +224,15 @@ eV/Å. ``properties_list`` converts QM output to those units; see :doc:`units`. 
 ``energy`` and ``forces`` datasets. For ground-state DFT on a GPU, use GPU4PySCF with ``nroots: 0`` and
 store ``E0`` and ``F0`` under those names; see :ref:`configuration-property-names`.
 
+**Stress.** Every family can also fine-tune on the stress of periodic cells, in eV/Å³ (see
+:ref:`qm-stress-labels`). It is off by default. MACE and UMA turn it on with ``stress_dataset``, the
+shard dataset that holds the stress; a HIPPYNN model trained on stress keeps training on it, named by
+``stress_key``. Every label of the round must then be a fully periodic cell with a stress; a frame that
+stores a stress but isn't periodic in all three directions stops training with its shard, group and frame
+named, in the round's shards and in an external test set. An ``ntk``
+block fits its basis on energies and forces alone, as ``rows`` sets, whether or not the copy trained on
+stress.
+
 Model Families
 --------------
 

@@ -126,6 +126,9 @@ take energies in eV and forces in eV/Å. A model trained on other units still
 trains without error. But the samplers then run dynamics with every energy and
 force scaled by the wrong factor.
 
+**Stress is trained in eV/Å³**, ASE's unit and sign, by the HIPPYNN trainer and by every fine-tuning
+family. See :ref:`qm-stress-labels`.
+
 **Fine-tuning keeps the pretrained model's units.** MACE and UMA use eV and eV/Å, and so do HIPPYNN models
 trained for ALF's samplers. Shards must hold the same units as the pretrained model, whatever the QM
 engine; see :doc:`fine_tuning`.
@@ -147,10 +150,13 @@ the stored HDF5 dataset names as keys, for example
 
 HIPPYNN training and fine-tuning reject conflicting declarations for a target
 and warn when a training round combines declared and unknown units. HIPPYNN
-ground-state training and MACE and UMA fine-tuning stop at startup when
+ground-state training and HIPPYNN, MACE and UMA fine-tuning stop at startup when
 ``label_units`` declares the energy or force dataset they read in anything but
-eV and eV/Å (``eV``; ``eV/Å``, ``eV/A``, ``eV/Ang`` or ``eV/Angstrom``, in any case). Existing
-shards can still be read in place. Check the engine's raw units and
+eV and eV/Å (``eV``; ``eV/Å``, ``eV/A``, ``eV/Ang`` or ``eV/Angstrom``, in any case), or the stress
+dataset they train on in anything but eV/Å³ (the same spellings followed by ``^3``, ``3``, ``**3`` or
+``³``, such as ``eV/Å^3``). The same rule applies to the units each training shard declares, checked
+before a round trains any member, and to the shards of an external ``h5_test_dir``, checked at
+startup. Existing shards can still be read in place. Check the engine's raw units and
 ``properties_list``, since the declaration does not change the conversion.
 
 What ALF Does Not Check

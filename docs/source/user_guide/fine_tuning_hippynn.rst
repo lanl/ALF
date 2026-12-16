@@ -75,9 +75,15 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
    * - ``energy_key``, ``force_key``, ``species_key``, ``coordinates_key``, ``quadrupole_key``
      - Dataset names in the shards. Defaults: ``energy``, ``forces``, ``species``, ``coordinates``, and
        none.
+   * - ``stress_key``
+     - The dataset holding the stress, in eV/Å³, for a model trained on it with ``stress_key`` in
+       :doc:`ml_interfaces`; the default is none. A copy trains on what its source was trained on, so ALF
+       loads each source at startup and refuses a ``stress_key`` for a model trained without stress, and a
+       model trained on stress without its ``stress_key``.
    * - ``structure_file``, ``checkpoint_file``
      - The source files' names inside the model directory, or inside each ``model-*`` member. Defaults:
-       ``experiment_structure.pt`` and ``best_checkpoint.pt``.
+       ``experiment_structure.pt`` and ``best_checkpoint.pt``. ALF loads both for each source at startup,
+       and stops if they don't load, naming the source.
    * - ``ntk``
      - Optional post-training basis fit for one-member acquisition. Its settings are ``rows``,
        ``energy_scale`` (eV), ``force_scale`` (eV/Å), ``sketch_dim``, ``seed``, and ``ridge_factor``. Use

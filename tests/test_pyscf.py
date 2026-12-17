@@ -448,14 +448,15 @@ def test_pyscf_task_labels_through_the_real_coordinator(tmp_path, monkeypatch, b
                 assert {"energy", "forces"} <= set(group) and np.isfinite(group["energy"][()]).all()
 
 
-@pytest.mark.parametrize("settings,message", [
-    ({"auxbasis": "def2-universal-jkfit", "density_fit": False}, "auxbasis requires density_fit"),
-    ({"nroots": 1, "multiplicity": 3, "density_fit": False}, "singlets only"),
-    pytest.param(dict(PERIODIC, xc="b3lyp"), "pure functionals only", marks=needs_pyscf),
-], ids=["auxbasis", "triplet_excited", "hybrid_multigrid"])
-def test_settings_that_would_fail_every_task_are_refused_at_startup(settings, message):
+@pytest.mark.parametrize("settings,properties,message", [
+    ({"auxbasis": "def2-universal-jkfit", "density_fit": False}, None, "auxbasis requires density_fit"),
+    ({"nroots": 1, "multiplicity": 3, "density_fit": False}, None, "singlets only"),
+    pytest.param(dict(PERIODIC, xc="b3lyp"), None, "pure functionals only", marks=needs_pyscf),
+    (PERIODIC, dict(GROUND, stress=["stress", "system", 1.0]), "only with periodic.df 'fftdf', not 'multigrid'"),
+], ids=["auxbasis", "triplet_excited", "hybrid_multigrid", "multigrid_stress"])
+def test_settings_that_would_fail_every_task_are_refused_at_startup(settings, properties, message):
     with pytest.raises(ValueError, match=message):
-        pi.validate_pyscf_config(settings)
+        pi.validate_pyscf_config(settings, {"properties_list": properties} if properties else None)
 
 
 def test_a_molecular_hybrid_is_not_refused_for_the_periodic_defaults():

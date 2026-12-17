@@ -84,9 +84,15 @@ evaluates each batch in one pass. ``teacher_task`` labels one structure per task
    * - ``options``
      - Extra keyword arguments for the model's constructor.
 
-``properties_list`` must contain ``energy`` (system) and may contain ``forces`` (atomic), each with a
-unit factor of ``1.0``, since teachers give eV and eV/Å. ALF stops at startup otherwise. This catches
-the Hartree factors in a QM configuration's ``properties_list``.
+``properties_list`` must contain ``energy`` (system) and may contain ``forces`` (atomic) and ``stress``
+(system), each with a unit factor of ``1.0``, since teachers give eV, eV/Å and eV/Å³. ALF stops at
+startup otherwise. This catches the Hartree factors in a QM configuration's ``properties_list``.
+With ``stress``, the MACE and UMA teachers compute each structure's stress in ASE's convention (see
+:ref:`qm-stress-labels`), so a student can train on it; a structure that isn't periodic in all three
+directions is marked unconverged with the reason, so build only periodic cells. ``properties_list``
+decides whether stress is stored: ``options.compute_stress`` set to ``true`` makes the model compute
+stress the run doesn't store, and set to ``false`` while ``properties_list`` asks for stress, it stops
+the run at startup.
 
 ALF records the teacher's checkpoint hash, ``task`` and loader in ``alf_label_settings.json``
 beside the labels. A restart or a reloaded configuration with another teacher is refused, and so
@@ -94,8 +100,8 @@ is a QM labeler started on a label directory a teacher labeled. A shard written 
 converged holds nothing to mix with, so a teacher's own restart accepts it.
 
 How labels are judged
-   A label is converged if its energy and forces are finite. There's no force limit, because large
-   forces are often real and the student needs them. Use the training filters,
+   A label is converged if its energy and forces are finite, and its stress, when requested. There's
+   no force limit, because large forces are often real and the student needs them. Use the training filters,
    ``remove_high_forces_cut`` and ``remove_high_forces_std``, to keep outliers out of training while
    keeping them stored. A structure with an element the teacher wasn't trained on is marked
    unconverged with a reason. So is a charged or open-shell structure, for a teacher that assumes
@@ -149,6 +155,13 @@ Your own teacher
    each structure, because ASE's result cache compares geometry but not the charge and spin in
    ``atoms.info``. Every teacher gets copies of the structures without their constraints, so a
    builder's ``FixAtoms`` doesn't zero any label's forces.
+
+   To label stress, the loader declares ``supports_stress = True`` as an attribute of the loader
+   function, which ALF checks at startup. When ``properties_list`` asks for stress, ``settings`` holds
+   ``compute_stress`` set to ``true``, and ``evaluate`` returns each structure's stress as a third list,
+   six values in eV/Å³ in ASE's Voigt order and sign. ``TorchSimTeacher`` and ``AseTeacher`` do this
+   with ``stress=True``. An ``evaluate`` that returns the stress when it wasn't asked for, or leaves it
+   out when it was, stops labeling with an error that names the loader.
 
 Getting A Checkpoint
 --------------------

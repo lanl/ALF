@@ -32,6 +32,10 @@ or `alframework.ml_interfaces.fine_tuning.uma.UmaFineTuner`.
   single model's own uncertainty (NTK). Fine-tuning's `n_models` defaults to 4.
 - **Single-model uncertainty**: `fine_tune.ntk` fits an NTK basis after fine-tuning MACE, UMA or HIPPYNN, and the
   loaders `load_mace_ntk`, `load_uma_ntk` and `load_hippynn_ground_state_ntk` serve it to the sampler.
+- **Stress** (periodic cells only, off by default): store `"stress": ["stress", "system", 1.0]`, then set
+  `stress_key` beside `cell_key` for the HIPPYNN trainer, or `fine_tune.stress_dataset` for MACE and UMA. A HIPPYNN
+  model trained on stress is fine-tuned with its `fine_tune.stress_key`. See
+  [stress labels](https://lanl.github.io/ALF/dev/user_guide/qm_interfaces.html#qm-stress-labels).
 
 ## Common mistakes
 
@@ -39,6 +43,8 @@ or `alframework.ml_interfaces.fine_tuning.uma.UmaFineTuner`.
 - MACE and UMA in one environment: they have needed different dependency versions. Use one environment each, and on
   Python 3.14 install UMA's extra with `--no-binary lmdb`.
 - Labels in units other than the pretrained model's (eV and eV/Å for ALF's samplers).
+- Requesting stress for a builder that makes molecules or slabs: those labels fail, since stress needs a cell
+  periodic in all three directions.
 - Training a large network during bring-up. Use a small network and a few epochs for `--test_ml`.
 
 ## How to check

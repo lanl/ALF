@@ -34,8 +34,9 @@ That is part of `examples/simple_water/master_config_cpu.json`. Relative paths r
 ## Choosing settings
 
 - **`properties_list`** maps what the labeler computes to a stored dataset: `{key: [dataset, scope, multiplier]}`.
-  Scope is `"system"` or `"atomic"`. The multiplier converts the labeler's units to eV and eV/Å, and it is the only
-  conversion ALF applies. For Hartree and Hartree/Bohr output, use `27.211386024367243` and `51.422067090480645`.
+  Scope is `"system"` or `"atomic"`. The multiplier converts the labeler's units to eV and eV/Å (stress: eV/Å³, of
+  periodic cells only), and it is the only conversion ALF applies. For Hartree and Hartree/Bohr output, use
+  `27.211386024367243` and `51.422067090480645`.
 - **Ground state through a state-aware labeler** (PySCF, GPU4PySCF with `nroots: 0`): store `E0` and `F0` under
   the datasets `energy` and `forces`, as above. Excited states use `E1`, `F1`, ... and gaps `dE01`.
 - **Loop size**: `bootstrap_set` labels train the first model; `retraining: {"after": N}` retrains after N new

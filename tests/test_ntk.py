@@ -1153,20 +1153,9 @@ MACE_SPECIES = [1, 6, 8, 14]
 @pytest.fixture(scope="module")
 def mace_model():
     pytest.importorskip("mace")
-    # MACE allowlists e3nn's constants for torch.load, so import it before e3nn.
-    from mace import modules
-    from e3nn import o3
+    from tests.helpers.mace import tiny_mace
 
-    with torch.random.fork_rng():
-        torch.manual_seed(0)
-        block = modules.interaction_classes["RealAgnosticResidualInteractionBlock"]
-        return modules.ScaleShiftMACE(
-            r_max=4.0, num_bessel=6, num_polynomial_cutoff=5, max_ell=2, interaction_cls=block,
-            interaction_cls_first=block, num_interactions=2, num_elements=len(MACE_SPECIES),
-            hidden_irreps=o3.Irreps("4x0e + 4x1o"), MLP_irreps=o3.Irreps("4x0e"), gate=torch.nn.functional.silu,
-            atomic_energies=np.zeros(len(MACE_SPECIES)), avg_num_neighbors=6.0, atomic_numbers=MACE_SPECIES,
-            correlation=2, radial_type="bessel", atomic_inter_scale=1.0, atomic_inter_shift=0.0,
-        ).double().eval()
+    return tiny_mace(MACE_SPECIES)
 
 
 def mace_case(model, periodic):

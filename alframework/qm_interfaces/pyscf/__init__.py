@@ -74,6 +74,11 @@ def validate_pyscf_config(QM_config, master_config=None):
     properties = (master_config or {}).get("properties_list")
     if properties is not None:
         validate_pyscf_properties(properties, nroots=options["nroots"])
+        df = options["periodic"]["df"]
+        if STRESS_KEY in properties and options["backend"] == "cpu" and df != "fftdf":
+            raise ValueError(f"properties_list asks for stress, which PySCF gives on the CPU only with periodic.df "
+                             f"'fftdf', not {df!r}; set periodic.df to 'fftdf', use backend 'gpu', or drop stress "
+                             "from properties_list.")
     return options
 
 

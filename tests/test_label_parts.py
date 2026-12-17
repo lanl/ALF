@@ -392,7 +392,8 @@ def test_a_mapping_alf_does_not_write_falls_back_to_hdf5(tmp_path):
 
 
 def test_label_units_are_recorded_on_shards_and_checked_as_one_inventory(tmp_path):
-    from alframework.tools.label_hdf5 import LABEL_UNITS, PROPERTY_SCHEMA, SCHEMA_VERSION, validate_training_units
+    from alframework.tools.label_hdf5 import (LABEL_UNITS, PROPERTY_SCHEMA, SCHEMA_VERSION, ev_units,
+                                              validate_training_units)
 
     ordinary = tmp_path / 'ordinary.h5'
     store_current_data(str(ordinary), [labeled('a')], PROPERTIES, label_units={'energy': 'eV'})
@@ -412,6 +413,11 @@ def test_label_units_are_recorded_on_shards_and_checked_as_one_inventory(tmp_pat
         pass
     with pytest.warns(UserWarning, match='mix declared and unknown'):
         validate_training_units([legacy, ordinary], ['energy'])
+    # A trainer that works in eV refuses shards that all declare another unit, and accepts undeclared ones.
+    with pytest.raises(ValueError, match="snapshot.h5: 'energy' declares units 'Hartree', but the trainer works in eV"):
+        validate_training_units([snapshot], ['energy', 'forces'], ev_units('energy', 'forces'))
+    validate_training_units([ordinary], ['energy', 'forces'], ev_units('energy', 'forces'))
+    validate_training_units([legacy], ['energy', 'forces'], ev_units('energy', 'forces'))
 
 
 def test_a_reader_never_sees_a_snapshot_that_is_still_being_written(tmp_path, monkeypatch):

@@ -189,7 +189,8 @@ with a failed member. So is a member whose trained parameters aren't all finite:
 keeps a first epoch whose loss is NaN as the best one and still reports training complete. A ``device_string`` listing GPUs numbers them within the devices the
 scheduler made visible to the worker; ALF doesn't change those masks. The task's
 ``h5_test_dir`` reaches every member, and an ``h5_test_dir`` in ``ML_config`` that differs
-from it is an error. The test set must hold data training never reads: ALF refuses, at startup and
+from it is an error, as is an ``h5_test_dir`` that doesn't exist when ALF starts. The test set must hold
+data training never reads: ALF refuses, at startup and
 again before training, an ``h5_test_dir`` that is, contains or lies inside ``h5_dir``, or that holds
 a link to a training shard or a training frame, one with a training frame's ``_id`` and coordinates,
 as a copied shard does. Comparing frames reads every shard's ``_id`` column, so its cost grows with
@@ -228,6 +229,21 @@ Important HIPPYNN configuration fields include:
        options.
    * - ``cell_key``
      - HDF5 cell key for periodic training. Use ``null`` for nonperiodic data.
+   * - ``stress_key``
+     - Optional. The HDF5 dataset holding the stress (see :ref:`qm-stress-labels`), which turns on stress
+       training; the default, ``null``, trains on energies and forces only. It needs ``cell_key``, every
+       training frame must be a fully periodic cell with a stress, and ALF checks at startup that
+       ``properties_list`` stores the stress under this name. The model predicts the stress as the strain
+       derivative of its energy, and its forces come from the same derivative. Every cell must be
+       right-handed (positive determinant) and periodic in all three directions, which ALF checks when it
+       reads the shards, naming the shard, group and frame of a stress whose ``pbc`` says otherwise. A member
+       trained on stress loads in every ALF loader, and HIPPYNN's ASE calculator reports its stress. The excited-state
+       trainer takes only nonperiodic data, and refuses ``stress_key``.
+   * - ``stress_mae_loss_weight``, ``stress_rmse_loss_weight``
+     - Weights of the stress's mean absolute and root-mean-square errors in the loss, which are in eV/Å³.
+       The default for both, ``100``, matches the per-atom energy weights, so a stress error of 1 GPa
+       (about 0.0062 eV/Å³) costs as much as a per-atom energy error of 6.2 meV. Used only with
+       ``stress_key``.
    * - ``first_is_interacting``
      - The energy head always has a per-species reference energy, in eV, fitted by linear regression on
        the training split and then frozen, so the network learns only what the references leave and

@@ -27,6 +27,9 @@ from tests.helpers.labels import PROPERTIES, labeled
 from tests.helpers.molecules import WATER
 
 FAKE = "tests.helpers.fake_fine_tuner.FakeFineTuner"
+#: A periodic run that also stores stress, in eV/Å³, under the dataset name ``sigma``.
+STRESS_PROPERTIES = dict(PROPERTIES, stress=["sigma", "system", 1.0])
+STRESS = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]) * 1e-3
 MACE = "alframework.ml_interfaces.fine_tuning.mace.MaceFineTuner"
 
 
@@ -302,6 +305,16 @@ def test_mace_command_turns_on_replay_freezing_and_extra_options(tmp_path):
     assert args["swa"] is True and "ema" not in args and args["patience"] == "5"
 
 
+def test_mace_trains_on_stress_only_with_stress_dataset(tmp_path):
+    plain = arguments(mace(tmp_path).command("train.xyz", "member", 0, "cpu", "valid.xyz"))
+    assert "stress_key" not in plain and "loss" not in plain and "stress_weight" not in plain
+    stress = arguments(mace(tmp_path, stress_dataset="sigma").command("train.xyz", "member", 0, "cpu", "valid.xyz"))
+    assert (stress["stress_key"], stress["loss"]) == ("REF_stress", "stress")
+    chosen = arguments(mace(tmp_path, stress_dataset="sigma", mace_options={"loss": "huber", "stress_weight": 5.0})
+                       .command("train.xyz", "member", 0, "cpu", "valid.xyz"))
+    assert (chosen["loss"], chosen["stress_weight"]) == ("huber", "5.0")
+
+
 def test_mace_command_turns_on_lora(tmp_path):
     assert "lora" not in arguments(mace(tmp_path).command("train.xyz", "member", 0, "cpu", "valid.xyz"))
     args = arguments(mace(tmp_path, lora=True, lora_rank=8, lora_alpha=2.0).command("train.xyz", "member", 0, "cpu",
@@ -324,8 +337,12 @@ def test_mace_command_turns_on_lora(tmp_path):
     (dict(ntk={"sketch_dim": 0}), "sketch_dim"),
     (dict(ntk={"parameters": "all"}), "ntk.parameters must be one of"),
     (dict(lora=True, ntk={"parameters": "trainable"}), "merges LoRA"),
+    (dict(mace_options={"stress_key": "stress"}), r"may not set \['stress_key'\]"),
+    (dict(stress_dataset="sigma", mace_options={"loss": "weighted"}),
+     r"mace_options.loss is 'weighted', which leaves out the stress.*\('stress', 'huber', 'universal'\)"),
 ], ids=["no_E0s", "lora", "lora_rank", "lora_option", "bad_E0s", "dtype", "learning_rate", "freeze",
-         "valid_fraction", "managed_options", "ntk_key", "ntk_sketch", "ntk_parameters", "ntk_lora"])
+         "valid_fraction", "managed_options", "ntk_key", "ntk_sketch", "ntk_parameters", "ntk_lora", "stress_key",
+         "stress_loss"])
 def test_mace_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     if settings.get("E0s", "") is None:
         block = dict(adapter=MACE, foundation_model="x")
@@ -345,6 +362,13 @@ def test_mace_checks_where_the_run_stores_energies_and_forces(tmp_path):
         {"properties_list": {"energy": ["energy", "system", 1.0], "forces": ["gradients", "atomic", 1.0]}})
     with pytest.raises(ValueError, match="replay_file not found"):
         mace(tmp_path, replay_file="missing.xyz").validate({"properties_list": PROPERTIES})
+    mace(tmp_path, stress_dataset="sigma").validate({"properties_list": STRESS_PROPERTIES,
+                                                      "label_units": {"sigma": "eV/Å^3"}})
+    with pytest.raises(ValueError, match="fine_tune.stress_dataset is 'stress', but properties_list stores no stress"):
+        mace(tmp_path, stress_dataset="stress").validate({"properties_list": STRESS_PROPERTIES})
+    with pytest.raises(ValueError, match=r"label_units\['sigma'\] is 'kbar'.*eV/Å³"):
+        mace(tmp_path, stress_dataset="sigma").validate({"properties_list": STRESS_PROPERTIES,
+                                                          "label_units": {"sigma": "kbar"}})
 
 
 @pytest.mark.parametrize("units, accepted", [({"energy": "eV", "forces": "eV/Å"}, True),
@@ -386,6 +410,82 @@ def test_mace_training_data_matches_the_shards(tmp_path):
     assert sorted(os.listdir(tmp_path)) == ["data-0000.h5", "data-0001.h5", "train.xyz"]
     with pytest.raises(ValueError, match="no labeled frames"):
         mace(tmp_path).prepare_data([], tmp_path)
+
+    # Stress goes to the extended XYZ as REF_stress, in ASE's Voigt order, beside the box's energy and forces.
+    stressed = labeled("box", box, energy=-5.0)
+    stressed.qm_results["stress"] = STRESS
+    (tmp_path / "stress").mkdir()
+    store_current_data(str(tmp_path / "stress" / "data-0000.h5"), [stressed], STRESS_PROPERTIES)
+    [frame] = read(mace(tmp_path, stress_dataset="sigma").prepare_data([str(tmp_path / "stress" / "data-0000.h5")],
+                                                                        tmp_path / "stress"), index=":")
+    np.testing.assert_allclose(frame.info["REF_stress"], STRESS)
+    assert frame.info["REF_energy"] == -5.0 and frame.pbc.all()
+    with pytest.raises(ValueError, match="has no 'sigma' dataset to fine-tune stress on; set fine_tune.stress_dataset"):
+        mace(tmp_path, stress_dataset="sigma").prepare_data([shards[1]], tmp_path)
+    # A shard from elsewhere may store a stress on a frame its pbc marks nonperiodic, inside a valid box.
+    import h5py
+
+    with h5py.File(tmp_path / "stress" / "data-0000.h5", "a") as handle:
+        handle["H04_O02/pbc"] = np.zeros((1, 3), dtype=bool)
+    with pytest.raises(ValueError, match=r"stress/data-0000.h5:H04_O02 frame 0 stores the stress 'sigma' but has pbc "
+                                         r"\[False, False, False\]"):
+        shard_atoms([str(tmp_path / "stress" / "data-0000.h5")], stress_dataset="sigma")
+
+
+def stressed_crystals(directory, symbol, lattice, count=6):
+    """A shard of rattled cubic cells of ``symbol`` with energy, force and stress labels, as a periodic run stores."""
+    from ase.build import bulk
+
+    rng = np.random.default_rng(0)
+    labels = []
+    for index in range(count):
+        atoms = bulk(symbol, lattice[0], a=lattice[1], cubic=True)
+        atoms.rattle(0.05, seed=index)
+        label = MoleculesObject(atoms, f"{symbol}{index}")
+        label.store_results({"energy": -4.0 * len(atoms) + 0.1 * index, "forces": rng.normal(0, 0.1, (len(atoms), 3)),
+                             "stress": STRESS + rng.normal(0, 1e-4, 6)})
+        label.set_converged_flag(True)
+        labels.append(label)
+    directory.mkdir(parents=True, exist_ok=True)
+    store_current_data(str(directory / "data-0000.h5"), labels, STRESS_PROPERTIES)
+    return [str(directory / "data-0000.h5")]
+
+
+@pytest.mark.slow
+def test_mace_fine_tunes_a_small_model_on_stress(tmp_path):
+    """One small real MACE run: MACE reads REF_stress with ALF's stress_key and loss, as the shard's stress in ASE's
+    Voigt order, and reports its stress error."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("mace")
+    from tests.helpers.mace import tiny_mace
+
+    torch.save(tiny_mace([14]), tmp_path / "foundation.model")
+    shards = stressed_crystals(tmp_path / "h5", "Si", ("diamond", 5.43))
+    tuner = mace(tmp_path, E0s="foundation", device="cpu", max_num_epochs=1, valid_fraction=0.3,
+                 stress_dataset="sigma")
+    tuner.validate({"properties_list": STRESS_PROPERTIES})
+    member = tmp_path / "copy"
+    member.mkdir()
+    tuner.train_member(tuner.prepare_data(shards, member), member, 0, 0, "cpu", child_environment("cpu")[1])
+    assert tuner.member_complete(member)
+    assert "RMSE Stress" in (member / "train.log").read_text()
+    import h5py
+    from ase.io import read
+    from mace.data import AtomicData
+    from mace.data.utils import KeySpecification, config_from_atoms
+    from mace.tools import AtomicNumberTable
+
+    with h5py.File(shards[0]) as handle:
+        [group] = handle.values()
+        stored = group["sigma"][()]
+    frames = read(member / "train.xyz", index=":")
+    assert len(frames) == len(stored) == 6
+    keys = KeySpecification(info_keys={"energy": "REF_energy", "stress": "REF_stress"},
+                            arrays_keys={"forces": "REF_forces"})
+    for frame, (xx, yy, zz, yz, xz, xy) in zip(frames, stored):
+        data = AtomicData.from_config(config_from_atoms(frame, key_specification=keys),
+                                      z_table=AtomicNumberTable([14]), cutoff=4.0)
+        np.testing.assert_allclose(data.stress[0].numpy(), [[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]])
 
 
 def _mixed_labels():
@@ -580,8 +680,9 @@ def pretrained(tmp_path_factory):
     return root / "ensemble"
 
 
-def water_labels(directory, count=16, scale=1.5, seed=3):
-    """Water whose energy surface differs from the pretrained one, so fine-tuning changes the model."""
+def water_labels(directory, count=16, scale=1.5, seed=3, stress=False):
+    """Water whose energy surface differs from the pretrained one, so fine-tuning changes the model; with ``stress``,
+    in a periodic 6 Angstrom cube with a Voigt ``stress`` near 1e-3 eV/Å³."""
     import h5py
 
     directory.mkdir(parents=True, exist_ok=True)
@@ -595,6 +696,9 @@ def water_labels(directory, count=16, scale=1.5, seed=3):
         group["energy"] = scale * (coordinates**2).sum(axis=(1, 2))
         group["forces"] = -2 * scale * coordinates
         group["_id"] = np.array([f"w{index}".encode() for index in range(count)])
+        if stress:
+            group["cell"] = np.tile(np.eye(3) * 6.0, (count, 1, 1))
+            group["stress"] = 1e-3 * scale * (np.arange(1.0, 7.0) + rng.normal(0.0, 0.1, (count, 6)))
     return directory
 
 
@@ -606,11 +710,11 @@ def hippynn_tuner(source, **settings):
     return HippynnFineTuner(fine_tune_settings({"fine_tune": block}))
 
 
-def fine_tune_in_process(tmp_path, tuner, member=0, seed=0, count=16):
+def fine_tune_in_process(tmp_path, tuner, member=0, seed=0, count=16, stress=False):
     """Run one copy's training in this process, as the child process would."""
     from alframework.ml_interfaces.fine_tuning.hippynn import fine_tune_hippynn_member
 
-    labels = water_labels(tmp_path / "h5", count=count)
+    labels = water_labels(tmp_path / "h5", count=count, stress=stress)
     member_dir = tmp_path / "copy"
     fine_tune_hippynn_member(dict(source=str(tuner.source(member)), data=tuner.prepare_data(
         [str(labels / "data-0000.h5")], member_dir), member_dir=str(member_dir), seed=seed, device="cpu",
@@ -659,6 +763,36 @@ def test_hippynn_round_fine_tunes_copies_that_alf_samplers_load(tmp_path, pretra
         atoms.calc = calculator
         assert atoms.get_potential_energy() == pytest.approx(float(energies[index, 0]), abs=1e-4)
         np.testing.assert_allclose(atoms.get_forces(), forces[index].numpy(), atol=1e-4)
+
+
+@pytest.fixture(scope="module")
+def stress_pretrained(tmp_path_factory):
+    """A tiny periodic HIPPYNN model trained on energies, forces and ``stress``."""
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    return train_tiny_member(tmp_path_factory.mktemp("stress-pretrained"), cell=6.0, stress=True, epochs=1)
+
+
+@pytest.mark.slow
+def test_hippynn_fine_tuning_keeps_training_a_model_on_its_stress(tmp_path, stress_pretrained, pretrained):
+    torch = pytest.importorskip("torch")
+    member_dir = fine_tune_in_process(tmp_path / "stress", hippynn_tuner(stress_pretrained, stress_key="stress"),
+                                      stress=True)
+    assert "StressMAE" in (member_dir / "training_log.txt").read_text()
+    before, after = state(stress_pretrained / "best_model.pt"), state(member_dir / "best_model.pt")
+    assert any(not torch.equal(before[key], after[key]) for key in before if before[key].is_floating_point())
+    refusals = [(pretrained, "stress", "fine_tune.stress_key is 'stress', but this HIPPYNN model was trained "
+                                       "without stress"),
+                (stress_pretrained, None, "trained on stress stored as 'stress'.*set fine_tune.stress_key to 'stress'")]
+    # Each is refused at startup, and again by a copy that starts anyway.
+    master = {"properties_list": dict(PROPERTIES, stress=["stress", "system", 1.0])}
+    hippynn_tuner(stress_pretrained, stress_key="stress").validate(master)
+    for index, (source, key, message) in enumerate(refusals):
+        with pytest.raises(ValueError, match=message):
+            hippynn_tuner(source, stress_key=key).validate(master)
+        with pytest.raises(ValueError, match=message):
+            fine_tune_in_process(tmp_path / str(index), hippynn_tuner(source, stress_key=key), stress=True)
 
 
 @pytest.mark.slow
@@ -826,9 +960,9 @@ def test_hippynn_fine_tuner_names_each_invalid_setting(tmp_path, settings, messa
 def test_hippynn_startup_check_finds_the_model_files(tmp_path):
     from alframework.ml_interfaces.fine_tuning.hippynn import HippynnFineTuner
 
-    def check(**settings):
+    def check(master=None, **settings):
         block = {**dict(adapter=HIPPYNN, foundation_model=str(tmp_path / "source"), E0s="foundation"), **settings}
-        HippynnFineTuner(fine_tune_settings({"fine_tune": block})).validate({"properties_list": PROPERTIES})
+        HippynnFineTuner(fine_tune_settings({"fine_tune": block})).validate(master or {"properties_list": PROPERTIES})
 
     (tmp_path / "source" / "model-00").mkdir(parents=True)
     with pytest.raises(ValueError, match="neither a HIPPYNN model"):
@@ -837,11 +971,27 @@ def test_hippynn_startup_check_finds_the_model_files(tmp_path):
     with pytest.raises(ValueError, match="best_checkpoint.pt not found"):
         check()
     (tmp_path / "source" / "model-00" / "best_checkpoint.pt").write_bytes(b"weights")
-    check()
     with pytest.raises(ValueError, match="'gradients', which properties_list doesn't store"):
         check(force_key="gradients")
     with pytest.raises(ValueError, match="h5_test_dir not found"):
         check(h5_test_dir=str(tmp_path / "missing"))
+    # Labels are read in eV, eV/Å and eV/Å³, as ALF's HIPPYNN trainer reads them, in the run and in a test set.
+    with pytest.raises(ValueError, match=r"label_units\['energy'\] is 'kcal/mol'"):
+        check({"properties_list": PROPERTIES, "label_units": {"energy": "kcal/mol"}})
+    with pytest.raises(ValueError, match=r"label_units\['sigma'\] is 'GPa'.*eV/Å³"):
+        check({"properties_list": STRESS_PROPERTIES, "label_units": {"sigma": "GPa"}}, stress_key="sigma")
+    stressed = labeled("box", Atoms("H2", positions=[[0, 0, 0], [0.8, 0, 0]], cell=[4.0, 4.5, 5.0], pbc=True))
+    stressed.qm_results["stress"] = STRESS
+    (tmp_path / "test").mkdir()
+    store_current_data(str(tmp_path / "test" / "data-0000.h5"), [stressed], STRESS_PROPERTIES,
+                       label_units={"sigma": "GPa"})
+    with pytest.raises(ValueError, match="data-0000.h5: 'sigma' declares units 'GPa', but the trainer works in eV/Å³"):
+        check({"properties_list": STRESS_PROPERTIES}, stress_key="sigma", h5_test_dir=str(tmp_path / "test"))
+    # Every check above runs before the source is read, which takes hippynn.
+    pytest.importorskip("hippynn")
+    with pytest.raises(ValueError, match="model-00 doesn't hold a HIPPYNN checkpoint ALF can read in "
+                                         "experiment_structure.pt and best_checkpoint.pt .*: UnpicklingError"):
+        check()
 
 
 def test_hippynn_reads_shards_in_place(tmp_path):
@@ -900,7 +1050,8 @@ import alframework.ml_interfaces.{module}
 """], check=True, capture_output=True)
 
 
-def test_hippynn_example_configuration_is_valid(tmp_path):
+@pytest.mark.slow
+def test_hippynn_example_configuration_is_valid(tmp_path, pretrained):
     from alframework.ml_interfaces.fine_tuning.hippynn import HippynnFineTuner
 
     example = Path(__file__).resolve().parents[1] / "examples" / "fine_tuning"
@@ -909,10 +1060,11 @@ def test_hippynn_example_configuration_is_valid(tmp_path):
     config = json.loads((example / "hippynn_config.json").read_text())
     # The example fine-tunes the ensemble it first samples with, which you provide.
     assert config["fine_tune"]["foundation_model"] == master["model_path"].format(0)
+    # The startup check reads each member's structure, so the members are real.
     for member in ("model-00", "model-01"):
         (tmp_path / "models" / "model-0000" / member).mkdir(parents=True)
         for name in ("experiment_structure.pt", "best_checkpoint.pt"):
-            (tmp_path / "models" / "model-0000" / member / name).write_bytes(b"x")
+            shutil.copy(pretrained / member / name, tmp_path / "models" / "model-0000" / member / name)
     settings = fine_tune_settings(config, str(tmp_path))
     assert settings["adapter"] == HIPPYNN
     tuner = HippynnFineTuner(settings)
@@ -1112,8 +1264,10 @@ def uma(tmp_path, **settings):
     (dict(lora_rank=0), "lora_rank must be a positive integer"),
     (dict(ntk={}), "NTK requires freeze_backbone or lora"),
     (dict(lora=True, ntk={"sketch_dim": 0}), "sketch_dim must be a positive integer"),
+    (dict(stress_coefficient=0), "stress_coefficient must be a finite positive number"),
+    (dict(stress_dataset="stress"), "fine_tune.task 'omol' was trained on nonperiodic structures, which have no"),
 ], ids=["no_task", "bad_task", "no_E0s", "mace_E0s", "neither", "both", "batch_size", "lr", "valid_fraction",
-        "freeze_type", "lora_rank", "ntk_full", "ntk_sketch"])
+        "freeze_type", "lora_rank", "ntk_full", "ntk_sketch", "stress_coefficient", "omol_stress"])
 def test_uma_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     from alframework.ml_interfaces.fine_tuning.uma import UmaFineTuner
 
@@ -1166,6 +1320,12 @@ def test_uma_startup_check_names_a_missing_force_dataset_or_checkpoint(tmp_path)
                                                     "forces": ["gradients", "atomic", 51.4]}})
     with pytest.raises(ValueError, match="checkpoint file"):
         uma(tmp_path, foundation_model=str(tmp_path)).validate({"properties_list": PROPERTIES})
+    uma(tmp_path, task="omat", stress_dataset="sigma").validate({"properties_list": STRESS_PROPERTIES})
+    with pytest.raises(ValueError, match="fine_tune.stress_dataset is 'stress', but properties_list stores no stress"):
+        uma(tmp_path, task="omat", stress_dataset="stress").validate({"properties_list": STRESS_PROPERTIES})
+    with pytest.raises(ValueError, match=r"label_units\['sigma'\] is 'GPa'.*eV/Å³"):
+        uma(tmp_path, task="omat", stress_dataset="sigma").validate({"properties_list": STRESS_PROPERTIES,
+                                                                     "label_units": {"sigma": "GPa"}})
 
 
 @pytest.mark.parametrize("family", ["mace", "uma"])
@@ -1208,6 +1368,17 @@ def test_uma_training_config_follows_fairchems_template(tmp_path):
     assert samplers == [7, 7]
     json.dumps(config)  # Written as JSON, which Hydra reads as YAML.
 
+    # With stress_dataset, as fairchem's energy, force and stress template: the head regresses stress, with its loss.
+    stress = training_config(uma(tmp_path, task="omat", stress_dataset="sigma", stress_coefficient=3.0).settings,
+                             tmp_path / "train", tmp_path / "valid", [0.5] * 100, 1.3, tmp_path / "runs", 7,
+                             "cpu")["data"]
+    assert stress["regress_stress"] is True
+    assert [task["name"] for task in stress["tasks_list"]] == ["energy", "forces", "stress"]
+    task = stress["tasks_list"][2]
+    assert (task["level"], task["property"], task["out_spec"]["dim"]) == ("system", "stress", [1, 9])
+    assert task["loss_fn"]["loss_fn"]["_target_"] == "fairchem.core.modules.loss.MAELoss"
+    assert (task["loss_fn"]["coefficient"], task["datasets"]) == (3.0, ["${data.dataset_name}"])
+
 
 @pytest.mark.parametrize("lora", [False, True])
 def test_uma_train_config_freezes_backbone_and_selects_lora_initializer(tmp_path, lora):
@@ -1246,12 +1417,50 @@ def test_uma_training_database_matches_the_samplers_charge_and_spin(tmp_path, ta
     dataset = AseDBDataset(dict(src=str(tmp_path), a2g_args={"r_data_keys": ["spin", "charge"]}))
     assert [(int(dataset[i].charge), int(dataset[i].spin)) for i in range(len(dataset))] == expected
     if task != "omol":
+        # A stress label reaches fairchem as its 3x3 tensor, from ASE's Voigt order.
+        from alframework.ml_interfaces.fine_tuning import STRESS_KEY
+
+        box = frames[0].copy()
+        box.set_cell([6.0, 6.5, 7.0])
+        box.pbc = True
+        box.info[STRESS_KEY] = STRESS
+        write_database(tmp_path / "stress", [box], task)
+        stressed = AseDBDataset(dict(src=str(tmp_path / "stress"), a2g_args={"r_data_keys": ["spin", "charge"]}))[0]
+        expected_tensor = [[1.0, 6.0, 5.0], [6.0, 2.0, 4.0], [5.0, 4.0, 3.0]]
+        np.testing.assert_allclose(stressed.stress.numpy().reshape(3, 3), np.array(expected_tensor) * 1e-3)
+    if task != "omol":
         # The batched UMA sampler passes no charge or spin for these tasks, so fairchem uses 0 and 0 there too.
         atoms = frames[0]
         state = packed_state(torch.tensor(atoms.numbers), torch.tensor(atoms.positions), torch.zeros((1, 3, 3)),
                              torch.zeros(3, dtype=torch.bool), [len(atoms)], device="cpu", dtype=torch.float32)
         sampled = _simstate_to_atomicdata_batch(state, task)
         assert (int(sampled.charge[0]), int(sampled.spin[0])) == expected[0]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("lora", [False, True], ids=["full", "lora"])
+def test_uma_fine_tunes_a_tiny_checkpoint_on_stress(tmp_path, lora):
+    """One small real fairchem run, from a tiny random UMA, in full or through ALF's LoRA model: it trains the stress
+    task ALF adds, and the copy keeps it."""
+    pytest.importorskip("fairchem.core")
+    import torch
+
+    from alframework.ml_interfaces.fine_tuning.uma import MODEL_NAME, UmaFineTuner, fine_tune_uma_member
+    from tests.helpers.uma import tiny_uma_member
+
+    shards = stressed_crystals(tmp_path / "h5", "Cu", ("fcc", 3.6))
+    source = tiny_uma_member(tmp_path / "source", "omat", [Atoms("Cu", cell=[3.0] * 3, pbc=True)])
+    tuner = UmaFineTuner(fine_tune_settings({"fine_tune": dict(
+        adapter=UMA, foundation_model=str(source / MODEL_NAME), task="omat", E0s="average", device="cpu",
+        valid_fraction=0.3, stress_dataset="sigma", lora=lora)}))
+    tuner.validate({"properties_list": STRESS_PROPERTIES})
+    member = tmp_path / "copy"
+    member.mkdir()
+    fine_tune_uma_member(dict(shards=shards, member_dir=str(member), seed=0, device="cpu", settings=tuner.settings))
+    assert tuner.member_complete(member)
+    checkpoint = torch.load(member / MODEL_NAME, map_location="cpu", weights_only=False)
+    assert [task["name"] for task in checkpoint.tasks_config] == ["energy", "forces", "stress"]
+    assert checkpoint.model_config["backbone"]["regress_stress"] is True
 
 
 def test_uma_splits_differ_by_seed_and_keep_one_structure_aside(tmp_path):

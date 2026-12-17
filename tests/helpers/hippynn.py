@@ -91,10 +91,10 @@ TINY_NETWORK = dict(possible_species=[0, 1, 8], n_features=4, n_sensitivities=4,
                     n_atom_layers=1, dist_soft_min=0.4, dist_soft_max=2.0, dist_hard_max=3.0)
 
 
-def write_water_shard(directory, frames=16, excited=False, charges=False, cell=None, energy_shift=0.0):
+def write_water_shard(directory, frames=16, excited=False, charges=False, cell=None, energy_shift=0.0, stress=False):
     """Write ``directory/data.h5``: perturbed waters with quadratic energies plus ``energy_shift`` (eV), or two states
     when ``excited``, and per-atom ``charges`` when ``charges``; with ``cell``, an edge length in Angstrom, in that
-    periodic cube."""
+    periodic cube, and with ``stress``, a Voigt ``stress`` near 1e-3 eV/Å³ in each frame."""
     import h5py
     import numpy as np
 
@@ -120,21 +120,24 @@ def write_water_shard(directory, frames=16, excited=False, charges=False, cell=N
             group["charges"] = np.tile([-0.8, 0.4, 0.4], (frames, 1)) + rng.normal(0.0, 0.01, (frames, 3))
         if cell is not None:
             group["cell"] = np.tile(np.eye(3) * cell, (frames, 1, 1))
+        if stress:
+            group["stress"] = 1e-3 * (np.arange(1.0, 7.0) + rng.normal(0.0, 0.1, (frames, 6)))
 
 
 def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_eval=1.0, energy_key="energy",
-                      electrostatics=False, cell=None, energy_shift=0.0, **options):
+                      electrostatics=False, cell=None, energy_shift=0.0, stress=False, **options):
     """Train one tiny water member through ALF's ground-state trainer, on CPU, and return its directory.
 
     ``energy_shift`` (eV) is added to every training energy; ``options`` go to ``train_HIPNN_model``.
     With ``electrostatics``, the member also predicts charges (``charges``) and adds their screened Coulomb energy.
     With ``cell``, an edge length in Angstrom, the waters are in that periodic cube and the member is periodic.
+    With ``stress`` as well, the member also trains on the shard's ``stress``.
     """
     from alframework.ml_interfaces.hippynn import interface as ml
 
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    write_water_shard(directory / "data", charges=electrostatics, cell=cell, energy_shift=energy_shift)
+    write_water_shard(directory / "data", charges=electrostatics, cell=cell, energy_shift=energy_shift, stress=stress)
     if energy_key != "energy":
         import h5py
         with h5py.File(directory / "data" / "data.h5", "a") as handle:
@@ -144,7 +147,7 @@ def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_
     ml.train_HIPNN_model(str(member), str(directory / "data"), energy_key=energy_key, coordinates_key="coordinates",
                          species_key="species", force_key="forces", network_params=dict(TINY_NETWORK),
                          hipnn_order=hipnn_order, valid_size=0.25, test_size=0.25, plot_every=1000,
-                         cell_key=None if cell is None else "cell",
+                         cell_key=None if cell is None else "cell", stress_key="stress" if stress else None,
                          # HIPPYNN scores 10% of the training split each epoch, which is nothing at this size.
                          controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=epochs,
                                                  termination_patience=10, fraction_train_eval=fraction_train_eval),

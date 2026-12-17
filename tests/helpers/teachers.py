@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import numpy as np
 
 from alframework.qm_interfaces.teacher_interface import AseTeacher, TorchSimTeacher
 from tests.helpers.fakes import PairSpringCalculator
@@ -16,8 +17,12 @@ def load_lennard_jones_teacher(settings, device):
 
     LOADS.append(settings["name"])
     model = LennardJonesModel(sigma=1.5, epsilon=0.05, cutoff=5.0, device=torch.device(device),
-                              dtype=torch.float64, compute_forces=True)
-    return TorchSimTeacher(model, "torch-sim-atomistic", settings["options"].get("elements"))
+                              dtype=torch.float64, compute_forces=True, compute_stress=settings["compute_stress"])
+    return TorchSimTeacher(model, "torch-sim-atomistic", settings["options"].get("elements"),
+                           stress=settings["compute_stress"])
+
+
+load_lennard_jones_teacher.supports_stress = True
 
 
 def load_spring_teacher(settings, device):
@@ -55,6 +60,8 @@ class ScriptedTeacher:
         energies, forces = [energy for energy, _ in labels], [force for _, force in labels]
         if self.options.get("drop_last") and len(atoms_list) > 1:
             energies, forces = energies[:-1], forces[:-1]
+        if self.options.get("unasked_stress"):  # A mistake: stresses the loader wasn't asked to compute.
+            return energies, forces, [np.zeros(6) for _ in atoms_list]
         return energies, forces
 
 

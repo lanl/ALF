@@ -147,6 +147,33 @@ with an ``alf_QM_executor`` configuration that requests the matching nodes,
 tasks, walltime, modules, and launcher behavior. See :doc:`parsl` for
 practical resource examples.
 
+.. _qm-stress-labels:
+
+Stress Labels
+-------------
+
+To store the stress of periodic cells, add it to ``properties_list``:
+
+.. code-block:: json
+
+   "properties_list": {"energy": ["energy", "system", 1.0],
+                       "forces": ["forces", "atomic", 1.0],
+                       "stress": ["stress", "system", 1.0]}
+
+ALF uses ASE's convention for every labeler: ``(1/V) dE/dε`` in eV/Å³, a positive value for a cell under
+tension, stored as six values in Voigt order xx, yy, zz, yz, xz, xy. ASE calculators, PySCF and the
+foundation-model teachers report it this way, so the multiplier is ``1.0``. The scope must be ``system``,
+which ALF checks at startup.
+
+Stress is defined only for cells periodic in all three directions. A run that requests it should build
+only such cells: a label of a molecule, cluster or slab with a stress, or a stress of any other shape than
+six values, is stored as a failed label, with the reason in ``qm_error``. Adding ``stress`` to the
+``properties_list`` of an existing run changes the recorded ``label_properties``, so ALF stops before
+writing labels next to shards that lack it.
+
+The ML trainers read the stress only when asked to: see ``stress_key`` in :doc:`ml_interfaces` and
+``stress_dataset`` in :doc:`fine_tuning`.
+
 .. _qm-ase-calculators:
 
 ASE Calculators
@@ -489,6 +516,13 @@ molecule or quantum dot in a box, is calculated as a periodic copy of its box,
 and the stored structure keeps its own periodicity. It needs a full cell with
 vacuum on every side; a structure periodic in only some directions is refused
 before VASP starts.
+
+To label stress (see :ref:`qm-stress-labels`), VASP must compute the full stress tensor, which it does
+for ``isif`` 2 or more; ``isif`` 1 gives only its trace. ``isif`` defaults to 0 with ``ibrion`` 0 or
+``lhfcalc`` (hybrid functionals), and to 2 otherwise. With stress in ``properties_list``, ALF stops at
+startup when ``input`` sets ``isif`` below 2, or leaves it unset with ``ibrion`` 0 or ``lhfcalc``. A
+run that labels stress should build only bulk cells: VASP reports a stress for slabs and molecules in a
+box too, and ALF stores those labels as failed.
 
 Structures that are periodic in no direction, molecules and quantum dots in a
 box, are corrected for their periodic images by default. For each such structure the

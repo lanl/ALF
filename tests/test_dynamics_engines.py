@@ -925,12 +925,14 @@ def lammps_library():
 
 
 @pytest.mark.science
-@pytest.mark.parametrize("periodic", [False, True], ids=["molecular", "periodic"])
-def test_lammps_mean_matches_hippynn_ase_ensemble(periodic, lammps_library, request):
+@pytest.mark.parametrize("fixture, periodic", [
+    ("trained_ensemble", False), ("trained_periodic_ensemble", True),
+    pytest.param("stress_ensemble", True, marks=pytest.mark.slow)], ids=["molecular", "periodic", "stress_trained"])
+def test_lammps_mean_matches_hippynn_ase_ensemble(fixture, periodic, lammps_library, request):
     from alframework.samplers.engines._lammps_worker import Worker
     from alframework.samplers.engines.lammps import LammpsEnsemble
 
-    ensemble = request.getfixturevalue("trained_periodic_ensemble" if periodic else "trained_ensemble")
+    ensemble = request.getfixturevalue(fixture)
     atoms = _lammps_water(periodic)
     worker = Worker()
     try:
@@ -987,6 +989,16 @@ def test_lammps_sampled_frame_reaches_the_labeler(trained_ensemble, monkeypatch,
     (result,) = label_sampled_frames(frames, "lammps_test_labeler.task", {})
     assert result.get_metadata()["labeler_ran"]
     assert result.get_atoms().get_chemical_symbols() == ["O", "H", "H"]
+
+
+@pytest.fixture(scope="module")
+def stress_ensemble(tmp_path_factory):
+    """One periodic member trained by ALF's trainer on stress, whose energy graph scales its inputs by a strain."""
+    require_lammps()  # Only LAMMPS tests use it; skip before training.
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    return train_tiny_member(tmp_path_factory.mktemp("stress") / "ensemble", cell=6.0, stress=True).parent
 
 
 @pytest.fixture(scope="module")
@@ -1116,20 +1128,11 @@ def _random_mace_ensemble(directory, num_interactions):
     """Two small random MACE members for water."""
     pytest.importorskip("mace")
     import torch
-    from e3nn import o3
-    from mace import modules
+
+    from tests.helpers.mace import tiny_mace
 
     for seed in (0, 1):
-        with torch.random.fork_rng():
-            torch.manual_seed(seed)
-            block = modules.interaction_classes["RealAgnosticResidualInteractionBlock"]
-            model = modules.ScaleShiftMACE(
-                r_max=3.0, num_bessel=4, num_polynomial_cutoff=5, max_ell=1, interaction_cls=block,
-                interaction_cls_first=block, num_interactions=num_interactions, num_elements=2, hidden_irreps=o3.Irreps("4x0e + 4x1o"),
-                MLP_irreps=o3.Irreps("4x0e"), gate=torch.nn.functional.silu, atomic_energies=np.zeros(2),
-                avg_num_neighbors=2.0, atomic_numbers=[1, 8], correlation=2, radial_type="bessel",
-                atomic_inter_scale=1.0, atomic_inter_shift=0.0,
-            ).double().eval()
+        model = tiny_mace([1, 8], seed, r_max=3.0, max_ell=1, num_interactions=num_interactions, avg_num_neighbors=2.0)
         member = directory / f"model-{seed:02d}"
         member.mkdir(parents=True)
         torch.save(model, member / "mace.model")

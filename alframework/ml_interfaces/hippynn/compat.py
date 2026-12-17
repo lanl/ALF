@@ -5,7 +5,8 @@ November 2026) without keeping the old name, so ALF looks up whichever one the i
 It also renamed a graph's ``node_from_name`` to ``unique_node_from_name`` and an energy target's
 ``mol_energy`` to ``system_energy``, keeping the old names with a deprecation warning; release 0.1.3 has
 only the old ones. Its Coulomb screening layers moved from the module ``hippynn.layers.physics`` to the package's
-``coulomb`` submodule, and the package doesn't re-export all of them.
+``coulomb`` submodule, and the package doesn't re-export all of them. Its ``StrainInducer`` node moved from
+``hippynn.graphs.nodes.misc`` to ``hippynn.graphs.nodes.physics``, beside ``StressForceNode``.
 """
 import importlib
 
@@ -47,3 +48,10 @@ def coulomb_screenings():
     # hippynn 0.1.3 has a module with the layers in it; later releases, a package with them in its coulomb submodule.
     found = importlib.import_module('hippynn.layers.physics.coulomb') if hasattr(physics, '__path__') else physics
     return found.LocalDampingCosine, found.CombineScreenings, found.WolfScreening
+
+
+def strain_inducer():
+    """HIPPYNN's ``StrainInducer`` node class, from ``hippynn.graphs.nodes.physics`` or, in 0.1.3, ``.misc``."""
+    physics = importlib.import_module('hippynn.graphs.nodes.physics')
+    found = getattr(physics, 'StrainInducer', None)
+    return found if found is not None else importlib.import_module('hippynn.graphs.nodes.misc').StrainInducer

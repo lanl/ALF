@@ -1,0 +1,25 @@
+"""A tiny random MACE model, for tests that need a real MACE network but not a trained one."""
+
+import numpy as np
+
+
+def tiny_mace(atomic_numbers, seed=0, r_max=4.0, max_ell=2, num_interactions=2, avg_num_neighbors=6.0):
+    """A float64 ``ScaleShiftMACE`` for ``atomic_numbers`` with random weights from ``seed``, in eval mode.
+
+    Callers skip first when MACE isn't installed."""
+    import torch
+    # MACE allowlists e3nn's constants for torch.load, so import it before e3nn.
+    from mace import modules
+    from e3nn import o3
+
+    with torch.random.fork_rng():
+        torch.manual_seed(seed)
+        block = modules.interaction_classes["RealAgnosticResidualInteractionBlock"]
+        return modules.ScaleShiftMACE(
+            r_max=r_max, num_bessel=6, num_polynomial_cutoff=5, max_ell=max_ell, interaction_cls=block,
+            interaction_cls_first=block, num_interactions=num_interactions, num_elements=len(atomic_numbers),
+            hidden_irreps=o3.Irreps("4x0e + 4x1o"), MLP_irreps=o3.Irreps("4x0e"), gate=torch.nn.functional.silu,
+            atomic_energies=np.zeros(len(atomic_numbers)), avg_num_neighbors=avg_num_neighbors,
+            atomic_numbers=list(atomic_numbers), correlation=2, radial_type="bessel", atomic_inter_scale=1.0,
+            atomic_inter_shift=0.0,
+        ).double().eval()

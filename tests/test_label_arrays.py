@@ -56,8 +56,8 @@ def test_state_columns_some_groups_lack_take_their_defaults():
     arrays = assemble_label_arrays(groups, AXES, 'species', 'coordinates')
     np.testing.assert_array_equal(arrays['total_charge'], [-1, -1, 0])
     np.testing.assert_array_equal(arrays['spin_multiplicity'], [2, 2, 1])
-    with pytest.raises(ValueError, match="'dipole' is stored in some"):
-        assemble_label_arrays([_group(1, 3, dipole=np.zeros((1, 3))), _group(1, 3)], AXES, 'species', 'coordinates')
+    with pytest.raises(ValueError, match="'dipole' is stored in 1 of 2 label groups, and the other 2 frames lack it"):
+        assemble_label_arrays([_group(1, 3, dipole=np.zeros((1, 3))), _group(2, 3)], AXES, 'species', 'coordinates')
 
 
 def test_rows_must_match_the_group_frame_count():

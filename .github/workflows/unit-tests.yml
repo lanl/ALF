@@ -29,6 +29,11 @@ on:
         type: string
         default: ''
 
+env:
+  # HIPPYNN 0.1.3 and e3nn 0.4.4, which mace-torch requires, call torch.jit.script when imported, and torch 2.16
+  # doesn't provide it. Drop the bound once both have releases that import without it.
+  TORCH_REQUIREMENT: torch<2.16
+
 jobs:
   test:
     name: test (${{ matrix.dependencies }}, ${{ matrix.python }}${{ inputs.hippynn && ', upstream hippynn' || '' }})
@@ -88,17 +93,17 @@ jobs:
           python -m pip install --upgrade pip
           case "${{ matrix.dependencies }}" in
             hippynn)
-              python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+              python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
               python -m pip install ".[tests,full]" "$HIPPYNN_REQUIREMENT"
               ;;
             engines)
               # ALCHEMI pulls in torchvision, whose PyPI build doesn't work with CPU-only torch.
-              python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+              python -m pip install "$TORCH_REQUIREMENT" torchvision --index-url https://download.pytorch.org/whl/cpu
               python -m pip install ".[tests,full,topology,torchsim,vesin,alchemi]" "$HIPPYNN_REQUIREMENT" \
                 "git+https://github.com/lanl/PYSEQM@52850b4"
               ;;
             mace)
-              python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+              python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
               python -m pip install ".[tests,full,teacher-mace]"
               ;;
             uma)
@@ -245,7 +250,7 @@ jobs:
       - name: Install package and test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
           if [ "${{ matrix.hippynn }}" = atom_properties ]; then
             HIPPYNN_REQUIREMENT=$ATOM_PROPERTIES_HIPPYNN
           fi

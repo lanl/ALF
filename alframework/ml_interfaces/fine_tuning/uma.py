@@ -28,8 +28,8 @@ LOG = 'train.log'
 LORA_FILE = 'uma_lora.pt'
 # As fairchem's template sets them; raise epochs for a small label set.
 DEFAULTS = dict(epochs=1, steps=None, batch_size=2, lr=4e-4, weight_decay=1e-3, max_neighbors=300,
-                valid_fraction=0.1, energy_dataset='energy', forces_dataset='forces',
-                keep_training_checkpoints=False, freeze_backbone=False, lora=False, lora_rank=4,
+                valid_fraction=0.1, energy_dataset='energy', forces_dataset='forces', stress_dataset=None,
+                stress_coefficient=1.0, keep_training_checkpoints=False, freeze_backbone=False, lora=False, lora_rank=4,
                 lora_alpha=1.0, ntk=None)
 # fairchem's job config takes the enum's names.
 DEVICE_TYPES = {'cpu': 'CPU', 'cuda': 'CUDA'}
@@ -41,6 +41,10 @@ class UmaFineTuner:
     ``task`` picks the UMA head, and so the level of theory the labels must match. ``E0s`` is
     ``"average"``, which refits per-element reference energies to the labels as fairchem's recipe
     does, or ``"foundation"``, which keeps the checkpoint's own references for that task.
+
+    ``stress_dataset`` names the shard dataset of reference stress (eV/Å³, in ASE's Voigt order and sign) to train
+    on as well, as fairchem's energy, force and stress template does, with the stress loss scaled by
+    ``stress_coefficient`` (default 1, the template's).
     """
 
     def __init__(self, settings):
@@ -57,6 +61,12 @@ class UmaFineTuner:
             if settings[key] is not None:
                 integer(settings[key], f'fine_tune.{key}', minimum=1)
         finite_float(settings['lr'], 'fine_tune.lr', positive=True)
+        finite_float(settings['stress_coefficient'], 'fine_tune.stress_coefficient', positive=True)
+        from alframework.qm_interfaces.teacher_interface import uma_task_supports_periodic
+        if settings['stress_dataset'] is not None and not uma_task_supports_periodic(settings['task']):
+            raise ValueError(f"fine_tune.stress_dataset is {settings['stress_dataset']!r}, but fine_tune.task "
+                             f"{settings['task']!r} was trained on nonperiodic structures, which have no stress; use "
+                             'a periodic task such as omat, or remove stress_dataset.')
         finite_float(settings['weight_decay'], 'fine_tune.weight_decay', minimum=0)
         if not 0 < settings['valid_fraction'] < 1:
             raise ValueError('fine_tune.valid_fraction must be between 0 and 1.')
@@ -85,9 +95,13 @@ class UmaFineTuner:
             if dataset not in names:
                 raise ValueError(f"UMA fine-tuning reads '{dataset}' from each shard, so properties_list must store "
                                  f"'{key}' there. Set fine_tune.{key}_dataset to match.")
+        if self.settings['stress_dataset'] is not None:
+            from alframework.tools.label_validation import require_stored_stress
+            require_stored_stress(master_config.get('properties_list'), self.settings['stress_dataset'],
+                                  'fine_tune.stress_dataset')
         from alframework.tools.label_hdf5 import require_ev_labels
         require_ev_labels(master_config, self.settings['energy_dataset'], self.settings['forces_dataset'],
-                          'UMA fine-tuning')
+                          'UMA fine-tuning', stress_dataset=self.settings['stress_dataset'])
 
     def identity(self):
         from importlib.metadata import PackageNotFoundError, version
@@ -192,11 +206,19 @@ def training_config(settings, train_dir, valid_dir, references, normalizer_rmsd,
              loss_fn={'_target_': 'fairchem.core.modules.loss.DDPMTLoss',
                       'loss_fn': {'_target_': 'fairchem.core.modules.loss.L2NormLoss'}, 'reduction': 'mean', 'coefficient': 2},
              out_spec={'dim': [3], 'dtype': 'float32'}, metrics=['mae', 'cosine_similarity', 'magnitude_error'])]
+    stress = settings.get('stress_dataset') is not None
+    if stress:
+        # As fairchem's energy, force and stress template has it; the stress is the head's (1/V) dE/dε, flattened.
+        tasks.append(dict(task_base, name='stress', level='system', property='stress',
+                          loss_fn={'_target_': 'fairchem.core.modules.loss.DDPMTLoss',
+                                   'loss_fn': {'_target_': 'fairchem.core.modules.loss.MAELoss'}, 'reduction': 'mean',
+                                   'coefficient': settings['stress_coefficient']},
+                          out_spec={'dim': [1, 9], 'dtype': 'float32'}, metrics=['mae']))
     data = dict(dataset_name=task, elem_refs=list(references), normalizer_rmsd=float(normalizer_rmsd),
                 train_dataset=dict(splits=dict(train=dict(src=str(train_dir))), **dataset),
                 val_dataset=dict(splits=dict(val=dict(src=str(valid_dir))), **dataset),
-                # ALF stores energies and forces, not stress, so the model is fine-tuned on those alone.
-                regress_stress=False, pass_through_head_outputs=True,
+                # Without stress_dataset, the model is fine-tuned on energies and forces alone.
+                regress_stress=stress, pass_through_head_outputs=True,
                 heads=dict(efs=dict(module='fairchem.core.models.uma.escn_md.MLP_EFS_Head')), tasks_list=tasks)
 
     def loader(source, shuffle):
@@ -287,13 +309,15 @@ def write_database(directory, frames, task):
     from ase.calculators.singlepoint import SinglePointCalculator
     from ase.db import connect
 
-    from alframework.ml_interfaces.fine_tuning import ENERGY_KEY, FORCES_KEY
+    from alframework.ml_interfaces.fine_tuning import ENERGY_KEY, FORCES_KEY, STRESS_KEY
     directory.mkdir(parents=True, exist_ok=True)
     with connect(str(directory / 'data.0000.aselmdb')) as database:
         for atoms in frames:
             atoms = atoms.copy()
             energy, forces = atoms.info.pop(ENERGY_KEY), atoms.arrays.pop(FORCES_KEY)
-            atoms.calc = SinglePointCalculator(atoms, energy=energy, forces=forces)
+            stress = atoms.info.pop(STRESS_KEY, None)
+            atoms.calc = SinglePointCalculator(atoms, energy=energy, forces=forces,
+                                               **({} if stress is None else {'stress': stress}))
             if task == 'omol':
                 atoms.info.setdefault('charge', 0)
                 atoms.info.setdefault('spin', 1)
@@ -317,7 +341,7 @@ def fine_tune_uma_member(arguments):
     record = settings.get('freeze_backbone') or settings.get('lora') or settings.get('ntk') is not None
     frames = shard_atoms(arguments['shards'], settings['energy_dataset'], settings['forces_dataset'],
                          settings.get('h5_read_workers'), max_inflight_bytes=settings.get('h5_read_max_inflight_bytes'),
-                         include_frame_ids=record)
+                         include_frame_ids=record, stress_dataset=settings.get('stress_dataset'))
     train, valid = split(frames, settings['valid_fraction'], seed)
     molecular_ntk = settings.get('ntk') is not None and settings['task'] == 'omol'
     if molecular_ntk:

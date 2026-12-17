@@ -115,8 +115,9 @@ def wait_for_shards(paths, timeout=SHARD_WAIT_SECONDS, poll=SHARD_POLL_SECONDS):
         time.sleep(poll)
 
 
-def training_shards(h5_dir, h5_path=None, current_h5_id=None, *, targets=None):
-    """Freeze and validate a round's label inventory before submitting members."""
+def training_shards(h5_dir, h5_path=None, current_h5_id=None, *, targets=None, required=None):
+    """Freeze and validate a round's label inventory before submitting members; ``targets`` and ``required`` are
+    :func:`alframework.tools.label_hdf5.validate_training_units`'s."""
     from alframework.tools.label_hdf5 import discover_label_shards, validate_training_units
 
     expected = expected_shards(h5_path, current_h5_id)
@@ -125,7 +126,7 @@ def training_shards(h5_dir, h5_path=None, current_h5_id=None, *, targets=None):
     paths = discover_label_shards(h5_dir)
     if not paths:
         raise FileNotFoundError(f'No ALF HDF5 shards were found in {str(h5_dir)!r}.')
-    validate_training_units(paths, targets)
+    validate_training_units(paths, targets, required)
     return paths
 
 

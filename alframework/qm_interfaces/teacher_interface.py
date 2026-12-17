@@ -16,7 +16,12 @@ A loader is called as ``loader(settings, device)`` and returns a teacher: an obj
 ``evaluate(atoms_list)`` returning energies in eV and forces in eV/Å, in input order, plus
 ``package``, ``supported_numbers`` (or ``None``), ``supports_charge_spin``, and optionally
 ``supports_periodic`` (``True`` if absent). Labels count as
-converged when they are finite. Every labeled molecule records the teacher as its
+converged when they are finite.
+
+A teacher labels stress, in eV/Å³ in ASE's Voigt order and sign, only if its loader declares
+``supports_stress = True``, as the MACE and UMA loaders do. When ``properties_list`` asks for stress, the loader
+gets ``settings["compute_stress"]`` true, and ``evaluate`` returns each periodic structure's stress as a third
+list. Every labeled molecule records the teacher as its
 ``label_source``, which storage writes onto the HDF5 shard; see :mod:`alframework.tools.label_sources`.
 """
 import json
@@ -32,7 +37,7 @@ from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.molecules import checked_state
 from alframework.tools.tasks import alf_task
 
-TEACHER_PROPERTIES = {"energy": "system", "forces": "atomic"}
+TEACHER_PROPERTIES = {"energy": "system", "forces": "atomic", "stress": "system"}
 DTYPES = ("float32", "float64")
 _TEACHERS = {}
 # Models such as MACE keep state between calls, so a process uses its teacher from one thread at a time.
@@ -59,6 +64,8 @@ def teacher_settings(QM_config, master_directory=None):
             raise ValueError(f"teacher.{key} must be true or false.")
     if not isinstance(settings.setdefault("options", {}), dict):
         raise ValueError("teacher.options must be a dictionary.")
+    # Not a setting: label_with_teacher sets it from properties_list.
+    settings["compute_stress"] = False
     return settings
 
 
@@ -100,9 +107,33 @@ def validate_teacher_config(QM_config, master_config=None):
     properties = master_config.get("properties_list")
     if properties is not None:
         _validate_properties(properties)
+        if _stress_requested(settings, properties) and not getattr(loader, "supports_stress", False):
+            raise ValueError(f"properties_list asks for stress, but teacher.loader {settings['loader']!r} doesn't "
+                             "declare supports_stress; use a loader that does, such as load_mace_teacher or "
+                             "load_uma_teacher, or drop stress from properties_list.")
     h5_dir = master_config.get("h5_dir")
     if h5_dir and not settings["allow_mixed_labels"]:
         _refuse_mixed_labels(settings, h5_dir)
+
+
+def _stress_requested(settings, properties):
+    """Whether the run stores stress, which ``properties_list`` decides. ``teacher.options.compute_stress``, which the
+    MACE and UMA TorchSim models take, may compute stress the run doesn't store, but can't turn off stress it does."""
+    option = settings["options"].get("compute_stress")
+    if option is not None and not isinstance(option, bool):
+        raise ValueError(f"teacher.options.compute_stress must be true or false, not {option!r}.")
+    requested = "stress" in (properties or {})
+    if requested and option is False:
+        raise ValueError("teacher.options.compute_stress is false, but properties_list asks for stress; remove "
+                         "teacher.options.compute_stress, which properties_list sets, or drop stress from "
+                         "properties_list.")
+    return requested
+
+
+def _model_options(settings):
+    """``teacher.options`` for a TorchSim model, which computes stress if the run stores it or the options ask."""
+    return {**settings["options"],
+            "compute_stress": bool(settings["options"].get("compute_stress")) or settings["compute_stress"]}
 
 
 def _validate_properties(properties):
@@ -114,8 +145,9 @@ def _validate_properties(properties):
         if str(spec[1]).lower() != TEACHER_PROPERTIES[key]:
             raise ValueError(f"properties_list[{key!r}] must be '{TEACHER_PROPERTIES[key]}'.")
         if float(spec[2]) != 1.0:
-            raise ValueError(f"properties_list[{key!r}] has unit factor {spec[2]}, but teachers give eV and eV/Å, "
-                             "so it must be 1.0. A factor copied from a QM configuration would rescale every label.")
+            raise ValueError(f"properties_list[{key!r}] has unit factor {spec[2]}, but teachers give eV, eV/Å and "
+                             "eV/Å³, so it must be 1.0. A factor copied from a QM configuration would rescale every "
+                             "label.")
 
 
 def _refuse_mixed_labels(settings, h5_dir):
@@ -154,7 +186,9 @@ def load_teacher(settings, device):
             "teacher": settings["name"], "loader": settings["loader"], "package": teacher.package,
             "package_version": _version(teacher.package), "checkpoint": settings["checkpoint"],
             "checkpoint_sha256": checkpoint_sha256, "task": settings.get("task"),
-            "dtype": settings["dtype"], "adapter": type(teacher).__name__, "units": {"energy": "eV", "forces": "eV/Å"},
+            "dtype": settings["dtype"], "adapter": type(teacher).__name__,
+            "units": {"energy": "eV", "forces": "eV/Å",
+                      **({"stress": "eV/Å³"} if settings["compute_stress"] else {})},
             "charge_spin": "from molecule metadata 'charge' and 'mult'; defaults 0 and 1",
             "allow_periodic": settings["allow_periodic"], "options": settings["options"],
         }
@@ -170,12 +204,14 @@ def _version(package):
 
 
 class TorchSimTeacher:
-    """Evaluate a batch in one forward pass of a TorchSim model."""
+    """Evaluate a batch in one forward pass of a TorchSim model; with ``stress``, also its stress, which the model
+    must compute."""
 
     adapter = "torchsim"
 
-    def __init__(self, model, package, supported_numbers=None, supports_charge_spin=False, supports_periodic=True):
-        self.model, self.package = model, package
+    def __init__(self, model, package, supported_numbers=None, supports_charge_spin=False, supports_periodic=True,
+                 stress=False):
+        self.model, self.package, self.stress = model, package, stress
         self.supported_numbers = None if supported_numbers is None else {int(z) for z in supported_numbers}
         self.supports_charge_spin, self.supports_periodic = supports_charge_spin, supports_periodic
 
@@ -188,21 +224,28 @@ class TorchSimTeacher:
         energies = output["energy"].detach().cpu().double().numpy().reshape(-1)
         forces = output["forces"].detach().cpu().double().numpy()
         ends = np.cumsum([len(atoms) for atoms in atoms_list])
-        return list(energies), np.split(forces, ends[:-1])
+        if not self.stress:
+            return list(energies), np.split(forces, ends[:-1])
+        from ase.stress import full_3x3_to_voigt_6_stress
+
+        # TorchSim gives each system's 3x3 stress.
+        stresses = full_3x3_to_voigt_6_stress(output["stress"].detach().cpu().double().numpy())
+        return list(energies), np.split(forces, ends[:-1]), list(stresses)
 
 
 class AseTeacher:
-    """Evaluate one structure at a time with an ASE calculator."""
+    """Evaluate one structure at a time with an ASE calculator; with ``stress``, also its stress."""
 
     adapter = "ase"
 
-    def __init__(self, calculator, package, supported_numbers=None, supports_charge_spin=False, supports_periodic=True):
-        self.calculator, self.package = calculator, package
+    def __init__(self, calculator, package, supported_numbers=None, supports_charge_spin=False, supports_periodic=True,
+                 stress=False):
+        self.calculator, self.package, self.stress = calculator, package, stress
         self.supported_numbers = None if supported_numbers is None else {int(z) for z in supported_numbers}
         self.supports_charge_spin, self.supports_periodic = supports_charge_spin, supports_periodic
 
     def evaluate(self, atoms_list):
-        energies, forces = [], []
+        energies, forces, stresses = [], [], []
         for atoms in atoms_list:
             atoms = atoms.copy()
             # ASE's cache compares geometry but not atoms.info, where a structure's charge and spin go: a result
@@ -211,7 +254,9 @@ class AseTeacher:
             atoms.calc = self.calculator
             energies.append(float(atoms.get_potential_energy()))
             forces.append(np.asarray(atoms.get_forces(), dtype=float))
-        return energies, forces
+            if self.stress:
+                stresses.append(np.asarray(atoms.get_stress(), dtype=float))
+        return (energies, forces, stresses) if self.stress else (energies, forces)
 
 
 def _torch_dtype(settings):
@@ -225,8 +270,11 @@ def load_mace_teacher(settings, device):
     from mace.calculators.mace_torchsim import MaceTorchSimModel
 
     model = MaceTorchSimModel(settings["checkpoint"], device=torch.device(device), dtype=_torch_dtype(settings),
-                              compute_forces=True, compute_stress=False, **settings["options"])
-    return TorchSimTeacher(model, "mace-torch", supported_numbers=model.z_table.zs)
+                              compute_forces=True, **_model_options(settings))
+    return TorchSimTeacher(model, "mace-torch", supported_numbers=model.z_table.zs, stress=settings["compute_stress"])
+
+
+load_mace_teacher.supports_stress = True
 
 
 def load_uma_teacher(settings, device):
@@ -236,10 +284,14 @@ def load_uma_teacher(settings, device):
     from fairchem.core.calculate.torchsim_interface import FairChemModel
 
     model = FairChemModel(settings["checkpoint"], device=torch.device(device), dtype=_torch_dtype(settings),
-                          task_name=settings["task"], **settings["options"])
+                          task_name=settings["task"], **_model_options(settings))
     # Only the molecular task takes total charge and spin multiplicity.
     return TorchSimTeacher(model, "fairchem-core", supports_charge_spin=settings["task"] == "omol",
-                           supports_periodic=uma_task_supports_periodic(settings["task"]))
+                           supports_periodic=uma_task_supports_periodic(settings["task"]),
+                           stress=settings["compute_stress"])
+
+
+load_uma_teacher.supports_stress = True
 
 
 def uma_task_supports_periodic(task):
@@ -263,6 +315,9 @@ def _fail(molecule, reason):
 
 def _unsupported(teacher, molecule, settings):
     atoms = molecule.get_atoms()
+    if settings["compute_stress"] and not atoms.get_pbc().all():
+        return ("properties_list asks for stress, which is defined for fully periodic cells, and this structure isn't "
+                "one; label only periodic structures, or drop stress from properties_list")
     if atoms.get_pbc().any() and not getattr(teacher, "supports_periodic", True) and not settings["allow_periodic"]:
         return ("This teacher's task was trained on non-periodic structures, such as UMA's omol, but this structure "
                 "is periodic. Set teacher.allow_periodic to true to label periodic structures anyway")
@@ -294,30 +349,50 @@ def _atoms(molecule, teacher):
     return atoms
 
 
-def _evaluate(teacher, molecules, batch_error=None):
+def _evaluate(teacher, molecules, stress=False, batch_error=None):
     """Label molecules, splitting a failing batch in half until each failure is isolated."""
     try:
-        energies, forces = teacher.evaluate([_atoms(molecule, teacher) for molecule in molecules])
-        if len(energies) != len(molecules) or len(forces) != len(molecules):
-            # Pairing them up would leave the extra structures without a label or a reason.
-            raise ValueError(f"Teacher returned {len(energies)} energies and {len(forces)} forces for "
-                             f"{len(molecules)} structures")
+        returned = teacher.evaluate([_atoms(molecule, teacher) for molecule in molecules])
     except Exception as exc:
-        _free_memory()
-        if len(molecules) == 1:
-            first = f" (batch error: {batch_error})" if batch_error else ""
-            return _fail(molecules[0], f"{type(exc).__name__}: {exc}{first}")
-        half = len(molecules) // 2
-        for part in (molecules[:half], molecules[half:]):
-            _evaluate(teacher, part, batch_error or f"{type(exc).__name__}: {exc}")
-        return None
-    for molecule, energy, force in zip(molecules, energies, forces):
+        return _split(teacher, molecules, stress, batch_error, exc)
+    # A loader's mistake, not a structure's: splitting the batch would only repeat it for every structure.
+    if len(returned) != (3 if stress else 2):
+        loader = getattr(teacher, "label_source", {}).get("loader", type(teacher).__name__)
+        raise TypeError(f"teacher.loader {loader!r} built a teacher whose evaluate returned {len(returned)} lists; "
+                        + ("with stress in properties_list, it must return energies, forces and stresses"
+                           if stress else "it must return energies and forces, and stresses only when "
+                           "settings['compute_stress'] is true") + ".")
+    energies, forces = returned[:2]
+    stresses = returned[2] if stress else [None] * len(molecules)
+    if len(energies) != len(molecules) or len(forces) != len(molecules) or len(stresses) != len(molecules):
+        # Pairing them up would leave the extra structures without a label or a reason.
+        return _split(teacher, molecules, stress, batch_error,
+                      ValueError(f"Teacher returned {len(energies)} energies, {len(forces)} forces and "
+                                 f"{len(stresses)} stresses for {len(molecules)} structures"))
+    for molecule, energy, force, stress_value in zip(molecules, energies, forces, stresses):
         energy, force = float(energy), np.asarray(force, dtype=float)
-        molecule.store_results({"energy": energy, "forces": force})
-        if math.isfinite(energy) and np.isfinite(force).all() and force.shape == (len(molecule.get_atoms()), 3):
+        result = {"energy": energy, "forces": force}
+        valid = math.isfinite(energy) and np.isfinite(force).all() and force.shape == (len(molecule.get_atoms()), 3)
+        if stress:
+            result["stress"] = np.asarray(stress_value, dtype=float)
+            valid = valid and result["stress"].shape == (6,) and np.isfinite(result["stress"]).all()
+        molecule.store_results(result)
+        if valid:
             molecule.set_converged_flag(True)
         else:
             _fail(molecule, "Teacher returned non-finite or misshapen results")
+    return None
+
+
+def _split(teacher, molecules, stress, batch_error, exc):
+    """Record ``exc`` as a lone structure's failure, or label each half of a failed batch on its own."""
+    _free_memory()
+    if len(molecules) == 1:
+        first = f" (batch error: {batch_error})" if batch_error else ""
+        return _fail(molecules[0], f"{type(exc).__name__}: {exc}{first}")
+    half = len(molecules) // 2
+    for part in (molecules[:half], molecules[half:]):
+        _evaluate(teacher, part, stress, batch_error or f"{type(exc).__name__}: {exc}")
     return None
 
 
@@ -348,6 +423,8 @@ def label_with_teacher(molecule_objects, QM_config, properties_list=None, gpus_p
     settings = teacher_settings(QM_config, master_directory)
     if properties_list is not None:
         _validate_properties(properties_list)
+    # The loader builds its model to compute stress when the run stores it.
+    settings["compute_stress"] = _stress_requested(settings, properties_list)
     with _LOCK:
         teacher = load_teacher(settings, _device(settings, gpus_per_node))
         groups = {}
@@ -359,7 +436,7 @@ def label_with_teacher(molecule_objects, QM_config, properties_list=None, gpus_p
             else:
                 groups.setdefault(tuple(bool(p) for p in molecule.get_atoms().get_pbc()), []).append(molecule)
         for group in groups.values():
-            _evaluate(teacher, group)
+            _evaluate(teacher, group, settings["compute_stress"])
     return molecule_objects
 
 

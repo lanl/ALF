@@ -303,6 +303,9 @@ def reconcile_status(status, master_config, held):
         frames = held.recover_snapshot(shard)
         status['lifetime_stored_labels'] = status.get('lifetime_stored_labels', 0) + frames
         status['current_h5_id'] += 1
+        from alframework.tools.retraining import MULTI_FRAME, SAMPLED_WITHOUT_LABEL
+        status[SAMPLED_WITHOUT_LABEL] = 0
+        status.pop(MULTI_FRAME, None)
         changes.append(f'{os.path.basename(shard)} was stored before the crash ({frames} labels); continuing after it')
     first_training = status['current_training_id']
     while os.path.exists(master_config['model_path'].format(status['current_training_id'])):

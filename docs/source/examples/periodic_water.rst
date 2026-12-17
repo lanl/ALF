@@ -41,8 +41,10 @@ each box's ``cell``.
 
 To label with Quantum ESPRESSO instead, run with ``master_config_espresso.json``, which uses
 ``qm_config_espresso.json`` and the CPU QM Parsl configurations, and keeps its own output directories, so the two labelers' data never mix. Set
-``pseudo_dir`` and the pseudopotential files for your library; see :ref:`qm-quantum-espresso`. To also store the stress, add ``"stress": ["stress", "system", 1.0]`` to
-``properties_list``; on the CPU, that needs ``"df": "fftdf"``.
+``pseudo_dir`` and the pseudopotential files for your library. See :ref:`qm-quantum-espresso`.
+
+For either labeler, add ``"stress": ["stress", "system", 1.0]`` to ``properties_list`` to store
+the stress. For CPU PySCF, also change ``df`` under ``periodic`` to ``"fftdf"``.
 
 To train on the stress as well, set ``"stress_key": "stress"`` in ``hippynn_config.json``, beside
 ``cell_key``; see ``stress_key`` in :doc:`../user_guide/ml_interfaces`. Start a new

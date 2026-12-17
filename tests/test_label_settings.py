@@ -44,6 +44,31 @@ def test_hdf5_shards_from_before_the_record_count_too(tmp_path):
         label_settings.check(master(tmp_path), ON)
 
 
+def test_a_switch_from_vasp_to_a_different_ase_calculator_cannot_mix_reference_levels(tmp_path):
+    from alframework.qm_interfaces.ase.generic import ase_calculator_task
+    from alframework.qm_interfaces.ase.vasp import VASP_ase_calculator_task
+
+    config = schema_master(tmp_path)
+    label_settings.record_task(config, VASP_ase_calculator_task, vasp_config())
+    shard_with_schema(tmp_path, PROPERTIES)
+    with pytest.raises(ValueError, match='vasp_method.*ase_method'):
+        label_settings.check_task(config, ase_calculator_task, LJ)
+
+
+def test_named_reference_levels_keep_force_and_energy_targets_together(tmp_path):
+    master_config = schema_master(tmp_path)
+    master_config['properties_list'].update(cc=['cc', 'system', 1], cc_force=['cc_force', 'atomic', 1])
+    master_config['label_references'] = dict(energy='DFT', forces='DFT', cc='CC', cc_force='CC')
+    label_settings.record_task(master_config, stand_in_labeler, {})
+    assert recorded(tmp_path)['label_references'] == master_config['label_references']
+    ml = dict(energy_key='cc', force_key='cc_force')
+    assert label_settings.check_references(master_config, {'fine_tune': ml}) == ['cc', 'cc_force']
+    with pytest.raises(ValueError, match='properties_list'):
+        label_settings.check_references(master_config, dict(ml, force_key='absent'))
+    with pytest.raises(ValueError, match='different methods'):
+        label_settings.check_references(master_config, dict(ml, force_key='forces'))
+
+
 def test_a_task_without_label_settings_records_nothing(tmp_path):
     from alframework.tools.capabilities import task_label_settings
 

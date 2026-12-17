@@ -32,6 +32,9 @@ or `alframework.ml_interfaces.fine_tuning.uma.UmaFineTuner`.
   single model's own uncertainty (NTK). Fine-tuning's `n_models` defaults to 4.
 - **Single-model uncertainty**: `fine_tune.ntk` fits an NTK basis after fine-tuning MACE, UMA or HIPPYNN, and the
   loaders `load_mace_ntk`, `load_uma_ntk` and `load_hippynn_ground_state_ntk` serve it to the sampler.
+- For transfer learning with separate columns per method, declare `label_references` in the master
+  configuration and choose all training targets from one method. See
+  [multiple references](https://lanl.github.io/ALF/dev/user_guide/configuration.html#configuration-label-references).
 - **Stress** (periodic cells only, off by default): store `"stress": ["stress", "system", 1.0]`, then set
   `stress_key` beside `cell_key` for the HIPPYNN trainer, or `fine_tune.stress_dataset` for MACE and UMA. A HIPPYNN
   model trained on stress is fine-tuned with its `fine_tune.stress_key`. See

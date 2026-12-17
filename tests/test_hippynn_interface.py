@@ -708,6 +708,15 @@ def test_alfs_hippynn_reader_refuses_a_stress_on_a_frame_that_isnt_periodic(tmp_
     with h5py.File(tmp_path / "data.h5", "a") as handle:
         handle["group-1"]["pbc"][1] = True
     assert ALFPyAniDirectoryDB(str(tmp_path), **options).restarter.kwargs["stress_key"] == "stress"
+    with h5py.File(tmp_path / "data.h5", "a") as handle:
+        for group in handle.values():
+            group.move("cell", "lattice")
+    options["cell_key"] = "lattice"
+    assert ALFPyAniDirectoryDB(str(tmp_path), **options).restarter.kwargs["cell_key"] == "lattice"
+    with h5py.File(tmp_path / "data.h5", "a") as handle:
+        handle["group-0/stress"][1, 0] = np.nan
+    with pytest.raises(ValueError, match="group-0 frame 1 has nonfinite stress"):
+        ALFPyAniDirectoryDB(str(tmp_path), **options)
 
 
 def test_unknown_property_is_rejected_not_guessed(tmp_path, readers):

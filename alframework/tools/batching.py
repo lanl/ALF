@@ -499,7 +499,10 @@ class BatchedSubmitter:
         if not self.batched:
             task_input = build_input_dict(self.task.func, [{"molecule_object": molecule_object}, *input_dicts],
                                           raise_on_fail=True)
-            self.queue.add_task(self.task(**task_input))
+            task = self.task(**task_input)
+            self.queue.add_task(task)
+            if self.queue.trajectory_counts is not None:
+                self.queue.trajectory_counts.submitted(task, [molecule_object])
         else:
             self.buffer.add(molecule_object)
 
@@ -515,7 +518,10 @@ class BatchedSubmitter:
             return 0
         groups = self.buffer.pop_ready(flush=flush)
         for group in groups:
-            self.queue.add_task(self._group_task(group, input_dicts), width=len(group), inputs=group)
+            task = self._group_task(group, input_dicts)
+            self.queue.add_task(task, width=len(group), inputs=group)
+            if self.queue.trajectory_counts is not None:
+                self.queue.trajectory_counts.submitted(task, group)
         return len(groups)
 
     def _group_task(self, group, input_dicts):

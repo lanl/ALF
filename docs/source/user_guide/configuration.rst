@@ -214,6 +214,9 @@ What the run writes about itself; see :doc:`monitoring`.
        dataset name, for example ``{"energy": "eV", "forces": "eV/Å"}``. New shards
        record them, and training refuses shards that declare different units for
        the same target. It does not change any conversion. See :doc:`units`.
+   * - ``label_references``
+     - Optional. Maps stored dataset names to the methods that produced them.
+       See :ref:`configuration-label-references`.
    * - ``plotting_utility``, ``plot_dir``, ``update_plots_every``
      - Optional progress plots. ``plotting_utility`` is an import string such as
        ``alframework.tools.plotting.analysis_plot``, and ``plot_dir`` is where it
@@ -348,6 +351,42 @@ states those dataset names:
      "E0": ["energy", "system", 1.0],
      "F0": ["forces", "atomic", 1.0]
    }
+
+.. _configuration-label-references:
+
+Training With Multiple Reference Levels
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For transfer learning, keep each method's labels in its own directory or give each method its
+own columns. With separate columns, the labeler must supply every listed property for every
+frame. For example, a custom labeler that returns two sets of energies and forces in eV and
+eV/Å can use this part of the master configuration.
+
+.. code-block:: json
+
+   {
+     "properties_list": {
+       "energy": ["energy_dft", "system", 1.0],
+       "forces": ["forces_dft", "atomic", 1.0],
+       "cc_energy": ["energy_cc", "system", 1.0],
+       "cc_forces": ["forces_cc", "atomic", 1.0]
+     },
+     "label_references": {
+       "energy_dft": "DFT", "forces_dft": "DFT",
+       "energy_cc": "CC", "forces_cc": "CC"
+     }
+   }
+
+Choose one method for all training targets. For example, set ``energy_key`` to ``energy_cc``
+and ``force_key`` to ``forces_cc`` in HIPPYNN's ``fine_tune`` block. MACE and UMA use
+``energy_dataset`` and ``forces_dataset``. With ``label_references``, ``--check_config``
+warns when the directory holds multiple methods and reports which columns the trainer reads.
+Selecting energy and forces from different methods stops the run.
+
+ALF records the mapping in ``alf_label_settings.json``. It does not fill missing labels or
+allow a restart to switch the method writing an existing column. The teacher's explicit
+``allow_mixed_labels`` override permits mixing in the same columns and issues a warning.
+Once mixed there, the trainer cannot select the methods separately.
 
 Path Conventions
 ----------------

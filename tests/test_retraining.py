@@ -105,6 +105,39 @@ def test_a_trajectory_that_gives_several_frames_is_counted_once():
     assert len(frames) > len(chosen), 'some trajectory gave several frames'
     assert pool.take_unselected() == 4 - len(chosen)
 
+    from alframework.tools.retraining import TrajectoryCounts
+    tracker = TrajectoryCounts({}, None)
+    assert tracker.register(frames)
+    tasks = [object() for _ in frames]
+    for task, frame in zip(tasks, frames):
+        tracker.submitted(task, [frame])
+    for task in reversed(tasks):
+        tracker.harvested(task)
+    assert len(frames) - tracker.discount == len(chosen)
+
+
+def test_multiframe_trajectory_counts_only_after_its_last_qm_task_even_across_stores():
+    from types import SimpleNamespace
+    from alframework.tools.retraining import TrajectoryCounts
+
+    frames = [MoleculesObject(Atoms('H'), f'frame-{i}') for i in range(3)]
+    for frame in frames:
+        frame.update_metadata({'trajectory_id': 'one'})
+    status = {}
+    tracker = TrajectoryCounts(status, None)
+    tracker.register(frames)
+    first, last = object(), object()
+    tracker.submitted(first, frames[:2])
+    tracker.submitted(last, frames[2:])
+    tracker.harvested(first)
+    assert tracker.discount == 2
+    for count in (2, 3):
+        held = SimpleNamespace(molecule_ids=lambda: {f.get_moleculeid() for f in frames[:count]})
+        assert TrajectoryCounts(status, held).discount == 2
+    tracker.stored()
+    tracker.harvested(last)
+    assert tracker.discount == 0 and not tracker.pending
+
 
 def test_the_summary_names_distcut_as_a_rejection_reason():
     assert trajectory_row('mol-0000-0000000001', {'trajectory_outcome': 'rejected', 'distcrit': True})['reason'] == \

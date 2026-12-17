@@ -640,6 +640,17 @@ def crash_saving_status(monkeypatch, when, settle=0.0):
     monkeypatch.setattr(restarts, "write_status", write_or_crash)
 
 
+def test_recovering_a_published_shard_resets_the_previous_round_of_trajectories(tmp_path):
+    from alframework.tools.retraining import MULTI_FRAME, SAMPLED_WITHOUT_LABEL
+
+    store_current_data(str(tmp_path / 'data-0.h5'), [labeled()], PROPERTIES)
+    master = dict(h5_path=str(tmp_path / 'data-{}.h5'), model_path=str(tmp_path / 'model-{}'))
+    status = dict(current_h5_id=0, current_training_id=1, current_model_id=0, current_molecule_id=10)
+    status.update({SAMPLED_WITHOUT_LABEL: 9, MULTI_FRAME: [['a', 'b']]})
+    restarts.reconcile_status(status, master, restarts.HeldLabels(tmp_path / 'held'))
+    assert status[SAMPLED_WITHOUT_LABEL] == 0 and MULTI_FRAME not in status
+
+
 @pytest.mark.integration
 @pytest.mark.slow
 def test_restart_after_a_crash_between_a_store_and_saving_status(tmp_path, monkeypatch, capsys):

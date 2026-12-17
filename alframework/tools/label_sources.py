@@ -94,6 +94,13 @@ def write_label_sources(ensemble_dir, h5_dir=None, *, shards=None):
                     sources.append(source)
         Path(ensemble_dir).mkdir(parents=True, exist_ok=True)
         record = {'label_sources': sources, 'shards_without_label_sources': unrecorded, 'shards': len(inventory)}
+        from alframework.tools.label_settings import RECORD
+        for directory in {Path(shard).parent for shard in inventory}:
+            path = directory / RECORD
+            if path.is_file():
+                references = json.loads(path.read_text()).get('label_references')
+                if references:
+                    record['label_references'] = references
         if shards is not None:
             record['training_shards'] = [str(shard) for shard in inventory]
         write_json_atomic(Path(ensemble_dir) / 'label_sources.json', record)

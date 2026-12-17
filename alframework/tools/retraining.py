@@ -76,6 +76,65 @@ def _checked_limit(master_config, settings):
     return settings
 
 
+# Only trajectories with several selected frames need a record. The status file keeps their IDs
+# until publication, so a restart can match them against the durable results of either storage mode.
+MULTI_FRAME = 'multiple_frames_since_store'
+
+
+class TrajectoryCounts:
+    """Count one trajectory when its last selected frame finishes, including failed QM tasks.
+
+    Every harvested frame already contributes one to held.finished(). Discount all but the last
+    completion for a multi-frame pick, even when its tasks straddle two stores. On restart, only
+    complete groups of durable results count. Unfinished work was lost and cannot resolve later.
+    """
+
+    def __init__(self, status, held):
+        self.status = status
+        self.pending = {}
+        self.tasks = {}
+        self.discount = 0
+        groups = status.get(MULTI_FRAME, [])
+        if groups:
+            durable = held.molecule_ids()
+            for group in groups:
+                count = sum(key in durable for key in group)
+                self.discount += count - int(count == len(group))
+
+    def register(self, frames):
+        """Remember cohort selections before QM can finish. Return whether status needs a checkpoint."""
+        groups = {}
+        for frame in frames:
+            groups.setdefault(frame.get_metadata()['trajectory_id'], []).append(frame.get_moleculeid())
+        multiple = [ids for ids in groups.values() if len(ids) > 1]
+        if multiple:
+            self.status.setdefault(MULTI_FRAME, []).extend(multiple)
+            for ids in multiple:
+                remaining = set(ids)
+                self.pending.update(dict.fromkeys(ids, remaining))
+        return bool(multiple)
+
+    def submitted(self, task, frames):
+        if self.pending:
+            keys = [frame.get_moleculeid() for frame in frames if frame.get_moleculeid() in self.pending]
+            if keys:
+                self.tasks[id(task)] = keys
+
+    def harvested(self, task):
+        for key in self.tasks.pop(id(task), ()):
+            remaining = self.pending.pop(key)
+            remaining.remove(key)
+            if remaining:
+                self.discount += 1
+
+    def stored(self):
+        self.discount = 0
+        groups = self.status.pop(MULTI_FRAME, ())
+        pending = [[key for key in group if key in self.pending] for group in groups]
+        if self.pending:
+            self.status[MULTI_FRAME] = [ids for ids in pending if ids]
+
+
 def resolved(settings, *, converged, finished, sampled_without_label):
     """How far the run is toward ``settings['after']``, in the unit ``settings['counts']`` names.
 

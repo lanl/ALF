@@ -160,6 +160,10 @@ installing the ``torchsim`` or ``alchemi`` extras. ALCHEMI also needs
    python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
    python -m pip install -e ".[alchemi]"
 
+HIPPYNN 0.1.3, and e3nn 0.4.4, which ``mace-torch`` requires, call ``torch.jit.script`` when they are imported,
+and PyTorch 2.16 doesn't provide it. With either package, install a PyTorch below 2.16 (``"torch<2.16"`` in place
+of ``torch`` above) until their releases import without it.
+
 Dynamics engines must be installed in the environment that the sampler workers
 use, which :doc:`Parsl's <../user_guide/parsl>` ``worker_init`` setting controls.
 That environment can differ from the one running the ALF master process.

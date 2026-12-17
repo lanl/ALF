@@ -380,12 +380,10 @@ def test_cpp_training_benchmark_runs_and_projects_an_epoch(monkeypatch, tmp_path
     (tmp_path/'references').mkdir()
     (tmp_path/'references/cpp9_s0.xyz').write_bytes((folder/'references/cpp9_s0.xyz').read_bytes())
     monkeypatch.setattr(benchmark, 'HERE', tmp_path)
-    import hippynn
-    original_kernel=hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE
-    hippynn.custom_kernels.set_custom_kernels('_pytorch_raw')
-    records = [benchmark.run_case("hipnn64", 1, mode, "cpu", warmup=0, steps=1, states=4,
-                                  hippynn_kernel=None if mode=='train' else 'pytorch') for mode in ("train", "eval")]
-    hippynn.custom_kernels.set_custom_kernels(original_kernel)
+    from alframework.ml_interfaces.hippynn import compat
+    with compat.plain_pytorch_kernels():
+        records = [benchmark.run_case("hipnn64", 1, mode, "cpu", warmup=0, steps=1, states=4,
+                                      hippynn_kernel=None if mode=='train' else 'pytorch') for mode in ("train", "eval")]
     assert [record["result"] for record in records] == ["passed", "passed"]
     assert all(record['requested_hippynn_kernel']==record['hippynn_kernel']=='pytorch' for record in records)
     assert records[0]["parameters"] > 0 and records[0]["median_step_s"] > 0

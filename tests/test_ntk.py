@@ -908,15 +908,21 @@ def test_hippynn_ntk_packed_scores_follow_the_remaining_atoms(hippynn_ntk, graph
 
 
 def test_hippynn_ntk_scoring_restores_the_kernel_selection(hippynn_ntk, graph, atoms):
-    """Scoring leaves HIPPYNN's kernel selection as it found it, so packed MD keeps its own kernels."""
-    from hippynn import custom_kernels
+    """Scoring leaves HIPPYNN's kernel selection and kernel settings as it found them, so packed MD keeps its own
+    kernels."""
+    from hippynn import custom_kernels, settings
+    from alframework.ml_interfaces.hippynn.compat import KERNEL_GLOBALS, PLAIN_PYTORCH_SETTINGS
 
     estimator = hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8, sketch_dim=8)
     previous = custom_kernels.CUSTOM_KERNELS_ACTIVE
     custom_kernels.set_custom_kernels("pytorch")
     try:
+        selected = {name: getattr(custom_kernels, name) for name in KERNEL_GLOBALS if hasattr(custom_kernels, name)}
+        family_settings = {name: getattr(settings, name) for name in PLAIN_PYTORCH_SETTINGS if hasattr(settings, name)}
+        assert {"CUSTOM_KERNELS_ACTIVE", "envsum", "sensesum", "featsum"} <= selected.keys()
         estimator.predict(atoms, hessian_probes=1)
-        assert custom_kernels.CUSTOM_KERNELS_ACTIVE == "pytorch"
+        assert all(getattr(custom_kernels, name) is kernel for name, kernel in selected.items())
+        assert {name: getattr(settings, name) for name in family_settings} == family_settings
     finally:
         custom_kernels.set_custom_kernels(previous)
 

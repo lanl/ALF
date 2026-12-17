@@ -6,11 +6,22 @@ It also renamed a graph's ``node_from_name`` to ``unique_node_from_name`` and an
 ``mol_energy`` to ``system_energy``, keeping the old names with a deprecation warning; release 0.1.3 has
 only the old ones. Its Coulomb screening layers moved from the module ``hippynn.layers.physics`` to the package's
 ``coulomb`` submodule, and the package doesn't re-export all of them. Its ``StrainInducer`` node moved from
-``hippynn.graphs.nodes.misc`` to ``hippynn.graphs.nodes.physics``, beside ``StressForceNode``.
+``hippynn.graphs.nodes.misc`` to ``hippynn.graphs.nodes.physics``, beside ``StressForceNode``. Its
+``set_custom_kernels`` takes a kernel package rather than an implementation (hippynn #217, December 2026), and
+a setting per kernel family chooses one implementation of that family.
 """
+from contextlib import contextmanager
 import importlib
+import warnings
 
 CHECKPOINT_MODULES = ('hippynn.experiment.checkpoints', 'hippynn.experiment.serialization')
+
+#: ``hippynn.custom_kernels`` globals that hold the selected kernels; versions before #217 have only the first four.
+KERNEL_GLOBALS = ('CUSTOM_KERNELS_ACTIVE', 'envsum', 'sensesum', 'featsum', 'tensor_envsum', 'indexmul',
+                  'hop_invariants')
+#: The plain-PyTorch implementation of each kernel family, by the hippynn setting that selects it (hippynn #217).
+PLAIN_PYTORCH_SETTINGS = {'USE_ENV_KERNELS': '_pytorch_raw', 'USE_TENSOR_ENV_KERNELS': 'pytorch',
+                          'USE_INDEXMUL_KERNELS': 'pytorch', 'USE_POLYNOMIAL_KERNELS': 'pytorch'}
 
 
 def node_from_name(graph, name):
@@ -55,3 +66,36 @@ def strain_inducer():
     physics = importlib.import_module('hippynn.graphs.nodes.physics')
     found = getattr(physics, 'StrainInducer', None)
     return found if found is not None else importlib.import_module('hippynn.graphs.nodes.misc').StrainInducer
+
+
+@contextmanager
+def plain_pytorch_kernels():
+    """Use HIPPYNN's plain-PyTorch kernels in a block, then restore the kernels selected before it.
+
+    The plain-PyTorch message passing, ``_pytorch_raw``, supports ``torch.func`` and derivatives of any order,
+    which NTK scoring needs. hippynn 0.1.3 selects it by name in ``set_custom_kernels``. Later hippynn takes only
+    a package there, ``"pytorch"`` here, and reads each family's implementation from its setting, so the block
+    sets those settings, every family to plain PyTorch, and restores them after the selection.
+    """
+    from hippynn import custom_kernels, settings
+
+    saved = {name: getattr(custom_kernels, name) for name in KERNEL_GLOBALS if hasattr(custom_kernels, name)}
+    family_settings = {name: getattr(settings, name) for name in PLAIN_PYTORCH_SETTINGS if hasattr(settings, name)}
+    try:
+        if family_settings:
+            try:
+                for name in family_settings:
+                    setattr(settings, name, PLAIN_PYTORCH_SETTINGS[name])
+                custom_kernels.set_custom_kernels('pytorch')
+            finally:
+                for name, value in family_settings.items():
+                    setattr(settings, name, value)
+        else:
+            # hippynn 0.1.3 warns on every implementation it doesn't recommend; this one is chosen deliberately.
+            with warnings.catch_warnings():
+                warnings.filterwarnings('ignore', message='Using non-standard custom kernel implementation')
+                custom_kernels.set_custom_kernels('_pytorch_raw')
+        yield
+    finally:
+        for name, value in saved.items():
+            setattr(custom_kernels, name, value)

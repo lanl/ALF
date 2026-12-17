@@ -27,6 +27,13 @@ The sampler loads the copies for batched MD, with ``mlmd_trajectories_task`` as 
    "driver": {"strategy": "batched", "engine": "torchsim"},
    "batching": {"batch_size": 16, "partial_policy": "timeout", "max_wait_seconds": 5.0}
 
+``batched_calculator_options`` can also set ``neighbor_backend``, the search MACE runs at every evaluation:
+``"auto"`` (default) uses ALF's choice, ALCHEMI's cell list on NVIDIA GPUs or else TorchSim's linked cell on the
+device; ``"torch_linked_cell"``, ``"torch_n2"`` or ``"alchemiops"`` name one; ``"torchsim"`` leaves the choice
+to TorchSim, which prefers ALCHEMI's all-pairs search on NVIDIA GPUs and otherwise Vesin, one system at a time on
+the CPU, when it is installed. ``"auto"`` is faster for many small systems; ``"torchsim"`` can be faster for a
+few large ones when Vesin is installed.
+
 .. list-table::
    :header-rows: 1
    :widths: 30 70

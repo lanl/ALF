@@ -1331,16 +1331,17 @@ def HIPNN_ASE_load_ensemble(HIPNN_ensemble_directory,device="cuda:0"):
 # ---------------------------------------------------------------------------------------------
 
 def load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key=None, force_key="forces",
-                                  hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="ase"):
+                                  hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="auto"):
     """Load a HIPPYNN ensemble for batched evaluation (``batched_calculator`` loader).
 
     ``hippynn_kernel`` and ``pair_skin`` (Angstrom) can be set through the sampler's
     ``batched_calculator_options``. A zero ``pair_skin`` rebuilds the shared list at every evaluation.
     ``neighbor_backend`` names the search that builds the shared list, from ALF's batched neighbor searches
-    (:func:`alframework.tools.geometry.neighbor_search`): ``"ase"`` (default) or ``"vesin"`` one system at a time
-    on the CPU, or TorchSim's ``"torch_linked_cell"`` or ``"torch_n2"`` on the device, ``"alchemiops"`` on NVIDIA
-    GPUs, or ``"auto"`` for the fastest on-device one installed. Every one finds the same pairs. ASE avoids a
-    Vesin thread-pool teardown/fork interaction seen with a site's XALT exit hook on an HPC system.
+    (:func:`alframework.tools.geometry.neighbor_search`): ``"auto"`` (default) for the fastest on-device one
+    installed, ALCHEMI's cell list on NVIDIA GPUs or else TorchSim's linked cell, and ASE without TorchSim;
+    ``"ase"`` or ``"vesin"`` one system at a time on the CPU; or TorchSim's ``"torch_linked_cell"`` or
+    ``"torch_n2"``, or ``"alchemiops"`` on NVIDIA GPUs, by name. Every one finds the same pairs. ``"auto"`` never
+    uses Vesin, whose thread pool can hang a forked process at exit on systems that add exit hooks to every process.
 
     ``energy_key`` defaults to the key each member was trained with. Forces come from the output named
     ``force_key``, or, for a member without one, from the gradient of its energy.
@@ -1496,7 +1497,7 @@ class VerletPairs:
     more than ``skin / 2`` since it was built; until then it still holds every pair within ``cutoff``.
     """
 
-    def __init__(self, cutoff, skin, device, backend="ase"):
+    def __init__(self, cutoff, skin, device, backend="auto"):
         if not skin >= 0:
             raise ValueError(f"pair_skin must be a non-negative distance; received {skin!r}.")
         self.cutoff, self.skin, self.device = float(cutoff), float(skin), device
@@ -1539,7 +1540,7 @@ class HippynnBatchedEnsemble:
     """
 
     def __init__(self, model_directory, device="cuda:0", energy_key=None, force_key="forces",
-                 hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="ase", *, _member=None):
+                 hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="auto", *, _member=None):
         import torch
         import hippynn
         hippynn.custom_kernels.set_custom_kernels(hippynn_kernel)

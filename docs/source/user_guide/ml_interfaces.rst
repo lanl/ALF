@@ -330,16 +330,16 @@ checkpoint trained with a cell requires fully periodic systems. ``batched_calcul
      - Fully periodic systems only. How that list is built, by one of ALF's batched neighbor searches; every
        one finds the same pairs. (The sampler's and training's distance screens use ``"auto"``.)
 
-       - ``"ase"`` (default) or ``"vesin"``: one system at a time on the CPU. Vesin is usually faster; install it
-         with the ``vesin`` extra (:doc:`../getting_started/installation`).
+       - ``"auto"`` (default): ``"alchemiops"`` when installed, else ``"torch_linked_cell"``; without TorchSim, ASE.
        - ``"torch_linked_cell"`` or ``"torch_n2"`` (all pairs within each system): TorchSim's, on the GPU,
          on NVIDIA and AMD alike.
        - ``"alchemiops"``: ALCHEMI's cell list, on NVIDIA GPUs.
-       - ``"auto"``: ``"alchemiops"`` when installed, else ``"torch_linked_cell"``; without TorchSim, ASE.
+       - ``"ase"`` or ``"vesin"``: one system at a time on the CPU. Vesin is usually faster; install it
+         with the ``vesin`` extra (:doc:`../getting_started/installation`).
 
-       When atoms move enough to rebuild the list often, a search on the GPU, or Vesin, can be much faster
-       than ASE for a large batch. The default is ASE because Vesin's thread pool can hang a forked process
-       at exit, on systems that add exit hooks to every process.
+       For a batch of systems on the GPU, a search on the device is much faster than ASE, which checks one
+       system at a time on the CPU. ``"auto"`` never uses Vesin, whose thread pool can hang a forked process at
+       exit on systems that add exit hooks to every process.
 
 See :ref:`samplers-multi-trajectory`.
 

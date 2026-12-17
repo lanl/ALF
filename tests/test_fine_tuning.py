@@ -641,6 +641,37 @@ def test_torchsim_ensemble_evaluates_every_copy_on_the_batch():
         MaceBatchedEnsemble("unused", device="cpu", models=[])
 
 
+def test_mace_neighbor_search_defaults_to_alfs_choice(monkeypatch, tmp_path):
+    pytest.importorskip("torch_sim")
+    import inspect
+    import sys
+    import types
+    from alframework.ml_interfaces.fine_tuning import mace
+    from alframework.tools.geometry import neighbor_search
+    assert inspect.signature(mace.load_mace_batched_ensemble).parameters["neighbor_backend"].default == "auto"
+    assert mace.mace_neighbor_list("auto") is neighbor_search("auto")
+    assert mace.mace_neighbor_list("torch_n2") is neighbor_search("torch_n2")
+    assert mace.mace_neighbor_list("torchsim") is None, "None lets MACE's TorchSim model choose"
+    for backend in ("ase", "vesin", "cells"):  # ALF's CPU searches handle fully periodic systems only
+        with pytest.raises(ValueError, match="MACE neighbor_backend must be one of"):
+            mace.mace_neighbor_list(backend)
+
+    built = []
+
+    class FakeMace:
+        def __init__(self, path, **options):
+            built.append(options["neighbor_list_fn"])
+
+    monkeypatch.setitem(sys.modules, "mace.calculators.mace_torchsim", types.SimpleNamespace(MaceTorchSimModel=FakeMace))
+    (tmp_path / "model-00").mkdir()
+    (tmp_path / "model-00" / f"{mace.MODEL_NAME}.model").touch()
+    mace.load_mace_batched_ensemble(str(tmp_path), device="cpu")
+    mace.load_mace_batched_ensemble(str(tmp_path), device="cpu", neighbor_backend="torchsim")
+    assert built == [neighbor_search("auto"), None]
+    with pytest.raises(ValueError, match="MACE neighbor_backend must be one of"):
+        mace.load_mace_batched_ensemble(str(tmp_path), device="cpu", neighbor_backend="ase")
+
+
 def test_mace_example_configuration_is_valid():
     example = Path(__file__).resolve().parents[1] / "examples" / "mace_fine_tuning"
     master = json.loads((example / "master_config.json").read_text())

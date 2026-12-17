@@ -208,7 +208,7 @@ def load_hippynn_ground_state_ntk_estimator(model_directory, device="cpu", *, me
 
 def load_hippynn_ground_state_ntk(model_directory, device="cuda:0", *, member=0, basis_file=BASIS_FILE,
                                  force_score="projected", force_probes=8, hippynn_kernel="auto",
-                                 pair_skin=1.0, neighbor_backend="ase", energy_score=False, ntk_engine="auto",
+                                 pair_skin=1.0, neighbor_backend="auto", energy_score=False, ntk_engine="auto",
                                  pick_force_probes=8):
     """Load one HIPPYNN member for packed dynamics and NTK acquisition."""
     from alframework.ml_interfaces.hippynn.interface import HippynnBatchedEnsemble

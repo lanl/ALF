@@ -269,23 +269,50 @@ class MaceFineTuner:
         return all((Path(member_dir) / name).is_file() for name in files)
 
 
+# Searches MACE's TorchSim model can use for any periodicity: ALF's on-device ones, or "torchsim" for TorchSim's own
+# choice. ALF's "ase" and "vesin" searches handle only fully periodic systems, one at a time on the CPU.
+MACE_NEIGHBOR_BACKENDS = ('auto', 'alchemiops', 'torch_linked_cell', 'torch_n2', 'torchsim')
+
+
+def mace_neighbor_list(backend='auto'):
+    """The ``neighbor_list_fn`` for MACE's TorchSim model, or None for TorchSim's own choice (``"torchsim"``).
+
+    ``"auto"`` is ALF's :func:`~alframework.tools.geometry.neighbor_search`: ALCHEMI's cell list on NVIDIA GPUs,
+    else TorchSim's linked cell. TorchSim's own choice is ALCHEMI's all-pairs search on NVIDIA GPUs, else Vesin
+    one system at a time on the CPU when it is installed, else the linked cell.
+    """
+    if backend not in MACE_NEIGHBOR_BACKENDS:
+        raise ValueError(f'MACE neighbor_backend must be one of {list(MACE_NEIGHBOR_BACKENDS)}; received {backend!r}.')
+    if backend == 'torchsim':
+        return None
+    from alframework.tools.geometry import neighbor_search
+    return neighbor_search(backend)
+
+
 class MaceBatchedEnsemble(TorchSimBatchedEnsemble):
     """Every fine-tuned MACE copy, evaluated on a whole batch through MACE's own TorchSim interface."""
 
-    def __init__(self, model_directory, device='cuda:0', dtype='float32', models=None):
+    def __init__(self, model_directory, device='cuda:0', dtype='float32', models=None, neighbor_backend='auto'):
+        search = mace_neighbor_list(neighbor_backend)  # check the name now, also for given models
         if models is None:
             import torch
             from mace.calculators.mace_torchsim import MaceTorchSimModel
             paths = sorted(Path(model_directory).glob(f'model-*/{MODEL_NAME}.model'))
             models = [MaceTorchSimModel(str(path), device=torch.device(device),
                                         dtype=torch.float64 if dtype == 'float64' else torch.float32,
-                                        compute_forces=True, compute_stress=False) for path in paths]
+                                        compute_forces=True, compute_stress=False, neighbor_list_fn=search)
+                      for path in paths]
         super().__init__(models, device=device, dtype=dtype, source=model_directory)
 
 
-def load_mace_batched_ensemble(model_directory, device='cuda:0', dtype='float32'):
-    """Load fine-tuned MACE copies for batched sampling (``batched_calculator`` loader)."""
-    return MaceBatchedEnsemble(model_directory, device=device, dtype=dtype)
+def load_mace_batched_ensemble(model_directory, device='cuda:0', dtype='float32', neighbor_backend='auto'):
+    """Load fine-tuned MACE copies for batched sampling (``batched_calculator`` loader).
+
+    ``neighbor_backend`` (:data:`MACE_NEIGHBOR_BACKENDS`) chooses the neighbor search, rebuilt at every evaluation:
+    ``"auto"`` (default) is ALF's choice of the fastest on-device search installed; ``"torchsim"`` is TorchSim's own
+    choice (see :func:`mace_neighbor_list`).
+    """
+    return MaceBatchedEnsemble(model_directory, device=device, dtype=dtype, neighbor_backend=neighbor_backend)
 
 
 def mace_mliap_member(member_directory, device='cpu', outputs=()):

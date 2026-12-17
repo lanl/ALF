@@ -826,6 +826,17 @@ def test_every_neighbor_backend_finds_the_same_pairs(backend):
     assert _pair_set(neighbor_search(backend), positions, cells, counts, 6.0) == reference
 
 
+def test_hippynn_inference_defaults_to_the_on_device_search():
+    """"auto": ALCHEMI's cell list on NVIDIA GPUs, else TorchSim's linked cell, and ASE without TorchSim."""
+    import inspect
+    from alframework.ml_interfaces.hippynn import interface
+    from alframework.ml_interfaces.hippynn.ntk_basis import load_hippynn_ground_state_ntk
+    for loader in (interface.load_hippynn_batched_ensemble, interface.HippynnBatchedEnsemble,
+                   interface.VerletPairs, load_hippynn_ground_state_ntk):
+        parameters = inspect.signature(loader).parameters
+        assert parameters.get("neighbor_backend", parameters.get("backend")).default == "auto", loader
+
+
 def test_an_unknown_neighbor_backend_is_refused():
     from alframework.tools.geometry import neighbor_search
     with pytest.raises(ValueError, match="neighbor_backend must be one of"):

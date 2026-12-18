@@ -437,12 +437,19 @@ class PackedMLMDEngine:
 
     def _minimum_distance(self, index):
         """This system's minimum interatomic distance. With the batched screen, every active fully periodic
-        system's is found together at its first observation after a step; a system with no pair within
+        system's is found together at its first observation after a step, from the evaluator's own pair list when its
+        ``minimum_distances`` can give them, else by one batched search; a system with no pair within
         geometry.SEARCH_RADIUS, or any other system, uses ``minimum_distance`` on its Atoms."""
         if self.batched_distance_screen and bool(self._pbc.all()):
             if self._distances is None:
-                found = batched_minimum_distances(self.state.positions, self.state.cell.transpose(-1, -2),
-                                                  self.state.system_idx, len(self._rows))
+                state, cells = self.state, self.state.cell.transpose(-1, -2)
+                listed = getattr(self.evaluator, "minimum_distances", None)
+                found = listed(state.atomic_numbers, state.positions, cells, self._counts) if callable(listed) else None
+                if found is not None and len(found) != len(self._rows):
+                    raise ValueError(f'The evaluator gave minimum distances for {len(found)} systems, not '
+                                     f'{len(self._rows)}.')
+                if found is None:
+                    found = batched_minimum_distances(state.positions, cells, state.system_idx, len(self._rows))
                 self._distances = False if found is None else found.cpu().numpy()
             if self._distances is not False:
                 value = float(self._distances[self._position[index]])

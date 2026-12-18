@@ -329,7 +329,8 @@ checkpoint trained with a cell requires fully periodic systems. ``batched_calcul
        finds more pairs each time.
    * - ``neighbor_backend``
      - Fully periodic systems only. How that list is built, by one of ALF's batched neighbor searches; every
-       one finds the same pairs. (The sampler's and training's distance screens use ``"auto"``.)
+       one finds the same pairs. (The sampler's distance screen reads this list when it can. Otherwise it uses
+       ``"auto"``, as training's does.)
 
        - ``"auto"`` (default): ``"alchemiops"`` when installed, else ``"torch_linked_cell"``; without TorchSim, ASE.
        - ``"torch_linked_cell"`` or ``"torch_n2"`` (all pairs within each system): TorchSim's, on the GPU,

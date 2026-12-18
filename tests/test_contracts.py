@@ -108,6 +108,30 @@ def test_an_evaluator_that_breaks_the_layout_is_named(changes, message):
         check_evaluator(_Evaluator(**changes), [WATER, WATER])
 
 
+@pytest.mark.parametrize("wrong", ["value", "moved", "dropped"])
+def test_an_evaluator_with_wrong_minimum_distances_is_named(wrong):
+    """A wrong distance, and distances that ignore that the atoms moved or that a structure left."""
+    torch = pytest.importorskip("torch")
+    from alframework.samplers.engines.packed import ASECalculatorBatch
+    boxed = WATER.copy()
+    boxed.set_cell([10.0, 11.0, 12.0])
+    boxed.pbc = True
+    shortest = boxed.get_all_distances(mic=True)[np.triu_indices(3, 1)].min()
+    evaluated = torch.as_tensor(boxed.positions).repeat(2, 1)
+
+    def minimum_distances(numbers, positions, cells, counts):
+        if wrong == "value":
+            return torch.tensor([float("inf"), 1.5])
+        if wrong == "dropped" and len(counts) == 2 and not torch.equal(positions, evaluated):
+            return None
+        return torch.tensor([shortest, shortest])
+
+    evaluator = ASECalculatorBatch(spring_ensemble())
+    evaluator.minimum_distances = minimum_distances
+    with pytest.raises(ContractError, match=r"minimum_distances\(\) returned"):
+        check_evaluator(evaluator, [boxed, boxed])
+
+
 def test_an_evaluator_with_its_own_uncertainty_passes():
     rows = check_evaluator(_Evaluator(uncertainty=[{"dropout_std": 0.1}, {"dropout_std": 0.2}]), [WATER, WATER])
     assert [row["dropout_std"] for row in rows] == [0.1, 0.2]

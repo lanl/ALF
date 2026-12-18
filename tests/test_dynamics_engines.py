@@ -685,7 +685,7 @@ def _periodic_boxes():
 
 def _screened_engine(engine_name):
     systems = _periodic_boxes()
-    engine = engine_class(engine_name)([a.copy() for a in systems], [Tether(0.1), Tether(0.1)], 0.5,
+    engine = engine_class(engine_name)([a.copy() for a in systems], [Tether(0.1), Tether(0.2)], 0.5,
                                        [300.0] * len(systems), [np.random.RandomState(i) for i in range(len(systems))])
     engine.batched_distance_screen = True  # the default off the CPU
     return engine
@@ -736,6 +736,30 @@ def test_distances_for_another_number_of_systems_are_refused(engine_name):
     engine.finish(0)
     with pytest.raises(ValueError, match="minimum distances for 3 systems, not 2"):
         engine.observe(1)
+
+
+def test_force_spread_is_found_once_per_evaluation(engine_name, monkeypatch):
+    """Finishing a trajectory or scaling a cell keeps the other systems' spread, each still its own atoms'."""
+    from alframework.ml_interfaces.ensemble_inference import ensemble_statistics
+    from alframework.samplers.engines import packed
+
+    engine = _screened_engine(engine_name)
+    engine.step([0, 1, 2], 1)  # off the tethers' origins, where the members agree
+    calls, std = [], np.std
+    monkeypatch.setattr(packed.np, "std", lambda values, *args, **kwargs: calls.append(np.shape(values)) or
+                        std(values, *args, **kwargs))
+    predictions = [engine.observe(0)["prediction"]]
+    engine.finish(0)
+    predictions.append(engine.observe(1)["prediction"])
+    engine.scale_cell(1, 1.01)
+    predictions.append(engine.observe(2)["prediction"])
+    assert len(calls) == 1, "one spread for the whole batch"
+    monkeypatch.undo()
+    for prediction in predictions:
+        [row] = ensemble_statistics(prediction)
+        spread = np.std(prediction["forces"][0], axis=0)
+        assert spread.max() > 0
+        assert (row["Fs"], row["Fsmax"]) == pytest.approx((spread.mean(), spread.max()), rel=1e-12)
 
 
 def test_a_pair_list_build_that_fails_keeps_the_previous_list(monkeypatch):

@@ -138,9 +138,13 @@ def _check_prediction(prediction, members, atoms_list, where):
     from alframework.ml_interfaces.ensemble_inference import atomic_uncertainty_batch, ensemble_statistics
     try:
         atomic_uncertainty_batch(prediction.get('atomic_uncertainty'), [len(atoms) for atoms in atoms_list])
-        return ensemble_statistics(prediction)
+        rows = ensemble_statistics(prediction)
     except ValueError as exc:
         raise ContractError(str(exc)) from exc
+    for std, member_forces in zip(prediction.get('force_std') or (), forces):
+        if not np.allclose(std, np.std(np.asarray(member_forces, dtype=float), axis=0), atol=1e-5):
+            raise ContractError(f"{where} force_std isn't the population standard deviation of the forces over members.")
+    return rows
 
 
 def _packed(atoms_list):

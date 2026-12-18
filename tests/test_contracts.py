@@ -96,6 +96,8 @@ class _Evaluator:
     ({"energies": np.zeros((1, 2))}, r"not \(n_models, structures\)"),
     ({"forces": [np.zeros((2, 3, 3))]}, "one array per structure"),
     ({"energies": np.full((2, 2), np.nan)}, "nonfinite energies"),
+    ({"force_std": np.zeros((3, 3))}, r"one \[atoms, 3\] array per structure"),
+    ({"force_std": [np.zeros((3, 3)), np.ones((3, 3))]}, "population standard deviation"),
     ({"uncertainty": [{"Es": 1.0}, {"Es": 1.0}]}, r"\['Es'\] are taken by built-in signals"),
     ({"uncertainty": [{"x": 1.0}]}, "one dict of named numbers per structure"),
     ({"atomic_uncertainty": [{}]}, "one mapping per structure"),

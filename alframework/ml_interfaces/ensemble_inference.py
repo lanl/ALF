@@ -10,6 +10,9 @@ Prediction layout, for ``n_models`` members and ``n_systems`` structures:
 - ``energies``: ``[n_models, n_systems]`` in eV.
 - ``forces``: a list of ``n_systems`` arrays shaped ``[n_models, n_atoms_i, 3]``
   in eV/Angstrom. Structures may have different sizes.
+- ``force_std`` (optional): a list of ``n_systems`` arrays shaped ``[n_atoms_i, 3]``, the population standard
+  deviation of ``forces`` over the members. The packed engines add it, found for their whole batch at once;
+  ``ensemble_statistics`` computes it otherwise.
 - ``uncertainty`` (optional): a list of ``n_systems`` dicts of named numbers, the evaluator's own uncertainty (from
   dropout, an uncertainty head, a latent-space distance, a neural tangent kernel, ...). The evaluator reduces per-atom
   values to one number per structure. Acquisition reads them through ``acquisition.terms``. An ASE calculator reports
@@ -232,9 +235,13 @@ def ensemble_statistics(prediction):
     own = prediction.get("uncertainty")
     if own is not None and len(own) != energies.shape[1]:
         raise ValueError(f"An evaluator returned uncertainty for {len(own)} structures, not {energies.shape[1]}.")
+    force_stds = prediction.get("force_std")
+    if force_stds is None:
+        force_stds = [np.std(np.asarray(member_forces, dtype=float), axis=0) for member_forces in prediction["forces"]]
+    elif [np.shape(std) for std in force_stds] != [np.shape(forces)[1:] for forces in prediction["forces"]]:
+        raise ValueError("An evaluator's force_std must hold one [atoms, 3] array per structure.")
     rows = []
-    for system, member_forces in enumerate(prediction["forces"]):
-        force_std = np.abs(np.std(np.asarray(member_forces, dtype=float), axis=0))
+    for system, force_std in enumerate(force_stds):
         rows.append({
             "Es": float(np.std(energies[:, system])),
             "Fs": float(np.mean(force_std)),

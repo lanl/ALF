@@ -1512,16 +1512,30 @@ class VerletPairs:
         self._counts = None
 
     def get(self, numbers, positions, cells, counts):
-        import torch
-        counts = tuple(int(count) for count in counts)
-        if (self.skin == 0 or counts != self._counts or not torch.equal(numbers, self._numbers) or not torch.equal(cells, self._cells)
-                or bool(((positions - self._positions).norm(dim=1).max() > 0.5 * self.skin).item())):
+        if self.skin == 0 or not self._covers(numbers, positions, cells, counts):
             self._build(numbers, positions, cells, counts)
         return self._pairs
 
+    def minimum_distances(self, numbers, positions, cells, counts):
+        """Each system's minimum interatomic distance, as ``geometry.batched_minimum_distances`` gives it, without
+        another search. ``None`` when the list doesn't cover these atoms; only ``get`` rebuilds it."""
+        from alframework.tools.geometry import SEARCH_RADIUS, shortest_pair_distances
+        if not self._covers(numbers, positions, cells, counts):
+            return None
+        distances = shortest_pair_distances(positions.double(), *self._close_pairs, len(counts))
+        # Past this radius, a closer pair could be missing from the list.
+        return distances.masked_fill(distances >= min(self.cutoff, SEARCH_RADIUS), float("inf"))
+
+    def _covers(self, numbers, positions, cells, counts):
+        """Whether the list still holds every pair of these atoms within ``cutoff``."""
+        import torch
+        return (tuple(int(count) for count in counts) == self._counts and torch.equal(numbers, self._numbers)
+                and torch.equal(cells, self._cells)
+                and not bool((positions - self._positions).norm(dim=1).max() > 0.5 * self.skin))
+
     def _build(self, numbers, positions, cells, counts):
         import torch
-        from alframework.tools.geometry import neighbor_search
+        from alframework.tools.geometry import SEARCH_RADIUS, neighbor_search
         # The search ALF's batched code shares (alframework.tools.geometry); "auto" without TorchSim uses ASE.
         search = neighbor_search(self.backend) or neighbor_search("ase")
         points, boxes = positions.detach().double(), cells.detach().double()
@@ -1530,10 +1544,16 @@ class VerletPairs:
         pbc = torch.ones((len(counts), 3), dtype=torch.bool, device=points.device)
         (first, second), systems, cell_shifts = search(points, boxes, pbc, self.cutoff + self.skin, system_idx)
         shifts = torch.einsum("pi,pij->pj", cell_shifts.to(boxes.dtype), boxes[systems])
-        self._pairs = (first.to(self.device, torch.long), second.to(self.device, torch.long),
-                       shifts.to(self.device, torch.float32))
-        self._counts, self._numbers = counts, numbers.detach().clone()
-        self._cells, self._positions = cells.detach().clone(), positions.detach().clone()
+        pairs = (first.to(self.device, torch.long), second.to(self.device, torch.long),
+                 shifts.to(self.device, torch.float32))
+        # The few pairs that can come within SEARCH_RADIUS before the next rebuild, for minimum_distances.
+        close = (points[second] - points[first] + shifts).norm(dim=1) < SEARCH_RADIUS + self.skin
+        close_pairs = (first[close], second[close], shifts[close], systems[close])
+        geometry = (numbers.detach().clone(), positions.detach().clone(), cells.detach().clone())
+        # Replaced together, so that a build that runs out of memory leaves the previous list and its geometry.
+        self._pairs, self._close_pairs = pairs, close_pairs
+        self._numbers, self._positions, self._cells = geometry
+        self._counts = tuple(int(count) for count in counts)
         self.builds += 1
 
 
@@ -1618,6 +1638,14 @@ class HippynnBatchedEnsemble:
             energies.append(energy.detach().reshape(n_systems))
             forces.append(force.detach().reshape(n_systems, max_atoms, 3)[mask])
         return torch.stack(energies), torch.stack(forces)
+
+    def minimum_distances(self, numbers, positions, cells, counts):
+        """Each fully periodic system's minimum interatomic distance from the members' shared pair list, or ``None``
+        when there is no list that covers these atoms (see ``VerletPairs.minimum_distances``)."""
+        if self.pairs is None:
+            return None
+        return self.pairs.minimum_distances(numbers.to(self.device), positions.detach().to(self.device),
+                                            cells.detach().to(self.device), counts)
 
 
 def _member_composition(directory):

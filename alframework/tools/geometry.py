@@ -125,6 +125,19 @@ def neighbor_search(backend='auto'):
     return torch_nl_n2 if backend == 'torch_n2' else torch_nl_linked_cell
 
 
+def shortest_pair_distances(positions, first, second, shifts, systems, n_systems):
+    """Each system's shortest distance among listed pairs, or infinity for a system without any.
+
+    ``shifts`` [pairs, 3] are the pairs' periodic shifts as Cartesian vectors and ``systems`` each pair's system.
+    Pairs of an atom with its own periodic images don't count.
+    """
+    import torch
+    distinct = first != second
+    lengths = (positions[second] - positions[first] + shifts)[distinct].norm(dim=1)
+    distances = torch.full((n_systems,), float('inf'), dtype=positions.dtype, device=positions.device)
+    return distances.scatter_reduce_(0, systems[distinct], lengths, reduce='amin')
+
+
 def batched_minimum_distances(positions, cells, system_idx, n_systems, backend='auto'):
     """Each fully periodic system's minimum interatomic distance, for a whole packed batch at once.
 
@@ -142,12 +155,8 @@ def batched_minimum_distances(positions, cells, system_idx, n_systems, backend='
     positions, cells = positions.to(torch.float64), cells.to(torch.float64)
     pbc = torch.ones((n_systems, 3), dtype=torch.bool, device=positions.device)
     mapping, system_mapping, shifts = search(positions, cells, pbc, SEARCH_RADIUS, system_idx)
-    first, second = mapping
-    vectors = positions[second] - positions[first] + torch.einsum(
-        'pi,pij->pj', shifts.to(positions.dtype), cells[system_mapping])
-    distinct = first != second  # an atom's own periodic images are outside this screen
-    distances = torch.full((n_systems,), float('inf'), dtype=positions.dtype, device=positions.device)
-    return distances.scatter_reduce_(0, system_mapping[distinct], vectors[distinct].norm(dim=1), reduce='amin')
+    shifts = torch.einsum('pi,pij->pj', shifts.to(positions.dtype), cells[system_mapping])
+    return shortest_pair_distances(positions, *mapping, shifts, system_mapping, n_systems)
 
 
 # Pair distances one chunk of padded frames holds at once in padded_minimum_distances (frames x atoms x atoms).

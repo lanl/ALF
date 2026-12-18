@@ -388,16 +388,22 @@ def _periodic_waters(seed, boxes):
     return systems
 
 
-def _batched_and_reference(batched, trained_ensemble, systems):
+def _packed(systems):
     import torch
 
-    energies, forces = batched.evaluate(
-        torch.as_tensor(np.concatenate([a.numbers for a in systems])),
-        torch.as_tensor(np.concatenate([a.positions for a in systems])),
-        torch.as_tensor(np.stack([a.cell.array for a in systems])),
-        systems[0].pbc,
-        [len(a) for a in systems],
-    )
+    return (torch.as_tensor(np.concatenate([a.numbers for a in systems])),
+            torch.as_tensor(np.concatenate([a.positions for a in systems])),
+            torch.as_tensor(np.stack([a.cell.array for a in systems])), [len(a) for a in systems])
+
+
+def _batched_and_reference(batched, trained_ensemble, systems):
+    """Energies, forces and the pair list's minimum distances match ASE's, one system at a time."""
+    from alframework.tools.geometry import minimum_distance
+
+    numbers, positions, cells, counts = _packed(systems)
+    energies, forces = batched.evaluate(numbers, positions, cells, systems[0].pbc, counts)
+    distances = batched.minimum_distances(numbers, positions, cells, counts)
+    np.testing.assert_allclose(distances.cpu().numpy(), [minimum_distance(a) for a in systems], rtol=1e-12)
     reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(trained_ensemble), device=DEVICE)).predict(systems)
     np.testing.assert_allclose(energies.cpu().numpy(), reference["energies"], rtol=1e-5, atol=1e-5)
     np.testing.assert_allclose(forces.cpu().numpy(), np.concatenate(reference["forces"], axis=1), rtol=1e-5, atol=1e-5)
@@ -424,6 +430,8 @@ def test_batched_hippynn_reuses_pairs_until_an_atom_moves_half_the_skin(neighbor
     assert batched.pairs.builds == 1
 
     systems[0].positions[4] += [0.6, 0.0, 0.0]  # one atom past half the skin
+    assert batched.minimum_distances(*_packed(systems)) is None
+    assert batched.pairs.builds == 1, "only an evaluation rebuilds the list"
     _batched_and_reference(batched, trained_ensemble, systems)
     assert batched.pairs.builds == 2
 
@@ -683,9 +691,12 @@ def _screened_engine(engine_name):
     return engine
 
 
-def test_batched_distance_screen_matches_minimum_distance_once_per_step(engine_name, monkeypatch):
-    """Every system's distance comes from one batched search per step; values match the per-system screen
-    (a skewed cell, a cell smaller than the search radius, and a dilute box that falls back to it)."""
+@pytest.mark.parametrize("listed", [False, True], ids=["search", "pair list"])
+def test_batched_distance_screen_matches_minimum_distance_once_per_step(engine_name, listed, monkeypatch):
+    """Every system's distance comes from one batched search per step, or from the evaluator's pair list without any
+    while that covers the batch; values match the per-system screen (a skewed cell, a cell smaller than the search
+    radius, and a dilute box that falls back to it)."""
+    from alframework.ml_interfaces.hippynn.interface import VerletPairs
     from alframework.samplers.engines import packed
     from alframework.tools.geometry import minimum_distance
 
@@ -694,12 +705,57 @@ def test_batched_distance_screen_matches_minimum_distance_once_per_step(engine_n
     monkeypatch.setattr(packed, "batched_minimum_distances",
                         lambda *args: searches.append(1) or batched(*args))
     engine = _screened_engine(engine_name)
+    if listed:
+        pairs, evaluate = VerletPairs(4.0, 1.0, engine.device), engine.evaluator.evaluate
+
+        def evaluate_with_pairs(numbers, positions, cells, pbc, counts):
+            pairs.get(numbers, positions, cells, counts)
+            return evaluate(numbers, positions, cells, pbc, counts)
+
+        engine.evaluator.evaluate, engine.evaluator.minimum_distances = evaluate_with_pairs, pairs.minimum_distances
+        engine.step([0, 1, 2], 1)
     for step in range(3):
         for index in range(3):
             expected = minimum_distance(engine.atoms(index))
             assert engine.observe(index)["min_distance"] == pytest.approx(expected, rel=1e-12, abs=1e-12)
-        assert len(searches) == step + 1
+        assert len(searches) == (0 if listed else step + 1)
         engine.step([0, 1, 2], 1)
+    engine.finish(0)  # The list still holds all three systems, so the screen searches again.
+    searches.clear()
+    for index in (1, 2):
+        expected = minimum_distance(engine.atoms(index))
+        assert engine.observe(index)["min_distance"] == pytest.approx(expected, rel=1e-12, abs=1e-12)
+    assert len(searches) == 1
+
+
+def test_distances_for_another_number_of_systems_are_refused(engine_name):
+    """Distances kept from before a trajectory finished would be read for the wrong system."""
+    engine = _screened_engine(engine_name)
+    kept = engine._torch.tensor([1.0, 2.0, 3.0])
+    engine.evaluator.minimum_distances = lambda numbers, positions, cells, counts: kept
+    engine.finish(0)
+    with pytest.raises(ValueError, match="minimum distances for 3 systems, not 2"):
+        engine.observe(1)
+
+
+def test_a_pair_list_build_that_fails_keeps_the_previous_list(monkeypatch):
+    """New pairs labelled with the old geometry would give a later batch at that geometry wrong forces."""
+    import torch
+    from alframework.ml_interfaces.hippynn.interface import VerletPairs
+
+    numbers, positions, cells, counts = _packed(_periodic_boxes())
+    pairs = VerletPairs(4.0, 1.0, torch.device("cpu"))
+    before = [values.clone() for values in pairs.get(numbers, positions, cells, counts)]
+
+    def out_of_memory(*args, **kwargs):
+        raise torch.cuda.OutOfMemoryError("no memory for a copy")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(torch.Tensor, "clone", out_of_memory)
+        with pytest.raises(torch.cuda.OutOfMemoryError):
+            pairs.get(numbers, positions * 0.8, cells, counts)
+    after = pairs.get(numbers, positions, cells, counts)
+    assert all(torch.equal(old, new) for old, new in zip(before, after))
 
 
 def test_batched_distance_screen_falls_back_without_a_batched_search(engine_name, monkeypatch):

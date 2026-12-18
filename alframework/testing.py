@@ -143,6 +143,32 @@ def _check_prediction(prediction, members, atoms_list, where):
         raise ContractError(str(exc)) from exc
 
 
+def _packed(atoms_list):
+    """The structures' numbers, positions, cells and atom counts, as an engine passes them."""
+    import torch
+    return (torch.as_tensor(np.concatenate([atoms.numbers for atoms in atoms_list])),
+            torch.as_tensor(np.concatenate([atoms.positions for atoms in atoms_list]), dtype=torch.float64),
+            torch.as_tensor(np.stack([atoms.cell.array for atoms in atoms_list]), dtype=torch.float64),
+            [len(atoms) for atoms in atoms_list])
+
+
+def _check_minimum_distances(evaluator, atoms_list):
+    """``minimum_distances`` for the structures just evaluated, then with their atoms moved and with one gone."""
+    from alframework.tools.geometry import minimum_distance
+    moved = [atoms.copy() for atoms in atoms_list]
+    for seed, atoms in enumerate(moved):
+        atoms.rattle(0.2, seed=seed)
+    for structures in (atoms_list, moved, atoms_list[1:]):
+        found = evaluator.minimum_distances(*_packed(structures)) if structures else None
+        if found is None:
+            continue
+        found, expected = np.asarray(found.cpu()), np.array([minimum_distance(atoms) for atoms in structures])
+        if found.shape != expected.shape or not np.all(np.isinf(found) | np.isclose(found, expected)):
+            raise ContractError(f'minimum_distances() returned {found.tolist()}; the minimum interatomic distances are '
+                                f'{expected.tolist()} Angstrom. Return infinity for a structure whose distance is '
+                                "unknown, or None when the evaluator's list doesn't cover the atoms it is given.")
+
+
 def _evaluate_packed(evaluator, atoms_list):
     """``evaluate`` on the packed tensors an engine passes, as a ``predict``-style dict."""
     import torch
@@ -150,10 +176,7 @@ def _evaluate_packed(evaluator, atoms_list):
                                                               merge_uncertainty_observations)
     if len({tuple(atoms.pbc) for atoms in atoms_list}) != 1:
         raise ContractError('Give check_evaluator structures with one periodicity; engines pack them that way.')
-    counts = [len(atoms) for atoms in atoms_list]
-    numbers = torch.as_tensor(np.concatenate([atoms.numbers for atoms in atoms_list]))
-    positions = torch.as_tensor(np.concatenate([atoms.positions for atoms in atoms_list]), dtype=torch.float64)
-    cells = torch.as_tensor(np.stack([atoms.cell.array for atoms in atoms_list]), dtype=torch.float64)
+    numbers, positions, cells, counts = _packed(atoms_list)
     pbc = torch.as_tensor(atoms_list[0].pbc)
     packed_energies, packed_forces = evaluator.evaluate(numbers, positions, cells, pbc, counts)
     energies, forces = (np.asarray(value.detach().cpu() if hasattr(value, 'detach') else value)
@@ -161,6 +184,8 @@ def _evaluate_packed(evaluator, atoms_list):
     if forces.ndim != 3 or forces.shape[1:] != (sum(counts), 3):
         raise ContractError(f'evaluate() forces have shape {forces.shape}, not (n_models, atoms in the batch, 3) = '
                             f'{(evaluator.n_models, sum(counts), 3)}.')
+    if callable(getattr(evaluator, 'minimum_distances', None)) and pbc.all():
+        _check_minimum_distances(evaluator, atoms_list)
     offsets = np.cumsum([0, *counts])
     prediction = {'energies': energies,
                   'forces': [forces[:, start:end] for start, end in zip(offsets[:-1], offsets[1:])]}
@@ -192,8 +217,8 @@ def check_evaluator(evaluator, atoms_list):
     both; each one it provides is checked, with any uncertainty of its own (``predict``'s ``"uncertainty"``, or
     ``last_uncertainty`` after ``evaluate``) and optional atom scores (``"atomic_uncertainty"`` or
     ``last_atomic_uncertainty``). For packed evaluators, also check the optional
-    ``observe_uncertainty_batch`` or ``observe_uncertainty`` hook. Returns the per-structure signals acquisition
-    would read.
+    ``observe_uncertainty_batch`` or ``observe_uncertainty`` hook and, for fully periodic structures, the optional
+    ``minimum_distances``. Returns the per-structure signals acquisition would read.
     """
     members = getattr(evaluator, 'n_models', None)
     if isinstance(members, bool) or not isinstance(members, int) or members < 1:

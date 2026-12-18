@@ -195,7 +195,11 @@ uncertainty.
   evaluator for the ``torchsim`` and ``alchemi`` engines. It has ``n_models`` and ``evaluate(numbers, positions,
   cells, pbc, counts)``, which takes the batch's packed tensors and returns energies ``[n_models, structures]`` and
   forces ``[n_models, atoms, 3]``. It may also provide ``predict(atoms_list)``, in the layout
-  :mod:`alframework.ml_interfaces.ensemble_inference` describes.
+  :mod:`alframework.ml_interfaces.ensemble_inference` describes. An evaluator that keeps a neighbor list can provide
+  ``minimum_distances(numbers, positions, cells, counts)``, which saves the sampler's distance screen a neighbor
+  search of its own. The engine calls it for fully periodic systems. It returns a tensor with each structure's minimum
+  interatomic distance (Angstrom), infinity for a structure whose distance the list can't give, or ``None`` when the
+  list doesn't cover these atoms.
 
 Either can report uncertainty of its own, an ASE calculator in ``results["alf_uncertainty"]``, an evaluator in
 ``predict``'s ``"uncertainty"`` or in ``last_uncertainty`` after ``evaluate``; see

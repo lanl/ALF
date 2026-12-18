@@ -143,7 +143,7 @@ class PackedMLMDEngine:
         # Find every fully periodic system's minimum distance in one batched search on the device
         # (see geometry.batched_minimum_distances); on the CPU, ASE's per-system search is as fast.
         self.batched_distance_screen = self.device.type != "cpu"
-        self._host = self._distances = None
+        self._host = self._distances = self._force_std = None
         self._observed_scores = None
         self._force_atom_indices = None
         # Systems whose cell was scaled since the last evaluation, and systems the last one found non-finite.
@@ -179,6 +179,8 @@ class PackedMLMDEngine:
             if self._fixed_mask is not None:
                 self._fixed_mask, self._com_mask = self._fixed_mask[atom_mask], self._com_mask[atom_mask]
             self._members = (energies[:, selection], forces[:, atom_mask])
+            if self._force_std is not None:
+                self._force_std = self._force_std[atom_mask.cpu().numpy()]
             if getattr(self, '_state_members', None) is not None:
                 se, sf = self._state_members
                 self._state_members = (se[:, :, selection], sf[:, :, atom_mask])
@@ -187,7 +189,7 @@ class PackedMLMDEngine:
             if self._atomic_uncertainty is not None:
                 self._atomic_uncertainty = [self._atomic_uncertainty[row] for row in keep]
         else:
-            self.state, self._members = None, None
+            self.state = self._members = self._force_std = None
             self._fixed_mask = self._com_mask = None
             self._state_members = self._uncertainty = None
             self._atomic_uncertainty = None
@@ -230,7 +232,7 @@ class PackedMLMDEngine:
                              f'{len(self._rows)}.')
         self._atomic_uncertainty = atomic_uncertainty_batch(
             getattr(self.evaluator, 'last_atomic_uncertainty', None), self._counts)
-        self._host = self._distances = None
+        self._host = self._distances = self._force_std = None
         self._stale = False
         self._scaled = set()
         energy, force = energies.mean(0), forces.mean(0)
@@ -415,8 +417,11 @@ class PackedMLMDEngine:
         host = self._host_arrays()
         selection = self._slices[index]
         row = self._position[index]
+        if self._force_std is None:  # One call for the whole batch instead of one per trajectory.
+            self._force_std = np.std(host["forces"].astype(float), axis=0)
         prediction = {"energies": host["energies"][:, [row]].astype(float),
-                      "forces": [host["forces"][:, selection].astype(float)]}
+                      "forces": [host["forces"][:, selection].astype(float)],
+                      "force_std": [self._force_std[selection]]}
         if self._state_members is not None:
             energies, forces = self._state_members
             prediction.update(state_energies=energies[:, :, [self._position[index]]].cpu().numpy(),

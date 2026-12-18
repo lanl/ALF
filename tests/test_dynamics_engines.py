@@ -488,6 +488,40 @@ def test_batched_hippynn_electrostatics_members_share_their_pairs(tmp_path):
     assert len({cutoff for _, _, cutoff in batched._member_graphs(True)}) == 1, "one selection for both members"
 
 
+@pytest.mark.parametrize("periodic", [True, False])
+def test_batched_hippynn_keeps_no_graph_of_the_forces(periodic, neighbor_ensemble):
+    """Only training on forces differentiates them; in MD their graph would hold most of the GPU memory."""
+    if not periodic and "periodic" in str(neighbor_ensemble):
+        pytest.skip("this ensemble needs a cell")
+    batched = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE)
+    returned = []
+
+    def recorded(graph, *rest):
+        def run(*inputs):
+            returned.append(graph(*inputs))
+            return returned[-1]
+        return run, *rest
+
+    batched._graphs[periodic] = [recorded(*member) for member in batched._member_graphs(periodic)]
+    systems = _periodic_waters(2, SKEWED_AND_SMALL)
+    numbers, positions, cells, counts = _packed(systems)
+    batched.evaluate(numbers, positions, cells, [periodic] * 3, counts)
+    assert [(energy.requires_grad, forces.requires_grad) for energy, forces in returned] == [(True, False)] * 2
+    assert not any(parameter.requires_grad for member in batched._members for parameter in member.parameters())
+
+
+def test_batched_hippynn_keeps_a_force_output_that_is_not_the_energy_gradient(trained_ensemble):
+    from alframework.ml_interfaces.hippynn import interface
+
+    [directory, _] = sorted(trained_ensemble.glob("model-*"))
+    member = interface._load_member(str(directory), DEVICE)
+    energy = interface._target(member, interface.trained_energy_key(member))
+    forces = interface._target(member, "forces")
+    assert interface._forces(member, energy, "forces") is not forces
+    forces.sign = 1  # a gradient output, not the forces
+    assert interface._forces(member, energy, "forces") is forces
+
+
 @pytest.mark.slow
 def test_periodic_trained_hippynn_uses_shared_pairs(trained_periodic_ensemble):
     from hippynn.graphs.nodes.inputs import CellNode

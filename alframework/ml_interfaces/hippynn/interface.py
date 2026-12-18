@@ -1396,20 +1396,41 @@ def _target(model, key):
     return matches[0]
 
 
+def _inference_gradient_node():
+    """HIPPYNN's GradientNode without the graph of the gradient itself, which only training on forces differentiates
+    and which takes several times the memory of the rest of an evaluation."""
+    import torch
+    from hippynn.graphs.nodes.physics import GradientNode
+    from hippynn.layers.physics import Gradient
+
+    class InferenceGradient(Gradient):
+        def forward(self, energies, positions):
+            return self.sign * torch.autograd.grad(energies.sum(), positions)[0]
+
+    class InferenceGradientNode(GradientNode):
+        # hippynn's development branch reads auto_module_class; released hippynn reads _auto_module_class.
+        auto_module_class = InferenceGradient
+        _auto_module_class = InferenceGradient
+
+    return InferenceGradientNode
+
+
 def _forces(model, energy, key):
-    """The member's force output named ``key``, or the negative gradient of ``energy`` if it has none, or if its forces
-    were the strain derivatives of stress training (see ``_without_strain``)."""
+    """The negative gradient of ``energy``, for inference only. A member whose output named ``key`` is anything else
+    keeps that output, unless it is the strain derivative of stress training (see ``_without_strain``)."""
     from hippynn.graphs import find_unique_relative
     from hippynn.graphs.nodes import physics
     from hippynn.graphs.nodes.inputs import PositionsNode
 
     if any(node.db_name == key for node in model.nodes_to_compute):
         forces = _target(model, key)
-        if not isinstance(forces.parents[0], physics.StressForceNode):
+        source = forces.parents[0]
+        gradient = isinstance(forces, physics.GradientNode) and forces.sign == -1 and source is energy.main_output
+        if not gradient and not isinstance(source, physics.StressForceNode):
             return forces
 
     positions = find_unique_relative(energy, PositionsNode)
-    return physics.GradientNode("alf_forces", (energy, positions), sign=-1)
+    return _inference_gradient_node()("alf_forces", (energy, positions), sign=-1)
 
 
 # Graph inputs that carry externally found pairs, by name.
@@ -1588,7 +1609,8 @@ class HippynnBatchedEnsemble:
             directories = sorted(glob.glob(os.path.join(str(model_directory), "model-*/")))
             if not directories:
                 raise ValueError(f"No model-* members in {model_directory}.")
-            self._members = [_load_member(directory, self.device) for directory in directories]
+            # Forces need no parameter gradients, and without them an evaluation keeps fewer arrays.
+            self._members = [_load_member(directory, self.device).requires_grad_(False) for directory in directories]
             for directory, member in zip(directories, self._members):
                 warn_without_reference_energy(member, directory)
         else:

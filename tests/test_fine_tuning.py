@@ -430,6 +430,11 @@ def test_mace_training_data_matches_the_shards(tmp_path):
     with pytest.raises(ValueError, match=r"stress/data-0000.h5:H04_O02 frame 0 stores the stress 'sigma' but has pbc "
                                          r"\[False, False, False\]"):
         shard_atoms([str(tmp_path / "stress" / "data-0000.h5")], stress_dataset="sigma")
+    with h5py.File(tmp_path / "stress" / "data-0000.h5", "a") as handle:
+        handle["H04_O02/pbc"][:] = True
+        del handle["H04_O02/cell"]
+    with pytest.raises(ValueError, match="H04_O02 frame 0.*finite nonsingular cell"):
+        shard_atoms([str(tmp_path / "stress" / "data-0000.h5")], stress_dataset="sigma")
 
 
 def stressed_crystals(directory, symbol, lattice, count=6):
@@ -752,6 +757,28 @@ def fine_tune_in_process(tmp_path, tuner, member=0, seed=0, count=16, stress=Fal
         settings=tuner.settings))
     assert tuner.member_complete(member_dir)
     return member_dir
+
+
+@pytest.mark.slow
+def test_hippynn_transfer_reads_the_selected_labels_even_when_the_old_columns_remain(tmp_path, pretrained):
+    import h5py
+    from alframework.ml_interfaces.fine_tuning.hippynn import fine_tune_hippynn_member
+    from alframework.ml_interfaces.hippynn.compat import checkpoints
+
+    path = water_labels(tmp_path / "h5") / "data-0000.h5"
+    with h5py.File(path, "a") as handle:
+        for key in ("energy", "forces"):
+            handle["water/" + key + "_cc"] = handle["water/" + key][()]
+            handle["water/" + key][:] = np.nan
+    tuner = hippynn_tuner(pretrained, energy_key="energy_cc", force_key="forces_cc")
+    member = tmp_path / "copy"
+    fine_tune_hippynn_member(dict(source=str(tuner.source(0)), data=tuner.prepare_data([str(path)], member),
+                                  member_dir=str(member), seed=0, device="cpu", settings=tuner.settings))
+    modules = checkpoints().load_saved_tensors(str(member / "experiment_structure.pt"),
+                                               str(member / "best_model.pt"), map_location="cpu")[0]["training_modules"]
+    assert set(modules.evaluator.db_info["targets"]) == {"species", "energy_cc", "forces_cc"}
+    assert {"energy_cc", "forces_cc"} <= {node.db_name for node in modules.model.nodes_to_compute}
+    assert "Training complete" in (member / "training_log.txt").read_text()
 
 
 def state(path):

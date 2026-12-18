@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from alframework.samplers.acquisition import SINGLE_MEMBER, uses_spread
-from alframework.tools import config, config_keys, memory
+from alframework.tools import config, config_keys, label_settings, memory
 from alframework.tools.bootstrap import bootstrap_spare_count
 from alframework.tools.builder_outputs import builder_width, builds_batches
 from alframework.tools.capabilities import require, validate_task_config
@@ -194,6 +194,16 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
                        h5_options=h5_options, label_units=label_units)
     labeling = LabelingCoordinator(qm, master['QM_task'], qm_config, master,
                                    sampled_frame_handoff=sampling.spool_root is not None, label_handoff=handoff)
+    if not debug:
+        label_settings.check_task(master, qm, qm_config)
+        selected = label_settings.check_references(master, ml_config)
+        references = master.get('label_references') or {}
+        if len(set(references.values())) > 1:
+            print(f'Warning: multiple label references {references}. Training reads {selected} '
+                  f'from {references[selected[0]]}.', flush=True)
+        if (qm_config.get('teacher') or {}).get('allow_mixed_labels'):
+            print('Warning: teacher.allow_mixed_labels permits different reference levels in the same targets.',
+                  flush=True)
     print('QM labeling: ' + labeling.describe())
     for key, check in (('h5_read_workers', read_workers_setting), ('h5_read_max_inflight_bytes', read_budget_setting)):
         if ml_config.get(key) is not None:

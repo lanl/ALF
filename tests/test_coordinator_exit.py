@@ -169,6 +169,32 @@ def test_check_config_never_starts_the_run(tmp_path, extra, error):
 
 @pytest.mark.integration
 @pytest.mark.slow
+def test_check_config_warns_about_separate_methods_and_names_the_selected_target(tmp_path):
+    extra = dict(properties_list={"energy": ["energy", "system", 1.0], "other": ["cc", "system", 1.0]},
+                 label_references={"energy": "DFT", "cc": "CC"})
+    process = start_coordinator(tmp_path, "trains", arguments=["--check_config"], trained_labels=False,
+                                master_extra=extra)
+    output = process.communicate(timeout=120)[0]
+    assert process.returncode == 0, output
+    assert "Warning: multiple label references" in output and "Training reads ['energy'] from DFT" in output
+    assert not (tmp_path / "h5").exists()
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_check_config_checks_the_stored_schema_without_changing_it(tmp_path):
+    path = tmp_path / 'h5' / 'alf_label_settings.json'
+    path.parent.mkdir()
+    record = json.dumps({'label_properties': {'energy': ['energy', 'system', 627.5]}})
+    path.write_text(record)
+    process = start_coordinator(tmp_path, 'trains', arguments=['--check_config'], trained_labels=False)
+    output = process.communicate(timeout=120)[0]
+    assert process.returncode == 1 and '627.5' in output and 'label_properties' in output
+    assert path.read_text() == record and not (tmp_path / 'runinfo').exists()
+
+
+@pytest.mark.integration
+@pytest.mark.slow
 def test_check_config_warns_about_a_master_key_nothing_reads(tmp_path):
     coordinator = start_coordinator(tmp_path, 'trains', arguments=['--check_config'], trained_labels=False,
                                     master_extra={'target_queued_qm': 5})

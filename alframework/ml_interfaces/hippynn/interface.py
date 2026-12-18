@@ -78,7 +78,7 @@ def __getattr__(name):
                      quiet=False, driver='core', coordinates_key='coordinates', atom_keys=(),
                      excited_state_properties=None, retained_indices=None, read_workers=None,
                      max_inflight_bytes=None, split_indices=None, record_frame_groups=False,
-                     mixed_molecules=False, stress_key=None, **kwargs):
+                     mixed_molecules=False, stress_key=None, cell_key='cell', **kwargs):
             self.directory = directory
             self.inputs, self.targets = inputs, targets
             self.species_key = species_key
@@ -87,6 +87,7 @@ def __getattr__(name):
             self.excited_state_properties = excited_state_properties
             self.mixed_molecules = mixed_molecules
             self.stress_key = stress_key
+            self.cell_key = cell_key
             self.retained_indices = retained_indices
             # ML_config's h5_read_workers.
             self.read_workers = read_workers
@@ -110,7 +111,7 @@ def __getattr__(name):
                                         read_workers=read_workers, max_inflight_bytes=max_inflight_bytes,
                                         allow_unfound=allow_unfound)
             if stress_key is not None:
-                self.restarter.kwargs.update(stress_key=stress_key)
+                self.restarter.kwargs.update(stress_key=stress_key, cell_key=cell_key)
             if excited_state_properties is not None:
                 self.restarter.kwargs.update(excited_state_properties=excited_state_properties,
                                             retained_indices=retained_indices, mixed_molecules=mixed_molecules)
@@ -134,7 +135,7 @@ def __getattr__(name):
             dropped = {MOLECULE_ID} | (set(STRUCTURE_STATE_DATASETS) - wanted)
             keys = set(permit_only) | {species_key} if permit_only and species_key is not None else None
             if keys is not None and self.stress_key is not None:
-                keys |= {'pbc', 'cell'}
+                keys |= {'pbc', self.cell_key}
             group_keys = {self.coordinates_key, species_key} - {None}
             n_atoms_max, batches, counter = 0, [], Counter()
             for group in read_shard(file, keys, self.read_workers, group_keys=group_keys,
@@ -145,7 +146,11 @@ def __getattr__(name):
                     raise ValueError(f"Species key '{species_key}' not found' in file {file}!\n"
                                      f"\tFound keys: {set(group.keys())}")
                 if self.stress_key is not None:
-                    require_periodic_stress(group, self.stress_key, f"{file}:{group['path'].lstrip('/')}")
+                    context = f"{file}:{group['path'].lstrip('/')}"
+                    if self.stress_key not in group:
+                        raise ValueError(f'{context} has no stress dataset {self.stress_key!r}.')
+                    require_periodic_stress(group, self.stress_key, context, cell_key=self.cell_key,
+                                            coordinates_key=self.coordinates_key)
                 batch = {}
                 for key, value in group.items():
                     # nac_pairs describes the group's pair order once, not a value per frame.
@@ -844,7 +849,8 @@ def train_HIPNN_model(model_dir,
         
             database_schema = dict(species_key=species_key, coordinates_key=coordinates_key,
                                    atom_keys=(coordinates_key, force_key, charges_key), read_workers=h5_read_workers,
-                                   max_inflight_bytes=h5_read_max_inflight_bytes, stress_key=stress_key)
+                                   max_inflight_bytes=h5_read_max_inflight_bytes, stress_key=stress_key,
+                                   cell_key=cell_key)
             prepared = _PreparationTimer()
             split_seed = int(np.random.randint(1e9))
             database = ALFPyAniDirectoryDB(directory=h5_train_dir,files=shards,allow_unfound=True,quiet=False,seed=split_seed,inputs=None,targets=None,

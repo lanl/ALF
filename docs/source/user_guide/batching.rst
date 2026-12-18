@@ -154,8 +154,10 @@ yields 1,980 labels, and waits for more sampling to make up the other 68.
 The units and edge cases:
 
 * Both count from the last time labels were stored, which happens when a retraining starts.
-* A cohort (:doc:`acquisition`) counts each of its trajectories once: its unselected members
-  when the cohort finishes, and its selected frames as their labels finish.
+* With ``"counts": "sampled"``, an unselected trajectory counts when its cohort finishes
+  (:doc:`acquisition`). A trajectory with several selected frames counts once, when the last
+  of their QM tasks finishes, even if a task failed or some frames were stored in an earlier
+  round. After a restart, a partial set of recovered frames cannot count as a complete trajectory.
 * The count of structures that ended without a label is kept in ``status_path``, so a restart in the middle
   of a round keeps it. Sampler and QM work lost in the restart isn't counted.
 * A rejected trajectory's ``reason`` in the trajectory summary (:doc:`monitoring`) says why it ended without

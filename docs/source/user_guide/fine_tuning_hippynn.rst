@@ -134,7 +134,12 @@ Another Level Of Theory
 -----------------------
 
 To move a model trained on DFT to a higher level of theory, such as coupled cluster, fine-tune the DFT ensemble
-on labels at the new level only, kept in their own ``h5_path``, with ``"E0s": "average"``. Each level of
+on labels at the new level only, with ``"E0s": "average"``. Keep those labels in their own
+``h5_path`` or select their columns as in :ref:`configuration-label-references`. For a single
+ground-state ALF checkpoint, ``energy_key`` and ``force_key`` select the new training targets even
+when the original columns are still present. The saved copy uses the selected names.
+
+Each level of
 theory has its own atomic energies, so they are shifted by the new labels' offset from the DFT model's energies,
 while the network and the rest of its energy head start from what the DFT model learned. This is transfer learning as in ANI-1ccx (Smith et al.,
 `Nat. Commun. 2019, 10, 2903 <https://doi.org/10.1038/s41467-019-10827-4>`__), which retrained each of

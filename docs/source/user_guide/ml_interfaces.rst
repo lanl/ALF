@@ -234,7 +234,8 @@ Important HIPPYNN configuration fields include:
        training; the default, ``null``, trains on energies and forces only. It needs ``cell_key``, every
        training frame must be a fully periodic cell with a stress, and ALF checks at startup that
        ``properties_list`` stores the stress under this name. The model predicts the stress as the strain
-       derivative of its energy, and its forces come from the same derivative. Every cell must be
+       derivative of its energy divided by the cell volume. Forces are the negative energy gradient
+       with respect to atomic positions. Every cell must be
        right-handed (positive determinant) and periodic in all three directions, which ALF checks when it
        reads the shards, naming the shard, group and frame of a stress whose ``pbc`` says otherwise. A member
        trained on stress loads in every ALF loader, and HIPPYNN's ASE calculator reports its stress. The excited-state

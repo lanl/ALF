@@ -220,16 +220,16 @@ sections below add each family's own:
 ALF checks the ``fine_tune`` block at startup, before anything is labeled.
 
 **Units.** Labels must be in the units the pretrained model uses, which for ALF's samplers is eV and
-eV/Å. ``properties_list`` converts QM output to those units; see :doc:`units`. Fine-tuning reads the
-``energy`` and ``forces`` datasets. For ground-state DFT on a GPU, use GPU4PySCF with ``nroots: 0`` and
+eV/Å. ``properties_list`` converts QM output to those units; see :doc:`units`. By default, fine-tuning reads the
+``energy`` and ``forces`` datasets. For other columns, see :ref:`configuration-label-references`. For ground-state DFT on a GPU, use GPU4PySCF with ``nroots: 0`` and
 store ``E0`` and ``F0`` under those names; see :ref:`configuration-property-names`.
 
 **Stress.** Every family can also fine-tune on the stress of periodic cells, in eV/Å³ (see
 :ref:`qm-stress-labels`). It is off by default. MACE and UMA turn it on with ``stress_dataset``, the
 shard dataset that holds the stress; a HIPPYNN model trained on stress keeps training on it, named by
-``stress_key``. Every label of the round must then be a fully periodic cell with a stress; a frame that
-stores a stress but isn't periodic in all three directions stops training with its shard, group and frame
-named, in the round's shards and in an external test set. An ``ntk``
+``stress_key``. Every frame in the training shards and any external test set needs a finite,
+nonsingular cell, periodic in all three directions, and six finite stress components in ASE
+Voigt order (``xx, yy, zz, yz, xz, xy``). HIPPYNN also requires a right-handed cell. An ``ntk``
 block fits its basis on energies and forces alone, as ``rows`` sets, whether or not the copy trained on
 stress.
 

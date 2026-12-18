@@ -64,7 +64,36 @@ def schema_settings(master_config):
     settings = {PROPERTIES: json.loads(json.dumps(properties, sort_keys=True))}
     if master_config.get('label_units') is not None:
         settings[UNITS] = json.loads(json.dumps(master_config['label_units'], sort_keys=True))
+    references = master_config.get('label_references')
+    if references is not None:
+        datasets = {spec[0] for spec in properties.values()}
+        if (not isinstance(references, dict) or not references or set(references) - datasets
+                or any(not isinstance(value, str) or not value.strip() for value in references.values())):
+            raise ValueError('label_references must map stored dataset names to nonempty method names.')
+        settings['label_references'] = references
     return settings
+
+
+def check_references(master, ml):
+    """Check the active targets of a complete multi-reference dataset before a run starts or reloads."""
+    references = master.get('label_references')
+    if not references:
+        return
+    settings = ml.get('fine_tune') or ml
+    targets = [settings.get('energy_dataset', settings.get('energy_key', 'energy')),
+               settings.get('forces_dataset', settings.get('force_key', 'forces' if ml.get('fine_tune') else None)),
+               settings.get('stress_dataset', settings.get('stress_key'))]
+    datasets = {spec[0] for spec in master['properties_list'].values()}
+    selected = [key for key in targets if key is not None]
+    if set(selected) - datasets:
+        raise ValueError(f"Selected training targets {selected} must be stored in properties_list {sorted(datasets)}.")
+    if not selected or any(key not in references for key in selected):
+        raise ValueError(f'Name the reference of each selected training target {selected} in label_references '
+                         'and select the stored energy and force datasets in the trainer.')
+    if len({references[key] for key in selected}) != 1:
+        raise ValueError(f'Training targets {selected} use different methods in label_references {references}. '
+                         'Select the targets of one reference level.')
+    return selected
 
 
 def _check_stored_shards(path, settings):
@@ -103,9 +132,17 @@ def check(master_config, settings, explicit=()):
     if path is None or not settings:
         return
     recorded = _recorded(path)
+    if recorded and PROPERTIES in settings and 'label_references' in recorded and 'label_references' not in settings:
+        raise ValueError(f'{path} records label_references = {recorded["label_references"]!r}. Restore this mapping.')
     unchecked = {key: settings[key] for key in (PROPERTIES, LABELER, OFFSET) if key in settings and key not in (recorded or {})}
     if unchecked and path.parent.is_dir():
         _check_stored_shards(path, unchecked)
+    # Both calculators belong to ASE, but their method records have disjoint keys.
+    if recorded and LABELER in settings and MIXED not in (recorded.get(LABELER), settings[LABELER]):
+        for old, new in (('ase_method', 'vasp_method'), ('vasp_method', 'ase_method')):
+            if old in recorded and new in settings:
+                raise ValueError(f'{path} records {old} = {recorded[old]!r}, but this run requests '
+                                 f'{new} = {settings[new]!r}. Use separate label directories for different methods.')
     if recorded is not None:
         for key, value in settings.items():
             # A labeler that may mix with others, or a run that already mixes them, matches any labeler.

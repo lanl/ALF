@@ -138,12 +138,13 @@ class HippynnFineTuner:
         for member in self.sources():
             files = [member / self.settings[key] for key in ('structure_file', 'checkpoint_file')]
             try:
-                model = load_saved_tensors(*map(str, files), map_location='cpu')[0]['training_modules'].model
+                modules = load_saved_tensors(*map(str, files), map_location='cpu')[0]['training_modules']
             except Exception as exc:
                 raise ValueError(f"{member} doesn't hold a HIPPYNN checkpoint ALF can read in "
                                  f"{files[0].name} and {files[1].name} (fine_tune.structure_file and "
                                  f'checkpoint_file): {type(exc).__name__}: {exc}') from exc
-            check_stress_key(model, self.settings)
+            check_stress_key(modules.model, self.settings)
+            bind_reference_targets(modules, self.settings)
 
     def fingerprint(self):
         from alframework.tools.files import cached_sha256
@@ -225,6 +226,41 @@ def frozen_parameters(model, entries):
                              f'{sorted(n for n, p in by_node.items() if any(x.startswith(p) for x in names))}.')
         selected |= matches
     return sorted(selected)
+
+
+def bind_reference_targets(modules, settings):
+    """Bind an ALF checkpoint's energy and force losses to the selected shard columns.
+
+    The loss consumes targets by position. Keep their order and update the model's output names too, so a
+    saved copy and its NTK manifest identify the same reference that supplied its targets.
+    """
+    from hippynn.graphs.nodes.physics import GradientNode, StressForceNode
+    from hippynn.graphs.nodes.targets import HEnergyNode
+
+    targets = modules.evaluator.db_info['targets']
+    outputs = [node for node in modules.model.nodes_to_compute if node.db_name in targets]
+    energies = [node.db_name for node in outputs if node.db_name and
+                (node.db_name + 'peratom' in targets or (node.parents and isinstance(node.parents[0], HEnergyNode)))]
+    forces = [node.db_name for node in outputs if isinstance(node, GradientNode) or
+              (node.parents and isinstance(node.parents[0], StressForceNode) and node is node.parents[0].forces)]
+    mapping = {}
+    for key, names in (('energy_key', energies), ('force_key', forces)):
+        selected = settings[key]
+        if len(names) == 1 and selected is not None:
+            mapping[names[0]] = selected
+            if key == 'energy_key':
+                mapping[names[0] + 'peratom'] = selected + 'peratom'
+        elif ((names and selected not in names)
+              or (key == 'energy_key' and not names and selected not in targets)):
+            raise ValueError(f'Cannot identify one checkpoint target for fine_tune.{key} = {selected!r} '
+                             f'among {targets}. Use a single ground-state checkpoint with matching outputs.')
+    renamed = [mapping.get(key, key) for key in targets]
+    if len(set(renamed)) != len(set(targets)):
+        raise ValueError(f'The selected energy and force columns overlap another checkpoint target: {renamed}.')
+    modules.evaluator.db_info['targets'] = renamed
+    for node in outputs:
+        if node.db_name in mapping:
+            node.db_name = mapping[node.db_name]
 
 
 def trained_stress_key(model):
@@ -345,6 +381,7 @@ def fine_tune_hippynn_member(arguments):
             bundle = load_checkpoint(str(source / settings['structure_file']), str(source / settings['checkpoint_file']),
                                      restart_db=False, map_location='cpu')
             training_modules = bundle['training_modules']
+            bind_reference_targets(training_modules, settings)
             db_info = training_modules.evaluator.db_info
             check_stress_key(training_modules.model, settings)
             cell_key = next((node.db_name for node in training_modules.model.input_nodes
@@ -360,7 +397,7 @@ def fine_tune_hippynn_member(arguments):
                           atom_keys=(settings['coordinates_key'], settings['force_key']),
                           read_workers=settings.get('h5_read_workers'),
                           max_inflight_bytes=settings.get('h5_read_max_inflight_bytes'),
-                          stress_key=settings['stress_key'])
+                          stress_key=settings['stress_key'], cell_key=cell_key)
             data = arguments['data']
             database = ALFPyAniDirectoryDB(directory=data['directory'], files=data['files'], allow_unfound=True,
                                            quiet=False, seed=seed, inputs=None, targets=None,

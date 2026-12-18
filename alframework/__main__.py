@@ -44,7 +44,9 @@ from alframework.tools.restarts import (
 from alframework.tools.label_validation import screen_labels
 from alframework.tools.label_parts import LabelReceipt, hold_ready, remove_orphan_worker_parts
 from alframework.tools.preflight import check_workflow, reapply_settings
-from alframework.tools.retraining import SAMPLED_WITHOUT_LABEL, ready_to_retrain, retraining_settings
+from alframework.tools.retraining import (
+    SAMPLED_WITHOUT_LABEL, TrajectoryCounts, ready_to_retrain, retraining_settings,
+)
 from alframework.tools.scaling import SCALING
 from alframework.tools.builder_outputs import builder_outputs, builder_width
 from alframework.tools.builder_preview import preview_builder
@@ -163,6 +165,9 @@ if restarting:
     for change in reconcile_status(status, master_config, held):
         print('Restart: ' + change)
 
+trajectories = TrajectoryCounts(status, held)
+if sampling.pool is not None:
+    QM_task_queue.trajectory_counts = trajectories
 write_status(master_config['status_path'], status)
 
 # Read once, so that a mistaken edit can't stop or crash a long run.
@@ -243,6 +248,7 @@ def store_held_labels(**attributes):
         frame_retirement.snapshot_published()
     status['lifetime_stored_labels'] = status.get('lifetime_stored_labels', 0) + stored
     status['current_h5_id'] = status['current_h5_id'] + 1
+    trajectories.stored()
     status[SAMPLED_WITHOUT_LABEL] = 0
     held.select_snapshot(master_config['h5_path'].format(status['current_h5_id']))
     if stored and trim_snapshot_memory is not None:
@@ -492,6 +498,7 @@ while True:
             labeling.check_reloaded(reloaded.master)
             # An edit that would change what labels mean is refused, as it is at startup.
             label_settings.check_task(reloaded.master, qm_task, labeling.keep_startup_settings(reloaded.QM))
+            label_settings.check_references(reloaded.master, reloaded.ML)
             builder_width(builder_task, reloaded.master)
             retraining_new = retraining_settings(reloaded.master)
             poll_interval_new = coordinator_poll_interval(reloaded.master)
@@ -558,10 +565,14 @@ while True:
             for structure in sampler_results: #may need [0]
                 assert isinstance(structure, (MoleculesObject, SampledFrame)), 'invalid sampled frame'
             # Without cohort selection this is every result whose atoms is set, as before.
-            for structure in sampling.harvest(sampler_results):
-                labeling.submit(structure, [{"QM_config": QM_config}, *all_configs, status])
+            frames = sampling.harvest(sampler_results)
             # Structures whose sampling ended without a frame to label, for retraining that counts them.
             status[SAMPLED_WITHOUT_LABEL] = status.get(SAMPLED_WITHOUT_LABEL, 0) + sampling.take_without_label(lost)
+            if sampling.pool is not None and trajectories.register(frames):
+                status_file.write(master_config['status_path'], status)
+            for structure in frames:
+                labeling.submit(structure, [{"QM_config": QM_config}, *all_configs, status])
+            frames = None
             # Labeling holds what it needs; releasing these lets each structure go once its QM task finishes,
             # instead of the whole harvest staying in memory for the rest of the run.
             sampler_results = structure = None
@@ -577,7 +588,7 @@ while True:
 
     # Train more models
     with loop_timer.phase('store'):
-        ready = ready_to_retrain(retraining, converged=held.converged(), finished=held.finished(),
+        ready = ready_to_retrain(retraining, converged=held.converged(), finished=held.finished() - trajectories.discount,
                                  sampled_without_label=status.get(SAMPLED_WITHOUT_LABEL, 0))
         if admitting and ML_task_queue.get_number() < 1 and ready:
             store_held_labels()

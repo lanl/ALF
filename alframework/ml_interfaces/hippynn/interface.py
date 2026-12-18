@@ -1419,22 +1419,20 @@ PAIR_INPUTS = ("pair_first", "pair_second", "pair_shifts")
 def _padded_external_neighbor_indexer():
     """HIPPYNN's ExternalNeighborIndexer for a padded batch of several systems.
 
-    HIPPYNN's own accepts one system and applies its cell to integer shifts. Here the shifts are already
-    Cartesian, each pair carrying its own system's cell, and the indices count the batch's real atoms.
+    HIPPYNN's own accepts one system, applies its cell to integer shifts and drops the pairs past the cutoff. Here
+    the shifts are already Cartesian, each pair carrying its own system's cell, the indices count the batch's real
+    atoms, and every pair given is within the cutoff (see ``_pairs_within``).
     """
     from hippynn.graphs.nodes.pairs import ExternalNeighborIndexer
     from hippynn.layers.pairs.indexing import ExternalNeighbors
-    from hippynn.layers.pairs.periodic import filter_pairs
 
     class PaddedExternalNeighbors(ExternalNeighbors):
         def forward(self, coordinates, real_atoms, shifts, cell, pair_first, pair_second):
             atom_coordinates = coordinates.reshape(-1, 3)[real_atoms]
-            paircoord = atom_coordinates[pair_second] - atom_coordinates[pair_first] + shifts.to(coordinates.dtype)
-            # hippynn's development branch renamed the module's hard_dist_cutoff to dist_hard_max.
-            cutoff = getattr(self, "dist_hard_max", None)
-            if cutoff is None:
-                cutoff = self.hard_dist_cutoff
-            return filter_pairs(cutoff, paircoord.norm(dim=1), pair_first, pair_second, paircoord)
+            # The forces differentiate these gathers, and index_select's backward pass is cheaper than indexing's.
+            paircoord = atom_coordinates.index_select(0, pair_second) - atom_coordinates.index_select(0, pair_first) \
+                + shifts.to(coordinates.dtype)
+            return paircoord.norm(dim=1), pair_first, pair_second, paircoord
 
     class PaddedExternalNeighborIndexer(ExternalNeighborIndexer):
         # hippynn's development branch reads auto_module_class; released hippynn reads _auto_module_class.
@@ -1493,7 +1491,15 @@ def _member_graph(model, energy_key, force_key, periodic):
         replacement = external if pairs.dist_hard_max == cutoff else \
             PairFilter(pairs.name, (external,), dist_hard_max=pairs.dist_hard_max)
         replace_node(pairs, replacement, disconnect_old=True)
-    return GraphModule([species, positions, cell, first, second, shifts], outputs), cutoff
+    # A member trained with electrostatics has its cutoff in a tensor, which equals no other member's as a dict key.
+    return GraphModule([species, positions, cell, first, second, shifts], outputs), float(cutoff)
+
+
+def _pairs_within(cutoff, positions, first, second, shifts):
+    """The pairs of ``VerletPairs.get`` that are within ``cutoff`` at these positions."""
+    import torch
+    within = torch.nonzero((positions[second] - positions[first] + shifts).norm(dim=1) < cutoff).squeeze(1)
+    return first[within], second[within], shifts[within]
 
 
 class VerletPairs:
@@ -1562,7 +1568,8 @@ class HippynnBatchedEnsemble:
 
     Members are evaluated one after another, in ``model-*`` directory order, each on the
     whole batch. (``hippynn.graphs.make_ensemble`` does not preserve member order.) Periodic
-    neighbors are built once per batch rebuild and shared by all members (see ``VerletPairs``).
+    neighbors are built once per batch rebuild (see ``VerletPairs``), and members with the same
+    cutoff share one selection of them per evaluation.
     """
 
     def __init__(self, model_directory, device="cuda:0", energy_key=None, force_key="forces",
@@ -1592,7 +1599,7 @@ class HippynnBatchedEnsemble:
     def _member_graphs(self, periodic):
         if periodic not in self._graphs:
             from hippynn.graphs.nodes.inputs import CellNode, PositionsNode, SpeciesNode
-            graphs, cutoffs = [], []
+            graphs = []
             for model in self._members:
                 graph, cutoff = _member_graph(model, self.energy_key, self.force_key, periodic)
                 graph.to(self.device)
@@ -1603,9 +1610,8 @@ class HippynnBatchedEnsemble:
                         name for cls, name in ((SpeciesNode, "species"), (PositionsNode, "positions"),
                                                (CellNode, "cell")) if isinstance(node, cls))
                     kinds.append(kind)
-                graphs.append((graph, kinds))
-                if cutoff is not None:
-                    cutoffs.append(cutoff)
+                graphs.append((graph, kinds, cutoff))
+            cutoffs = [cutoff for _, _, cutoff in graphs if cutoff is not None]
             if cutoffs:
                 self.pairs = VerletPairs(max(cutoffs), self.pair_skin, self.device, self.neighbor_backend)
             self._graphs[periodic] = graphs
@@ -1621,16 +1627,20 @@ class HippynnBatchedEnsemble:
         mask = torch.arange(max_atoms, device=self.device).unsqueeze(0) < counts_tensor.unsqueeze(1)
         species = torch.zeros((n_systems, max_atoms), dtype=torch.long, device=self.device)
         coordinates = torch.zeros((n_systems, max_atoms, 3), dtype=torch.float32, device=self.device)
+        single_positions = positions.detach().to(self.device, torch.float32)
         species[mask] = numbers.to(self.device, torch.long)
-        coordinates[mask] = positions.detach().to(self.device, torch.float32)
+        coordinates[mask] = single_positions
         values = {"species": species, "cell": cells.detach().to(self.device, torch.float32)}
         graphs = self._member_graphs(all(pbc))
-        if any(kind in PAIR_INPUTS for _, kinds in graphs for kind in kinds):
-            pairs = self.pairs.get(numbers.to(self.device), positions.detach().to(self.device),
-                                   cells.detach().to(self.device), counts)
-            values.update(zip(PAIR_INPUTS, pairs))
+        pairs = {None: ()}  # by cutoff
+        cutoffs = {cutoff for _, _, cutoff in graphs} - {None}
+        if cutoffs:
+            listed = self.pairs.get(numbers.to(self.device), positions.detach().to(self.device),
+                                    cells.detach().to(self.device), counts)
+            pairs.update({cutoff: _pairs_within(cutoff, single_positions, *listed) for cutoff in cutoffs})
         energies, forces = [], []
-        for graph, kinds in graphs:
+        for graph, kinds, cutoff in graphs:
+            values.update(zip(PAIR_INPUTS, pairs[cutoff]))
             # Forces are autograd derivatives with respect to the coordinates input.
             values["positions"] = coordinates.clone().requires_grad_(True)
             with torch.enable_grad():

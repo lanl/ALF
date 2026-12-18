@@ -8,6 +8,7 @@ torch. Set ALF_TEST_ENGINE_DEVICE to run on a GPU.
 
 import copy
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from ase.md.verlet import VelocityVerlet
 pytest.importorskip("torch")
 
 from ase.io import write
+from ase.neighborlist import neighbor_list
 
 from alframework.ml_interfaces.ensemble_inference import (
     ASEEnsembleEvaluator,
@@ -447,6 +449,43 @@ def test_batched_hippynn_rebuilds_pairs_for_a_different_batch(neighbor_ensemble)
     stretched.set_cell(stretched.cell.array * 1.01, scale_atoms=False)
     _batched_and_reference(batched, trained_ensemble, [stretched])
     assert batched.pairs.builds == 3
+
+
+def test_batched_hippynn_members_share_the_pairs_within_their_cutoff(neighbor_ensemble):
+    """Each evaluation selects the listed pairs once per cutoff: those within it, not the skin's, at the current
+    positions."""
+    batched = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE, pair_skin=1.0)
+    systems = _periodic_waters(2, SKEWED_AND_SMALL)
+    _batched_and_reference(batched, neighbor_ensemble, systems)
+    first, second = batched._graphs[True]
+    cutoff, shorter = first[2], 0.8 * first[2]
+    given = []
+
+    def recorded(graph, kinds, cutoff):
+        return (lambda *inputs: given.append(dict(zip(kinds, inputs))) or graph(*inputs)), kinds, cutoff
+
+    for atoms in systems:
+        atoms.positions[0] += [0.3, 0.0, 0.0]  # within the skin, so that the list is kept
+    batched._graphs[True] = [recorded(*first), recorded(*second), recorded(*second[:2], shorter)]
+    numbers, positions, cells, counts = _packed(systems)
+    batched.evaluate(numbers, positions, cells, systems[0].pbc, counts)
+    assert batched.pairs.builds == 1
+    assert all(given[0][kind] is given[1][kind] for kind in ("pair_first", "pair_second", "pair_shifts"))
+    for pairs, within in ((given[0], cutoff), (given[2], shorter)):
+        expected = np.concatenate([neighbor_list("d", atoms, within) for atoms in systems])
+        vectors = positions[pairs["pair_second"].cpu()] - positions[pairs["pair_first"].cpu()]
+        found = np.linalg.norm((vectors + pairs["pair_shifts"].cpu()).numpy(), axis=1)
+        np.testing.assert_allclose(np.sort(found), np.sort(expected), atol=1e-5)
+
+
+@pytest.mark.slow
+def test_batched_hippynn_electrostatics_members_share_their_pairs(tmp_path):
+    from tests.helpers.hippynn import train_tiny_member
+
+    member = train_tiny_member(tmp_path / "ensemble", electrostatics=True, cell=10.0, epochs=1)
+    shutil.copytree(member, member.parent / "model-01")
+    batched = load_hippynn_batched_ensemble(str(member.parent), device=DEVICE)
+    assert len({cutoff for _, _, cutoff in batched._member_graphs(True)}) == 1, "one selection for both members"
 
 
 @pytest.mark.slow

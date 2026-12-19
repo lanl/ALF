@@ -12,6 +12,7 @@ import pytest
 from ase import Atoms
 
 from alframework.samplers import batched_mlmd
+from alframework.tools import gpu
 from alframework.tools.gpu import VISIBILITY_VARIABLES, neurochem_device, sampling_device, use_device
 from alframework.tools.molecules import MoleculesObject
 
@@ -20,6 +21,14 @@ from alframework.tools.molecules import MoleculesObject
 def clean_worker(monkeypatch):
     for key in (*VISIBILITY_VARIABLES, "PARSL_WORKER_RANK"):
         monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def amd_driver(monkeypatch, tmp_path):
+    """Keep the host's driver out of simulated runtimes. AMD host tests create the device file."""
+    driver = tmp_path / "kfd"
+    monkeypatch.setattr(gpu, "AMD_GPU_DRIVER", str(driver))
+    return driver
 
 
 def runtime(monkeypatch, count, hip=None):
@@ -31,7 +40,7 @@ def runtime(monkeypatch, count, hip=None):
         SimpleNamespace(
             cuda=SimpleNamespace(is_available=lambda: count > 0, device_count=lambda: count,
                                  set_device=current.append),
-            version=SimpleNamespace(hip=hip),
+            version=SimpleNamespace(hip=hip, cuda=None if hip else "12.4"),
             device=str,
         ),
     )
@@ -317,14 +326,16 @@ def test_importing_alframework_fixes_parsl_masks_on_an_amd_node():
     assert out == "None"
 
 
-@pytest.mark.parametrize("masks", [{"ROCR_VISIBLE_DEVICES": "3", "CUDA_VISIBLE_DEVICES": "3"},
-                                   {"CUDA_VISIBLE_DEVICES": "2,5"}], ids=["amd_parsl", "cuda"])
-def test_an_assigned_gpu_that_is_not_visible_is_an_error_not_the_cpu(monkeypatch, masks):
-    runtime(monkeypatch, 0)
+@pytest.mark.parametrize("hip,masks", [("6.4", {"ROCR_VISIBLE_DEVICES": "3", "CUDA_VISIBLE_DEVICES": "3"}),
+                                       (None, {"CUDA_VISIBLE_DEVICES": "2,5"})], ids=["amd_parsl", "cuda"])
+def test_an_assigned_gpu_that_is_not_visible_is_an_error_not_the_cpu(monkeypatch, hip, masks):
+    runtime(monkeypatch, 0, hip=hip)
     for key, value in masks.items():
         monkeypatch.setenv(key, value)
-    with pytest.raises(RuntimeError, match="none is visible"):
+    with pytest.raises(RuntimeError, match="none is visible") as error:
         sampling_device({}, 4)
+    assignment = str(error.value).partition("none is visible")[0]
+    assert all(key in assignment for key in masks)
     assert sampling_device({"device": "cpu"}, 4) == "cpu", "the CPU stays available on purpose"
 
 
@@ -356,13 +367,11 @@ def test_use_device_makes_only_indexed_cuda_devices_current(monkeypatch):
 
 
 @pytest.mark.parametrize("cuda", ["12.4", None], ids=["cuda_build", "cpu_build"])
-def test_an_amd_node_without_a_rocm_torch_is_an_error_not_the_cpu(monkeypatch, cuda):
-    import alframework.tools.gpu as gpu
+def test_an_amd_node_without_a_rocm_torch_is_an_error_not_the_cpu(monkeypatch, cuda, amd_driver):
+    amd_driver.touch()
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(
         cuda=SimpleNamespace(is_available=lambda: False, device_count=lambda: 0),
         version=SimpleNamespace(hip=None, cuda=cuda)))
-    exists = os.path.exists
-    monkeypatch.setattr(gpu.os.path, "exists", lambda path: path == gpu.AMD_GPU_DRIVER or exists(path))
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.setenv("ROCR_VISIBLE_DEVICES", "3")
     with pytest.raises(RuntimeError, match="no AMD GPU support"):

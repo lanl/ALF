@@ -5,12 +5,13 @@ from functools import lru_cache
 import threading
 
 #: The available kernel families depend on the HIPPYNN revision.
-KERNEL_GLOBALS = ('CUSTOM_KERNELS_ACTIVE', 'envsum', 'sensesum', 'featsum', 'tensor_envsum', 'indexmul',
-                  'hop_invariants', 'interaction_sum')
+KERNEL_GLOBALS = ('CUSTOM_KERNELS_ACTIVE', 'envsum', 'sensesum', 'featsum', 'tensor_envsum', 'mixmsg', 'angsum',
+                  'indexmul', 'hop_invariants', 'interaction_sum')
 # HIPPYNN selects kernels for the whole process. NTK scoring can nest kernel contexts.
 kernel_lock = threading.RLock()
 PLAIN_PYTORCH_SETTINGS = {'USE_ENV_KERNELS': '_pytorch_raw', 'USE_TENSOR_ENV_KERNELS': 'pytorch',
-                          'USE_INDEXMUL_KERNELS': 'pytorch', 'USE_POLYNOMIAL_KERNELS': 'pytorch'}
+                          'USE_PREMIX_KERNELS': 'pytorch', 'USE_INDEXMUL_KERNELS': 'pytorch',
+                          'USE_POLYNOMIAL_KERNELS': 'pytorch'}
 
 
 def checkpoints():
@@ -89,11 +90,15 @@ def keep_kernels_uncompiled():
     """Leave hippynn functions that don't suit ``torch.compile`` out of it, so that it compiles the code around them.
 
     Before hippynn #217, the message-passing kernels' cache of sorted pairs compares tensors, which can't be compiled.
-    The ``interaction_sum`` of later versions, for scalar HIP-NN, would compile again for every new number of pairs. The
-    fused ``tensor_envsum`` of #217 supports compilation and stays in. Restore every original function on exit.
+    The ``interaction_sum`` of #217 would compile again for every new number of pairs. Versions whose vector layers also
+    use it (they have ``_pair_costs``) don't, and run faster with it compiled. The fused ``tensor_envsum`` of #217
+    supports compilation and stays in. Restore every original function on exit.
     """
     from hippynn import custom_kernels
-    with _saved_kernels(('envsum', 'sensesum', 'featsum', 'interaction_sum')) as saved:
+    names = ('envsum', 'sensesum', 'featsum')
+    if not hasattr(getattr(custom_kernels, 'interaction_sums', None), '_pair_costs'):
+        names += ('interaction_sum',)
+    with _saved_kernels(names) as saved:
         for name, kernel in saved.items():
             setattr(custom_kernels, name, _uncompiled(kernel))
         yield

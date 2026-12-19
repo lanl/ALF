@@ -197,9 +197,15 @@ uncertainty.
   forces ``[n_models, atoms, 3]``. It may also provide ``predict(atoms_list)``, in the layout
   :mod:`alframework.ml_interfaces.ensemble_inference` describes. An evaluator that keeps a neighbor list can provide
   ``minimum_distances(numbers, positions, cells, counts)``, which saves the sampler's distance screen a neighbor
-  search of its own. The engine calls it for fully periodic systems. It returns a tensor with each structure's minimum
-  interatomic distance (Angstrom), infinity for a structure whose distance the list can't give, or ``None`` when the
-  list doesn't cover these atoms.
+  search of its own. The engine calls it for fully periodic systems. Return a floating-point tensor of shape
+  ``[structures]`` in batch order. Each entry is the shortest distance in Å between distinct atoms across
+  periodic images. Zero is valid. Use positive infinity for an unknown entry so the engine checks that structure
+  separately. Return ``None`` to request a fresh search of the batch when the list no longer covers the supplied
+  coordinates, cells or atom counts. Wrappers that preserve the geometry and ordering can forward this method.
+
+For ``predict``, the optional ``force_std`` gives each structure's population standard deviation over the members'
+forces in eV/Å. Supply one finite, nonnegative ``[atoms, 3]`` array per structure, or a stacked NumPy array for
+equal-sized structures. The packed engines compute this spread for the whole batch at once.
 
 Either can report uncertainty of its own, an ASE calculator in ``results["alf_uncertainty"]``, an evaluator in
 ``predict``'s ``"uncertainty"`` or in ``last_uncertainty`` after ``evaluate``; see

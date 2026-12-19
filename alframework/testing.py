@@ -141,9 +141,10 @@ def _check_prediction(prediction, members, atoms_list, where):
         rows = ensemble_statistics(prediction)
     except ValueError as exc:
         raise ContractError(str(exc)) from exc
-    for std, member_forces in zip(prediction.get('force_std') or (), forces):
-        if not np.allclose(std, np.std(np.asarray(member_forces, dtype=float), axis=0), atol=1e-5):
-            raise ContractError(f"{where} force_std isn't the population standard deviation of the forces over members.")
+    if prediction.get('force_std') is not None:
+        for std, member_forces in zip(prediction['force_std'], forces):
+            if not np.allclose(std, np.std(np.asarray(member_forces, dtype=float), axis=0), atol=1e-5):
+                raise ContractError(f"{where} force_std isn't the population standard deviation over the members.")
     return rows
 
 
@@ -158,6 +159,7 @@ def _packed(atoms_list):
 
 def _check_minimum_distances(evaluator, atoms_list):
     """``minimum_distances`` for the structures just evaluated, then with their atoms moved and with one gone."""
+    from alframework.ml_interfaces.ensemble_inference import minimum_distance_array
     from alframework.tools.geometry import minimum_distance
     moved = [atoms.copy() for atoms in atoms_list]
     for seed, atoms in enumerate(moved):
@@ -166,8 +168,12 @@ def _check_minimum_distances(evaluator, atoms_list):
         found = evaluator.minimum_distances(*_packed(structures)) if structures else None
         if found is None:
             continue
-        found, expected = np.asarray(found.cpu()), np.array([minimum_distance(atoms) for atoms in structures])
-        if found.shape != expected.shape or not np.all(np.isinf(found) | np.isclose(found, expected)):
+        try:
+            found = minimum_distance_array(found, len(structures))
+        except ValueError as exc:
+            raise ContractError(str(exc)) from exc
+        expected = np.array([minimum_distance(atoms) for atoms in structures])
+        if not np.all(np.isposinf(found) | np.isclose(found, expected)):
             raise ContractError(f'minimum_distances() returned {found.tolist()}; the minimum interatomic distances are '
                                 f'{expected.tolist()} Angstrom. Return infinity for a structure whose distance is '
                                 "unknown, or None when the evaluator's list doesn't cover the atoms it is given.")

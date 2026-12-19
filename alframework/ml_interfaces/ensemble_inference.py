@@ -10,9 +10,9 @@ Prediction layout, for ``n_models`` members and ``n_systems`` structures:
 - ``energies``: ``[n_models, n_systems]`` in eV.
 - ``forces``: a list of ``n_systems`` arrays shaped ``[n_models, n_atoms_i, 3]``
   in eV/Angstrom. Structures may have different sizes.
-- ``force_std`` (optional): a list of ``n_systems`` arrays shaped ``[n_atoms_i, 3]``, the population standard
-  deviation of ``forces`` over the members. The packed engines add it, found for their whole batch at once;
-  ``ensemble_statistics`` computes it otherwise.
+- ``force_std`` (optional): one array shaped ``[n_atoms_i, 3]`` per system, the population standard deviation of
+  ``forces`` over the members. Equal-sized systems can use a stacked NumPy array. The packed engines compute
+  the spread for the whole batch at once. ``ensemble_statistics`` computes it when absent.
 - ``uncertainty`` (optional): a list of ``n_systems`` dicts of named numbers, the evaluator's own uncertainty (from
   dropout, an uncertainty head, a latent-space distance, a neural tangent kernel, ...). The evaluator reduces per-atom
   values to one number per structure. Acquisition reads them through ``acquisition.terms``. An ASE calculator reports
@@ -56,7 +56,7 @@ class SelectedStateEvaluator:
                 raise ValueError('Adjacent gaps require at least two states')
         elif gap_pair is not None and not 0 <= gap_pair[0] < gap_pair[1] < evaluator.n_states:
             raise ValueError('Gap pair is absent from the ensemble')
-        for name in ('observe_uncertainty', 'observe_uncertainty_batch'):
+        for name in ('observe_uncertainty', 'observe_uncertainty_batch', 'minimum_distances'):
             hook = getattr(evaluator, name, None)
             if callable(hook):
                 setattr(self, name, hook)
@@ -177,6 +177,24 @@ def batched_uncertainty_observations(evaluator, numbers, positions, cells, pbc, 
     return rows
 
 
+def minimum_distance_array(distances, n_systems):
+    """Check a packed evaluator's distance tensor and transfer it once for per-structure screening."""
+    import torch
+    if not isinstance(distances, torch.Tensor) or not distances.is_floating_point() or distances.ndim != 1:
+        received = (f"{distances.dtype} with shape {tuple(distances.shape)}"
+                    if isinstance(distances, torch.Tensor) else type(distances).__name__)
+        raise ValueError(f"minimum_distances() returned {received}. Supply a floating-point tensor of shape "
+                         f"({n_systems},) or None.")
+    if len(distances) != n_systems:
+        raise ValueError(f"minimum_distances() returned minimum distances for {len(distances)} systems, "
+                         f"not {n_systems}.")
+    values = distances.detach().to(device="cpu", dtype=torch.float64).numpy()
+    if not np.all(values >= 0):
+        raise ValueError("minimum_distances() returned an invalid distance. Each distance must be nonnegative "
+                         "or positive infinity for an unknown distance.")
+    return values
+
+
 def merge_uncertainty_observations(prediction, observations, counts):
     """Merge observations from either packed hook with scores from ordinary inference."""
     reported = {"uncertainty": [], "atomic_uncertainty": [], "selected_force_uncertainty": []}
@@ -236,12 +254,21 @@ def ensemble_statistics(prediction):
     if own is not None and len(own) != energies.shape[1]:
         raise ValueError(f"An evaluator returned uncertainty for {len(own)} structures, not {energies.shape[1]}.")
     force_stds = prediction.get("force_std")
-    if force_stds is None:
-        force_stds = [np.std(np.asarray(member_forces, dtype=float), axis=0) for member_forces in prediction["forces"]]
-    elif [np.shape(std) for std in force_stds] != [np.shape(forces)[1:] for forces in prediction["forces"]]:
-        raise ValueError("An evaluator's force_std must hold one [atoms, 3] array per structure.")
+    if force_stds is not None:
+        if (not isinstance(force_stds, (list, tuple, np.ndarray)) or getattr(force_stds, "ndim", None) == 0
+                or len(force_stds) != len(prediction["forces"])):
+            raise ValueError("An evaluator's force_std must hold one [atoms, 3] array per structure.")
     rows = []
-    for system, force_std in enumerate(force_stds):
+    for system, forces in enumerate(prediction["forces"]):
+        if force_stds is None:
+            force_std = np.std(np.asarray(forces, dtype=float), axis=0)
+        else:
+            force_std = np.asarray(force_stds[system])
+            if force_std.shape != np.shape(forces)[1:] or force_std.dtype.kind not in "iuf":
+                raise ValueError("An evaluator's force_std must hold one [atoms, 3] real array per structure.")
+            force_std = force_std.astype(float, copy=False)
+            if not np.all(np.isfinite(force_std) & (force_std >= 0)):
+                raise ValueError("An evaluator's force_std must be finite and nonnegative.")
         rows.append({
             "Es": float(np.std(energies[:, system])),
             "Fs": float(np.mean(force_std)),

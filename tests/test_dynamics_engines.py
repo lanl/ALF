@@ -438,6 +438,17 @@ def test_batched_hippynn_reuses_pairs_until_an_atom_moves_half_the_skin(neighbor
     assert batched.pairs.builds == 2
 
 
+def test_a_nan_in_one_system_cannot_hide_motion_in_another_from_the_pair_list():
+    from alframework.ml_interfaces.hippynn.interface import VerletPairs
+
+    numbers, positions, cells, counts = _packed(_periodic_boxes())
+    pairs = VerletPairs(3.0, 1.0, "cpu", backend="ase")
+    pairs.get(numbers, positions, cells, counts)
+    positions[0, 0] = float("nan")
+    positions[-1] = positions[-2] + 0.1  # a new close pair in the dilute box
+    assert pairs.minimum_distances(numbers, positions, cells, counts) is None
+
+
 def test_batched_hippynn_rebuilds_pairs_for_a_different_batch(neighbor_ensemble):
     trained_ensemble = neighbor_ensemble
     batched = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE)
@@ -520,6 +531,40 @@ def test_batched_hippynn_keeps_a_force_output_that_is_not_the_energy_gradient(tr
     assert interface._forces(member, energy, "forces") is not forces
     forces.sign = 1  # a gradient output, not the forces
     assert interface._forces(member, energy, "forces") is forces
+
+
+@pytest.mark.parametrize("kind, factor", [("transformed", 2), ("custom", -6), ("module_sign", 2)])
+def test_batched_hippynn_preserves_the_force_coordinates_and_module(kind, factor):
+    """For E = sum(q²), a derivative with respect to q = -r has the opposite sign to one with respect to r."""
+    pytest.importorskip("hippynn")
+    import torch
+    from hippynn.graphs import GraphModule
+    from hippynn.graphs.nodes.base import SingleNode
+    from hippynn.graphs.nodes.inputs import PositionsNode
+    from hippynn.graphs.nodes.physics import GradientNode
+    from hippynn.layers.physics import Gradient
+
+    from alframework.ml_interfaces.hippynn.interface import HippynnBatchedEnsemble
+
+    class SumSquares(torch.nn.Module):
+        def forward(self, q):
+            return q.square().sum((1, 2)).unsqueeze(1)
+
+    class ScaledGradient(Gradient):
+        def forward(self, energies, positions):
+            return 3 * super().forward(energies, positions)
+
+    positions = PositionsNode("r")
+    coordinates = -positions if kind == "transformed" else positions
+    energy = SingleNode("e", (coordinates,), module=SumSquares(), db_name="energy")
+    module = {"custom": ScaledGradient(-1), "module_sign": Gradient(1)}.get(kind, "auto")
+    forces = GradientNode("f", (energy, coordinates), sign=-1, module=module, db_name="forces")
+    member = GraphModule([positions], [energy, forces])
+    batched = HippynnBatchedEnsemble(None, device="cpu", energy_key="energy", _member=member)
+    r = torch.tensor([[1., 2., -3.]])
+    e, f = batched.evaluate(torch.tensor([1]), r, torch.zeros(1, 3, 3), [False] * 3, [1])
+    torch.testing.assert_close(e, torch.tensor([[14.]]))
+    torch.testing.assert_close(f, factor * r.unsqueeze(0))
 
 
 @pytest.mark.slow
@@ -801,13 +846,21 @@ def test_batched_distance_screen_matches_minimum_distance_once_per_step(engine_n
     assert len(searches) == 1
 
 
-def test_distances_for_another_number_of_systems_are_refused(engine_name):
+@pytest.mark.parametrize("values, message", [
+    ([1., 2., 3.], "minimum distances for 3 systems, not 2"),
+    ([[1.], [2.]], "shape"),
+    ([1, 2], "floating"),
+    ([1., -0.2], "nonnegative"),
+    ([float("nan"), 2.], "nonnegative"),
+    ([1., -float("inf")], "nonnegative"),
+])
+def test_invalid_minimum_distances_are_refused(engine_name, values, message):
     """Distances kept from before a trajectory finished would be read for the wrong system."""
     engine = _screened_engine(engine_name)
-    kept = engine._torch.tensor([1.0, 2.0, 3.0])
+    kept = engine._torch.tensor(values)
     engine.evaluator.minimum_distances = lambda numbers, positions, cells, counts: kept
     engine.finish(0)
-    with pytest.raises(ValueError, match="minimum distances for 3 systems, not 2"):
+    with pytest.raises(ValueError, match=message):
         engine.observe(1)
 
 

@@ -124,6 +124,8 @@ class LocalNoveltyEvaluator:
         if self._search is None or neighbor_backend in ('ase', 'vesin'):
             raise ValueError('Packed local novelty needs a TorchSim device neighbor backend.')
         self.evaluate = evaluator.evaluate
+        if callable(getattr(evaluator, 'minimum_distances', None)):
+            self.minimum_distances = evaluator.minimum_distances
         self._evaluator = evaluator
 
     @property

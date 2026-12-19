@@ -676,6 +676,38 @@ def test_batched_hippynn_selects_the_requested_kernels(trained_ensemble):
         assert kernels.CUSTOM_KERNELS_ACTIVE == "pytorch"
 
 
+def test_compiled_hippynn_networks_match_ase_and_compile_once(neighbor_ensemble, monkeypatch):
+    import hippynn
+    import torch
+
+    compiled = []
+    torch_compile = torch.nn.Module.compile
+
+    def backend(graph, inputs):
+        """Counts the compilations and runs the traced graph as it is, so that the test needs no C++ compiler."""
+        compiled.append(graph)
+        return graph.forward
+
+    monkeypatch.setattr(torch.nn.Module, "compile",
+                        lambda module, **options: torch_compile(module, backend=backend, **options))
+    for name in ("envsum", "sensesum", "featsum", "interaction_sum"):  # restored afterward
+        if hasattr(hippynn.custom_kernels, name):
+            monkeypatch.setattr(hippynn.custom_kernels, name, getattr(hippynn.custom_kernels, name))
+    monkeypatch.setattr(hippynn.settings, "WARN_LOW_DISTANCES", True)
+
+    def check(systems):
+        batched = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE, compile_networks=True)
+        _batched_and_reference(batched, neighbor_ensemble, systems)
+
+    check(_periodic_waters(2, SKEWED_AND_SMALL))
+    count = len(compiled)
+    assert count
+    # A worker's next task loads the ensemble again, and its batch has other numbers of systems, atoms and pairs.
+    check(_periodic_waters(5, SKEWED_AND_SMALL * 2))
+    assert len(compiled) == count
+    assert hippynn.settings.WARN_LOW_DISTANCES is True, "only the compiled networks go without the warning"
+
+
 @pytest.mark.slow
 def test_batched_hippynn_rejects_a_negative_skin(trained_ensemble):
     batched = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, pair_skin=-0.1)

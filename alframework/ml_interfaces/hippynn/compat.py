@@ -44,6 +44,20 @@ def select_kernels(request):
     return 'sparse'
 
 
+def keep_kernels_uncompiled():
+    """Leave hippynn functions that don't suit ``torch.compile`` out of it, so that it compiles the code around them.
+
+    Before hippynn #217, the message-passing kernels' cache of sorted pairs compares tensors, which can't be compiled.
+    The ``interaction_sum`` of later versions, for scalar HIP-NN, would compile again for every new number of pairs. The
+    fused ``tensor_envsum`` of #217 supports compilation and stays in. ``set_custom_kernels`` restores the kernels.
+    """
+    import torch
+    from hippynn import custom_kernels
+    for name in ('envsum', 'sensesum', 'featsum', 'interaction_sum'):
+        if hasattr(custom_kernels, name):
+            setattr(custom_kernels, name, torch.compiler.disable(getattr(custom_kernels, name)))
+
+
 @contextmanager
 def plain_pytorch_kernels():
     """Select plain PyTorch for NTK derivatives and restore the previous kernels on exit.

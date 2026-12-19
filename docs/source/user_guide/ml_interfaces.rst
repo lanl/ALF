@@ -352,6 +352,13 @@ The sampler accepts the following ``batched_calculator_options``.
        For a batch of systems on the GPU, a search on the device is much faster than ASE, which checks one
        system at a time on the CPU. ``"auto"`` never uses Vesin, whose thread pool can hang a forked process at
        exit on systems that add exit hooks to every process.
+   * - ``compile_networks``
+     - ``true`` compiles the members' HIP-NN networks with ``torch.compile`` (default ``false``). Large batches
+       on a GPU gain the most, and more when hippynn uses its fused ``tensor_envsum`` kernel. Every sampler task
+       compiles at its first evaluation, which can take a minute, so leave it off for short trajectories or
+       small batches. Energies and forces agree with the uncompiled ones to floating-point rounding. HIPPYNN's
+       low-distance warning is off in compiled networks; the sampler's ``distcut`` still screens for close
+       contacts.
 
 See :ref:`samplers-multi-trajectory`.
 

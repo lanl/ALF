@@ -582,6 +582,8 @@ class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
         if type(energy_score) is not bool:
             raise ValueError("energy_score must be true or false.")
         self.inference = inference
+        if callable(getattr(inference, "minimum_distances", None)):
+            self.minimum_distances = inference.minimum_distances
         self.force_probes = force_probes if force_score == "projected" else 0
         self.requires_force_atom_indices = force_score == "selected"
         self.energy_score = energy_score

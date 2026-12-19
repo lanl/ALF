@@ -41,7 +41,7 @@ from ase.io.trajectory import Trajectory
 
 from alframework.ml_interfaces.ensemble_inference import (ASEEnsembleEvaluator, add_observed_uncertainty,
                                                           atomic_uncertainty_batch, batched_uncertainty_observations,
-                                                          merge_uncertainty_observations)
+                                                          merge_uncertainty_observations, minimum_distance_array)
 from alframework.tools.geometry import batched_minimum_distances, minimum_distance
 from alframework.samplers.engines import biases
 from alframework.tools.gap_seeking import gap_seeking_energy_forces
@@ -143,7 +143,7 @@ class PackedMLMDEngine:
         # Find every fully periodic system's minimum distance in one batched search on the device
         # (see geometry.batched_minimum_distances); on the CPU, ASE's per-system search is as fast.
         self.batched_distance_screen = self.device.type != "cpu"
-        self._host = self._distances = None
+        self._host = self._distances = self._force_std = None
         self._observed_scores = None
         self._force_atom_indices = None
         # Systems whose cell was scaled since the last evaluation, and systems the last one found non-finite.
@@ -179,6 +179,8 @@ class PackedMLMDEngine:
             if self._fixed_mask is not None:
                 self._fixed_mask, self._com_mask = self._fixed_mask[atom_mask], self._com_mask[atom_mask]
             self._members = (energies[:, selection], forces[:, atom_mask])
+            if self._force_std is not None:
+                self._force_std = self._force_std[atom_mask.cpu().numpy()]
             if getattr(self, '_state_members', None) is not None:
                 se, sf = self._state_members
                 self._state_members = (se[:, :, selection], sf[:, :, atom_mask])
@@ -187,7 +189,7 @@ class PackedMLMDEngine:
             if self._atomic_uncertainty is not None:
                 self._atomic_uncertainty = [self._atomic_uncertainty[row] for row in keep]
         else:
-            self.state, self._members = None, None
+            self.state = self._members = self._force_std = None
             self._fixed_mask = self._com_mask = None
             self._state_members = self._uncertainty = None
             self._atomic_uncertainty = None
@@ -230,7 +232,7 @@ class PackedMLMDEngine:
                              f'{len(self._rows)}.')
         self._atomic_uncertainty = atomic_uncertainty_batch(
             getattr(self.evaluator, 'last_atomic_uncertainty', None), self._counts)
-        self._host = self._distances = None
+        self._host = self._distances = self._force_std = None
         self._stale = False
         self._scaled = set()
         energy, force = energies.mean(0), forces.mean(0)
@@ -415,8 +417,14 @@ class PackedMLMDEngine:
         host = self._host_arrays()
         selection = self._slices[index]
         row = self._position[index]
+        if self._force_std is None:
+            # An infinite force gives inf - inf in its own spread. Reject that trajectory separately
+            # without interrupting observations of the other systems in this batch.
+            with np.errstate(invalid="ignore"):
+                self._force_std = np.std(host["forces"], axis=0, dtype=float)
         prediction = {"energies": host["energies"][:, [row]].astype(float),
-                      "forces": [host["forces"][:, selection].astype(float)]}
+                      "forces": [host["forces"][:, selection].astype(float)],
+                      "force_std": [self._force_std[selection].copy()]}
         if self._state_members is not None:
             energies, forces = self._state_members
             prediction.update(state_energies=energies[:, :, [self._position[index]]].cpu().numpy(),
@@ -437,13 +445,19 @@ class PackedMLMDEngine:
 
     def _minimum_distance(self, index):
         """This system's minimum interatomic distance. With the batched screen, every active fully periodic
-        system's is found together at its first observation after a step; a system with no pair within
+        system's is found together at its first observation after a step, from the evaluator's own pair list when its
+        ``minimum_distances`` can give them, else by one batched search; a system with no pair within
         geometry.SEARCH_RADIUS, or any other system, uses ``minimum_distance`` on its Atoms."""
         if self.batched_distance_screen and bool(self._pbc.all()):
             if self._distances is None:
-                found = batched_minimum_distances(self.state.positions, self.state.cell.transpose(-1, -2),
-                                                  self.state.system_idx, len(self._rows))
-                self._distances = False if found is None else found.cpu().numpy()
+                state, cells = self.state, self.state.cell.transpose(-1, -2)
+                listed = getattr(self.evaluator, "minimum_distances", None)
+                found = listed(state.atomic_numbers, state.positions, cells, self._counts) if callable(listed) else None
+                if found is None:
+                    found = batched_minimum_distances(state.positions, cells, state.system_idx, len(self._rows))
+                    self._distances = False if found is None else found.cpu().numpy()
+                else:
+                    self._distances = minimum_distance_array(found, len(self._rows))
             if self._distances is not False:
                 value = float(self._distances[self._position[index]])
                 if np.isfinite(value):

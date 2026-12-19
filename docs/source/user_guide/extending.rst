@@ -195,7 +195,18 @@ uncertainty.
   evaluator for the ``torchsim`` and ``alchemi`` engines. It has ``n_models`` and ``evaluate(numbers, positions,
   cells, pbc, counts)``, which takes the batch's packed tensors and returns energies ``[n_models, structures]`` and
   forces ``[n_models, atoms, 3]``. It may also provide ``predict(atoms_list)``, in the layout
-  :mod:`alframework.ml_interfaces.ensemble_inference` describes.
+  :mod:`alframework.ml_interfaces.ensemble_inference` describes. An evaluator that keeps a neighbor list can provide
+  ``minimum_distances(numbers, positions, cells, counts)`` to avoid a second neighbor search. The batched
+  distance screen uses this hook for fully periodic systems. It runs by default on GPUs. On the CPU,
+  the engine checks each system with ASE by default. Return a floating-point PyTorch tensor of shape
+  ``[structures]`` in batch order. Each entry is the shortest distance in Å between distinct atoms across
+  periodic images. Zero is valid. Use positive infinity for an unknown entry so the engine checks that structure
+  separately. Return ``None`` to request a fresh search of the batch when the list no longer covers the supplied
+  coordinates, cells or atom counts. Wrappers that preserve the geometry and ordering can forward this method.
+
+For ``predict``, the optional ``force_std`` gives each structure's population standard deviation over the members'
+forces in eV/Å. Supply one finite, nonnegative ``[atoms, 3]`` array per structure, or a stacked NumPy array for
+equal-sized structures. The packed engines compute this spread for the whole batch at once.
 
 Either can report uncertainty of its own, an ASE calculator in ``results["alf_uncertainty"]``, an evaluator in
 ``predict``'s ``"uncertainty"`` or in ``last_uncertainty`` after ``evaluate``; see

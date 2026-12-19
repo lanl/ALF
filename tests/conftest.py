@@ -1,5 +1,6 @@
 """Fixtures shared across the test suite."""
 
+import os
 import random
 import sys
 
@@ -9,6 +10,12 @@ from ase import Atoms
 
 from tests.helpers.engines import require_engine
 from tests.helpers.fakes import FixedCalculator
+
+
+# Set these before collection imports HIPPYNN and let training subprocesses inherit them.
+# Vector PDFs write every histogram bin separately. Explicit PDF export tests still request PDF.
+os.environ.setdefault("HIPPYNN_DEFAULT_PLOT_FILETYPE", ".png")
+os.environ.setdefault("MPLBACKEND", "Agg")
 
 
 @pytest.fixture(autouse=True)

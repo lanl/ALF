@@ -54,11 +54,16 @@ jobs:
         # Real CPP/PCM GPU qualification and its native-cuTENSOR guard live
         # in external alf_validation.
         dependencies: [base, hippynn, engines, mace, uma]
-        # Both supported Pythons; the LAMMPS jobs below use 3.14.
         python: ['3.12', '3.14']
-        # An upstream HIPPYNN run keeps the jobs that install HIPPYNN, on Python 3.14, which HIPPYNN's development
-        # branch requires.
-        exclude: ${{ fromJSON(inputs.hippynn && '[{"dependencies":"base"},{"dependencies":"mace"},{"dependencies":"uma"},{"python":"3.12"}]' || '[]') }}
+        # Pull requests keep the lightweight base job on 3.12. Pushes and nightly release runs cover both
+        # interpreters in every environment. HIPPYNN development requires 3.14 and has its own selection.
+        exclude: >-
+          ${{ fromJSON(
+          inputs.hippynn && '[{"dependencies":"base"},{"dependencies":"mace"},{"dependencies":"uma"},{"python":"3.12"}]' ||
+          github.event_name == 'pull_request' &&
+          '[{"dependencies":"hippynn","python":"3.12"},{"dependencies":"engines","python":"3.12"},
+          {"dependencies":"mace","python":"3.12"},{"dependencies":"uma","python":"3.12"}]' ||
+          '[]') }}
 
     steps:
       - name: Checkout code
@@ -163,17 +168,21 @@ jobs:
           assert callable(fairchem_main())
           EOF
 
-      # The engines job also has HIPPYNN, so it would repeat the hippynn job's HIPPYNN-only modules; it skips
-      # them. Remove a module from this list once it tests anything the engines extras provide.
+      # The dedicated HIPPYNN job covers these modules. Keep mixed tests such as fine-tuning and NTK
+      # in every environment. Remove any module below if it gains engine, MACE or UMA coverage.
       - name: Run pytest
         run: |
-          if [ "${{ matrix.dependencies }}" = engines ]; then
-            python -m pytest --ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py \
-              --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py \
-              --ignore=tests/test_ml_interfaces.py --ignore=tests/test_training_supervision.py
-          else
-            python -m pytest
-          fi
+          case "${{ github.event_name }}:${{ matrix.dependencies }}" in
+            *:engines|pull_request:mace|pull_request:uma)
+              python -m pytest --durations=20 \
+                --ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py \
+                --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py \
+                --ignore=tests/test_ml_interfaces.py --ignore=tests/test_training_supervision.py
+              ;;
+            *)
+              python -m pytest --durations=20
+              ;;
+          esac
 
   # The lammps dynamics engine with HIPPYNN and MACE members. conda-forge's Linux CPU builds of LAMMPS
   # include Python ML-IAP, so this job installs LAMMPS with micromamba: once without MPI, and once with MPICH and

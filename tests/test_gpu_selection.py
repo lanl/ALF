@@ -315,6 +315,7 @@ def test_amd_nodes_drop_a_cuda_mask_that_repeats_rocr(masks, amd, changed):
     assert normalize_amd_visibility(environ, amd=amd) is False, "a second call changes nothing"
 
 
+@pytest.mark.slow
 def test_importing_alframework_fixes_parsl_masks_on_an_amd_node():
     import subprocess
 

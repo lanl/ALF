@@ -202,7 +202,10 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
 - `mace-torch` and `fairchem-core` have needed different dependency versions, so MACE and UMA work each get their
   own environment. On Python 3.14, install `teacher-uma` with `--no-binary lmdb`.
 - CI tests Python 3.12 and 3.14 (`.github/workflows/unit-tests.yml`), in separate base, HIPPYNN, engines, MACE and
-  UMA jobs plus LAMMPS jobs. Mirror the job that matches your change.
+  UMA jobs plus LAMMPS jobs. Pull requests run the base job on both versions and the optional stacks on
+  3.14. Pushes and nightly release tests also run the 3.12 optional stacks. Mirror the job that matches
+  your change. Use `python -m pytest --durations=20` for timings. Tests default to headless plotting and PNG
+  for HIPPYNN's training plots. Explicit PDF exports still use PDF.
 - HIPPYNN: ALF supports its pip release and its development branch. Features that need the development branch are
   gated in `alframework/ml_interfaces/hippynn/compat.py`. Pushes and pull requests test the release. A nightly run
   tests lanl/hippynn `development` in the HIPPYNN, engines and LAMMPS jobs; run the Unit Tests workflow by hand with

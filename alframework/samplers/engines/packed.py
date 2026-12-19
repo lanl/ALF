@@ -417,11 +417,14 @@ class PackedMLMDEngine:
         host = self._host_arrays()
         selection = self._slices[index]
         row = self._position[index]
-        if self._force_std is None:  # One call for the whole batch instead of one per trajectory.
-            self._force_std = np.std(host["forces"], axis=0, dtype=float)
+        if self._force_std is None:
+            # An infinite force gives inf - inf in its own spread. Reject that trajectory separately
+            # without interrupting observations of the other systems in this batch.
+            with np.errstate(invalid="ignore"):
+                self._force_std = np.std(host["forces"], axis=0, dtype=float)
         prediction = {"energies": host["energies"][:, [row]].astype(float),
                       "forces": [host["forces"][:, selection].astype(float)],
-                      "force_std": [self._force_std[selection]]}
+                      "force_std": [self._force_std[selection].copy()]}
         if self._state_members is not None:
             energies, forces = self._state_members
             prediction.update(state_energies=energies[:, :, [self._position[index]]].cpu().numpy(),

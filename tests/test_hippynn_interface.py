@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -143,6 +144,7 @@ def test_trained_hippynn_checkpoints_reload_through_alf(trained_ensemble):
     assert float(energies[0, 0]) != pytest.approx(float(energies[1, 0]), abs=1e-6), "members were trained apart"
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 @pytest.mark.parametrize("hipnn_order", ["scalar", "vector", "hiphop"])
 def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
@@ -155,13 +157,13 @@ def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
     atoms.calc = calculator
     assert np.isfinite(atoms.get_potential_energy()) and np.isfinite(atoms.get_forces()).all()
     network = {"scalar": "Hipnn(", "vector": "HipnnVec(", "hiphop": "HipHopnnModule("}[hipnn_order]
-    # HIPPYNN 0.1.3 spells the HIP-HOP-NN module HipHopNNModule; its development branch, HipHopnnModule.
-    assert network.lower() in repr(calculator.module).lower()
+    assert network in repr(calculator.module)
     # valid_size and test_size 0.25 are fractions of all 16 frames.
     summary = json.loads((member / "training_summary.json").read_text())
     assert summary["split_counts"] == {"train": 8, "valid": 4, "test": 4}
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_a_ground_state_member_with_nonfinite_parameters_fails_though_hippynn_reports_it_complete(
         tmp_path, monkeypatch):
@@ -203,6 +205,7 @@ def first_is_interacting_members(tmp_path_factory):
     return members
 
 
+@pytest.mark.real_model
 @pytest.mark.science
 @pytest.mark.slow
 def test_a_hippynn_member_trained_with_first_is_interacting_predicts_total_energies(first_is_interacting_members):
@@ -225,6 +228,7 @@ def test_a_hippynn_member_trained_with_first_is_interacting_predicts_total_energ
     np.testing.assert_allclose(predictions[-1000.0][1], predictions[0.0][1], atol=0.05)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_loading_a_hippynn_member_trained_without_its_reference_energies_warns(first_is_interacting_members):
     """Members an older ALF trained with ``first_is_interacting`` have an energy head without the per-species term."""
@@ -243,6 +247,7 @@ def test_loading_a_hippynn_member_trained_without_its_reference_energies_warns(f
         ml.warn_without_reference_energy(model, member)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_ground_state_training_reads_any_energy_key(tmp_path):
     pytest.importorskip("hippynn")
@@ -330,7 +335,46 @@ def test_hippynn_stress_targets_are_full_tensors_of_right_handed_cells():
         ml.full_stress_targets({"stress": torch.zeros(2, 3, 3), "cell": cells}, "stress", "cell")
 
 
-@pytest.fixture(scope="module", params=[False, True], ids=["short_range", "electrostatics"])
+@pytest.mark.real_model
+@pytest.mark.science
+def test_hippynn_trains_with_both_stress_loss_weights(tmp_path, monkeypatch):
+    """The stress weights must affect the optimized loss and its gradient, even if validation logs both metrics."""
+    pytest.importorskip("hippynn")
+    import torch
+    from hippynn.experiment import assembly
+
+    from tests.helpers.hippynn import train_tiny_member
+
+    # Stop after building the actual training graph. No optimizer steps or checkpoint are needed.
+    class Assembled(Exception):
+        pass
+
+    assemble = assembly.assemble_for_training
+
+    def capture(*args, **kwargs):
+        modules, _ = assemble(*args, **kwargs)
+        raise Assembled(modules)
+
+    monkeypatch.setattr(assembly, "assemble_for_training", capture)
+    with pytest.raises(Assembled) as result:
+        train_tiny_member(tmp_path, cell=6.0, stress=True, stress_mae_loss_weight=9.0, stress_rmse_loss_weight=15.0)
+    [modules] = result.value.args
+    [stress] = [node for node in modules.model.nodes_to_compute if node.db_name == "stress"]
+    # Set all other errors and regularizers to zero. The nine stress entries have MAE 7/9 and RMSE 5/3.
+    predicted = torch.diag(torch.tensor([3.0, -4.0, 0.0]))[None].requires_grad_()
+    values = {"species": torch.tensor([[8, 1, 1]]), "forces": torch.zeros(1, 3, 3), "stress": torch.zeros(1, 3, 3)}
+    inputs = [predicted if node is stress.pred else values.get(node.origin_node.db_name, torch.zeros(1, 1))
+              for node in modules.loss.input_nodes]
+    [loss] = modules.loss(*inputs)
+    assert loss.item() == pytest.approx(7.0 + 25.0)
+    [gradient] = torch.autograd.grad(loss, predicted)
+    torch.testing.assert_close(gradient, torch.diag(torch.tensor([4.0, -5.0, 0.0]))[None])
+
+
+@pytest.fixture(scope="module", params=[
+    pytest.param(False, id="short_range", marks=pytest.mark.real_model),
+    pytest.param(True, id="electrostatics", marks=pytest.mark.real_model),
+])
 def stress_member(tmp_path_factory, request):
     """One tiny periodic water member trained on energies, forces and stress, built through each of the trainer's two
     energy graphs: short range alone, and with predicted charges and their Coulomb energy."""
@@ -393,6 +437,8 @@ def test_a_hippynn_member_trained_on_stress_fits_the_strain_derivative_of_its_en
     import torch
     from ase.stress import full_3x3_to_voigt_6_stress
 
+    from alframework.ml_interfaces.hippynn.compat import plain_pytorch_kernels
+
     evaluate = _trained_energy_and_stress(stress_member, torch.float64)
     atoms = _dense_triclinic_water()
     predicted = evaluate(atoms)[1]
@@ -409,9 +455,12 @@ def test_a_hippynn_member_trained_on_stress_fits_the_strain_derivative_of_its_en
     # Training batches frames of different cells; each frame's stress is its own, as when it is alone.
     other = atoms.copy()
     other.set_cell(atoms.cell.array @ [[1.07, 0.05, 0.0], [0.0, 1.04, 0.0], [0.03, 0.0, 0.97]], scale_atoms=True)
-    alone = np.stack([evaluate(atoms)[1], evaluate(other)[1]])
-    assert np.abs(alone[0] - alone[1]).max() > 1e-6
-    np.testing.assert_allclose(evaluate([atoms, other])[1], alone, rtol=1e-12, atol=1e-15)
+    # Numba can drop small sensitivities in only one of the two interaction schedules.
+    # Use the same PyTorch kernels for both batch sizes to isolate cell independence.
+    with plain_pytorch_kernels():
+        alone = np.stack([evaluate(atoms)[1], evaluate(other)[1]])
+        assert np.abs(alone[0] - alone[1]).max() > 1e-6
+        np.testing.assert_allclose(evaluate([atoms, other])[1], alone, rtol=1e-12, atol=1e-15)
 
 
 @pytest.mark.slow
@@ -458,6 +507,7 @@ def test_ground_state_training_refuses_an_unknown_hipnn_order(tmp_path):
         train_tiny_member(tmp_path, "tensor")
 
 
+@pytest.mark.real_model
 def test_ground_state_training_refuses_a_train_eval_fraction_that_selects_no_frames(tmp_path):
     pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_tiny_member
@@ -489,7 +539,7 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
         barrier.wait(timeout=10)
         identity = (Path(structure).read_text(), Path(state).read_text())
         calls.append(identity)
-        model = SimpleNamespace(node_from_name=lambda key: (identity, key))
+        model = SimpleNamespace(unique_node_from_name=lambda key: (identity, key))
         return {"training_modules": SimpleNamespace(model=model)}
 
     class Calculator:
@@ -501,13 +551,12 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
         def to(self, target):
             self.conversions.append(target)
 
-    serialization = ModuleType("hippynn.experiment.serialization")
+    serialization = ModuleType("hippynn.experiment.checkpoints")
     serialization.load_checkpoint = load
     interface = ModuleType("hippynn.interfaces.ase_interface")
     interface.HippynnCalculator = Calculator
-    from alframework.ml_interfaces.hippynn.compat import CHECKPOINT_MODULES
-    for name in CHECKPOINT_MODULES:  # whichever name this hippynn uses, ALF must find the fake
-        monkeypatch.setitem(sys.modules, name, serialization)
+    from alframework.ml_interfaces.hippynn import compat
+    monkeypatch.setattr(compat, "checkpoints", lambda: serialization)
     monkeypatch.setitem(sys.modules, interface.__name__, interface)
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(float32="float32", device=lambda x: x))
 
@@ -543,7 +592,7 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
 @pytest.mark.slow
 def test_concurrent_loading_matches_legacy_predictions(monkeypatch, trained_ensemble):
     import torch
-    from alframework.ml_interfaces.hippynn.compat import checkpoints, node_from_name
+    from alframework.ml_interfaces.hippynn.compat import checkpoints
     serialization = checkpoints()
     from hippynn.interfaces.ase_interface import HippynnCalculator
     from hippynn.tools import active_directory
@@ -555,7 +604,7 @@ def test_concurrent_loading_matches_legacy_predictions(monkeypatch, trained_ense
     for member in members:
         with active_directory(str(member)):
             bundle = serialization.load_checkpoint_from_cwd(map_location="cpu")
-        calc = HippynnCalculator(node_from_name(bundle["training_modules"].model, "energy"), en_unit=units.eV)
+        calc = HippynnCalculator(bundle["training_modules"].model.unique_node_from_name("energy"), en_unit=units.eV)
         calc.to(torch.float32)
         calc.to(torch.device("cpu"))
         atoms = WATER.copy()
@@ -732,11 +781,16 @@ def test_unknown_property_is_rejected_not_guessed(tmp_path, readers):
 # ---- Multi-state training ----
 
 
-@pytest.fixture(scope="module", params=[0, 1], ids=["HipNN", "HipHopNN"])
+@pytest.fixture(scope="module", params=[
+    pytest.param(0, id="HipNN", marks=pytest.mark.real_model),
+    pytest.param(1, id="HipHopNN", marks=pytest.mark.real_model),
+])
 def two_state_ensemble(request, tmp_path_factory):
     """A real two-member ensemble of two-state models, trained on CPU for 2 epochs."""
     pytest.importorskip("torch")
     pytest.importorskip("hippynn")
+    from hippynn.plotting import Hist2D
+
     directory = tmp_path_factory.mktemp("two_state")
     data = directory / "data"
     data.mkdir()
@@ -781,15 +835,19 @@ def two_state_ensemble(request, tmp_path_factory):
             **({"l_max": 1, "n_max": 2} if request.param else {}),
         ),
     )
-    for index in range(2):
-        ml.train_single_excited_state_model(
-            model_id=index,
-            model_dir=str(directory / f"model-{index:02d}"),
-            h5_train_dir=str(data),
-            properties_list=_properties(with_gap=True),
-            # Only the first member's plots are checked, and plotting is most of the training time.
-            ML_config=config if index == 0 else {**config, "exports": {"pdf": False, "png": False, "csv": False}},
-        )
+    # Keep the real PDF exporter and directory layout. A 200 x 200 vector histogram
+    # spends most of the test drawing empty bins for our eleven training and held-out frames.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Hist2D, "compare", partial(Hist2D.compare, bins=8))
+        for index in range(2):
+            ml.train_single_excited_state_model(
+                model_id=index,
+                model_dir=str(directory / f"model-{index:02d}"),
+                h5_train_dir=str(data),
+                properties_list=_properties(with_gap=True),
+                # Only the first member's plots are checked.
+                ML_config=config if index == 0 else {**config, "exports": {"pdf": False, "png": False, "csv": False}},
+            )
     return SimpleNamespace(
         directory=directory, data=data, member=directory / "model-00", coordinates=coordinates, config=config
     )
@@ -1448,6 +1506,7 @@ def _small_shared_network():
     return network, positions
 
 
+@pytest.mark.real_model
 def test_all_states_share_one_network():
     hippynn = pytest.importorskip("hippynn")
     network, positions = _small_shared_network()
@@ -1476,17 +1535,20 @@ def test_all_states_share_one_network():
     assert all(network in output.parents[0].parents for _, output in energy_outputs)
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("choice", [0, 1], ids=["HipNN", "HipHopNN"])
 def test_hippynn_four_state_network_predicts_finite_outputs(choice, monkeypatch):
     torch = pytest.importorskip("torch")
     pytest.importorskip("hippynn")
     from hippynn.graphs import GraphModule, inputs
     import hippynn.custom_kernels as kernels
+    from alframework.ml_interfaces.hippynn.compat import KERNEL_GLOBALS
 
     # set_custom_kernels changes these module globals. Registering each current value with
     # monkeypatch restores it after the test, so other tests keep their kernels.
-    for name in ("envsum", "sensesum", "featsum", "CUSTOM_KERNELS_ACTIVE"):
-        monkeypatch.setattr(kernels, name, getattr(kernels, name))
+    for name in KERNEL_GLOBALS:
+        if hasattr(kernels, name):
+            monkeypatch.setattr(kernels, name, getattr(kernels, name))
     kernels.set_custom_kernels("pytorch")
     params = {
         "possible_species": [0, 1, 8],
@@ -1520,6 +1582,7 @@ def test_hippynn_four_state_network_predicts_finite_outputs(choice, monkeypatch)
     assert all(value.shape == (1, 3, 3) for value in results[4:])
 
 
+@pytest.mark.real_model
 def test_gap_target_is_derived_from_states():
     hippynn = pytest.importorskip("hippynn")
 
@@ -1922,6 +1985,7 @@ def test_separate_test_set_matches_the_training_arrays_and_leaves_them_alone(tmp
     assert len(train["energy"]) + len(database.splits["valid"]["energy"]) == 4
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 @pytest.mark.parametrize("periodic", [False, True], ids=["internal-test-molecules", "external-test-periodic"])
 def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path, monkeypatch, periodic):
@@ -2250,6 +2314,7 @@ def test_the_training_screen_without_a_cell_keeps_what_hippynn_kept():
         np.testing.assert_array_equal((ours > soft_min).numpy(), (theirs > soft_min).numpy())
 
 
+@pytest.mark.real_model
 @pytest.mark.science
 @pytest.mark.slow
 def test_a_periodic_electrostatic_model_is_unchanged_by_moving_an_atom_a_lattice_vector(tmp_path):

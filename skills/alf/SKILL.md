@@ -103,9 +103,9 @@ print("alframework", spec.origin if spec else "not importable")
 EOF
 ```
 
-ALF's optional pieces are extras (`pip install -e ".[full,torchsim]"`; see the
-[installation guide](https://lanl.github.io/ALF/dev/getting_started/installation.html)). MACE and UMA each need
-their own environment. If something the run needs is missing, say what and ask before installing anything.
+ALF requires Python 3.14 or newer. Its optional packages are extras such as `.[full,torchsim]` (see the
+[installation guide](https://lanl.github.io/ALF/dev/getting_started/installation.html)). The `full` extra pins
+HIPPYNN development. Keep UMA workers in a separate environment from HIPPYNN and MACE. If something the run needs is missing, say what and ask before installing anything.
 
 ### Start from the nearest example
 

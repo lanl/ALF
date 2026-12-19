@@ -1,8 +1,9 @@
 Fine-Tuning UMA
 ===============
 
-Install ``fairchem-core`` in the ML workers' environment, and ``fairchem-core`` with ALF's ``torchsim``
-extra in the sampler workers' environment. The source is a UMA checkpoint file; see
+Use ALF's ``teacher-uma`` extra in the ML and sampler workers' environment. It installs
+``fairchem-core`` and TorchSim. Keep this environment separate from HIPPYNN and MACE.
+See :ref:`the installation guide <model-environments>` for the commands. The source is a UMA checkpoint file. See
 :ref:`Pretrained Models And Licenses <fine-tuning-licenses>`. Compute nodes read the local file and never download.
 
 ALF runs fairchem's own fine-tuning for each copy, writing fairchem's training configuration itself,

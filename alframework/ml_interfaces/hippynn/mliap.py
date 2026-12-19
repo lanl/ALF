@@ -1,15 +1,13 @@
 """HIPPYNN members for LAMMPS's ML-IAP Unified pair style (``lammps.mliap_member`` of ``driver.engine: lammps``).
 
 :func:`hippynn_mliap_member` builds HIPPYNN's ``MLIAPInterface`` for one ``model-*`` member that ALF trained, with the
-energy ALF trained it on. It works with HIPPYNN 0.1.3 and later; per-atom outputs (``outputs``) need a HIPPYNN whose
+energy ALF trained it on. Per-atom outputs (``outputs``) need a HIPPYNN whose
 ``MLIAPInterface`` takes ``atom_properties``.
 """
 
 import inspect
 
 from ase.data import chemical_symbols
-
-from alframework.ml_interfaces.hippynn.compat import node_from_name
 
 
 def lammps_energy_target(node):
@@ -53,13 +51,13 @@ def hippynn_mliap_member(member_directory, device='cpu', outputs=()):
 
     model = load_hippynn_checkpoint_model(member_directory)
     warn_without_reference_energy(model, member_directory)
-    target = lammps_energy_target(node_from_name(model, trained_energy_key(model)))
+    target = lammps_energy_target(model.unique_node_from_name(trained_energy_key(model)))
     options = {}
     accepted = inspect.signature(MLIAPInterface.__init__).parameters
     if outputs:
         if 'atom_properties' not in accepted:
             raise ImportError('Per-atom outputs need a HIPPYNN whose MLIAPInterface takes atom_properties.')
-        options['atom_properties'] = {output: node_from_name(model, output) for output in outputs}
+        options['atom_properties'] = {output: model.unique_node_from_name(output) for output in outputs}
     species = model_species(target)
     unified = MLIAPInterface(target, [chemical_symbols[number] for number in species],
                              model_device=torch.device(device), **options)
@@ -68,7 +66,7 @@ def hippynn_mliap_member(member_directory, device='cpu', outputs=()):
     unified.graph.to(device)
     unified.rcutfac = float(unified.rcutfac)
     if not hasattr(unified, 'ghost_neighbor_cutoff'):
-        # HIPPYNN 0.1.3: without KOKKOS, ghost atoms need neighbors through every interaction layer.
+        # Without KOKKOS, ghost atoms need neighbors through every interaction layer.
         layers = [len(module.interaction_layers) for module in unified.graph.modules()
                   if hasattr(module, 'interaction_layers')]
         unified.ghost_neighbor_cutoff = 2 * unified.rcutfac * max(layers, default=1)

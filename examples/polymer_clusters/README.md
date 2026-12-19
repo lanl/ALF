@@ -56,13 +56,18 @@ OPoly26. Its other files:
 | [`qm_config_teacher_uma.json`](qm_config_teacher_uma.json) | The UMA small checkpoint and its `omol` task, labeling up to 4 clusters at once |
 | [`mlmd_config_teacher.json`](mlmd_config_teacher.json) | The same MD as the PySCF run, with a 20 Å well for the larger clusters |
 
-It needs an environment with ALF, RDKit, HIPPYNN and fairchem (the `teacher-uma` and `topology` extras). The UMA
-weights are gated: accept their license on Hugging Face, then log in and download them into the run directory,
-where `qm_config_teacher_uma.json` looks for them:
+Use two Python 3.14 environments with the same version of Parsl. From the ALF checkout, install
+`.[full,topology]` for the coordinator, builder, sampler and trainer. In a separate environment for UMA,
+install `.[teacher-uma]` with `--no-binary lmdb`. The `config_teacher` profile starts a local QM process
+with that environment's Python. Set `ALF_QM_PYTHON` to its absolute path.
+
+Accept the license for the gated UMA weights on Hugging Face. Use the Hugging Face CLI to download the
+checkpoint into the run directory, then start ALF in the HIPPYNN environment.
 
 ```bash
 hf auth login
 hf download facebook/UMA checkpoints/uma-s-1p2p1.pt --local-dir teachers
+export ALF_QM_PYTHON=/path/to/uma/bin/python
 python -m alframework --master master_config_teacher.json --check_config
 python -m alframework --master master_config_teacher.json --test_builder --builder_count 3 --builder_output_dir preview_teacher
 python -m alframework --master master_config_teacher.json --test_qm

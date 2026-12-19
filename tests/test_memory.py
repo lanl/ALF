@@ -67,6 +67,7 @@ def test_a_refused_prctl_keeps_the_system_setting(monkeypatch, capsys):
 
 
 @pytest.mark.skipif(not sys.platform.startswith('linux'), reason='Linux prctl')
+@pytest.mark.slow
 def test_requested_setting_reaches_a_child_process():
     import subprocess
     code = ('from alframework.tools import memory; import pathlib; '

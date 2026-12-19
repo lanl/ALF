@@ -46,6 +46,8 @@ Running
 
 From ``examples/large_scale``, download the teacher checkpoint named in ``qm_config.json`` and set the environment
 variables listed in the `large-scale setup instructions <https://github.com/lanl/ALF/blob/development/examples/large_scale/README.md>`__.
+Use ``ALF_ENV_TARBALL`` for the HIPPYNN sampler and ML workers, and ``ALF_QM_ENV_TARBALL``
+for the :ref:`separate UMA environment <model-environments>` used by the teacher.
 Then check the configuration and builder before starting the coordinator on a login node:
 
 .. code-block:: bash

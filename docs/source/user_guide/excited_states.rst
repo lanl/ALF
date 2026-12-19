@@ -345,8 +345,9 @@ differences:
      - Optional plot output, such as ``{"pdf": true, "png": true}``. CSV export is
        not supported.
    * - ``hippynn_kernel``
-     - HIPPYNN kernel implementation. The default is ``auto``, HIPPYNN's own choice of the fastest
-       available (Triton on ROCm); ``pytorch``, ``triton``, ``numba``, ``cupy`` or ``sparse`` select one.
+     - HIPPYNN chooses the kernel implementation by default (``auto``). You can request
+       ``pytorch``, ``triton``, ``numba`` or ``cupy`` explicitly. The ``sparse`` option uses
+       PyTorch with sparse message passing for ``envsum``, ``sensesum`` and ``featsum``.
    * - ``mixed_molecules``
      - Train one model on several molecules with different atom counts, as the
        molecular collection builder supplies them. See :ref:`builders-rdkit-collection`

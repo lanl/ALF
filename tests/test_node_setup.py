@@ -103,9 +103,9 @@ def test_a_rebuilt_archive_unpacks_into_a_new_directory(tmp_path):
 def test_an_interpreter_elsewhere_in_the_archive(tmp_path):
     node = tmp_path / "node"
     node.mkdir()
-    lines, python = worker_setup(_archive(tmp_path, python="cpython-3.12/bin/python3"), env_python="cpython-3.12/bin/python3")
+    lines, python = worker_setup(_archive(tmp_path, python="cpython-3.14/bin/python3"), env_python="cpython-3.14/bin/python3")
     [(code, out, _)] = _run(lines + ['echo "$ALF_ENV_BIN"'], python, node)
-    assert code == 0 and out.split() == [f"{next(p for p in node.glob('alf-alf-*') if p.is_dir())}/env/cpython-3.12/bin", "one"]
+    assert code == 0 and out.split() == [f"{next(p for p in node.glob('alf-alf-*') if p.is_dir())}/env/cpython-3.14/bin", "one"]
     with pytest.raises(ValueError, match="inside the archive"):
         worker_setup(_archive(tmp_path, name="other.tar.gz"), env_python="/usr/bin/python3")
 

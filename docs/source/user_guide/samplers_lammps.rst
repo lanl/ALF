@@ -52,8 +52,8 @@ Requirements
   packages), against the Python that the sampler workers use. On Linux, the conda-forge ``lammps`` package
   includes it for the CPU; :doc:`../getting_started/installation` shows how to build LAMMPS from source. Add the
   packages that your commands use, such as ``COLVARS`` or ``PLUMED``.
-* The model package's ML-IAP interface. HIPPYNN members work with HIPPYNN 0.1.3 and later; named per-atom outputs,
-  such as charges, need a HIPPYNN whose ``MLIAPInterface`` takes ``atom_properties``. MACE members use MACE's
+* The model package's ML-IAP interface. HIPPYNN members use HIPPYNN development. Named per-atom outputs,
+  such as charges, need a development build whose ``MLIAPInterface`` takes ``atom_properties``. MACE members use MACE's
   ``LAMMPS_MLIAP_MACE``.
 * For an NVIDIA GPU, LAMMPS built with KOKKOS's CUDA back end, and CuPy for the same CUDA version, which LAMMPS's
   ML-IAP bridge uses for the GPU's arrays.
@@ -304,8 +304,8 @@ The spread is the population standard deviation, which divides by the number of 
 ensemble spreads; HIPPYNN's own ensemble graphs use the sample standard deviation instead. Values are in the
 model's own units: ALF doesn't convert them.
 
-``"atom_energies"`` with ``"std"`` is the members' spread of each atom's energy, for any members, including those
-of HIPPYNN 0.1.3. Atom energies are each model's own division of its total energy among the atoms, so this spread
+``"atom_energies"`` with ``"std"`` is the members' spread of each atom's energy, for any members.
+Atom energies are each model's own division of its total energy among the atoms, so this spread
 shows where the members disagree in a way that depends on that division; it isn't the spread of the forces or of
 the total energy. Other outputs, such as charges, and their spread need members that compute them: HIPPYNN members
 name outputs by ``db_name`` or node name, and need a HIPPYNN whose ``MLIAPInterface`` takes ``atom_properties``.

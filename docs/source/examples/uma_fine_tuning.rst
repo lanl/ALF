@@ -51,7 +51,8 @@ Before You Run
       hf auth login
       hf download facebook/UMA checkpoints/uma-s-1p2p1.pt --local-dir foundation
 
-2. Install ``fairchem-core`` and ALF's ``torchsim`` extra in the ML and sampler worker environments.
+2. Install ALF's ``teacher-uma`` extra for the ML and sampler workers in a separate
+   :ref:`UMA environment <model-environments>`.
 3. Set ``QM_run_command`` in ``orca_config.json``, and the machine in ``parsl_configs.py``.
 
 Running

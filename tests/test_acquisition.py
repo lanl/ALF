@@ -68,6 +68,7 @@ def test_uncertainty_matches_mlmd_calculator(well_params):
         assert row["Es"] == pytest.approx(np.sum(positions**2) * seeds.std())
         assert row["Fs"] == pytest.approx(np.mean(np.abs(0.1 - 2 * positions)) * seeds.std())
         assert row["Fsmax"] == pytest.approx(np.max(np.abs(0.1 - 2 * positions)) * seeds.std())
+        assert row["Fsrms"] == pytest.approx(np.sqrt(np.mean((0.1 - 2 * positions) ** 2)) * seeds.std())
         reference = mlmd_reference(fake_ensemble(), atoms, dict(well_params) if well_params else None)
         assert row["Es"] == pytest.approx(reference["energy_stdev"])
         assert row["Fs"] == pytest.approx(reference["forces_stdev_mean"])
@@ -75,7 +76,6 @@ def test_uncertainty_matches_mlmd_calculator(well_params):
         # The physical mean energy excludes the well potential's contribution.
         members = np.array(reference["energy_contributions"][:4])
         assert row["energy"] == pytest.approx(members.mean())
-        assert row["Fsrms"] >= row["Fs"]
 
 
 def test_mixed_molecule_sizes_evaluate_together():

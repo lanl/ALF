@@ -1,11 +1,9 @@
-"""Stand-ins for QM programs, so ASE's own ORCA and Q-Chem writers and parsers run without licensed codes.
-
-Each stand-in is a small Python script that checks what ASE wrote and prints output in the program's format.
-"""
+"""Stand-ins for the PySCF solver and for external QM commands that ASE drives."""
 
 import inspect
 import shlex
 import sys
+import types
 
 import numpy as np
 
@@ -15,6 +13,31 @@ from alframework.qm_interfaces.ase import generic
 label_with_ase = inspect.unwrap(generic.ase_calculator_task.func)
 
 EMT_CONFIG = {"ASE_calculator": "ase.calculators.emt.EMT"}
+
+
+class FakeSCF:
+    """PySCF's energy and gradient interface with controlled results in atomic units."""
+    converged, e_tot, e_free, entropy = True, -2.0, None, 0.0
+
+    def __init__(self, gradient=None, stress=None, **attributes):
+        self.gradient, self.stress = gradient, stress
+        self.__dict__.update(attributes)
+
+    def kernel(self):
+        return self.e_tot
+
+    def Gradients(self):
+        return types.SimpleNamespace(kernel=lambda: self.gradient, get_stress=lambda: self.stress)
+
+
+def with_fake_scf(monkeypatch, scf):
+    """Exercise ALF's calculator with round unit constants that make each conversion visible."""
+    from alframework.qm_interfaces.pyscf.calculator import PySCFCalculator
+
+    nist = types.SimpleNamespace(HARTREE2EV=27.0, BOHR=0.5)
+    fake_pyscf = types.SimpleNamespace(lib=types.SimpleNamespace(num_threads=lambda n: None), __version__="fake")
+    monkeypatch.setattr(PySCFCalculator, "_modules", lambda self: (fake_pyscf, nist, None))
+    monkeypatch.setattr(PySCFCalculator, "_build", lambda self, kind, charge, mult, pyscf: scf)
 
 
 def executable(tmp_path, body):

@@ -456,6 +456,7 @@ def stressed_crystals(directory, symbol, lattice, count=6):
     return [str(directory / "data-0000.h5")]
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_mace_fine_tunes_a_small_model_on_stress(tmp_path):
     """One small real MACE run: MACE reads REF_stress with ALF's stress_key and loss, as the shard's stress in ASE's
@@ -707,13 +708,9 @@ QUICK = {"max_epochs": 2, "batch_size": 4, "eval_batch_size": 4, "termination_pa
 
 
 @pytest.fixture(scope="module")
-def pretrained(tmp_path_factory):
-    pytest.importorskip("hippynn")
-    from tests.helpers.hippynn import train_cpu_ensemble
-
-    root = tmp_path_factory.mktemp("pretrained")
-    train_cpu_ensemble(root / "ensemble")
-    return root / "ensemble"
+def pretrained(trained_ensemble):
+    """Share the session's water ensemble. Each test writes its fine-tuned copies in its own directory."""
+    return trained_ensemble
 
 
 def water_labels(directory, count=16, scale=1.5, seed=3, stress=False):
@@ -787,6 +784,7 @@ def state(path):
     return torch.load(path, map_location="cpu", weights_only=False)
 
 
+@pytest.mark.hippynn_only
 @pytest.mark.slow
 def test_hippynn_round_fine_tunes_copies_that_alf_samplers_load(tmp_path, pretrained):
     torch = pytest.importorskip("torch")
@@ -832,6 +830,7 @@ def stress_pretrained(tmp_path_factory):
     return train_tiny_member(tmp_path_factory.mktemp("stress-pretrained"), cell=6.0, stress=True, epochs=1)
 
 
+@pytest.mark.hippynn_only
 @pytest.mark.slow
 def test_hippynn_fine_tuning_keeps_training_a_model_on_its_stress(tmp_path, stress_pretrained, pretrained):
     torch = pytest.importorskip("torch")
@@ -853,11 +852,15 @@ def test_hippynn_fine_tuning_keeps_training_a_model_on_its_stress(tmp_path, stre
             fine_tune_in_process(tmp_path / str(index), hippynn_tuner(source, stress_key=key), stress=True)
 
 
-@pytest.mark.slow
-def test_hippynn_source_is_one_model_or_each_member_in_turn(pretrained):
-    single = hippynn_tuner(pretrained / "model-01")
-    assert [single.source(member) for member in range(3)] == [pretrained / "model-01"] * 3
-    ensemble = hippynn_tuner(pretrained)
+def test_hippynn_source_is_one_model_or_each_member_in_turn(tmp_path):
+    # Source selection and fingerprinting only need the files' names and bytes.
+    for member in ("model-00", "model-01"):
+        (tmp_path / member).mkdir()
+        (tmp_path / member / "experiment_structure.pt").write_bytes(b"graph")
+        (tmp_path / member / "best_checkpoint.pt").write_bytes(member.encode())
+    single = hippynn_tuner(tmp_path / "model-01")
+    assert [single.source(member) for member in range(3)] == [tmp_path / "model-01"] * 3
+    ensemble = hippynn_tuner(tmp_path)
     assert [ensemble.source(member).name for member in range(3)] == ["model-00", "model-01", "model-00"]
     assert sorted(single.fingerprint()) == ["best_checkpoint.pt", "experiment_structure.pt"]
 
@@ -958,6 +961,8 @@ def test_hippynn_E0_refit_refuses_a_model_without_an_E0_term(pretrained):
         refit_e0s(model, SimpleNamespace(splits={}), {}, "cpu")
 
 
+@pytest.mark.real_model
+@pytest.mark.hippynn_only
 @pytest.mark.slow
 def test_hippynn_fine_tunes_a_hiphop_model_on_another_level_of_theory(tmp_path):
     pytest.importorskip("hippynn")
@@ -1200,7 +1205,6 @@ def lora_graph(kind):
     """A small random HIPPYNN energy graph."""
     import torch
     from hippynn.graphs import GraphModule, inputs, networks, targets
-    from alframework.ml_interfaces.hippynn.compat import system_energy
 
     with torch.random.fork_rng():
         torch.manual_seed(2)
@@ -1208,7 +1212,7 @@ def lora_graph(kind):
         net = getattr(networks, kind)("hipnn", (species, positions), module_kwargs={
             "possible_species": [0, 1, 8], "n_features": 6, "n_sensitivities": 4, "dist_soft_min": 0.5,
             "dist_soft_max": 2.5, "dist_hard_max": 3.0, "n_interaction_layers": 1, "n_atom_layers": 1})
-        energy = system_energy(targets.HEnergyNode("henergy", net))
+        energy = targets.HEnergyNode("henergy", net).system_energy
         return GraphModule((species, positions), (energy,)).double().eval()
 
 
@@ -1243,6 +1247,7 @@ def trained_lora(graph):
     return graph
 
 
+@pytest.mark.real_model
 def test_hippynn_lora_starts_as_the_pretrained_model(lora_model):
     import torch
     from alframework.ml_interfaces.hippynn.lora import apply_lora, lora_parameter_count
@@ -1252,6 +1257,7 @@ def test_hippynn_lora_starts_as_the_pretrained_model(lora_model):
     torch.testing.assert_close(lora_energy(lora_model), before)
 
 
+@pytest.mark.real_model
 def test_hippynn_lora_trains_only_the_energy_head_factors(lora_model):
     from alframework.ml_interfaces.hippynn.lora import apply_lora
 
@@ -1263,6 +1269,7 @@ def test_hippynn_lora_trains_only_the_energy_head_factors(lora_model):
     assert not any(n.endswith("_lora_base") for n in trainable)
 
 
+@pytest.mark.real_model
 def test_hippynn_lora_survives_pickling(lora_model):
     import copy
     import io
@@ -1276,6 +1283,7 @@ def test_hippynn_lora_survives_pickling(lora_model):
     torch.testing.assert_close(lora_energy(copy.deepcopy(lora_model)), changed)
 
 
+@pytest.mark.real_model
 def test_hippynn_lora_merge_keeps_predictions(lora_model):
     import torch
     from alframework.ml_interfaces.hippynn.lora import merge_lora
@@ -1287,6 +1295,7 @@ def test_hippynn_lora_merge_keeps_predictions(lora_model):
     torch.testing.assert_close(lora_energy(lora_model), changed)
 
 
+@pytest.mark.real_model
 def test_hippynn_lora_refuses_unknown_targets(lora_model):
     from alframework.ml_interfaces.hippynn.lora import apply_lora
 
@@ -1495,6 +1504,7 @@ def test_uma_training_database_matches_the_samplers_charge_and_spin(tmp_path, ta
         assert (int(sampled.charge[0]), int(sampled.spin[0])) == expected[0]
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 @pytest.mark.parametrize("lora", [False, True], ids=["full", "lora"])
 def test_uma_fine_tunes_a_tiny_checkpoint_on_stress(tmp_path, lora):

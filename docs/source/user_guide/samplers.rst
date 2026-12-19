@@ -288,11 +288,11 @@ Dynamics engines
       * - ``torchsim``
         - All trajectories in one packed TorchSim state.
         - CPU, NVIDIA, and AMD.
-        - ``torchsim`` extra, Python 3.12+.
+        - ``torchsim`` extra.
       * - ``alchemi``
         - All trajectories in one packed state, using ALCHEMI kernels.
         - CPU and NVIDIA. For ROCm, use TorchSim.
-        - ``alchemi`` extra, Python 3.11+. Versions 0.2.0 and 0.3.0 are supported.
+        - ``alchemi`` extra. Versions 0.2.0 and 0.3.0 are supported.
       * - ``lammps``
         - One trajectory per task in LAMMPS, which propagates the members' mean through ML-IAP.
         - CPU with threads or MPI ranks, or GPUs through KOKKOS, one per trajectory or MPI rank: NVIDIA, or AMD

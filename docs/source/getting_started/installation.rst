@@ -7,11 +7,9 @@ depends on the external QM, ML, scheduler, MPI, and GPU software required.
 Prerequisites
 -------------
 
-Before installing ALF, use an environment with Python ``>3.9``. ALF's automated
-tests run on Python 3.12 and 3.14, and some optional dynamics engines need a recent
-Python (see `Optional Scientific Backends`_). A fresh virtual environment or
-conda environment is recommended so ALF's Python dependencies do not conflict
-with other scientific software stacks.
+Use Python 3.14 or newer for the coordinator and all workers. ALF's automated tests
+run on Python 3.14. Start with a fresh virtual or conda environment. Use the same
+Python minor version and Parsl version across environments in a run.
 
 The Python install includes ALF's core Python dependencies, including Parsl and
 ASE. It does not install external executables or site-specific software such as
@@ -49,15 +47,33 @@ These tests run without external QM executables, pre-trained ML models, GPUs, or
 a cluster. Tests that exercise the ALF coordinator run real Parsl tasks on local
 threads. Tests that need an optional package, such as HIPPYNN or RDKit, are
 skipped when it is missing, and pytest prints the reason at the end of its
-output. Tests that train models, start processes or take more than about half a second are marked ``slow``, and tests
-that drive a real coordinator or Parsl are marked ``integration``. Leave both out for a quick run:
+output. For quick checks while editing, exclude slow tests, coordinator and
+Parsl integration tests, real QM calculations and neural network models.
 
 .. code-block:: bash
 
-   python -m pytest -m "not slow and not integration"
+   python -m pytest -m "not slow and not integration and not real_qm and not real_model"
+
+To include coordinator and integration checks with stand-ins, use
+``python -m pytest -m "not real_qm and not real_model"``. Tests can still
+import an installed backend to check its configuration. Use
+``python -m pytest -m "real_qm or real_model"`` for the complementary
+selection, including calculations with small randomly initialized models.
 
 ``python -m pytest -m science`` runs the tests that check numerical and physical properties, such as unit
 conversions, finite differences and periodic invariance, against independent values.
+
+If you use HIPPYNN with Numba, concurrent CPU predictions need a
+`thread-safe Numba threading layer <https://numba.readthedocs.io/en/stable/user/threading-layer.html>`__.
+On macOS, if Numba falls back to ``workqueue`` and aborts during concurrent predictions,
+you can use the OpenMP library bundled with the PyTorch wheel when it includes
+``libomp.dylib``. Run the following in the HIPPYNN environment.
+
+.. code-block:: bash
+
+   torch_lib=$(python -c 'from pathlib import Path; import torch; print(Path(torch.__file__).parent / "lib")')
+   DYLD_LIBRARY_PATH="$torch_lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" NUMBA_THREADING_LAYER=omp \
+       python -m pytest --durations=20
 
 Documentation Install
 ---------------------
@@ -92,7 +108,7 @@ install the Python packages that ALF can pull in directly:
      - Installs
      - Use it for
    * - ``full``
-     - ``pyscf`` and ``hippynn``
+     - ``pyscf`` and a pinned HIPPYNN development revision
      - HIPPYNN training and sampling.
    * - ``topology``
      - ``rdkit``
@@ -103,14 +119,14 @@ install the Python packages that ALF can pull in directly:
        and the sampler's ``topology_check``.
    * - ``torchsim``
      - ``torch-sim-atomistic``
-     - The TorchSim dynamics engine. Needs Python 3.12 or newer.
+     - The TorchSim dynamics engine.
    * - ``vesin``
      - ``vesin``
      - Vesin's neighbor search, ``neighbor_backend: "vesin"``, for the pair list of batched HIPPYNN
        sampling; see :doc:`../user_guide/ml_interfaces`.
    * - ``alchemi``
      - ``nvalchemi-toolkit``
-     - The ALCHEMI dynamics engine. Needs Python 3.11 or newer.
+     - The ALCHEMI dynamics engine.
    * - ``lightning``
      - ``pytorch-lightning``
      - Training one HIPPYNN ensemble member on several GPUs, in the ML worker environment; see
@@ -126,18 +142,37 @@ install the Python packages that ALF can pull in directly:
        GPU4PySCF needs NVIDIA GPUs.
    * - ``teacher-mace``, ``teacher-uma``
      - ``torch-sim-atomistic`` with ``mace-torch`` or ``fairchem-core``
-     - Foundation-model teachers, MACE fine-tuning, and UMA fine-tuning. Install each in its own
-       environment; see :doc:`../user_guide/teacher_student`. On Python 3.14, install ``teacher-uma``
-       with ``--no-binary lmdb``: ``fairchem-core`` pins an ``lmdb`` release whose only Python 3.14
-       package lacks its compiled extension, and the source build includes it.
-       ``teacher-uma`` needs ``fairchem-core`` 2.27 or later with ``torch-sim-atomistic`` 0.7 or later; the
-       two must agree on how TorchSim stores periodic flags.
+     - Foundation-model teachers and fine-tuning. Install each in its own environment.
+       See :doc:`../user_guide/teacher_student`.
 
-For example:
+.. _model-environments:
+
+**HIPPYNN.** The ``full`` extra fetches a specific commit of
+`HIPPYNN development <https://github.com/lanl/hippynn/tree/development>`__ with Git.
+It requires PyTorch 2.15 or newer. ALF supports this development code as the runtime.
+ALF can read older HIPPYNN 0.1.3 checkpoints, including electrostatic models.
+Only load trusted checkpoints, since PyTorch can execute code stored in them.
+To include TorchSim for sampling, run the following from the ALF checkout.
 
 .. code-block:: bash
 
    python -m pip install -e ".[full,torchsim]"
+
+**UMA.** Create a separate environment for the workers running UMA. The
+``teacher-uma`` extra pairs ``fairchem-core`` 2.27 or later with ``torch-sim-atomistic``
+0.7 or later so they agree on how to store periodic flags. Fairchem 2.27 requires
+PyTorch 2.13, which conflicts with HIPPYNN's requirement. Leave ``full`` out of
+this environment. Build ``lmdb`` from source to include the compiled extension
+missing from the Python 3.14 wheel pinned by fairchem.
+
+.. code-block:: bash
+
+   python3.14 -m venv /path/to/uma
+   /path/to/uma/bin/python -m pip install -e ".[teacher-uma]" --no-binary lmdb
+
+Use the UMA interpreter for the QM workers when UMA labels structures, or for the ML
+and sampler workers when fine-tuning UMA. The :doc:`../examples/polymer_clusters` example
+runs a UMA teacher and a HIPPYNN student on one machine.
 
 .. _gpu4pyscf-cuda-libraries:
 
@@ -160,9 +195,9 @@ installing the ``torchsim`` or ``alchemi`` extras. ALCHEMI also needs
    python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
    python -m pip install -e ".[alchemi]"
 
-HIPPYNN 0.1.3, and e3nn 0.4.4, which ``mace-torch`` requires, call ``torch.jit.script`` when they are imported,
-and PyTorch 2.16 doesn't provide it. With either package, install a PyTorch below 2.16 (``"torch<2.16"`` in place
-of ``torch`` above) until their releases import without it.
+For MACE, install PyTorch below 2.16 (``"torch<2.16"`` in place of ``torch`` above).
+The ``e3nn`` 0.4.4 dependency of ``mace-torch`` calls ``torch.jit.script`` at import,
+and PyTorch 2.16 doesn't provide it.
 
 Dynamics engines must be installed in the environment that the sampler workers
 use, which :doc:`Parsl's <../user_guide/parsl>` ``worker_init`` setting controls.

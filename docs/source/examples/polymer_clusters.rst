@@ -81,14 +81,19 @@ poly(ethylene oxide) and an ethylene–propylene copolymer, and cuts clusters of
 ``mlmd_config_teacher.json`` is the PySCF run's sampler with a 20 Å well, and ``qm_config_teacher_uma.json``
 labels up to 4 clusters at once. The run stores 32 labels, retraining after every 8.
 
-It needs an environment with ALF, RDKit, HIPPYNN and fairchem (the ``teacher-uma`` and ``topology`` extras). The
-UMA weights are gated: accept their license on Hugging Face, then log in and download them into the run directory,
-where ``qm_config_teacher_uma.json`` looks for them (see :doc:`../user_guide/teacher_student`):
+Install ALF with ``.[full,topology]`` for the coordinator, builder, sampler and trainer.
+Set up a :ref:`separate UMA environment <model-environments>` for the labeler.
+The ``config_teacher`` profile runs the QM worker in a local process using the interpreter
+named by ``ALF_QM_PYTHON``. Set it to the absolute path of that environment's Python.
+
+Accept the license for the gated UMA weights on Hugging Face. Use the Hugging Face CLI to download the
+checkpoint into the run directory (see :doc:`../user_guide/teacher_student`). Run ALF in the HIPPYNN environment.
 
 .. code-block:: bash
 
    hf auth login
    hf download facebook/UMA checkpoints/uma-s-1p2p1.pt --local-dir teachers
+   export ALF_QM_PYTHON=/path/to/uma/bin/python
    python -m alframework --master master_config_teacher.json --check_config
    python -m alframework --master master_config_teacher.json --test_builder --builder_count 3 --builder_output_dir preview
    python -m alframework --master master_config_teacher.json --test_qm

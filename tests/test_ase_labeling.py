@@ -15,7 +15,7 @@ from alframework.tools.label_validation import screen_labels
 from alframework.tools.labeling_coordinator import LabelingCoordinator, label_sequentially
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.data_shards import store_current_data
-from tests.helpers.ase_qm import EMT_CONFIG, label_with_ase
+from tests.helpers.ase_qm import EMT_CONFIG, FakeSCF, distinct_gradient, label_with_ase, with_fake_scf
 from tests.helpers.labels import PROPERTIES, unlabeled_h2
 
 
@@ -184,9 +184,10 @@ def test_a_failed_label_in_a_sequential_batch_keeps_its_siblings(tmp_path):
         assert handle['H02/energy'].shape[0] == 1
 
 
-def test_pyscf_through_the_generic_task_matches_pyscf_task(tmp_path):
-    pytest.importorskip('pyscf')
+def test_pyscf_through_the_generic_task_matches_pyscf_task(tmp_path, monkeypatch):
     from alframework.qm_interfaces.pyscf import label_pyscf_molecule
+    gradient = distinct_gradient(2)
+    with_fake_scf(monkeypatch, FakeSCF(gradient=gradient))
     options = {'xc': 'pbe', 'basis': 'sto-3g', 'grids_level': 1}
     config = {'ASE_calculator': 'alframework.qm_interfaces.pyscf.calculator.PySCFCalculator', 'input': options}
     generic = label_with_ase(unlabeled_h2(), config, str(tmp_path), PROPERTIES)
@@ -194,6 +195,8 @@ def test_pyscf_through_the_generic_task_matches_pyscf_task(tmp_path):
         {'E0': ['energy', 'system', 1.0], 'F0': ['forces', 'atomic', 1.0]})
     assert generic.check_convergence(), generic.metadata
     assert specialized.check_convergence(), specialized.metadata
+    assert generic.get_results()['energy'] == pytest.approx(-2.0 * 27.0)
+    np.testing.assert_allclose(generic.get_results()['forces'], -gradient * 27.0 / 0.5)
     assert generic.get_results()['energy'] == pytest.approx(specialized.get_results()['E0'], abs=1e-9)
     np.testing.assert_allclose(generic.get_results()['forces'], specialized.get_results()['F0'], atol=1e-9)
 

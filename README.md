@@ -2,7 +2,7 @@
 
 ## Documentation
 
-[Release docs](https://lanl.github.io/ALF/) · [Development docs](https://lanl.github.io/ALF/dev/)
+[Release docs](https://lanl.github.io/ALF/) · [Development docs](https://lanl.github.io/ALF/dev/) · [Changelog](CHANGELOG.rst)
 
 Contributing, by hand or with a coding agent: [AGENTS.md](AGENTS.md) sets out ALF's design principles and its code, test and docs standards. Agents setting up or running ALF can use the [ALF skill](skills/alf/SKILL.md).
 
@@ -27,12 +27,14 @@ ALF uses Parsl to manage task execution across HPC clusters and job schedulers (
 
 ## 📋 Requirements: 
 
-Installing ALF also installs its core Python dependencies, including [Parsl](https://parsl-project.org/), [NumPy](https://numpy.org/), and [ASE](https://wiki.fysik.dtu.dk/ase/). A complete workflow also needs:
+ALF requires Python 3.14 or newer. Installing ALF also installs its core Python dependencies, including [Parsl](https://parsl-project.org/), [NumPy](https://numpy.org/), and [ASE](https://wiki.fysik.dtu.dk/ase/). A complete workflow also needs:
 
 1) A QM software package with an ALF interface (PySCF or GPU4PySCF, which install with pip; ORCA, VASP, Q-Chem, PySEQM, or another ASE calculator)
 2) An MLIP model: ALF trains [HIPPYNN](https://github.com/lanl/hippynn) ensembles from scratch, and fine-tunes HIPPYNN, [MACE](https://github.com/ACEsuit/mace), and [UMA](https://huggingface.co/facebook/UMA) models
 
 ## ✅ Installation
+
+Upgrading from Python 3.12? See the [migration steps](CHANGELOG.rst#upgrading-your-environment) for HIPPYNN checkpoints and separate UMA workers.
 
 Clone the repository and install ALF using pip:
 
@@ -42,7 +44,7 @@ cd ALF
 python -m pip install -e .
 ```
 
-Try the [CPU quickstart](https://lanl.github.io/ALF/dev/getting_started/quickstart.html) for a small local run. See the [installation guide](https://lanl.github.io/ALF/dev/getting_started/installation.html) for optional extras, such as the TorchSim and ALCHEMI dynamics engines.
+For HIPPYNN, install `.[full]` to use the development revision pinned by ALF. UMA workers need a separate environment with `.[teacher-uma]` because their PyTorch requirements differ. See the [installation guide](https://lanl.github.io/ALF/dev/getting_started/installation.html) for the commands and other optional extras. Try the [CPU quickstart](https://lanl.github.io/ALF/dev/getting_started/quickstart.html) for a small local run.
 
 ## ⚙️ Configuration:
 

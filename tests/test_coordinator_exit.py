@@ -252,6 +252,8 @@ def test_coordinator_exit_cleans_up_parsl(tmp_path, ml_task, arguments, expected
 
 
 @pytest.mark.skipif(not os.path.isdir("/proc"), reason="the memory sampler reads /proc")
+@pytest.mark.integration
+@pytest.mark.slow
 def test_a_coordinator_samples_its_memory_when_asked(tmp_path):
     coordinator = start_coordinator(tmp_path, "trains", arguments=["--test_ml"],
                                     master_extra={"coordinator_memory_sample": 0.2,

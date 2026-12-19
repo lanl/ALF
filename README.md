@@ -2,7 +2,7 @@
 
 ## Documentation
 
-[Release docs](https://lanl.github.io/ALF/) · [Development docs](https://lanl.github.io/ALF/dev/)
+[Release docs](https://lanl.github.io/ALF/) · [Development docs](https://lanl.github.io/ALF/dev/) · [Changelog](CHANGELOG.rst)
 
 Contributing, by hand or with a coding agent: [AGENTS.md](AGENTS.md) sets out ALF's design principles and its code, test and docs standards. Agents setting up or running ALF can use the [ALF skill](skills/alf/SKILL.md).
 
@@ -33,6 +33,8 @@ ALF requires Python 3.14 or newer. Installing ALF also installs its core Python 
 2) An MLIP model: ALF trains [HIPPYNN](https://github.com/lanl/hippynn) ensembles from scratch, and fine-tunes HIPPYNN, [MACE](https://github.com/ACEsuit/mace), and [UMA](https://huggingface.co/facebook/UMA) models
 
 ## ✅ Installation
+
+Upgrading from Python 3.12? See the [migration steps](CHANGELOG.rst#upgrading-your-environment) for HIPPYNN checkpoints and separate UMA workers.
 
 Clone the repository and install ALF using pip:
 

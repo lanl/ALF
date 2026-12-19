@@ -319,6 +319,8 @@ unrelated code; fix a deviation only where you are changing that code anyway, or
 ## Contributing
 
 - Branch from `development` and open pull requests against it.
+- Record user-visible changes under `Unreleased` in `CHANGELOG.rst`. Put breaking changes first and explain
+  who is affected and how to migrate. At release, move those entries under the version and date.
 - **Commit messages.** One imperative subject that describes the user-visible effect, with no prefix and no
   trailing period. The body explains the cause and the change in prose, names config keys inline, uses bullets for
   multi-part changes, and ends with a "Docs: ..." line when docs changed.

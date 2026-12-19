@@ -66,6 +66,7 @@ train, sample and retrain with a small water example. See
 
    user_guide/units
    user_guide/glossary
+   changelog
 
 .. toctree::
    :maxdepth: 2

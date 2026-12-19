@@ -415,6 +415,7 @@ def _batched_and_reference(batched, trained_ensemble, systems):
 SKEWED_AND_SMALL = ([[7.0, 0, 0], [2.0, 6.5, 0], [1.0, 1.5, 6.0]], 10), (np.eye(3) * 5.0, 1)
 
 
+@pytest.mark.science
 def test_batched_hippynn_reuses_pairs_until_an_atom_moves_half_the_skin(neighbor_ensemble):
     """Pairs are found once for all members and kept, Verlet-style, while no atom has moved more than
     half the skin; the results match HIPPYNN's ASE calculators before and after a rebuild."""
@@ -449,6 +450,52 @@ def test_a_nan_in_one_system_cannot_hide_motion_in_another_from_the_pair_list():
     assert pairs.minimum_distances(numbers, positions, cells, counts) is None
 
 
+@pytest.mark.science
+def test_a_short_model_cutoff_can_leave_the_closest_pair_outside_the_list():
+    from alframework.ml_interfaces.hippynn.interface import VerletPairs
+
+    atoms = Atoms("H3", positions=[[0., 0., 0.], [2.1, 0., 0.], [5.3, 0., 0.]], cell=[30.] * 3, pbc=True)
+    pairs = VerletPairs(2., 1., "cpu", backend="ase")
+    pairs.get(*_packed([atoms]))
+    # Each displacement is within half the skin. The listed pair is now 2.5 Å apart, but the
+    # unlisted pair moved from 3.2 to 2.4 Å. Ask the sampler to check this structure separately.
+    atoms.positions[:, 0] = [0., 2.5, 4.9]
+    assert atoms.get_distance(1, 2, mic=True) == pytest.approx(2.4)
+    assert pairs.minimum_distances(*_packed([atoms])).item() == float("inf")
+
+
+@pytest.mark.science
+@pytest.mark.parametrize("read", ["get", "minimum_distances"])
+def test_a_concurrent_rebuild_cannot_replace_a_checked_pair_list(monkeypatch, read):
+    """Switch batches between the geometry check and use, without relying on thread scheduling."""
+    import torch
+    from alframework.ml_interfaces.hippynn.interface import VerletPairs
+
+    near = Atoms("H3", positions=[[0., 0., 0.], [0.5, 0., 0.], [2.5, 0., 0.]], cell=[40.] * 3, pbc=True)
+    far = near.copy()
+    far.positions[:, 0] = [11., 0., 1.]  # Only atoms 1 and 2 remain neighbors.
+    original, replacement = _packed([near]), _packed([far])
+    cache = VerletPairs(3., 1., "cpu", backend="ase")
+    cache.get(*original)
+    covers = cache._covers
+
+    def interleave(*args):
+        covered = covers(*args)
+        monkeypatch.setattr(cache, "_covers", covers)
+        cache.get(*replacement)
+        return covered
+
+    monkeypatch.setattr(cache, "_covers", interleave)
+    result = getattr(cache, read)(*original)
+    assert cache.builds == 2
+    if read == "get":
+        first, second, _ = result
+        assert sorted(zip(first.tolist(), second.tolist())) == [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (2, 1)]
+    else:
+        torch.testing.assert_close(result, torch.tensor([0.5], dtype=torch.float64))
+
+
+@pytest.mark.science
 def test_batched_hippynn_rebuilds_pairs_for_a_different_batch(neighbor_ensemble):
     trained_ensemble = neighbor_ensemble
     batched = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE)
@@ -462,6 +509,7 @@ def test_batched_hippynn_rebuilds_pairs_for_a_different_batch(neighbor_ensemble)
     assert batched.pairs.builds == 3
 
 
+@pytest.mark.science
 def test_batched_hippynn_members_share_the_pairs_within_their_cutoff(neighbor_ensemble):
     """Each evaluation selects the listed pairs once per cutoff: those within it, not the skin's, at the current
     positions."""
@@ -481,6 +529,7 @@ def test_batched_hippynn_members_share_the_pairs_within_their_cutoff(neighbor_en
     numbers, positions, cells, counts = _packed(systems)
     batched.evaluate(numbers, positions, cells, systems[0].pbc, counts)
     assert batched.pairs.builds == 1
+    assert len(given) == 3
     assert all(given[0][kind] is given[1][kind] for kind in ("pair_first", "pair_second", "pair_shifts"))
     for pairs, within in ((given[0], cutoff), (given[2], shorter)):
         expected = np.concatenate([neighbor_list("d", atoms, within) for atoms in systems])
@@ -491,6 +540,7 @@ def test_batched_hippynn_members_share_the_pairs_within_their_cutoff(neighbor_en
 
 @pytest.mark.slow
 def test_batched_hippynn_electrostatics_members_share_their_pairs(tmp_path):
+    pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_tiny_member
 
     member = train_tiny_member(tmp_path / "ensemble", electrostatics=True, cell=10.0, epochs=1)
@@ -499,12 +549,12 @@ def test_batched_hippynn_electrostatics_members_share_their_pairs(tmp_path):
     assert len({cutoff for _, _, cutoff in batched._member_graphs(True)}) == 1, "one selection for both members"
 
 
-@pytest.mark.parametrize("periodic", [True, False])
-def test_batched_hippynn_keeps_no_graph_of_the_forces(periodic, neighbor_ensemble):
+@pytest.mark.slow
+@pytest.mark.parametrize("fixture, periodic", [
+    ("trained_ensemble", False), ("trained_ensemble", True), ("trained_periodic_ensemble", True)])
+def test_batched_hippynn_keeps_no_graph_of_the_forces(fixture, periodic, request):
     """Only training on forces differentiates them; in MD their graph would hold most of the GPU memory."""
-    if not periodic and "periodic" in str(neighbor_ensemble):
-        pytest.skip("this ensemble needs a cell")
-    batched = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE)
+    batched = load_hippynn_batched_ensemble(str(request.getfixturevalue(fixture)), device=DEVICE)
     returned = []
 
     def recorded(graph, *rest):
@@ -521,6 +571,7 @@ def test_batched_hippynn_keeps_no_graph_of_the_forces(periodic, neighbor_ensembl
     assert not any(parameter.requires_grad for member in batched._members for parameter in member.parameters())
 
 
+@pytest.mark.slow
 def test_batched_hippynn_keeps_a_force_output_that_is_not_the_energy_gradient(trained_ensemble):
     from alframework.ml_interfaces.hippynn import interface
 
@@ -533,7 +584,9 @@ def test_batched_hippynn_keeps_a_force_output_that_is_not_the_energy_gradient(tr
     assert interface._forces(member, energy, "forces") is forces
 
 
-@pytest.mark.parametrize("kind, factor", [("transformed", 2), ("custom", -6), ("module_sign", 2)])
+@pytest.mark.science
+@pytest.mark.parametrize("kind, factor", [("transformed", 2), ("custom", -6), ("module_sign", 2),
+                                         ("pre_hook", -4), ("hook", -6), ("override", 2)])
 def test_batched_hippynn_preserves_the_force_coordinates_and_module(kind, factor):
     """For E = sum(q²), a derivative with respect to q = -r has the opposite sign to one with respect to r."""
     pytest.importorskip("hippynn")
@@ -559,6 +612,12 @@ def test_batched_hippynn_preserves_the_force_coordinates_and_module(kind, factor
     energy = SingleNode("e", (coordinates,), module=SumSquares(), db_name="energy")
     module = {"custom": ScaledGradient(-1), "module_sign": Gradient(1)}.get(kind, "auto")
     forces = GradientNode("f", (energy, coordinates), sign=-1, module=module, db_name="forces")
+    if kind == "pre_hook":
+        forces.torch_module.register_forward_pre_hook(lambda module, args: (2 * args[0], args[1]))
+    elif kind == "hook":
+        forces.torch_module.register_forward_hook(lambda module, args, output: 3 * output)
+    elif kind == "override":
+        forces.torch_module.forward = Gradient(1).forward
     member = GraphModule([positions], [energy, forces])
     batched = HippynnBatchedEnsemble(None, device="cpu", energy_key="energy", _member=member)
     r = torch.tensor([[1., 2., -3.]])
@@ -809,6 +868,7 @@ def _screened_engine(engine_name):
     return engine
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("listed", [False, True], ids=["search", "pair list"])
 def test_batched_distance_screen_matches_minimum_distance_once_per_step(engine_name, listed, monkeypatch):
     """Every system's distance comes from one batched search per step, or from the evaluator's pair list without any
@@ -824,20 +884,23 @@ def test_batched_distance_screen_matches_minimum_distance_once_per_step(engine_n
                         lambda *args: searches.append(1) or batched(*args))
     engine = _screened_engine(engine_name)
     if listed:
-        pairs, evaluate = VerletPairs(4.0, 1.0, engine.device), engine.evaluator.evaluate
+        # Build the cached list independently of the engine's automatic search. TorchSim 0.6.2's
+        # ALCHEMI backend can overflow its neighbor limit for the tiny cell at cutoff + skin.
+        pairs = VerletPairs(4.0, 1.0, engine.device, backend="ase")
+        evaluate = engine.evaluator.evaluate
 
         def evaluate_with_pairs(numbers, positions, cells, pbc, counts):
             pairs.get(numbers, positions, cells, counts)
             return evaluate(numbers, positions, cells, pbc, counts)
 
         engine.evaluator.evaluate, engine.evaluator.minimum_distances = evaluate_with_pairs, pairs.minimum_distances
-        engine.step([0, 1, 2], 1)
+        assert not engine.step([0, 1, 2], 1)
     for step in range(3):
         for index in range(3):
             expected = minimum_distance(engine.atoms(index))
             assert engine.observe(index)["min_distance"] == pytest.approx(expected, rel=1e-12, abs=1e-12)
         assert len(searches) == (0 if listed else step + 1)
-        engine.step([0, 1, 2], 1)
+        assert not engine.step([0, 1, 2], 1)
     engine.finish(0)  # The list still holds all three systems, so the screen searches again.
     searches.clear()
     for index in (1, 2):
@@ -864,6 +927,7 @@ def test_invalid_minimum_distances_are_refused(engine_name, values, message):
         engine.observe(1)
 
 
+@pytest.mark.science
 def test_force_spread_is_found_once_per_evaluation(engine_name, monkeypatch):
     """Finishing a trajectory or scaling a cell keeps the other systems' spread, each still its own atoms'."""
     from alframework.ml_interfaces.ensemble_inference import ensemble_statistics
@@ -872,20 +936,29 @@ def test_force_spread_is_found_once_per_evaluation(engine_name, monkeypatch):
     engine = _screened_engine(engine_name)
     engine.step([0, 1, 2], 1)  # off the tethers' origins, where the members agree
     calls, std = [], np.std
-    monkeypatch.setattr(packed.np, "std", lambda values, *args, **kwargs: calls.append(np.shape(values)) or
-                        std(values, *args, **kwargs))
-    predictions = [engine.observe(0)["prediction"]]
-    engine.finish(0)
-    predictions.append(engine.observe(1)["prediction"])
-    engine.scale_cell(1, 1.01)
-    predictions.append(engine.observe(2)["prediction"])
-    assert len(calls) == 1, "one spread for the whole batch"
-    monkeypatch.undo()
-    for prediction in predictions:
+
+    def count_force_spreads(values, *args, **kwargs):
+        if np.ndim(values) == 3:  # Ignore the energy spread.
+            calls.append(np.shape(values))
+        return std(values, *args, **kwargs)
+
+    def check(index):
+        prediction = engine.observe(index)["prediction"]
         [row] = ensemble_statistics(prediction)
-        spread = np.std(prediction["forces"][0], axis=0)
+        first, second = prediction["forces"][0]
+        spread = np.abs(first - second) / 2
         assert spread.max() > 0
         assert (row["Fs"], row["Fsmax"]) == pytest.approx((spread.mean(), spread.max()), rel=1e-12)
+
+    monkeypatch.setattr(packed.np, "std", count_force_spreads)
+    check(0)
+    engine.finish(0)
+    check(1)
+    engine.scale_cell(1, 1.01)
+    check(2)
+    assert len(calls) == 1, "one spread for the whole batch"
+    check(1)  # Observing the scaled cell triggers a fresh evaluation.
+    assert len(calls) == 2
 
 
 def test_a_pair_list_build_that_fails_keeps_the_previous_list(monkeypatch):
@@ -894,7 +967,7 @@ def test_a_pair_list_build_that_fails_keeps_the_previous_list(monkeypatch):
     from alframework.ml_interfaces.hippynn.interface import VerletPairs
 
     numbers, positions, cells, counts = _packed(_periodic_boxes())
-    pairs = VerletPairs(4.0, 1.0, torch.device("cpu"))
+    pairs = VerletPairs(4.0, 1.0, torch.device("cpu"), backend="ase")
     before = [values.clone() for values in pairs.get(numbers, positions, cells, counts)]
 
     def out_of_memory(*args, **kwargs):

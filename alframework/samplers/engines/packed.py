@@ -418,7 +418,7 @@ class PackedMLMDEngine:
         selection = self._slices[index]
         row = self._position[index]
         if self._force_std is None:  # One call for the whole batch instead of one per trajectory.
-            self._force_std = np.std(host["forces"].astype(float), axis=0)
+            self._force_std = np.std(host["forces"], axis=0, dtype=float)
         prediction = {"energies": host["energies"][:, [row]].astype(float),
                       "forces": [host["forces"][:, selection].astype(float)],
                       "force_std": [self._force_std[selection]]}

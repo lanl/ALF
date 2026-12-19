@@ -113,6 +113,7 @@ def test_an_evaluator_that_breaks_the_layout_is_named(changes, message):
         check_evaluator(_Evaluator(**changes), [WATER, WATER])
 
 
+@pytest.mark.science
 def test_an_evaluator_can_stack_the_force_spread_of_equal_sized_structures():
     spread = np.arange(18).reshape(2, 3, 3) / 2
     forces = [np.stack([-std, std]) for std in spread]

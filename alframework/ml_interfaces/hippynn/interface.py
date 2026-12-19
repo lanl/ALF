@@ -32,7 +32,7 @@ import json
 import math
 import traceback
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, canonical_orders
 from alframework.tools import ensemble_training
 from alframework.ml_interfaces.hippynn.compat import node_from_name, system_energy
@@ -1427,9 +1427,11 @@ def _forces(model, energy, key):
     if any(node.db_name == key for node in model.nodes_to_compute):
         forces = _target(model, key)
         source = forces.parents[0] if forces.parents else None
-        # A GradientNode can differentiate transformed coordinates or use a custom torch module.
-        if (type(forces) is physics.GradientNode and type(forces.torch_module) is Gradient
-                and forces.sign == forces.torch_module.sign == -1 and source is energy.main_output
+        # A custom forward method or hook can change even an otherwise standard gradient.
+        module = forces.torch_module if type(forces) is physics.GradientNode else None
+        if (type(module) is Gradient and "forward" not in vars(module)
+                and not module._forward_pre_hooks and not module._forward_hooks
+                and forces.sign == module.sign == -1 and source is energy.main_output
                 and isinstance(forces.parents[1], PositionsNode)):
             positions = forces.parents[1]
         elif not isinstance(source, physics.StressForceNode):
@@ -1530,6 +1532,16 @@ def _pairs_within(cutoff, positions, first, second, shifts):
     return first[within], second[within], shifts[within]
 
 
+class _PeriodicNeighbors(NamedTuple):
+    """The pair arrays and the geometry that establishes their range of validity."""
+    counts: tuple[int, ...]
+    numbers: Any
+    positions: Any
+    cells: Any
+    pairs: tuple
+    close_pairs: tuple
+
+
 class VerletPairs:
     """Periodic pairs of a packed batch within ``cutoff + skin``, shared by all members.
 
@@ -1543,29 +1555,32 @@ class VerletPairs:
         self.cutoff, self.skin, self.device = float(cutoff), float(skin), device
         self.backend = backend
         self.builds = 0
-        self._counts = None
+        self._entry = None
 
     def get(self, numbers, positions, cells, counts):
-        if self.skin == 0 or not self._covers(numbers, positions, cells, counts):
-            self._build(numbers, positions, cells, counts)
-        return self._pairs
+        # Keep using the entry we checked, even if another sampler rebuilds the list.
+        entry = self._entry
+        if self.skin == 0 or not self._covers(entry, numbers, positions, cells, counts):
+            entry = self._build(numbers, positions, cells, counts)
+        return entry.pairs
 
     def minimum_distances(self, numbers, positions, cells, counts):
         """Each system's minimum interatomic distance, as ``geometry.batched_minimum_distances`` gives it, without
         another search. ``None`` when the list doesn't cover these atoms; only ``get`` rebuilds it."""
         from alframework.tools.geometry import SEARCH_RADIUS, shortest_pair_distances
-        if not self._covers(numbers, positions, cells, counts):
+        entry = self._entry
+        if not self._covers(entry, numbers, positions, cells, counts):
             return None
-        distances = shortest_pair_distances(positions.double(), *self._close_pairs, len(counts))
+        distances = shortest_pair_distances(positions.double(), *entry.close_pairs, len(counts))
         # Past this radius, a closer pair could be missing from the list.
         return distances.masked_fill(distances >= min(self.cutoff, SEARCH_RADIUS), float("inf"))
 
-    def _covers(self, numbers, positions, cells, counts):
+    def _covers(self, entry, numbers, positions, cells, counts):
         """Whether the list still holds every pair of these atoms within ``cutoff``."""
         import torch
-        return (tuple(int(count) for count in counts) == self._counts and torch.equal(numbers, self._numbers)
-                and torch.equal(cells, self._cells)
-                and bool((positions - self._positions).norm(dim=1).max() <= 0.5 * self.skin))
+        return (entry is not None and tuple(int(count) for count in counts) == entry.counts
+                and torch.equal(numbers, entry.numbers) and torch.equal(cells, entry.cells)
+                and bool((positions - entry.positions).norm(dim=1).max() <= 0.5 * self.skin))
 
     def _build(self, numbers, positions, cells, counts):
         import torch
@@ -1583,12 +1598,12 @@ class VerletPairs:
         # The few pairs that can come within SEARCH_RADIUS before the next rebuild, for minimum_distances.
         close = (points[second] - points[first] + shifts).norm(dim=1) < SEARCH_RADIUS + self.skin
         close_pairs = (first[close], second[close], shifts[close], systems[close])
-        geometry = (numbers.detach().clone(), positions.detach().clone(), cells.detach().clone())
-        # Replaced together, so that a build that runs out of memory leaves the previous list and its geometry.
-        self._pairs, self._close_pairs = pairs, close_pairs
-        self._numbers, self._positions, self._cells = geometry
-        self._counts = tuple(int(count) for count in counts)
+        # A failed allocation leaves the previous list and its geometry intact.
+        entry = _PeriodicNeighbors(tuple(int(count) for count in counts), numbers.detach().clone(),
+                                   positions.detach().clone(), cells.detach().clone(), pairs, close_pairs)
+        self._entry = entry
         self.builds += 1
+        return entry
 
 
 class HippynnBatchedEnsemble:

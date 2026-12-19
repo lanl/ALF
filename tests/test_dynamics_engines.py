@@ -696,9 +696,15 @@ def test_compiled_hippynn_networks_match_ase_and_compile_once(neighbor_ensemble,
     monkeypatch.setattr(hippynn.settings, "WARN_LOW_DISTANCES", True)
     batched = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE, compile_networks=True,
                                            warn_low_distances=False)
-    _batched_and_reference(batched, neighbor_ensemble, _periodic_waters(2, SKEWED_AND_SMALL))
+    # Both members have the same architecture. An evaluator-local warning override must
+    # let the second member reuse the first member's compiled graphs.
+    first = batched._member_graphs(True)[0][0]
+    after_first = []
+    with first.register_forward_hook(lambda *_: after_first.append(len(compiled))):
+        _batched_and_reference(batched, neighbor_ensemble, _periodic_waters(2, SKEWED_AND_SMALL))
     count = len(compiled)
     assert count
+    assert after_first == [count]
     # Another loader resets HIPPYNN's kernel selection. The original evaluator must still run.
     ordinary = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE)
     systems = _periodic_waters(5, SKEWED_AND_SMALL * 2)
@@ -724,7 +730,8 @@ def test_compiled_hippynn_restores_kernels_even_when_a_member_fails(trained_ense
     monkeypatch.setattr(kernels, "interaction_sum", lambda *args: None, raising=False)
     saved = {name: getattr(kernels, name) for name in ("envsum", "sensesum", "featsum", "interaction_sum")}
     monkeypatch.setattr(hippynn.settings, "WARN_LOW_DISTANCES", True)
-    compiled = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, compile_networks=True)
+    compiled = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, compile_networks=True,
+                                             warn_low_distances=False)
     assert all(getattr(kernels, key) is fn for key, fn in saved.items())
     calls = []
 

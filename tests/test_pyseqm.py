@@ -141,16 +141,22 @@ def test_pyseqm_fails_an_open_shell_structure_that_UHF_false_would_label_as_a_si
     assert seen == [(False, [1.0])]
 
 
-# The shared check's full table is in test_qm_interfaces; here, that PySEQM fails only the refused structure.
-@pytest.mark.parametrize("charge, mult", [(0, 2), (0, 0)])
-def test_pyseqm_fails_a_charge_and_multiplicity_its_electrons_cannot_have(charge, mult):
-    """Water's ten electrons allow odd multiplicities, not a doublet, and no multiplicity is below 1."""
+@pytest.mark.parametrize("charge, mult, reason", [
+    (0, 2, "Multiplicity 2 is impossible with 10 electrons"),
+    (0, 0, "mult must be a positive integer; received 0"),
+    (0, True, "mult must be a positive integer; received True"),
+    (0.5, 2.5, "charge must be an integer; received 0.5"),  # The two fractions cancel in a parity check.
+    ("1", 2, "charge must be an integer; received '1'"),
+], ids=["impossible_mult", "zero_mult", "boolean_mult", "fractional_state", "string_charge"])
+def test_pyseqm_refuses_only_the_structure_with_an_invalid_charge_or_multiplicity(charge, mult, reason):
+    """Only the valid singlet reaches the solver, even when the first structure has malformed metadata."""
     recording, seen = _recording_runner()
     water, methanol = molecules(WATER, METHANOL)
     water.update_metadata({"charge": charge, "mult": mult})
     labeled = pyseqm.label_pyseqm_batch([water, methanol], QM_CONFIG, runner=recording)
     assert [molecule.check_convergence() for molecule in labeled] == [False, True]
-    assert "multiplicity" in labeled[0].get_metadata()["qm_error"]
+    assert reason in labeled[0].get_metadata()["qm_error"]
+    assert seen == [(None, [1.0])]
 
 
 def test_a_periodic_molecule_keeps_its_ground_state_batch_mates():

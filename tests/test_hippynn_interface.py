@@ -437,6 +437,8 @@ def test_a_hippynn_member_trained_on_stress_fits_the_strain_derivative_of_its_en
     import torch
     from ase.stress import full_3x3_to_voigt_6_stress
 
+    from alframework.ml_interfaces.hippynn.compat import plain_pytorch_kernels
+
     evaluate = _trained_energy_and_stress(stress_member, torch.float64)
     atoms = _dense_triclinic_water()
     predicted = evaluate(atoms)[1]
@@ -453,9 +455,12 @@ def test_a_hippynn_member_trained_on_stress_fits_the_strain_derivative_of_its_en
     # Training batches frames of different cells; each frame's stress is its own, as when it is alone.
     other = atoms.copy()
     other.set_cell(atoms.cell.array @ [[1.07, 0.05, 0.0], [0.0, 1.04, 0.0], [0.03, 0.0, 0.97]], scale_atoms=True)
-    alone = np.stack([evaluate(atoms)[1], evaluate(other)[1]])
-    assert np.abs(alone[0] - alone[1]).max() > 1e-6
-    np.testing.assert_allclose(evaluate([atoms, other])[1], alone, rtol=1e-12, atol=1e-15)
+    # Numba can drop small sensitivities in only one of the two interaction schedules.
+    # Use the same PyTorch kernels for both batch sizes to isolate cell independence.
+    with plain_pytorch_kernels():
+        alone = np.stack([evaluate(atoms)[1], evaluate(other)[1]])
+        assert np.abs(alone[0] - alone[1]).max() > 1e-6
+        np.testing.assert_allclose(evaluate([atoms, other])[1], alone, rtol=1e-12, atol=1e-15)
 
 
 @pytest.mark.slow

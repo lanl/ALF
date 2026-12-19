@@ -389,7 +389,6 @@ def hippynn_ntk():
 
 def molecular_graph(kind, n_states=1):
     from hippynn.graphs import GraphModule, inputs, networks, targets
-    from alframework.ml_interfaces.hippynn.compat import system_energy
 
     with torch.random.fork_rng():
         torch.manual_seed(7)
@@ -398,13 +397,12 @@ def molecular_graph(kind, n_states=1):
         network = getattr(networks, kind)("hipnn", (species, positions), module_kwargs={
             "possible_species": [0, 1, 8], "dist_soft_min": 0.5, "dist_soft_max": 2.5, "dist_hard_max": 3.0,
             **NETWORK})
-        energies = [system_energy(targets.HEnergyNode(f"energy{i}", network)) for i in range(n_states)]
+        energies = [targets.HEnergyNode(f"energy{i}", network).system_energy for i in range(n_states)]
         return GraphModule((species, positions), tuple(energies)).double().eval()
 
 
 def periodic_graph():
     from hippynn.graphs import GraphModule, inputs, networks, targets
-    from alframework.ml_interfaces.hippynn.compat import system_energy
 
     with torch.random.fork_rng():
         torch.manual_seed(3)
@@ -412,7 +410,7 @@ def periodic_graph():
         network = networks.Hipnn("hipnn", (species, positions, cell), periodic=True, module_kwargs={
             "possible_species": [0, 14], "dist_soft_min": 1.0, "dist_soft_max": 3.5, "dist_hard_max": 4.0,
             **NETWORK})
-        energy = system_energy(targets.HEnergyNode("energy", network))
+        energy = targets.HEnergyNode("energy", network).system_energy
         return GraphModule((species, positions, cell), (energy,)).double().eval()
 
 

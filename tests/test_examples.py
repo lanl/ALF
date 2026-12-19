@@ -189,10 +189,19 @@ def test_teacher_water_configs_are_valid(name, tmp_path):
 
 
 def test_polymer_cluster_teacher_config_is_valid(tmp_path):
+    from parsl.executors import HighThroughputExecutor, ThreadPoolExecutor
+
     from alframework.qm_interfaces.teacher_interface import validate_teacher_config
 
     folder = ROOT / "examples" / "polymer_clusters"
     master = read(folder / "master_config_teacher.json")
+    # The UMA teacher needs its own Python environment, separate from the HIPPYNN student.
+    module, name = master["parsl_configuration"].rsplit(".", 1)
+    config = runpy.run_path(str(folder / f"{module}.py"))[name]
+    executors = {executor.label: executor for executor in config.executors}
+    qm = executors["alf_QM_executor"]
+    assert isinstance(qm, HighThroughputExecutor) and "$ALF_QM_PYTHON" in qm.launch_cmd
+    assert all(isinstance(executors[f"alf_{role}_executor"], ThreadPoolExecutor) for role in ("ML", "sampler"))
     qm_config = read(folder / master["QM_config_path"])
     checkpoint = tmp_path / qm_config["teacher"]["checkpoint"]
     checkpoint.parent.mkdir(parents=True)

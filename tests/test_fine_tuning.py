@@ -1200,7 +1200,6 @@ def lora_graph(kind):
     """A small random HIPPYNN energy graph."""
     import torch
     from hippynn.graphs import GraphModule, inputs, networks, targets
-    from alframework.ml_interfaces.hippynn.compat import system_energy
 
     with torch.random.fork_rng():
         torch.manual_seed(2)
@@ -1208,7 +1207,7 @@ def lora_graph(kind):
         net = getattr(networks, kind)("hipnn", (species, positions), module_kwargs={
             "possible_species": [0, 1, 8], "n_features": 6, "n_sensitivities": 4, "dist_soft_min": 0.5,
             "dist_soft_max": 2.5, "dist_hard_max": 3.0, "n_interaction_layers": 1, "n_atom_layers": 1})
-        energy = system_energy(targets.HEnergyNode("henergy", net))
+        energy = targets.HEnergyNode("henergy", net).system_energy
         return GraphModule((species, positions), (energy,)).double().eval()
 
 

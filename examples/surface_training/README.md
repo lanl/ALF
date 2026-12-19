@@ -26,14 +26,14 @@ the relative paths in `builder_config.json`.
    Static labels use `EDIFF=1e-7` and allow up to 200 electronic steps.
    Converge the spacing, cutoff, smearing, slab thickness, and vacuum for
    your application.
-2. For UMA, install `fairchem-core` and ALF's `torchsim` extra in the GPU
+2. For UMA, install ALF's `teacher-uma` extra with `--no-binary lmdb` in a dedicated GPU
    worker environment. Accept the [UMA checkpoint terms](https://huggingface.co/facebook/UMA)
    on a machine with network access, then run
    `hf download facebook/UMA checkpoints/uma-s-1p2p1.pt --local-dir foundation`.
    The trainer and sampler both select `oc20`. The example uses
    `E0s: "foundation"` to keep that task's energy references for this narrow
    RPBE example. The workers read the checkpoint from disk.
-3. For HIPPYNN, install HIPPYNN in the worker environment. A single-host Parsl
+3. For HIPPYNN, install ALF's `full` extra in a separate environment. A single-host Parsl
    configuration and a debug configuration are supplied for both masters.
    Adjust execution resources and the labeling command for your site.
 

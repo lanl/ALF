@@ -197,20 +197,19 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
 
 ## Environments
 
-- Install with `python -m pip install -e ".[tests]"`, adding extras from `setup.py` as needed: `full`, `torchsim`,
-  `alchemi`, `vesin`, `lightning`, `topology`, `pyscf`, `gpu4pyscf`, `teacher-mace`, `teacher-uma`, `docs`.
-- `mace-torch` and `fairchem-core` have needed different dependency versions, so MACE and UMA work each get their
-  own environment. On Python 3.14, install `teacher-uma` with `--no-binary lmdb`.
-- CI tests Python 3.12 and 3.14 (`.github/workflows/unit-tests.yml`), in separate base, HIPPYNN, engines, MACE and
-  UMA jobs plus LAMMPS jobs. Pull requests run the base job on both versions and the optional stacks on
-  3.14. Pushes and nightly release tests also run the 3.12 optional stacks. Mirror the job that matches
-  your change. Use `python -m pytest --durations=20` for timings. Tests default to headless plotting and PNG
-  for HIPPYNN's training plots. Explicit PDF exports still use PDF.
-- HIPPYNN: ALF supports its pip release and its development branch. Features that need the development branch are
-  gated in `alframework/ml_interfaces/hippynn/compat.py`. Pushes and pull requests test the release. A nightly run
-  tests lanl/hippynn `development` in the HIPPYNN, engines and LAMMPS jobs; run the Unit Tests workflow by hand with
-  a `hippynn` requirement to do the same for any HIPPYNN. Until lanl/hippynn `development` has `MLIAPInterface`'s
-  `atom_properties`, one MPICH LAMMPS job tests a pinned HIPPYNN commit that does.
+- Use Python 3.14 or newer. Install with `python -m pip install -e ".[tests]"`, adding extras from `setup.py` as
+  needed. The `full` extra installs PySCF and the tested HIPPYNN development commit from Git.
+- Install UMA in its own environment with `python -m pip install -e ".[teacher-uma]" --no-binary lmdb`. Add
+  `tests,pyscf` for the UMA CI job. HIPPYNN and fairchem-core need different Torch versions, and MACE and UMA
+  have needed different e3nn versions. Keep `full` and `teacher-mace` out of the UMA worker environment.
+- CI tests Python 3.14 in separate base, HIPPYNN, engines, MACE, UMA and LAMMPS jobs. Mirror the job that
+  matches your change in `.github/workflows/unit-tests.yml`. Use `python -m pytest --durations=20` for timings.
+  Tests default to headless plotting and PNG for HIPPYNN's training plots. Explicit PDF exports still use PDF.
+- ALF supports HIPPYNN development. Load historical checkpoints through `alframework.ml_interfaces.hippynn.compat`
+  so that old electrostatic members can find their screening classes. When updating the pin, verify prediction
+  and continued training from older checkpoints. The nightly caller on main also checks the latest development
+  head in the HIPPYNN, engines and LAMMPS jobs. One additional MPICH job tests a development revision with
+  `MLIAPInterface.atom_properties` until upstream supports it.
 
 ## Commands
 

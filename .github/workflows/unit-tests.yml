@@ -9,13 +9,12 @@ on:
     branches:
       - main
       - development
-  # Pushes and pull requests test HIPPYNN's release, so a change in an upstream branch can't block unrelated work.
-  # Given a hippynn requirement, a run tests that HIPPYNN instead, in the jobs that use it; the nightly workflow on
-  # main tests lanl/hippynn development this way, and a maintainer can do the same by hand.
+  # ALF's full extra pins a tested HIPPYNN development commit. The nightly caller on main also checks
+  # the tip of development by passing its Git requirement to the same jobs.
   workflow_dispatch:
     inputs:
       hippynn:
-        description: A pip requirement for an upstream HIPPYNN to test in place of the release.
+        description: A HIPPYNN development Git requirement to test in place of ALF's pin.
         type: string
         default: ''
   workflow_call:
@@ -25,21 +24,22 @@ on:
         type: string
         default: ''
       hippynn:
-        description: A pip requirement for an upstream HIPPYNN to test in place of the release.
+        description: A HIPPYNN development Git requirement to test in place of ALF's pin.
         type: string
         default: ''
 
 env:
-  # HIPPYNN 0.1.3 and e3nn 0.4.4, which mace-torch requires, call torch.jit.script when imported, and torch 2.16
-  # doesn't provide it. Drop the bound once both have releases that import without it.
-  TORCH_REQUIREMENT: torch<2.16
+  # HIPPYNN development needs 2.15 or later. MACE's e3nn still uses torch.jit.script, removed in 2.16.
+  # UMA has a separate environment with the Torch version required by fairchem-core.
+  TORCH_REQUIREMENT: torch>=2.15,<2.16
+  # With an override, select PySCF alone so the requested Git URL doesn't conflict with ALF's pin.
+  ML_EXTRA: ${{ inputs.hippynn && 'pyscf' || 'full' }}
+  HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
 
 jobs:
   test:
     name: test (${{ matrix.dependencies }}, ${{ matrix.python }}${{ inputs.hippynn && ', upstream hippynn' || '' }})
     runs-on: ubuntu-latest
-    env:
-      HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,16 +54,9 @@ jobs:
         # Real CPP/PCM GPU qualification and its native-cuTENSOR guard live
         # in external alf_validation.
         dependencies: [base, hippynn, engines, mace, uma]
-        python: ['3.12', '3.14']
-        # Pull requests keep the lightweight base job on 3.12. Pushes and nightly release runs cover both
-        # interpreters in every environment. HIPPYNN development requires 3.14 and has its own selection.
-        exclude: >-
-          ${{ fromJSON(
-          inputs.hippynn && '[{"dependencies":"base"},{"dependencies":"mace"},{"dependencies":"uma"},{"python":"3.12"}]' ||
-          github.event_name == 'pull_request' &&
-          '[{"dependencies":"hippynn","python":"3.12"},{"dependencies":"engines","python":"3.12"},
-          {"dependencies":"mace","python":"3.12"},{"dependencies":"uma","python":"3.12"}]' ||
-          '[]') }}
+        python: ['3.14']
+        # The nightly override adds only the jobs that check upstream HIPPYNN.
+        exclude: ${{ fromJSON(inputs.hippynn && '[{"dependencies":"base"},{"dependencies":"mace"},{"dependencies":"uma"}]' || '[]') }}
 
     steps:
       - name: Checkout code
@@ -99,12 +92,12 @@ jobs:
           case "${{ matrix.dependencies }}" in
             hippynn)
               python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
-              python -m pip install ".[tests,full]" "$HIPPYNN_REQUIREMENT"
+              python -m pip install ".[tests,$ML_EXTRA]"
               ;;
             engines)
               # ALCHEMI pulls in torchvision, whose PyPI build doesn't work with CPU-only torch.
               python -m pip install "$TORCH_REQUIREMENT" torchvision --index-url https://download.pytorch.org/whl/cpu
-              python -m pip install ".[tests,full,topology,torchsim,vesin,alchemi]" "$HIPPYNN_REQUIREMENT" \
+              python -m pip install ".[tests,$ML_EXTRA,topology,torchsim,vesin,alchemi]" \
                 "git+https://github.com/lanl/PYSEQM@52850b4"
               ;;
             mace)
@@ -115,12 +108,17 @@ jobs:
               # fairchem-core pins torch exactly; the extra index supplies the CPU build of that version.
               # It also pins lmdb to a release whose only Python 3.14 wheel has no compiled extension and needs
               # lmdb.h at import; the source build bundles LMDB and compiles the extension.
-              python -m pip install ".[tests,full,teacher-uma]" --no-binary lmdb \
+              python -m pip install ".[tests,pyscf,teacher-uma]" --no-binary lmdb \
                 --extra-index-url https://download.pytorch.org/whl/cpu
               ;;
             *)
               python -m pip install ".[tests]"
               ;;
+          esac
+          # Resolve HIPPYNN's optional dependencies after installing the pin. In one invocation pip
+          # tries to satisfy the bare hippynn[full] request from PyPI instead.
+          case "${{ matrix.dependencies }}" in
+            hippynn|engines) python -m pip install "$HIPPYNN_REQUIREMENT" ;;
           esac
           python -m pip check
 
@@ -144,8 +142,8 @@ jobs:
           EOF
 
       - name: Confirm HIPPYNN is usable
-        if: matrix.dependencies == 'hippynn' || matrix.dependencies == 'engines'
-        run: python -c "import hippynn; from alframework.ml_interfaces.hippynn import compat, interface"
+        if: matrix.dependencies == 'hippynn' || matrix.dependencies == 'engines' || matrix.dependencies == 'mace'
+        run: python -c "from alframework.ml_interfaces.hippynn.compat import checkpoints; checkpoints()"
 
       - name: Confirm MACE is usable
         if: matrix.dependencies == 'mace'
@@ -156,6 +154,8 @@ jobs:
         if: matrix.dependencies == 'uma'
         run: |
           python - <<'EOF'
+          from importlib.util import find_spec
+
           import lmdb.cpython  # fairchem reads LMDB files through it; see the install step.
           from fairchem.core.calculate.torchsim_interface import FairChemModel, _simstate_to_atomicdata_batch
           from fairchem.core.common.utils import setup_imports
@@ -165,6 +165,7 @@ jobs:
           from alframework.ml_interfaces.fine_tuning.uma import fairchem_main
           from alframework.ml_interfaces.ntk.uma import load_uma_ntk
 
+          assert find_spec("hippynn") is None, "UMA needs its own environment without HIPPYNN"
           assert callable(fairchem_main())
           EOF
 
@@ -173,7 +174,7 @@ jobs:
       - name: Run pytest
         run: |
           case "${{ github.event_name }}:${{ matrix.dependencies }}" in
-            *:engines|pull_request:mace|pull_request:uma)
+            *:engines|*:uma|pull_request:mace)
               python -m pytest --durations=20 \
                 --ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py \
                 --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py \
@@ -189,7 +190,7 @@ jobs:
   # mpi4py, for trajectories over several MPI ranks.
   #
   # Named per-atom outputs, such as charges, need an MLIAPInterface that takes atom_properties, which HIPPYNN's
-  # release and development branch don't have yet; their tests skip there. Until lanl/hippynn development has it,
+  # development branch doesn't have yet. Until lanl/hippynn development has it,
   # one more MPICH job tests a pinned HIPPYNN commit that does, and requires those tests to run. This pin is for CI
   # only; ALF's dependencies don't change. Remove the atom_properties entry once lanl/hippynn development
   # has the feature.
@@ -200,20 +201,19 @@ jobs:
       fail-fast: false
       matrix:
         mpi: [nompi, mpich]
-        hippynn: [release, atom_properties]
+        hippynn: [development, atom_properties]
         include:
           - mpi: nompi
             packages: ""
           - mpi: mpich
             packages: mpi4py
-        # Pushes and pull requests: nompi and mpich with the release, and mpich with the pinned commit. An upstream
-        # HIPPYNN run: nompi and mpich with that HIPPYNN.
+        # Run both MPI settings with the requested HIPPYNN. Only the default run also checks
+        # per-atom outputs with a separate development revision on MPICH.
         exclude: ${{ fromJSON(inputs.hippynn && '[{"hippynn":"atom_properties"}]' || '[{"mpi":"nompi","hippynn":"atom_properties"}]') }}
     env:
       # MPICH's UCX layer can abort in MPI_Init on a runner's network device (uct_iface_open on mana_0). Every rank
       # runs on one machine, so shared memory and TCP are all it needs.
       UCX_TLS: self,sm,tcp
-      HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
       # Temporary, for CI only: a HIPPYNN commit whose MLIAPInterface takes atom_properties.
       ATOM_PROPERTIES_HIPPYNN: hippynn[full] @ git+https://github.com/pjlohr-LANL/hippynn@d1ab7e97e9c1f80eb709254a079179222de7b333
     defaults:
@@ -261,9 +261,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
           if [ "${{ matrix.hippynn }}" = atom_properties ]; then
+            ML_EXTRA=pyscf
             HIPPYNN_REQUIREMENT=$ATOM_PROPERTIES_HIPPYNN
           fi
-          python -m pip install ".[tests,full,torchsim,teacher-mace]" "$HIPPYNN_REQUIREMENT"
+          python -m pip install ".[tests,$ML_EXTRA,torchsim,teacher-mace]"
+          python -m pip install "$HIPPYNN_REQUIREMENT"
           python -m pip check
 
       # The LAMMPS tests skip without LAMMPS, so without this check a broken install would look like a
@@ -276,6 +278,7 @@ jobs:
           # lammps.mliap imports without its loaders when this Python can't run LAMMPS's Python ML-IAP.
           assert hasattr(lammps.mliap, 'activate_mliappy'), 'LAMMPS Python ML-IAP is unusable here'
           from lammps import lammps
+          from hippynn.experiment import checkpoints
           from hippynn.interfaces.lammps_interface import MLIAPInterface
           from mace.calculators.lammps_mliap_mace import LAMMPS_MLIAP_MACE
 

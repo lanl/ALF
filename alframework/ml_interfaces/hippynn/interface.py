@@ -15,7 +15,7 @@
 
 PyTorch and HIPPYNN are imported inside functions, after a training worker has chosen its device, so importing this
 module needs neither. The module's ``__getattr__`` exposes the training database class at a stable path for
-checkpoint reloads. Differences between HIPPYNN releases live in :mod:`alframework.ml_interfaces.hippynn.compat`.
+checkpoint reloads. Legacy checkpoint support lives in :mod:`alframework.ml_interfaces.hippynn.compat`.
 """
 
 from __future__ import annotations
@@ -35,7 +35,6 @@ from pathlib import Path
 from typing import Any
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, canonical_orders
 from alframework.tools import ensemble_training
-from alframework.ml_interfaces.hippynn.compat import node_from_name, system_energy
 from alframework.tools.excited_state_schema import derive_state_property_table, derive_gap_property_table
 from alframework.tools.files import cached_sha256, write_json_atomic
 from alframework.tools.data_shards import PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS
@@ -605,7 +604,7 @@ def train_HIPNN_model(model_dir,
             print(electrostatics_flag)
             if not(electrostatics_flag): # Just the energy Nodes, i.e. standard HIPNN. 
                 henergy = targets.HEnergyNode("node_HEnergy", network, first_is_interacting=False)
-                sys_energy = system_energy(henergy)
+                sys_energy = henergy.system_energy
                 sys_energy.db_name = energy_key
                 
                 en_peratom = physics.PerAtom("node_EperAtom", sys_energy)
@@ -672,8 +671,7 @@ def train_HIPNN_model(model_dir,
                     )
 
                 # Coulomb Screening with Combined energy. 
-                from alframework.ml_interfaces.hippynn.compat import coulomb_screenings
-                LocalDampingCosine, CombineScreenings, WolfScreening = coulomb_screenings()
+                from hippynn.layers.physics.coulomb import LocalDampingCosine, CombineScreenings, WolfScreening
                 energy_conv = aca_params["coulomb_const"]
                 
                 # Handle different types of screnings
@@ -691,7 +689,6 @@ def train_HIPNN_model(model_dir,
                     (atom_charges,
                         pairfinder.pair_dist, pairfinder.pair_first, pairfinder.pair_second,
                         padidxer.mol_index, padidxer.n_molecules),
-                    # Positional: hippynn 0.1.3 calls it energy_conversion, later releases energy_conversion_factor.
                     energy_conv,
                     coulomb_r_max,
                     screening=charge_screening,
@@ -703,7 +700,7 @@ def train_HIPNN_model(model_dir,
             
                 
                 henergy = targets.HEnergyNode("node_HEnergy", network_energy, first_is_interacting=False)
-                sys_energy = system_energy(henergy) + coulomb_energy 
+                sys_energy = henergy.system_energy + coulomb_energy
                 sys_energy.db_name = energy_key
                 
                 en_peratom = physics.PerAtom("node_EperAtom", sys_energy)
@@ -732,8 +729,7 @@ def train_HIPNN_model(model_dir,
                 # HIPPYNN's strain derivative: positions and cell scaled by (1 + strain), with the energy differentiated
                 # at zero strain, give the stress (1/det(cell)) dE/dε, ASE's sign in eV/Å³, and the forces.
                 from hippynn.graphs import replace_node
-                from alframework.ml_interfaces.hippynn.compat import strain_inducer
-                strain = strain_inducer()("node_strain", (positions, cell))
+                strain = physics.StrainInducer("node_strain", (positions, cell))
                 replace_node(positions, strain.strained_coordinates)
                 replace_node(cell, strain.strained_cell)
                 derivatives = physics.StressForceNode("node_stress_forces", (sys_energy, strain.strain, positions, cell))
@@ -1297,7 +1293,7 @@ def HIPNN_ASE_calculator(HIPNN_model_directory,energy_key=None,device="cuda:0"):
     """HIPPYNN's ASE calculator for one member. ``energy_key`` defaults to the key the member was trained with."""
     model = load_hippynn_checkpoint_model(HIPNN_model_directory)
     warn_without_reference_energy(model, HIPNN_model_directory)
-    return hippynn_ase_calculator(node_from_name(model, energy_key or trained_energy_key(model)), device)
+    return hippynn_ase_calculator(model.unique_node_from_name(energy_key or trained_energy_key(model)), device)
 
 
 def HIPNN_ASE_load_ensemble(HIPNN_ensemble_directory,device="cuda:0"):
@@ -1378,11 +1374,10 @@ def _without_strain(model):
     ``_forces`` takes the energy's gradient instead.
     """
     from hippynn.graphs import get_subgraph, replace_node
+    from hippynn.graphs.nodes.physics import StrainInducer
 
-    from alframework.ml_interfaces.hippynn.compat import strain_inducer
-    inducer = strain_inducer()
     for node in get_subgraph(model.nodes_to_compute):
-        if isinstance(node, inducer):
+        if isinstance(node, StrainInducer):
             positions, cell = node.parents
             replace_node(node.strained_coordinates, positions)
             replace_node(node.strained_cell, cell)
@@ -1430,16 +1425,10 @@ def _padded_external_neighbor_indexer():
         def forward(self, coordinates, real_atoms, shifts, cell, pair_first, pair_second):
             atom_coordinates = coordinates.reshape(-1, 3)[real_atoms]
             paircoord = atom_coordinates[pair_second] - atom_coordinates[pair_first] + shifts.to(coordinates.dtype)
-            # hippynn's development branch renamed the module's hard_dist_cutoff to dist_hard_max.
-            cutoff = getattr(self, "dist_hard_max", None)
-            if cutoff is None:
-                cutoff = self.hard_dist_cutoff
-            return filter_pairs(cutoff, paircoord.norm(dim=1), pair_first, pair_second, paircoord)
+            return filter_pairs(self.dist_hard_max, paircoord.norm(dim=1), pair_first, pair_second, paircoord)
 
     class PaddedExternalNeighborIndexer(ExternalNeighborIndexer):
-        # hippynn's development branch reads auto_module_class; released hippynn reads _auto_module_class.
         auto_module_class = PaddedExternalNeighbors
-        _auto_module_class = PaddedExternalNeighbors
 
     return PaddedExternalNeighborIndexer
 
@@ -2333,7 +2322,7 @@ def build_excited_state_training_graph(
             network,
             first_is_interacting=bool(first_is_interacting),
         )
-        energy_output = system_energy(energy_head)
+        energy_output = energy_head.system_energy
         energy_output.db_name = str(row["energy_db_name"])
         force_output = physics.GradientNode(
             f"state_{state}_force_gradient",

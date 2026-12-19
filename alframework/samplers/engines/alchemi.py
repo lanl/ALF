@@ -22,7 +22,7 @@ def require_alchemi():
         from nvalchemi.dynamics._ops.velocity_verlet import vv_velocity_finalize
     except (ImportError, PackageNotFoundError) as exc:
         raise ImportError("driver.engine 'alchemi' requires ALF's 'alchemi' extra "
-                          "(nvalchemi-toolkit 0.2.0 or 0.3.0, Python 3.11+) in the sampler worker.") from exc
+                          "(nvalchemi-toolkit 0.2.0 or 0.3.0) in the sampler worker.") from exc
     return torch, vv_velocity_finalize
 
 

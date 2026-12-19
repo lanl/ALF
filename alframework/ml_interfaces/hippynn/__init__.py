@@ -4,7 +4,7 @@
 - :mod:`.lightning`: data-parallel training of one member on several GPUs and nodes, with PyTorch Lightning;
 - :mod:`.final_evaluation`: the streaming final test (``stream_final_evaluation``), which imports PyTorch and
   HIPPYNN when it is imported, so it is loaded only when used;
-- :mod:`.compat`: what differs between HIPPYNN releases.
+- :mod:`.compat`: checkpoint compatibility and kernel selection.
 
 Configurations name the tasks and loaders from here, such as
 ``"alframework.ml_interfaces.hippynn.train_HIPPYNN_ensemble_task"``. The earlier module paths, such as

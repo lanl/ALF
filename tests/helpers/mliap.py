@@ -80,8 +80,7 @@ def hippynn_member(seed):
 
 def hippynn_exchanges_without_local_atoms():
     """Whether the installed HIPPYNN exchanges features under KOKKOS on a rank without local atoms, as the other ranks
-    wait for it to. HIPPYNN 0.1.3 doesn't, so its KOKKOS runs over several ranks, one of them without atoms, never
-    finish with members of more than one interaction layer."""
+    wait for it to. Missing an exchange with more than one interaction layer can hang a multi-rank run."""
     rank = KokkosRankWithoutLocalAtoms(ghosts=False)
     hippynn_member(0).compute_forces(rank)
     return bool(rank.exchanges)

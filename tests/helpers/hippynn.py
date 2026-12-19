@@ -13,7 +13,6 @@ def train_cpu_ensemble(directory, members=2, *, periodic=False, interaction_laye
     from hippynn.graphs import inputs, loss, networks, physics, targets
     from hippynn.tools import active_directory
 
-    from alframework.ml_interfaces.hippynn.compat import system_energy
     from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
 
     directory = Path(directory).resolve()
@@ -56,7 +55,7 @@ def train_cpu_ensemble(directory, members=2, *, periodic=False, interaction_laye
                 resnet=True,
             ),
         )
-        energy = system_energy(targets.HEnergyNode("henergy", network))
+        energy = targets.HEnergyNode("henergy", network).system_energy
         energy.db_name = "energy"
         forces = physics.GradientNode("forces", (energy, positions), sign=-1)
         forces.db_name = "forces"

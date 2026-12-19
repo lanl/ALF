@@ -1,6 +1,6 @@
 {
   "master_directory": "pwd",
-  "parsl_configuration": "parsl_configs.config_local_cpu",
+  "parsl_configuration": "parsl_configs.config_teacher",
   "builder_task": "alframework.builders.polymer_builder.polymer_builder_task",
   "builder_config_path": "builder_config_teacher.json",
   "QM_task": "alframework.qm_interfaces.teacher_interface.teacher_batch_task",

@@ -155,8 +155,7 @@ def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
     atoms.calc = calculator
     assert np.isfinite(atoms.get_potential_energy()) and np.isfinite(atoms.get_forces()).all()
     network = {"scalar": "Hipnn(", "vector": "HipnnVec(", "hiphop": "HipHopnnModule("}[hipnn_order]
-    # HIPPYNN 0.1.3 spells the HIP-HOP-NN module HipHopNNModule; its development branch, HipHopnnModule.
-    assert network.lower() in repr(calculator.module).lower()
+    assert network in repr(calculator.module)
     # valid_size and test_size 0.25 are fractions of all 16 frames.
     summary = json.loads((member / "training_summary.json").read_text())
     assert summary["split_counts"] == {"train": 8, "valid": 4, "test": 4}
@@ -524,7 +523,7 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
         barrier.wait(timeout=10)
         identity = (Path(structure).read_text(), Path(state).read_text())
         calls.append(identity)
-        model = SimpleNamespace(node_from_name=lambda key: (identity, key))
+        model = SimpleNamespace(unique_node_from_name=lambda key: (identity, key))
         return {"training_modules": SimpleNamespace(model=model)}
 
     class Calculator:
@@ -536,13 +535,12 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
         def to(self, target):
             self.conversions.append(target)
 
-    serialization = ModuleType("hippynn.experiment.serialization")
+    serialization = ModuleType("hippynn.experiment.checkpoints")
     serialization.load_checkpoint = load
     interface = ModuleType("hippynn.interfaces.ase_interface")
     interface.HippynnCalculator = Calculator
-    from alframework.ml_interfaces.hippynn.compat import CHECKPOINT_MODULES
-    for name in CHECKPOINT_MODULES:  # whichever name this hippynn uses, ALF must find the fake
-        monkeypatch.setitem(sys.modules, name, serialization)
+    from alframework.ml_interfaces.hippynn import compat
+    monkeypatch.setattr(compat, "checkpoints", lambda: serialization)
     monkeypatch.setitem(sys.modules, interface.__name__, interface)
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(float32="float32", device=lambda x: x))
 
@@ -578,7 +576,7 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
 @pytest.mark.slow
 def test_concurrent_loading_matches_legacy_predictions(monkeypatch, trained_ensemble):
     import torch
-    from alframework.ml_interfaces.hippynn.compat import checkpoints, node_from_name
+    from alframework.ml_interfaces.hippynn.compat import checkpoints
     serialization = checkpoints()
     from hippynn.interfaces.ase_interface import HippynnCalculator
     from hippynn.tools import active_directory
@@ -590,7 +588,7 @@ def test_concurrent_loading_matches_legacy_predictions(monkeypatch, trained_ense
     for member in members:
         with active_directory(str(member)):
             bundle = serialization.load_checkpoint_from_cwd(map_location="cpu")
-        calc = HippynnCalculator(node_from_name(bundle["training_modules"].model, "energy"), en_unit=units.eV)
+        calc = HippynnCalculator(bundle["training_modules"].model.unique_node_from_name("energy"), en_unit=units.eV)
         calc.to(torch.float32)
         calc.to(torch.device("cpu"))
         atoms = WATER.copy()

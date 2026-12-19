@@ -405,7 +405,9 @@ MACE's small MP model at ``teachers/mace-mp-0-small.model`` and UMA's at
 this directory. The outputs shown came from running these steps on a CPU.
 
 Use ``qm_config_teacher_uma.json`` as ``QM_config_path`` in ``master_config_teacher.json`` to label
-with UMA. Its ``task`` is ``omol``, for molecules and clusters, and it reads each structure's
+with UMA. Set ``CPU_WORKER_INIT`` in ``parsl_configs.py`` to activate the
+:ref:`UMA environment <model-environments>` on the QM workers. Use ``GPU_WORKER_INIT`` for the HIPPYNN
+sampler and ML workers. UMA's ``task`` is ``omol``, for molecules and clusters, and it reads each structure's
 ``charge`` and ``mult`` metadata. ``omol`` would refuse the structures if they were periodic, but
 the example builds clusters. Keep a UMA run's shards apart from a MACE run's, since ALF refuses to mix labels
 from two teachers.

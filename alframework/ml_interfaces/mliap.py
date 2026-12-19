@@ -15,7 +15,7 @@ whose member evaluation fails, leaves ``atom_property_values`` empty.
 Every rank calls every member, including ranks without local atoms, because the members' ghost exchanges and the UDD
 sum are collective. Such a rank writes zero energy: LAMMPS adds each rank's energy to its total without resetting it,
 so a rank whose atoms have all moved away would otherwise keep reporting its last value. Members may write nothing
-there (HIPPYNN 0.1.3), only a zero energy, or also pair forces centered on ghost atoms; a member that writes no energy
+there, only a zero energy, or also pair forces centered on ghost atoms; a member that writes no energy
 or pair forces contributes zero, as it would to LAMMPS.
 
 With ``udd_bias_weight``, LAMMPS propagates uncertainty-driven dynamics instead of the plain mean, with the same

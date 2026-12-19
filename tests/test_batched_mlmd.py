@@ -1095,17 +1095,59 @@ def test_hippynn_options_are_checked_before_loading_a_model(key, value):
         load_hippynn_batched_ensemble("missing", device="cpu", **options)
 
 
-def test_batched_options_belong_to_the_configured_loader():
+@pytest.mark.parametrize("loader, options, problem", [
+    ("hippynn.load_hippynn_batched_ensemble", {"device": "cpu"}, "device"),
+    ("hippynn.interface.load_hippynn_batched_ensemble", {"model_directory": "models"}, "model_directory"),
+    ("hippynn.load_hippynn_excited_state_ensemble", {}, "properties_list"),
+    ("fine_tuning.uma.load_uma_batched_ensemble", None, "task"),
+    ("fine_tuning.uma.load_uma_batched_ensemble", {"task": "omat", "compile_networks": True}, "compile_networks"),
+    ("fine_tuning.mace.load_mace_batched_ensemble", {"compile_networks": True}, "compile_networks"),
+    ("hippynn.ntk_basis.load_hippynn_ground_state_ntk", {"compile_networks": True}, "compile_networks"),
+    ("hippynn.ntk.load_hippynn_excited_state_ntk", {}, "properties_list"),
+    ("ntk.mace.load_mace_ntk", {"warn_low_distances": False}, "warn_low_distances"),
+    ("ntk.uma.load_uma_ntk", {"compile_networks": True}, "compile_networks"),
+    ("ntk.uma.load_uma_ntk", {"device": "cuda"}, "device"),
+])
+def test_batched_options_belong_to_the_configured_loader(loader, options, problem):
+    from alframework.tools.capabilities import validate_task_config
+
+    config = dict(batched_calculator=f"alframework.ml_interfaces.{loader}")
+    if options is not None:
+        config["batched_calculator_options"] = options
+    with pytest.raises(ValueError, match=f"{loader}.*{problem}"):
+        validate_task_config(batched_mlmd.mlmd_trajectories_task, config, {})
+
+
+def test_local_novelty_checks_the_wrapped_loader_without_importing_worker_dependencies():
     from alframework.tools.capabilities import validate_task_config
 
     task = batched_mlmd.mlmd_trajectories_task
-    config = dict(batched_calculator_options={"compile_networks": True})
-    for name in ("mace", "uma"):
-        loader = f"alframework.ml_interfaces.fine_tuning.{name}.load_{name}_batched_ensemble"
-        with pytest.raises(ValueError, match=f"{name}.*compile_networks"):
-            validate_task_config(task, dict(config, batched_calculator=loader), {})
-    # An external calculator can be installed only on the workers and have its own options.
-    validate_task_config(task, dict(config, batched_calculator="worker_only.custom_loader"), {})
+    options = dict(reference_path="reference.xyz",
+                   base_loader="alframework.ml_interfaces.fine_tuning.uma.load_uma_batched_ensemble")
+    config = dict(batched_calculator="alframework.samplers.local_novelty.load_local_novelty_batched",
+                  batched_calculator_options=options)
+    with pytest.raises(ValueError, match="uma.*task"):
+        validate_task_config(task, config, {})
+    options["base_loader"] = "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble"
+    options["base_options"] = {"compile_networks": True, "warn_low_distances": None}
+    validate_task_config(task, config, {})
+    options["compile_networks"] = True
+    with pytest.raises(ValueError, match="base_options"):
+        validate_task_config(task, config, {})
+
+
+@pytest.mark.parametrize("loader, options", [
+    ("alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble", {}),
+    ("alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk", {"force_probes": 2}),
+    ("alframework.ml_interfaces.ntk.uma.load_uma_ntk", {"energy_score": True}),
+    ("alframework.ml_interfaces.fine_tuning.uma.load_uma_batched_ensemble", {"task": "omat"}),
+    ("worker_only.custom_loader", {"compile_networks": True}),
+])
+def test_valid_batched_options_do_not_require_a_model_or_worker_dependencies(loader, options):
+    from alframework.tools.capabilities import validate_task_config
+
+    config = dict(batched_calculator=loader, batched_calculator_options=options)
+    validate_task_config(batched_mlmd.mlmd_trajectories_task, config, {})
 
 
 def _counting_loader(model_directory, device="cpu", **options):

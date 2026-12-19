@@ -196,8 +196,9 @@ uncertainty.
   cells, pbc, counts)``, which takes the batch's packed tensors and returns energies ``[n_models, structures]`` and
   forces ``[n_models, atoms, 3]``. It may also provide ``predict(atoms_list)``, in the layout
   :mod:`alframework.ml_interfaces.ensemble_inference` describes. An evaluator that keeps a neighbor list can provide
-  ``minimum_distances(numbers, positions, cells, counts)``, which saves the sampler's distance screen a neighbor
-  search of its own. The engine calls it for fully periodic systems. Return a floating-point tensor of shape
+  ``minimum_distances(numbers, positions, cells, counts)`` to avoid a second neighbor search. The batched
+  distance screen uses this hook for fully periodic systems. It runs by default on GPUs. On the CPU,
+  the engine checks each system with ASE by default. Return a floating-point PyTorch tensor of shape
   ``[structures]`` in batch order. Each entry is the shortest distance in Å between distinct atoms across
   periodic images. Zero is valid. Use positive infinity for an unknown entry so the engine checks that structure
   separately. Return ``None`` to request a fresh search of the batch when the list no longer covers the supplied

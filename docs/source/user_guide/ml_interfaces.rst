@@ -304,11 +304,17 @@ the sampler config instead:
      "batched_calculator": "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble"
    }
 
-``load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key="energy",
+``load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key=None,
 force_key="forces")`` evaluates each ensemble member on a whole batch of structures
 at once. It needs two or more ``model-*`` members for a run that chooses frames by their spread, and one is
 enough for a run that uses only the model's own uncertainty (see :ref:`acquisition-own-uncertainty`). A
-checkpoint trained with a cell requires fully periodic systems. ``batched_calculator_options`` can set:
+checkpoint trained with a cell requires fully periodic systems.
+
+For the standard force calculation, ALF takes the negative energy gradient with respect to the input
+positions. Sampling saves memory by skipping the graph needed to differentiate the forces themselves.
+ALF preserves custom force outputs and gradient modules with forward hooks or forward pre-hooks.
+
+The sampler accepts the following ``batched_calculator_options``.
 
 .. list-table::
    :header-rows: 1
@@ -317,7 +323,8 @@ checkpoint trained with a cell requires fully periodic systems. ``batched_calcul
    * - Option
      - Meaning
    * - ``energy_key``, ``force_key``
-     - The model's energy and force outputs (default ``"energy"`` and ``"forces"``).
+     - The energy key defaults to each member's training key. The force key defaults to ``"forces"``.
+       If that output is absent, ALF differentiates the energy with respect to positions.
    * - ``hippynn_kernel``
      - HIPPYNN's custom kernels, for the whole process. The default, ``"auto"``, is HIPPYNN's own
        choice of the fastest one installed. On AMD GPUs that is Triton, which also needs far less
@@ -326,11 +333,13 @@ checkpoint trained with a cell requires fully periodic systems. ``batched_calcul
      - Fully periodic systems only. All members share one neighbor list, which is kept until an atom
        has moved more than half of this distance (Angstrom, default ``1.0``) or the batch's atoms or
        cells change. ``0`` rebuilds it at every evaluation. A larger skin rebuilds less often but
-       finds more pairs each time.
+       finds more pairs each time. ALF selects pairs once per evaluation for each distinct cutoff.
+       Each worker should use its own evaluator so concurrent calls cannot replace each other's neighbor lists.
    * - ``neighbor_backend``
      - Fully periodic systems only. How that list is built, by one of ALF's batched neighbor searches; every
-       one finds the same pairs. (The sampler's distance screen reads this list when it can. Otherwise it uses
-       ``"auto"``, as training's does.)
+       one finds the same pairs. On the GPU, the sampler's distance screen reuses the list when it covers
+       the batch. Otherwise it requests a fresh batched search with ``"auto"``. ASE checks any system whose
+       minimum distance remains unknown. On the CPU, the screen uses ASE for each system by default.
 
        - ``"auto"`` (default): ``"alchemiops"`` when installed, else ``"torch_linked_cell"``; without TorchSim, ASE.
        - ``"torch_linked_cell"`` or ``"torch_n2"`` (all pairs within each system): TorchSim's, on the GPU,

@@ -1,181 +1,103 @@
 # AGENTS.md - ALF
 
-Guidelines for AI coding agents and people contributing to ALF.
+Use this guide for changes to ALF itself. For campaign setup and troubleshooting, start with
+[the ALF skill](skills/alf/SKILL.md).
 
 ## Design Ethos
 
-ALF is shared infrastructure. Many systems, QM codes, models, and clusters run through the same active-learning
-loop. When a proposed change conflicts with these principles, raise the specific tradeoff with the maintainers.
+ALF serves many systems, models, QM codes and clusters. Discuss tradeoffs with maintainers when a change
+conflicts with these principles.
 
-1. **Keep modules general.** Put dataset-specific recipes in application configs and backend-specific
-   requirements in the adapter that owns them. For example, an application can set `kpoint_spacing_A_inv` to
-   reproduce a dataset's sampling convention. The labeler implements the spacing rule without needing to know which
-   dataset requested it.
+1. **Keep modules general.** Put dataset recipes in application configs and backend details in their adapters.
+   For example, a labeler implements k-point spacing without knowing which dataset requested it.
 
-2. **Give each setting one meaning.** A setting has the same documented meaning everywhere it applies, including
-   ground-state training, excited-state training, and fine-tuning. When multiple paths interpret the same setting,
-   share the logic that defines its behavior. See `alframework/tools/splits.py` for training splits and
-   `ntk_settings` in `alframework/ml_interfaces/fine_tuning/__init__.py` for NTK settings.
+2. **Give each setting one meaning.** Share defaults, validation and units across ground-state training,
+   excited-state training and fine-tuning. See `alframework/tools/splits.py` and `ntk_settings` in
+   `alframework/ml_interfaces/fine_tuning/__init__.py`.
 
-3. **Make new behavior opt-in.** When a new setting is omitted, preserve the behavior and generated commands of
-   existing configs. Changing an existing setting's meaning or effective default requires maintainer agreement,
-   including when the change corrects a physics convention. Document which runs are affected and how users can
-   reproduce earlier results. Honor explicit user values when applying defaults.
+3. **Make new behavior opt-in.** Honor explicit values. Omitting a new setting must preserve existing behavior
+   and generated commands. Get maintainer agreement to change a meaning or default, including physics corrections.
+   Document affected runs and how to reproduce earlier results.
 
-4. **Record what changes the labels.** Record the effective label settings after resolving ALF defaults, config
-   values, and native backend inputs. Use `alf_task(label_settings=...)` and `alframework/tools/label_settings.py`;
-   the VASP labeler's dipole correction is the existing example. Distinguish a shared policy, such as a k-point
-   spacing, from what it produces for an individual structure, such as the mesh, and record the policy. When
-   resuming a run or appending to a dataset, check compatibility at startup. On a mismatch, stop before writing
-   labels and report the differing fields, their recorded values, and their requested values. If legacy data lacks
-   provenance, explain how to establish it from the original inputs or start a separate dataset.
+4. **Record what changes the labels.** Use `alf_task(label_settings=...)` and `alframework/tools/label_settings.py`
+   to record the effective policy after resolving defaults, config and native inputs. A k-point spacing is a
+   policy. Each structure's mesh is its result. See the VASP dipole correction. On resume or append, check
+   compatibility before writing. Stop on mismatches and report the fields and both values. If provenance is
+   missing, explain how to recover it from the original inputs or start a separate dataset.
 
-5. **Fail early and name the fix.** Validate everything the config can establish at startup through
-   `validate_config` and `--check_config`. Check conditions that depend on runtime data as soon as that data is
-   available. For an invalid setting, name the setting, the value received, and how to correct it. For an
-   undersized training split, report the available and required counts. Handle upstream limits in the integration
-   code so each example can use scientifically appropriate settings.
+5. **Validate early.** Check configuration with `validate_config` and `--check_config`. Check runtime data as soon
+   as it arrives. Name the offending setting, value and remedy. For small splits give available and required counts.
+   Handle backend limits in the integration code.
 
-6. **Use upstream mechanisms.** When a backend already accepts native input for a feature, pass that input through
-   and document how it interacts with ALF-managed settings. For example, the LAMMPS engine uses ML-IAP Unified and
-   accepts raw commands through `lammps.commands`. Keep the groups and variables ALF owns identifiable so users can
-   write commands that coexist with them.
+6. **Use native inputs.** Pass through settings the backend already accepts. Document how they interact with
+   ALF-managed settings and which names ALF owns, as for groups and variables in `lammps.commands`.
 
-7. **Expose model capabilities through adapters.** Route model-dependent features such as NTK uncertainty and
-   fine-tuning through a shared interface with an adapter per model, including HIPPYNN, MACE, and UMA. Check at
-   startup that the model's adapter implements each requested capability; if it doesn't, name the model and the
-   feature before launching the work. To add support, extend the existing adapter for the affected model; a
-   capability added for one model doesn't require work on every other model.
+7. **Route model capabilities through adapters.** For NTK uncertainty, fine-tuning and similar features, extend
+   the affected model's adapter. Reject unsupported requests at startup, naming the model and feature.
 
-8. **Use settings users can reason about.** Let users identify things by names they know. For example, the surface
-   and ligand builders accept `surface_elements`, so a user can select elements before ALF assigns internal
-   indices. Document the units of every physical quantity, including thresholds and defaults.
+8. **Use familiar names and units.** Accept names such as `surface_elements` before internal indices exist.
+   Document physical units for inputs, defaults and thresholds.
 
-9. **Keep dependencies light.** Minimize what every user must install. When an application needs a new
-   dependency, add it as an optional extra in `setup.py`, import it only in the code that uses it, and let the rest
-   of ALF work without it. Prefer what ALF already depends on when it does the job.
+9. **Keep dependencies light.** Prefer existing dependencies. Add optional ones as extras in `setup.py` and
+   import them only where used.
 
-10. **Support dependency versions users can obtain.** Keep supported workflows working with the dependency
-    versions ALF documents as supported, preferring pip-installable releases. If an optional feature needs a newer
-    or unreleased upstream revision, isolate the feature check in a compatibility module such as
-    `alframework/ml_interfaces/hippynn/compat.py`. When the feature is requested, explain what version or revision
-    to install. Support CPU, CUDA, and ROCm wherever the dependency supports the operation, and document platform
-    limits.
+10. **Document supported versions.** Prefer published packages where possible. For features that need an
+    upstream development version, document the tested revision and explain how to install it.
+    Keep compatibility logic together. Support CPU, CUDA and ROCm where available and document limits.
 
-11. **Make scaling-critical code reasonably fast.** Code whose cost grows with atoms, frames, trajectories, ensemble
-    members, or nodes (MD and acquisition checks, labeling batches, data loading, training, NTK rows) deserves a
-    deliberate look at its cost. Batch work, keep tensors on their device, avoid per-step host synchronization and
-    quadratic loops where a linear one will do, and reuse what a previous step computed. It doesn't have to be the
-    fastest possible version, but its cost should be thought about, and the docs should say how settings affect it.
+11. **Check scaling.** Consider how work grows with atoms, frames, trajectories, ensemble size and nodes.
+    Batch operations, reuse results, keep tensors on device and avoid per-step synchronization and unnecessary
+    quadratic work. Explain how settings affect cost.
 
-12. **Keep warnings visible.** Preserve upstream warnings in normal runs and tests so users and maintainers see
-    deprecations and numerical issues. If a known upstream issue warrants a filter, match the specific warning,
-    limit the filter to the affected call or test, and document when it can be removed.
+12. **Keep warnings visible.** Limit any filter to the specific upstream warning and affected call or test.
+    Document when it can be removed.
 
-13. **Keep public branches useful to ALF users.** `main` and `development` carry features, docs, and examples for
-    people running ALF. Keep research pilots, qualification and benchmark scripts, project data, internal results,
-    and site-specific details outside these branches. Use portable placeholders in examples for usernames, paths,
-    job IDs, partitions, and accounts.
+13. **Keep public branches portable.** Check the diff for private data, research material and site details
+    before committing. See Contributing.
 
-14. **Prefer reuse and straightforward control flow.** Before introducing a new helper, search the repository for
-    an existing implementation of the same operation. Reuse or extend an existing implementation when its
-    responsibilities match. Keep one authoritative implementation of shared scientific conventions, validation
-    rules, configuration resolution, unit conversions, file identity, and data transformations. Avoid private
-    helpers that merely rename another function, forward arguments unchanged, wrap a trivial expression used once,
-    or duplicate functionality already provided by Python, NumPy, ASE, upstream libraries, or ALF. Inline simple
-    operations when doing so makes the calling code easier to understand. Extract a function when it removes
-    meaningful duplication, encapsulates an important convention, isolates a dependency, establishes a useful
-    testing boundary, or makes a complex operation substantially easier to understand. Don't introduce a new
-    utility module for every shared function; place shared behavior in the existing module that owns the relevant
-    concept. When consolidating implementations, identify behavioral differences before choosing a common
-    implementation, preserve scientifically meaningful distinctions, and test any intentional change in behavior.
-    Prefer fewer, well-defined interfaces over layers of wrappers and convenience functions: a developer should be
-    able to follow a scientific operation from configuration to execution without navigating unnecessary
-    indirection.
+14. **Reuse existing code.** Search first. Keep each scientific convention, validation rule, conversion and
+    transformation in its owning module. Extract helpers to remove duplication, isolate a dependency or simplify
+    complex logic. Avoid pass-through wrappers. Compare behavior before consolidating and preserve scientific
+    distinctions.
 
-15. **Make tests earn their maintenance cost.** Before adding a test, check whether an existing test can be
-    strengthened or parameterized to cover the behavior. Prefer extending an established test over creating
-    another nearly identical test function or fixture. Test observable behavior and scientific correctness. Use
-    independent expected values wherever practical; don't compute an expected result with the implementation being
-    tested. Use distinguishable, asymmetric test data when ordering, indexing, units, signs, atom identity,
-    electronic states, or Cartesian components matter. Verify numerical values in addition to shapes, types, and
-    finiteness, and check the expected count before iterating over a returned collection. Reuse existing fixtures,
-    fake calculators, task implementations, and trained checkpoints when their behavior matches the test's
-    requirements; keep specialized fixtures local when sharing them would add complexity. Reserve real model
-    training, subprocesses, distributed execution, and external backend calculations for tests that require them,
-    mark expensive tests consistently, and keep a fast local suite. Each test should protect an identifiable
-    behavior, scientific invariant, or regression. When several tests protect the same behavior through equivalent
-    execution paths, consolidate them, preserving distinct scientific conditions and failure modes. When correcting
-    a defect, show that the regression test fails with the defective implementation and passes with the fix. Don't
-    weaken assertions or loosen numerical tolerances to get a test to pass. Judge test quality by the meaningful
-    errors the suite detects, its reliability, runtime, and maintainability; test count and line coverage alone
-    don't measure correctness.
+15. **Test observable behavior.** Extend an existing case first. Preserve distinct scientific conditions and
+    failure modes. See Test Standards for choosing stand-ins, real integrations and independent expectations.
 
 ## Verification
 
-Exercise changes through the entry point users actually call. ALF's stage checks run one piece of the loop in the
-foreground and stop with its error, without a full active-learning campaign (see "Stage Test Commands" in
-`docs/source/user_guide/configuration.rst`):
+Use the entry point affected by the change. For the CPU water example, run
+`python -m alframework --master master_config_cpu.json --check_config` from `examples/simple_water/`.
 
-```bash
-python -m alframework --master master_config.json --check_config        # settings and executors, no Parsl
-python -m alframework --master master_config.json --test_builder --builder_count 4
-python -m alframework --master master_config.json --test_qm
-python -m alframework --master master_config.json --test_ml
-python -m alframework --master master_config.json --test_sampler
-```
-
-Use the check for the stage you changed: `--test_builder` for builders, `--test_qm` for labelers, `--test_ml` for
-trainers and fine-tuners, `--test_sampler` for samplers, engines and acquisition, and `--check_config` for any new
-setting or validation. `examples/simple_water/master_config_cpu.json` runs every stage on a CPU.
+Run the relevant stage in a disposable run directory when a real execution is needed. Standalone
+`--test_builder --builder_count 4` previews structures locally. Check the executor, budget and output paths
+before `--test_qm`, `--test_ml` or `--test_sampler`. They start Parsl and update run state. See
+[Stage Test Commands](docs/source/user_guide/configuration.rst#stage-test-commands) for prerequisites and outputs.
 
 When adding a setting, run a representative existing config with the setting omitted and check the affected output
 or generated command. Then enable the setting and verify its documented effect. For changes to label
 compatibility, check both a compatible resume and a mismatch that must stop before writing. Report which checks
 ran and identify any backend or hardware path you could not exercise.
 
-## Project Layout
-
-ALF runs an active-learning loop: builders make structures, a QM labeler labels them, an ML trainer fits an
-ensemble, and samplers run the models to find uncertain structures for the next round. A coordinator schedules the
-stages as Parsl tasks. A master config names each stage's task by dotted path and points to four stage configs.
-
-- `alframework/builders/`: structure builders.
-- `alframework/samplers/`: samplers and acquisition; `samplers/engines/` holds the dynamics engines (ASE,
-  TorchSim, ALCHEMI, LAMMPS).
-- `alframework/qm_interfaces/`: labelers (`ase/`, `pyscf/`, `teacher_interface.py`, `pyseqm_interface.py`,
-  `legacy/`).
-- `alframework/ml_interfaces/`: trainers and models (`hippynn/`, `fine_tuning/`, `ntk/`).
-- `alframework/tools/`: configuration, tasks, coordinator, label storage and other shared machinery.
-- `alframework/testing.py`: public contract checks for builders, labelers, evaluators and engines.
-- `alframework/_moved_modules.py`: keeps old module paths importable after a move.
-- `docs/source/`: `getting_started/`, `user_guide/` (one page per subsystem) and `examples/`, with one page per
-  directory in `examples/`; a new example adds its page. API pages are generated.
-- `tests/`: flat `test_<topic>.py` files; shared stand-ins in `tests/helpers/`.
-- `.github/workflows/`: unit tests, docs build and deploy, package build.
-
 ## Where New Code Goes
 
-- Stage code lives in its stage's package: `alframework/builders/`, `alframework/qm_interfaces/`,
-  `alframework/ml_interfaces/` and `alframework/samplers/`. `alframework/tools/` holds machinery that several stages
-  or the coordinator share, never code for one stage.
-- One topic per module, named for the topic (`surface_builder.py`, `label_settings.py`). Code that needs an optional
-  dependency gets its own module, so the rest of ALF imports without it.
-- Prefer extending an existing mechanism to adding a task: a calculator config before a labeler module, an engine or
-  acquisition option inside the multi-trajectory sampler before a new sampler task, an adapter before a
-  model-specific path (principles 6 and 7).
-- Model-specific code goes in that model's package when it has one (`alframework/ml_interfaces/hippynn/`), and
-  otherwise in a per-model module of the feature (`alframework/ml_interfaces/ntk/mace.py`,
-  `alframework/ml_interfaces/fine_tuning/uma.py`).
-- Import shared helpers from their defining module, as `docs/source/api_documentation/modules.rst` asks. Move a
-  module through `alframework/_moved_modules.py` (see Code Standards).
-- Search for an existing implementation before writing a helper (principle 14). Shared checks live with their
-  concept: `integer` and `finite_float` for numeric settings, and `load_module_from_string` for dotted names, in
-  `alframework/tools/config.py`; `cached_sha256` and `resolve_path` in `alframework/tools/files.py`; `checked_state`
-  for charge and multiplicity in `alframework/tools/molecules.py`; `import_rdkit` in
-  `alframework/tools/molecular_topology.py`.
-- Every new piece arrives with its user-guide section, its contract check from `alframework.testing` where one
-  exists, its tests, and an example or preview when users need one to start.
+ALF's Parsl coordinator runs builders, labelers, trainers and samplers. A master config names their tasks by dotted
+path and points to four stage configs. Keep stage code with its stage and shared machinery in `alframework/tools/`.
+Give each topic a module and isolate optional dependencies so unrelated imports work.
+Add an example page under `docs/source/examples/` for each new directory in `examples/`. API pages are generated.
+
+Extend a calculator config, engine, acquisition option or model adapter before introducing a task. Model-specific
+code lives in the model package if one exists, otherwise in the feature's per-model module. Import helpers from
+their defining module as described in `docs/source/api_documentation/modules.rst`.
+
+Look in `alframework/tools/` before adding a helper.
+
+- `config.py` provides `integer`, `finite_float` and `load_module_from_string`.
+- `files.py` provides `cached_sha256` and `resolve_path`.
+- `molecules.py` checks charge and multiplicity with `checked_state`.
+- `molecular_topology.py` provides `import_rdkit`.
+
+Include tests, a user-guide section, the applicable `alframework.testing` contract check and an example or
+preview when users need one.
 
 | Adding | Where | Also |
 | --- | --- | --- |
@@ -209,23 +131,27 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
   a `hippynn` requirement to do the same for any HIPPYNN. Until lanl/hippynn `development` has `MLIAPInterface`'s
   `atom_properties`, one MPICH LAMMPS job tests a pinned HIPPYNN commit that does.
 
-## Commands
+## Choosing Tests
+
+For a focused change, the fast tier plus tests of the changed behavior and affected integrations are enough.
+For example, use `python -m pytest tests/test_ntk.py -k mace` for MACE NTK changes. Look for skips and check
+CI for optional backends missing locally. Use `python -m pytest --durations=20` to find slow tests.
+
+### Broad Changes To Shared Code, Dependencies Or Test Selection
 
 ```bash
 python -m pytest -m "not slow and not integration"   # fast tier, for checks while you work
 python -m pytest -m science                           # numerical and physical properties
 python -m pytest -m integration                       # real coordinator and Parsl runs
 python -m pytest                                      # full suite; optional packages that aren't installed skip
-python -m pytest tests/test_ntk.py -k mace
 ```
 
 The markers are defined in `pytest.ini`. Run the fast tier while you work, then the modules you changed and the
 full suite before a commit.
 
-Optional dependencies skip when missing, so a local pass covers only what your environment has; the CI jobs are
-the full check.
+## Documentation
 
-Strict docs build, as CI runs it (from `docs/`):
+Run the strict CI build from `docs/`. Documentation-only changes need only this build.
 
 ```bash
 rm -f source/api_documentation/alframework*.rst
@@ -236,14 +162,11 @@ sphinx-build -W --keep-going -b html source build/html
 
 `sphinx-apidoc` skips pages that already exist, so the `rm` clears pages from an earlier build that would miss new
 or moved modules. Don't pass `-f` to `sphinx-apidoc`: it overwrites the tracked
-`source/api_documentation/modules.rst`. A change that touches only documentation needs only the docs build.
-
-## Existing Code
-
-These standards apply to new code. When you edit existing code, match its surrounding style. Don't reformat or rename
-unrelated code; fix a deviation only where you are changing that code anyway, or in a change of its own.
+`source/api_documentation/modules.rst`.
 
 ## Code Standards
+
+Match the surrounding code. Keep unrelated renaming and reformatting in separate changes.
 
 - **Tasks.** Define a stage task with `@alf_task(role, declares=..., validate_config=..., label_settings=...)` from
   `alframework/tools/tasks.py`; the roles are `builder`, `sampler`, `QM` and `ML`. Trainers that submit one task per
@@ -266,26 +189,26 @@ unrelated code; fix a deviation only where you are changing that code anyway, or
   it keep working with a `FutureWarning`.
 - **Plug-ins.** Builders, labelers, evaluators, engines and fine-tuners follow the contracts in
   `docs/source/user_guide/extending.rst`; check one with `alframework.testing`.
-- **Data.** ALF stores eV and Å (forces in eV/Å). `properties_list` maps a result key to
-  `[dataset, scope, multiplier]`, and the multiplier is the only unit conversion. Structures travel as
+- **Data.** ALF stores energies in eV, lengths in Å and forces in eV/Å. Each `properties_list` entry specifies
+  `[dataset, scope, multiplier]`. Apply the multiplier once when writing labels. Structures travel as
   `MoleculesObject` (`alframework/tools/molecules.py`); label shards are written by `alframework/tools/data_shards.py`.
 - **Names.** State-aware code names energies `E0`, `E1`, ..., forces `F0`, `F1`, ... and gaps `dE01`; ground-state
   code keeps `energy` and `forces`. Call the Levine-Coe-Martinez bias "gap-seeking".
 
 ## Test Standards
 
-- **Test what ALF's code must preserve, not upstream methods.** Tests catch dependency changes and check ALF's
-  wrappers, conversions and I/O, and the physical properties ALF's own code is responsible for: moving one atom of
-  a periodic structure by a lattice vector leaves a model's energy and forces unchanged, and replaying a stored
-  label for relabeling keeps its charge and spin multiplicity. Defects like these give finite, plausible outputs
-  and finish without error, so only a direct test catches them. Use the smallest fixture that shows the property: a
-  tiny trained model, a stand-in, or a one-frame shard. Don't revalidate upstream QM methods: no QM finite
-  differences, comparisons against a QM code's own results, or convergence-sensitive systems. Use stand-ins with
-  known numbers (`tests/helpers/fakes.py`) for units, signs and conventions.
-- **One small real run per path.** For each external code path ALF uses, at most one small, well-conditioned real
-  calculation, asserting that it runs and returns finite values of the right shape.
-- **Finite differences of a model's own outputs are fine**, in its parameters or coordinates; they check ALF's
-  wrappers.
+- **Choose a meaningful assertion.** Check ALF's API, units, storage and physics with independent values and
+  asymmetric data that exposes swapped indices, states, atoms, signs or components. Check counts before loops.
+  A plausible, finite result can still be wrong. For example, relabeling must preserve charge and multiplicity.
+- **Consolidate equivalent paths.** Parameterize where useful. Reuse fixtures, calculators, tasks and trained
+  checkpoints when they fit. Keep specialized fixtures local. Reserve training, processes and distributed
+  execution for checks that need them.
+- **Demonstrate a regression.** Show the test failing before the fix and passing afterward. Preserve assertions
+  and numerical tolerances. Judge quality by defects caught, reliability, runtime and maintenance cost.
+- **Choose the smallest useful calculation.** Use known outputs from `tests/helpers/fakes.py` for signs and units.
+  Keep at most one small, well-conditioned real calculation per external path to check execution, shape and
+  finiteness. Avoid QM finite differences, comparisons against a QM code's own results and convergence-sensitive
+  systems. Finite differences of a model's own outputs can check ALF's wrappers.
 - **Stand-ins copy the real API.** A stand-in for a package that isn't installed must match the real package's
   names and signatures.
 - **Names.** Test names are sentences that keep the tool or method under test, such as
@@ -323,13 +246,13 @@ unrelated code; fix a deviation only where you are changing that code anyway, or
 - **Before each commit**, check the diff, including example configs, reference metadata and defaults that the API
   docs render, for usernames, home or scratch paths, job IDs, node, partition or account names, and internal
   results. Use placeholders or environment variables for site settings.
-- **What stays out**: datasets, checkpoints, research pilots, qualification and benchmark scripts, and planning
-  notes. They belong in separate repositories or side branches.
+
+Keep datasets, checkpoints, research pilots, qualification and benchmark scripts, and planning notes in separate
+repositories or side branches.
 
 ## Agent Skills
 
-Agents setting up or running ALF read `skills/alf/SKILL.md` first; it scopes the request and routes to one note per
-kind of task. Claude Code finds it through the `.claude/skills/alf` link.
+The `.claude/skills/alf` link exposes `skills/alf/` to Claude Code.
 
 When you edit the skill:
 

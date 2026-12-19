@@ -52,6 +52,6 @@ or `alframework.ml_interfaces.fine_tuning.uma.UmaFineTuner`.
 
 ## How to check
 
-`--test_ml` trains or fine-tunes one ensemble from the existing shards and can advance the model ID. Read the
-members' `training_log.txt`. Out-of-memory errors call for a smaller batch or network, or a larger GPU; see the
-[GPU sizing guide](https://lanl.github.io/ALF/dev/user_guide/gpu_sizing.html).
+`--test_ml` trains or fine-tunes one ensemble from existing shards and can advance the model ID. Check each
+member's `training_log.txt` for HIPPYNN or `train.log` for MACE and UMA. For memory errors try a smaller batch
+or network, or a larger GPU. See the [GPU sizing guide](https://lanl.github.io/ALF/dev/user_guide/gpu_sizing.html).

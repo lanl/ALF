@@ -15,14 +15,15 @@
 
 ## How a cluster run is laid out
 
-The coordinator runs on a login or head node, inside `tmux` or `screen`, and submits Parsl blocks to the scheduler.
-`parsl_configuration` in the master config names a Parsl configuration by import path, such as
-`parsl_configs.config_1node` from a `parsl_configs.py` beside the configs. Every example has one to start from;
-`examples/simple_water/parsl_configs.py` has a Slurm profile with placeholders to replace. The executors carry the
-labels tasks need: `alf_QM_executor`, `alf_ML_executor` and `alf_sampler_executor` (which also runs builders).
-Optional `alf_QM_standby_executor` and `alf_sampler_standby_executor` add lower-priority capacity, and Allocation
-Rollover in the Parsl guide keeps a long run going across allocations. `parsl_debug_configuration` gives the stage
-checks a smaller configuration.
+Choose a coordinator node allowed by the site's policy. Parsl can submit blocks to the scheduler.
+The master setting `parsl_configuration` names a configuration by import path, such as `parsl_configs.config_1node`.
+The [simple_water example](https://github.com/lanl/ALF/tree/development/examples/simple_water)
+includes a Slurm template with site placeholders in `parsl_configs.py`. Match the task labels to the executors
+`alf_QM_executor`, `alf_ML_executor` and `alf_sampler_executor` (which also runs builders).
+Optional `alf_QM_standby_executor` and `alf_sampler_standby_executor` add lower-priority capacity.
+See Allocation Rollover in the Parsl guide for long runs. Stage checks that start Parsl use
+`parsl_debug_configuration` if provided and otherwise use `parsl_configuration`. Inspect the selected
+configuration before launching.
 
 ## Which hardware runs what
 
@@ -33,7 +34,7 @@ checks a smaller configuration.
 | ALCHEMI engine | CPU and NVIDIA GPUs; use TorchSim on AMD |
 | LAMMPS engine | CPU threads or MPI ranks, KOKKOS on the CPU, or one GPU per trajectory or rank through KOKKOS: NVIDIA, or AMD with the one-line LAMMPS source fix in the [LAMMPS guide](https://lanl.github.io/ALF/dev/user_guide/samplers_lammps.html) |
 | PySCF labels | CPU |
-| GPU4PySCF labels | NVIDIA GPUs |
+| GPU4PySCF labels | Exactly one visible NVIDIA GPU per QM worker. Set visibility before CUDA starts. |
 | NTK scores | CUDA and ROCm through TorchSim, CUDA through ALCHEMI, CPU, and Apple MPS through ASE |
 
 ## GPUs and MPI
@@ -51,7 +52,7 @@ checks a smaller configuration.
 
 Find the slow stage first, with the [monitoring guide](https://lanl.github.io/ALF/dev/user_guide/monitoring.html):
 the status file's task counts, the task timeline, the coordinator loop timing (`coordinator_loop_path`), and the
-run report (`python -m alframework.tools.run_report RUN_DIR`).
+run report (`python -m alframework.tools.run_report RUN_DIR --out NEW_DIR` for a separate copy).
 
 | Bottleneck | Settings to look at |
 | --- | --- |

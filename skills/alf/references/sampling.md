@@ -27,10 +27,12 @@ The docs call the first the single-structure sampler and `mlmd_trajectories_task
   or an engine class of your own. TorchSim runs on CUDA and ROCm, ALCHEMI on NVIDIA CUDA, ASE anywhere including
   Apple MPS, and LAMMPS through ML-IAP with its own commands. The packed engines take a `batched_calculator`, such
   as `alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble`.
-- **Temperatures and length**: the scientific choices; ask. `maxt` sets trajectory length, and `distcut`
-  rejects frames whose atoms come too close.
-- **Acquisition**: `Escut` (eV, total-energy spread) and `Fscut` (eV/Å) are the default cutoffs. Named terms,
-  eligibility, strategy and selection (top-k, farthest-point, adaptive NTK) are in the acquisition guide.
+- **Temperatures and length.** Confirm the intended temperatures and trajectory length. `maxt` is in ps.
+  A pair closer than `distcut` (Å) stops the trajectory. By default ALF discards that frame. See
+  `acquisition.distcut_frames` for labeling close contacts.
+- **Acquisition.** `Escut` (eV, total-energy spread) and `Fscut` (eV/Å) are the default cutoffs.
+  Only the multi-trajectory sampler accepts `acquisition.selection`. See the acquisition guide for eligibility,
+  score terms and selection modes.
 
 ## Common mistakes
 

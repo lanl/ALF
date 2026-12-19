@@ -226,6 +226,7 @@ def test_mliap_ensemble_keeps_no_atom_outputs_from_an_earlier_evaluation(second)
     assert ensemble.atom_property_values == {}
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("ghosts", [False, True], ids=["no-atoms", "ghosts-only"])
 @pytest.mark.parametrize("data", [RankWithoutLocalAtoms, KokkosRankWithoutLocalAtoms], ids=["plain", "kokkos"])
 def test_mliap_ensemble_of_hippynn_members_on_a_rank_without_local_atoms(data, ghosts):

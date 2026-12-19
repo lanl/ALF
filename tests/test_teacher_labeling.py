@@ -491,8 +491,9 @@ def _stress_teacher(kind, checkpoint, directory):
 
 
 @pytest.mark.science
-@pytest.mark.parametrize("kind", ["lennard_jones", pytest.param("mace", marks=pytest.mark.slow),
-                                  pytest.param("uma", marks=pytest.mark.slow)])
+@pytest.mark.parametrize("kind", ["lennard_jones",
+                                  pytest.param("mace", marks=[pytest.mark.slow, pytest.mark.real_model]),
+                                  pytest.param("uma", marks=[pytest.mark.slow, pytest.mark.real_model])])
 def test_a_teacher_labels_the_stress_of_a_periodic_cell_as_the_strain_derivative_of_its_energy(
         kind, checkpoint, tmp_path):
     """A teacher's stress, from TorchSim or from the MACE and UMA loaders, is stored as ASE's Voigt (1/V) dE/dε of its

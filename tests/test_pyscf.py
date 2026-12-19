@@ -1,13 +1,9 @@
 """PySCF labeling on the CPU: the ASE calculator and ``pyscf_task``, for molecules and periodic cells.
 
-These test ALF's wrapper, not PySCF's physics. Unit, sign, and stress conversions use a stand-in SCF with
-known numbers. A real PySCF SCF runs, with a minimal basis or a tiny cell, once for each path ALF uses (a
-molecule's ground state, a periodic cell, excited states, and the coordinator), so a PySCF release that
-changes what ALF calls is caught; they check that the path runs and returns finite results of the right
-shape, never accuracy. Other settings are checked on the method PySCF sets up, without running its SCF,
-since an SCF's convergence is too sensitive for a test. Accuracy is for ``--test_qm`` and the
-qualification rounds. Tests marked ``needs_pyscf`` skip where PySCF isn't installed, as in CI's minimal
-job.
+The coordinator, storage and conversion tests use known SCF results. Tests marked ``needs_pyscf`` use
+the installed package, often just to inspect a method before solving. Only ``real_qm`` cases run a
+solver. The quickstart in test_examples.py covers the molecular ground state, and this module covers
+periodic stress and excited-state gradients.
 """
 
 import types
@@ -23,6 +19,7 @@ from alframework.qm_interfaces.pyscf.calculator import PySCFCalculator, validate
 from alframework.tools.labeling_coordinator import LabelingCoordinator
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.data_shards import store_current_data
+from tests.helpers.ase_qm import FakeSCF, distinct_gradient, with_fake_scf
 
 WATER = Atoms("OH2", positions=[[0.0, 0.0, 0.0], [0.96, 0.0, 0.0], [-0.24, 0.93, 0.0]])
 MOLECULE = {"basis": "sto-3g", "xc": "pbe"}
@@ -95,32 +92,6 @@ def test_impossible_multiplicity_is_refused():
 @needs_pyscf
 def test_periodic_cell_is_set_up_with_multigrid():
     assert "multigrid" in type(built(hydrogen_cell(), **PERIODIC)._numint).__module__
-
-
-# The conversions ALF applies to PySCF's results, with a stand-in SCF. Round unit constants make each
-# conversion visible.
-
-NIST = types.SimpleNamespace(HARTREE2EV=27.0, BOHR=0.5)
-
-
-class FakeSCF:
-    converged, e_tot, e_free, entropy = True, -2.0, None, 0.0
-
-    def __init__(self, gradient=None, stress=None, **attributes):
-        self.gradient, self.stress = gradient, stress
-        self.__dict__.update(attributes)
-
-    def kernel(self):
-        return self.e_tot
-
-    def Gradients(self):
-        return types.SimpleNamespace(kernel=lambda: self.gradient, get_stress=lambda: self.stress)
-
-
-def with_fake_scf(monkeypatch, scf):
-    fake_pyscf = types.SimpleNamespace(lib=types.SimpleNamespace(num_threads=lambda n: None), __version__="fake")
-    monkeypatch.setattr(PySCFCalculator, "_modules", lambda self: (fake_pyscf, NIST, None))
-    monkeypatch.setattr(PySCFCalculator, "_build", lambda self, kind, charge, mult, pyscf: scf)
 
 
 @pytest.mark.science
@@ -205,16 +176,24 @@ def test_gdf_and_k_points_are_allowed_on_the_gpu():
 
 @needs_pyscf
 def test_gpu_backend_moves_the_method_to_gpu4pyscf(monkeypatch):
+    from pyscf.data import nist
+
     moved = []
     monkeypatch.setattr(pc, "_single_device_backend", lambda pyscf: (None, None))
     real_import = pc.importlib.import_module
     fake_cupy = types.SimpleNamespace(ndarray=type("ndarray", (), {}), asnumpy=np.asarray)
     monkeypatch.setattr(pc, "importlib", types.SimpleNamespace(
         import_module=lambda name: fake_cupy if name == "cupy" else real_import(name)))
-    monkeypatch.setattr(pc, "_to_gpu", lambda mf: moved.append(type(mf).__name__) or mf)
+    gradient = distinct_gradient(3)
+
+    def move(mf):
+        moved.append(type(mf).__name__)
+        return FakeSCF(gradient=gradient)
+
+    monkeypatch.setattr(pc, "_to_gpu", move)
     atoms = WATER.copy()
     atoms.calc = PySCFCalculator(backend="gpu", **MOLECULE)
-    atoms.get_forces()
+    np.testing.assert_allclose(atoms.get_forces(), -gradient * nist.HARTREE2EV / nist.BOHR)
     assert moved and "RKS" in moved[0]
     assert atoms.calc.metadata["qm_backend"] == "gpu4pyscf"
 
@@ -222,47 +201,29 @@ def test_gpu_backend_moves_the_method_to_gpu4pyscf(monkeypatch):
 @needs_pyscf
 def test_gpu_calculation_does_not_write_inherited_cpu_checkpoint(monkeypatch):
     """An unused temporary checkpoint must not make an otherwise valid label fail."""
-    import pyscf.scf.chkfile
-
     inherited = []
-    monkeypatch.setattr(pc, "_single_device_backend", lambda pyscf: (None, None))
-    real_import = pc.importlib.import_module
-    fake_cupy = types.SimpleNamespace(ndarray=type("ndarray", (), {}), asnumpy=np.asarray)
-    monkeypatch.setattr(pc, "importlib", types.SimpleNamespace(
-        import_module=lambda name: fake_cupy if name == "cupy" else real_import(name)))
+
     def move(mf):
         inherited.append(mf.chkfile)
         return mf
+
     monkeypatch.setattr(pc, "_to_gpu", move)
-    def locked(*args, **kwargs):
-        raise BlockingIOError("inherited temporary checkpoint is locked")
-    monkeypatch.setattr(pyscf.scf.chkfile, "save_mol", locked)
-    monkeypatch.setattr(pyscf.scf.chkfile, "dump_scf", locked)
-    atoms = WATER.copy()
-    atoms.calc = PySCFCalculator(backend="gpu", **MOLECULE)
-    assert np.isfinite(atoms.get_forces()).all()
+    method = built(WATER, backend="gpu", **MOLECULE)
     assert inherited and inherited[0]
+    assert method.chkfile is None
 
 
-@pytest.mark.slow
 @needs_pyscf
 def test_gpu_backend_switches_on_multigrid_after_the_move(monkeypatch):
     """PySCF's CPU multigrid integrator has no GPU counterpart, so GPU4PySCF's own is switched on after to_gpu."""
     from pyscf.pbc.dft import rks
 
     events = []
-    monkeypatch.setattr(pc, "_single_device_backend", lambda pyscf: (None, None))
-    real_import = pc.importlib.import_module
-    fake_cupy = types.SimpleNamespace(ndarray=type("ndarray", (), {}), asnumpy=np.asarray)
-    monkeypatch.setattr(pc, "importlib", types.SimpleNamespace(
-        import_module=lambda name: fake_cupy if name == "cupy" else real_import(name)))
     monkeypatch.setattr(pc, "_to_gpu", lambda mf: events.append("to_gpu") or mf)
     original = rks.RKS.multigrid_numint
     monkeypatch.setattr(rks.RKS, "multigrid_numint",
                         lambda self, mesh=None: events.append("multigrid") or original(self, mesh))
-    atoms = hydrogen_cell()
-    atoms.calc = PySCFCalculator(backend="gpu", **PERIODIC)
-    atoms.get_potential_energy()
+    built(hydrogen_cell(), backend="gpu", **PERIODIC)
     assert events == ["to_gpu", "multigrid"]
 
 
@@ -279,20 +240,30 @@ def molecule(atoms, index=0):
     return MoleculesObject(atoms.copy(), f"mol-0000-{index:010d}")
 
 
-@needs_pyscf
-def test_task_stores_the_ground_state_under_the_names_trainers_read(tmp_path):
-    from alframework.ml_interfaces.fine_tuning import shard_atoms
-
+@pytest.fixture
+def ground_state_shard(tmp_path, monkeypatch):
+    # Tie gradients to positions so the shard reader has to keep the atoms and forces aligned.
+    with_fake_scf(monkeypatch, FakeSCF(gradient=WATER.positions + 0.1))
     labeled = [pi.label_pyscf_molecule(molecule(WATER, i), MOLECULE, GROUND) for i in range(3)]
     assert all(m.check_convergence() for m in labeled)
     assert set(labeled[0].get_results()) == {"E0", "F0"}
     shard = tmp_path / "data-0000.h5"
     store_current_data(str(shard), labeled, GROUND)
+    return shard
+
+
+def test_task_stores_the_ground_state_under_the_names_trainers_read(tmp_path, ground_state_shard):
+    from alframework.ml_interfaces.fine_tuning import shard_atoms
+
+    shard = ground_state_shard
     with h5py.File(shard) as handle:
         group = handle["H02_O01"]
         assert {"energy", "forces"} <= set(group) and "cell" not in group
     frames = shard_atoms([shard])
-    assert len(frames) == 3 and frames[0].info["REF_energy"] == pytest.approx(labeled[0].get_results()["E0"])
+    assert len(frames) == 3
+    for frame in frames:
+        assert frame.info["REF_energy"] == pytest.approx(-2.0 * 27.0)
+        np.testing.assert_allclose(frame.arrays["REF_forces"], -(frame.positions + 0.1) * 27.0 / 0.5)
     # One configuration gives one label source, on the shard and in the trained model's record.
     import json
 
@@ -301,24 +272,33 @@ def test_task_stores_the_ground_state_under_the_names_trainers_read(tmp_path):
     assert len(sources) == 1
     assert {key: sources[0][key] for key in ("labeler", "backend", "xc", "basis")} == {
         "labeler": "pyscf_task", "backend": "pyscf", "xc": "pbe", "basis": "sto-3g"}
-    assert sources[0]["pyscf_version"] and sources[0]["energy_offset_eV"] == 0.0
+    assert bool(sources[0]["pyscf_version"]) == HAVE_PYSCF and sources[0]["energy_offset_eV"] == 0.0
     write_label_sources(tmp_path / "model", shards=[shard])
     record = json.loads((tmp_path / "model" / "label_sources.json").read_text())
     assert record["label_sources"] == sources and record["shards_without_label_sources"] == []
-    hippynn = pytest.importorskip("hippynn")
+
+
+@pytest.mark.hippynn_only
+@pytest.mark.slow
+def test_hippynn_reads_the_pyscf_ground_state_labels(ground_state_shard):
+    pytest.importorskip("hippynn")
     from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
 
-    database = ALFPyAniDirectoryDB(directory=str(tmp_path), inputs=["species", "coordinates"],
+    database = ALFPyAniDirectoryDB(directory=str(ground_state_shard.parent), inputs=["species", "coordinates"],
                                    targets=["energy", "forces"], quiet=True, seed=0)
-    assert len(database.arr_dict["energy"]) == 3 and hippynn
+    assert len(database.arr_dict["energy"]) == 3
+    np.testing.assert_allclose(database.arr_dict["energy"], -2.0 * 27.0)
 
 
 @needs_pyscf
+@pytest.mark.slow
+@pytest.mark.real_qm(backend="pyscf")
 def test_task_labels_a_periodic_cell_with_its_stress(tmp_path):
     properties = dict(GROUND, stress=["stress", "system", 1.0])
     labeled = pi.label_pyscf_molecule(molecule(hydrogen_cell()), STRESS, properties)
     assert labeled.check_convergence(), labeled.get_metadata().get("qm_error")
-    assert labeled.get_results()["stress"].shape == (6,)
+    stress = labeled.get_results()["stress"]
+    assert stress.shape == (6,) and np.isfinite(stress).all()
     assert labeled.get_metadata()["qm_system"] == "periodic"
     shard = tmp_path / "data-0000.h5"
     store_current_data(str(shard), [labeled], properties)
@@ -329,21 +309,32 @@ def test_task_labels_a_periodic_cell_with_its_stress(tmp_path):
 
 @pytest.mark.slow
 @needs_pyscf
+@pytest.mark.real_qm(backend="pyscf")
 def test_task_labels_excited_states_and_gaps():
     properties = {"E0": ["E0", "system", 1.0], "E1": ["E1", "system", 1.0], "F0": ["F0", "atomic", 1.0],
                   "F1": ["F1", "atomic", 1.0], "dE01": ["dE01", "system", 1.0]}
-    labeled = pi.label_pyscf_molecule(molecule(WATER), dict(MOLECULE, nroots=1, density_fit=False,
-                                                             energy_offset_eV=1.5), properties)
+    labeled = pi.label_pyscf_molecule(molecule(WATER), dict(MOLECULE, nroots=1, density_fit=False), properties)
     results = labeled.get_results()
     assert labeled.check_convergence()
     assert results["dE01"] == pytest.approx(results["E1"] - results["E0"]) and results["dE01"] > 0
+    for key in ("F0", "F1"):
+        assert results[key].shape == (3, 3) and np.isfinite(results[key]).all()
+
+
+def test_energy_offset_shifts_both_states_and_preserves_the_gap(monkeypatch):
+    def states(atoms, options, *, device_index, backend):
+        assert backend == "cpu" and options["nroots"] == 1
+        return np.array([-3.0, -1.0]), np.zeros((2, len(atoms), 3)), None, None, {}
+
+    monkeypatch.setattr(pc, "run_gpu4pyscf_states", states)
+    properties = {key: [key, "system", 1.0] for key in ("E0", "E1", "dE01")}
+    settings = dict(MOLECULE, nroots=1, density_fit=False, energy_offset_eV=1.5)
+    labeled = pi.label_pyscf_molecule(molecule(WATER), settings, properties)
+    assert labeled.check_convergence(), labeled.get_metadata().get("qm_error")
+    assert labeled.get_results() == {"E0": -4.5, "E1": -2.5, "dE01": 2.0}
     assert labeled.get_metadata()["energy_offset_eV"] == 1.5 and labeled.get_metadata()["n_states"] == 2
-    plain = pi.label_pyscf_molecule(molecule(WATER), dict(MOLECULE, nroots=1, density_fit=False), properties)
-    for key in ("E0", "E1"):
-        assert results[key] == pytest.approx(plain.get_results()[key] - 1.5, abs=1e-8)
 
 
-@needs_pyscf
 def test_failed_scf_marks_the_structure_unconverged(monkeypatch):
     with_fake_scf(monkeypatch, FakeSCF(converged=False, gradient=np.zeros((3, 3))))
     labeled = pi.label_pyscf_molecule(molecule(WATER), MOLECULE, GROUND)
@@ -407,17 +398,18 @@ def test_periodic_cell_is_set_up_with_fermi_smearing():
 
 @pytest.mark.integration
 @pytest.mark.slow
-@needs_pyscf
 @pytest.mark.parametrize("batching", [{"mode": "sequential", "batch_size": 2, "max_wait_seconds": 0.05}, None],
                          ids=["sequential", "unbatched"])
 def test_pyscf_task_labels_through_the_real_coordinator(tmp_path, monkeypatch, batching):
-    """Bootstrap and a retraining round, with real PySCF labels stored as energy and forces."""
+    """Run bootstrap and retraining with the real PySCF task and controlled SCF outputs."""
     from parsl import python_app
 
     from tests.helpers import driver
     from tests.helpers.driver import MODEL_PATTERN, run_alf_driver
 
     monkeypatch.setattr(driver, "PROPERTIES", GROUND)
+    gradient = distinct_gradient(3)
+    with_fake_scf(monkeypatch, FakeSCF(gradient=gradient))
 
     @python_app(executors=["alf_builder_executor"])
     def builder(moleculeid):
@@ -445,7 +437,10 @@ def test_pyscf_task_labels_through_the_real_coordinator(tmp_path, monkeypatch, b
     for shard in shards:
         with h5py.File(shard) as handle:
             for group in handle.values():
-                assert {"energy", "forces"} <= set(group) and np.isfinite(group["energy"][()]).all()
+                np.testing.assert_allclose(group["energy"][()], -2.0 * 27.0)
+                # Shards store the water atoms in increasing atomic number order.
+                forces = -gradient[np.argsort(WATER.numbers)] * 27.0 / 0.5
+                np.testing.assert_allclose(group["forces"][()], np.broadcast_to(forces, group["coordinates"].shape))
 
 
 @pytest.mark.parametrize("settings,properties,message", [

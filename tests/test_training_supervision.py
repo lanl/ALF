@@ -92,6 +92,7 @@ def test_training_devices_are_numbered_within_the_scheduler_s_mask(monkeypatch):
         ml._single_node_training_devices({"device_string": "0,0"}, 2)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_a_real_cpu_ensemble_evaluates_on_the_held_out_directory(tmp_path):
     pytest.importorskip("hippynn")

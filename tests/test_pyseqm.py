@@ -182,6 +182,8 @@ def seqm():
 
 
 @pytest.mark.science
+@pytest.mark.slow
+@pytest.mark.real_qm(backend="pyseqm")
 def test_batch_matches_individual_runs(seqm):
     batch = pyseqm.label_pyseqm_batch(molecules(METHANOL, WATER, METHANOL), QM_CONFIG)
     singles = [pyseqm.label_pyseqm_batch(molecules(atoms), QM_CONFIG)[0] for atoms in (METHANOL, WATER)]

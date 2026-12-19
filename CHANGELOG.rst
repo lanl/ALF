@@ -51,9 +51,12 @@ in the old and new environments.
 Improvements
 ~~~~~~~~~~~~
 
-- The test suite reuses trained models and renders training plots as PNG
-  by default. The dedicated HIPPYNN job covers training tests that were
-  repeated in other pull request jobs.
+- Use ``python -m pytest -m "not real_qm and not real_model"`` to check
+  ALF without solving a QM problem or running a neural network potential.
+  The full suite retains real solver, training and checkpoint tests.
+- Pull requests run shared checks once in the base job and HIPPYNN
+  benchmarks in the HIPPYNN job. Tests reuse trained models and render
+  training plots as PNG by default.
 
 Bug Fixes
 ~~~~~~~~~

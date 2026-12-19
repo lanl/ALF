@@ -169,21 +169,57 @@ jobs:
           assert callable(fairchem_main())
           EOF
 
-      # The dedicated HIPPYNN job covers these modules. Keep mixed tests such as fine-tuning and NTK
-      # in every environment. Remove any module below if it gains engine, MACE or UMA coverage.
       - name: Run pytest
         run: |
+          args=(--durations=20 --junitxml=tests.xml)
+          # Keep mixed modules such as fine-tuning and NTK. Only HIPPYNN is needed for these six.
           case "${{ github.event_name }}:${{ matrix.dependencies }}" in
             *:engines|*:uma|pull_request:mace)
-              python -m pytest --durations=20 \
-                --ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py \
-                --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py \
-                --ignore=tests/test_ml_interfaces.py --ignore=tests/test_training_supervision.py
-              ;;
-            *)
-              python -m pytest --durations=20
+              args+=(--ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py
+                     --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py
+                     --ignore=tests/test_ml_interfaces.py --ignore=tests/test_training_supervision.py)
               ;;
           esac
+          # Base runs the backend-independent modules once per PR. Keep broader runs on pushes and nightlies.
+          if [[ "${{ github.event_name }}" == pull_request && "${{ matrix.dependencies }}" != base ]]; then
+            args+=(--ignore=tests/test_coordinator_exit.py --ignore=tests/test_run_report.py
+                   --ignore=tests/test_plotting.py --ignore=tests/test_cohorts.py
+                   --ignore=tests/test_labels_by_reference.py)
+            if [[ "${{ matrix.dependencies }}" != hippynn ]]; then
+              # PySCF runs with HIPPYNN. The engines job still needs the real PySEQM batch check.
+              args+=(-m 'not hippynn_only and not real_qm(backend="pyscf")')
+            fi
+          fi
+          python -m pytest "${args[@]}"
+
+      - name: Confirm required integrations ran
+        if: github.event_name == 'pull_request' && matrix.dependencies != 'base'
+        run: |
+          python - <<'EOF'
+          import xml.etree.ElementTree as ET
+
+          required = {
+              'hippynn': {
+                  'test_the_cpu_quickstart_labels_and_stores_its_first_structure',
+                  'test_task_labels_a_periodic_cell_with_its_stress',
+                  'test_task_labels_excited_states_and_gaps',
+                  'test_coupled_cluster_labels_a_molecule_through_the_generic_task',
+                  'test_trained_hippynn_checkpoints_reload_through_alf',
+                  'test_hippynn_round_fine_tunes_copies_that_alf_samplers_load',
+                  'test_benchmark_runs_on_cpu_and_writes_every_measurement[1]',
+                  'test_benchmark_runs_on_cpu_and_writes_every_measurement[2]',
+              },
+              'engines': {'test_batch_matches_individual_runs'},
+              'mace': {'test_mace_fine_tunes_a_small_model_on_stress'},
+              'uma': {'test_uma_fine_tunes_a_tiny_checkpoint_on_stress[full]',
+                      'test_uma_fine_tunes_a_tiny_checkpoint_on_stress[lora]'},
+          }
+          passed = {case.get('name') for case in ET.parse('tests.xml').iter('testcase')
+                    if not any(child.tag in ('skipped', 'failure', 'error') for child in case)}
+          missing = required['${{ matrix.dependencies }}'] - passed
+          if missing:
+              raise SystemExit(f'Required integrations did not pass: {sorted(missing)}')
+          EOF
 
   # The lammps dynamics engine with HIPPYNN and MACE members. conda-forge's Linux CPU builds of LAMMPS
   # include Python ML-IAP, so this job installs LAMMPS with micromamba: once without MPI, and once with MPICH and

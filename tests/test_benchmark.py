@@ -70,9 +70,44 @@ def test_benchmark_reads_a_run_directory(tmp_path):
     assert run["structure"] == str(tmp_path / "reference.xyz")
 
 
+def test_benchmark_projects_measured_times_and_keeps_failed_batches(tmp_path, monkeypatch, capsys):
+    from alframework.benchmark import __main__ as benchmark
+
+    def measure(case):
+        assert case["states"] == 2 and case["profile"] == "hipnn64"
+        if case["kind"] == "training":
+            if case["batch"] == 8:
+                return _train(case["profile"], 8, None, result="oom")
+            return _train(case["profile"], case["batch"], 1.2)
+        assert case["kind"] == "sampling" and case["members"] == 2
+        return _sample(case["profile"], case["trajectories"], 0.5)
+
+    monkeypatch.setattr(benchmark, "run_in_process", measure)
+    # Reporting should also work without optional packages installed to supply versions.
+    for package in ("torch", "hippynn"):
+        monkeypatch.setitem(sys.modules, package, None)
+    output = tmp_path / "sizing.json"
+    benchmark.main(["--device", "cpu", "--atoms", "6", "--profiles", "hipnn64", "--states", "2", "--members", "2",
+                    "--train-batches", "4", "8", "--sample-batches", "3", "--train-rows", "17", "--epochs", "30",
+                    "--sampler-gpus", "2", "--output", str(output)])
+    result = json.loads(output.read_text())
+    assert result["environment"]["torch"] is None and result["environment"]["hippynn"] is None
+    assert [r["result"] for r in result["records"]] == ["passed", "oom", "passed"]
+    train, sample = result["training"]["hipnn64"], result["sampling"]["hipnn64"]
+    assert train["batch_size"] == 4 and train["fitting_batches"] == [4]
+    # The last of five batches holds just one structure.
+    assert train["epoch_minutes"] == pytest.approx(5 * 1.2 / 60)
+    assert train["training_hours"] == pytest.approx(30 * 5 * 1.2 / 3600)
+    assert sample["parallel_samplers"] == 6 and sample["structures_per_second"] == 12
+    printed = capsys.readouterr().out
+    assert "Training (one GPU)" in printed and "Suggestions" in printed
+
+
+@pytest.mark.real_model
+@pytest.mark.hippynn_only
 @pytest.mark.slow
 @pytest.mark.parametrize("states", [1, 2])
-def test_benchmark_runs_on_cpu_and_writes_every_measurement(tmp_path, states, capsys):
+def test_benchmark_runs_on_cpu_and_writes_every_measurement(tmp_path, states):
     pytest.importorskip("hippynn")
     from alframework.benchmark.__main__ import main
 
@@ -85,8 +120,6 @@ def test_benchmark_runs_on_cpu_and_writes_every_measurement(tmp_path, states, ca
     assert [r["result"] for r in result["records"]] == ["passed"] * 2, result["records"]
     assert result["training"]["hipnn64"]["batch_size"] == 2
     assert result["sampling"]["hipnn64"]["trajectories_per_gpu"] == 2
-    printed = capsys.readouterr().out
-    assert "Training (one GPU)" in printed and "Suggestions" in printed
 
 
 def test_benchmark_names_why_a_runs_parsl_configuration_did_not_load(tmp_path, capsys):

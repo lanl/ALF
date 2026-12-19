@@ -238,6 +238,7 @@ def test_pyscf_example_configs_are_valid(master):
 
 @pytest.mark.integration
 @pytest.mark.slow
+@pytest.mark.real_qm(backend="pyscf")
 def test_the_cpu_quickstart_labels_and_stores_its_first_structure(tmp_path):
     """The quickstart's --test_builder and --test_qm, as shipped: one B3LYP/STO-3G water dimer, a few seconds.
 
@@ -372,7 +373,24 @@ def test_cpp_gpu4pyscf_configs_are_valid(name):
     validate_gpu4pyscf_config(read(ROOT / "examples/CPP_excited_gpu4pyscf" / name))
 
 
+def test_cpp_projections_count_partial_batches_and_ignore_failed_evaluations():
+    from examples.CPP_excited_gpu4pyscf.benchmark_training import projections
+
+    # Five training rows at batch size two take three steps. Only the first profile has evaluation data.
+    records = [dict(profile=profile, mode="train", batch=2, result="passed", median_step_s=20)
+               for profile in ("a", "b")]
+    records.extend([dict(profile="a", mode="eval", batch=2, result="passed", median_step_s=15),
+                    dict(profile="b", mode="eval", batch=2, result="oom")])
+    train_eval, train_only = projections(records, train_rows=5, eval_rows=3, walltime_hours=1)
+    assert train_eval["includes_eval"] and train_eval["epoch_minutes"] == 1.5
+    assert train_eval["epochs_per_allocation"] == 40
+    assert not train_only["includes_eval"] and train_only["epoch_minutes"] == 1
+    assert train_only["epochs_per_allocation"] == 60
+
+
 @pytest.mark.slow
+@pytest.mark.real_model
+@pytest.mark.hippynn_only
 def test_cpp_training_benchmark_runs_and_projects_an_epoch(monkeypatch, tmp_path):
     """The CPP training benchmark, run on CPU for one step of the smallest network."""
     pytest.importorskip("hippynn")

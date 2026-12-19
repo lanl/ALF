@@ -214,15 +214,16 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
 ## Commands
 
 ```bash
-python -m pytest -m "not slow and not integration"   # fast tier, for checks while you work
+python -m pytest -m "not slow and not integration and not real_qm and not real_model"
+python -m pytest -m "real_qm or real_model"           # backend checks in the current environment
 python -m pytest -m science                           # numerical and physical properties
 python -m pytest -m integration                       # real coordinator and Parsl runs
 python -m pytest                                      # full suite; optional packages that aren't installed skip
 python -m pytest tests/test_ntk.py -k mace
 ```
 
-The markers are defined in `pytest.ini`. Run the fast tier while you work, then the modules you changed and the
-full suite before a commit.
+The first command runs the fast tier. The markers are defined in `pytest.ini`. Run the fast tier while you
+work, then the modules you changed and the full suite before a commit.
 
 Optional dependencies skip when missing, so a local pass covers only what your environment has; the CI jobs are
 the full check.
@@ -290,6 +291,11 @@ unrelated code; fix a deviation only where you are changing that code anyway, or
   wrappers.
 - **Stand-ins copy the real API.** A stand-in for a package that isn't installed must match the real package's
   names and signatures.
+- **Keep solver and model calls explicit.** Use fixed outputs for bookkeeping, conversion and reporting checks.
+  Mark an actual QM solve `real_qm(backend="pyscf")` or use the relevant backend name. Mark tests that build,
+  train or evaluate an ML potential `real_model`, including tests of random weights. Shared trained ensembles
+  in `tests/conftest.py` mark their consumers. Use `hippynn_only` for expensive tests covered by that PR job
+  only when no other optional backend is needed. Keep cross-backend tests in their respective jobs.
 - **Names.** Test names are sentences that keep the tool or method under test, such as
   `test_a_misspelled_sampler_key_is_named_with_the_setting_it_resembles`. Test files stay generic
   (`tests/test_<topic>.py`) so new tools fit in existing files, and each starts with a docstring saying what it

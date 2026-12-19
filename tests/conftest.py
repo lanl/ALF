@@ -18,6 +18,13 @@ os.environ.setdefault("HIPPYNN_DEFAULT_PLOT_FILETYPE", ".png")
 os.environ.setdefault("MPLBACKEND", "Agg")
 
 
+def pytest_itemcollected(item):
+    """Mark consumers of the shared trained fixtures before pytest applies the -m selection."""
+    trained = {"trained_ensemble", "trained_periodic_ensemble", "neighbor_ensemble"}
+    if isinstance(item, pytest.Function) and trained.intersection(item.fixturenames):
+        item.add_marker(pytest.mark.real_model)
+
+
 @pytest.fixture(autouse=True)
 def restore_global_random_state():
     """Some tests seed Python's, NumPy's or torch's global generator to drive legacy code that reads it; put each

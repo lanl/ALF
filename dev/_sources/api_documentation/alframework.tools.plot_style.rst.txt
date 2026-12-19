@@ -1,0 +1,7 @@
+alframework.tools.plot\_style module
+====================================
+
+.. automodule:: alframework.tools.plot_style
+   :members:
+   :show-inheritance:
+   :undoc-members:

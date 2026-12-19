@@ -1,0 +1,7 @@
+alframework.tools.force\_screen module
+======================================
+
+.. automodule:: alframework.tools.force_screen
+   :members:
+   :show-inheritance:
+   :undoc-members:

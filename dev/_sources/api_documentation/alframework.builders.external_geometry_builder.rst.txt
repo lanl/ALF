@@ -1,0 +1,7 @@
+alframework.builders.external\_geometry\_builder module
+=======================================================
+
+.. automodule:: alframework.builders.external_geometry_builder
+   :members:
+   :show-inheritance:
+   :undoc-members:

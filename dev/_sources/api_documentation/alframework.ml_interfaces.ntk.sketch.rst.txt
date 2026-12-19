@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.ntk.sketch module
+============================================
+
+.. automodule:: alframework.ml_interfaces.ntk.sketch
+   :members:
+   :show-inheritance:
+   :undoc-members:

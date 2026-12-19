@@ -1,0 +1,17 @@
+alframework.qm\_interfaces.pyscf package
+========================================
+
+.. automodule:: alframework.qm_interfaces.pyscf
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 5
+
+   alframework.qm_interfaces.pyscf.calculator
+   alframework.qm_interfaces.pyscf.coupled_cluster
+   alframework.qm_interfaces.pyscf.gpu4pyscf

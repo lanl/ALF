@@ -1,0 +1,7 @@
+alframework.tools.parsl\_tasks module
+=====================================
+
+.. automodule:: alframework.tools.parsl_tasks
+   :members:
+   :show-inheritance:
+   :undoc-members:

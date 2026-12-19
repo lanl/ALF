@@ -1,0 +1,475 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitoring A Run &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Excited States" href="excited_states.html" />
+    <link rel="prev" title="QM Interfaces" href="qm_interfaces.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Monitoring A Run</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-coordinator-s-output">The Coordinator’s Output</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-status-file">The Status File</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#sampling">Sampling</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#progress-plots">Progress Plots</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#labels-and-data">Labels And Data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#training">Training</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#task-timeline">Task Timeline</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#coordinator-loop">Coordinator Loop</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#run-report">Run Report</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#parsl">Parsl</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Monitoring A Run</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/monitoring.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="qm_interfaces.html" class="btn btn-neutral float-left" title="QM Interfaces" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="excited_states.html" class="btn btn-neutral float-right" title="Excited States" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="monitoring-a-run">
+<h1>Monitoring A Run<a class="headerlink" href="#monitoring-a-run" title="Link to this heading"></a></h1>
+<p>An ALF run is a long-lived coordinator process and the Parsl tasks it starts. This page lists where to
+look while it runs, and what each source tells you.</p>
+<section id="the-coordinator-s-output">
+<h2>The Coordinator’s Output<a class="headerlink" href="#the-coordinator-s-output" title="Link to this heading"></a></h2>
+<p>When it starts, the coordinator prints ALF’s version (with its git commit when ALF runs from a checkout),
+the capacity report, and any warnings, such as configuration keys that nothing reads (see
+<a class="reference internal" href="configuration.html#configuration-check"><span class="std std-ref">Checking A Configuration</span></a>). Then every loop, every <code class="docutils literal notranslate"><span class="pre">poll_interval</span></code> seconds (60 by default), it prints
+the state of each task queue: builders, samplers, QM, and ML, with counts of queued, running, and
+finished tasks. With the multi-node training tasks, lines starting <code class="docutils literal notranslate"><span class="pre">Training</span> <span class="pre">0003:</span></code> report a training’s
+members as they finish. When the run stops at its label budget, it prints what it stored and what it
+dropped. Keep this output, for example by redirecting it to a file or running the coordinator under
+<code class="docutils literal notranslate"><span class="pre">nohup</span></code>.</p>
+</section>
+<section id="the-status-file">
+<h2>The Status File<a class="headerlink" href="#the-status-file" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">status_path</span></code> in the master configuration, <code class="docutils literal notranslate"><span class="pre">status.txt</span></code> in most examples, is rewritten every loop.
+It holds the current model, training, shard, and molecule IDs, the number of labels stored so far
+(<code class="docutils literal notranslate"><span class="pre">lifetime_stored_labels</span></code>), and counts of failed tasks and structures by stage. A restart reads it,
+so don’t edit it while the coordinator runs. See <a class="reference internal" href="configuration.html#configuration-restarts"><span class="std std-ref">Restarting After A Crash</span></a>.</p>
+<p>Rising failure counts are the first sign of trouble: <code class="docutils literal notranslate"><span class="pre">lifetime_failed_QM_structures</span></code> for labels that
+didn’t converge, and <code class="docutils literal notranslate"><span class="pre">lifetime_failed_sampler_structures</span></code> for trajectories that ended in error.</p>
+<p>Beside the status file, <code class="docutils literal notranslate"><span class="pre">alf_versions.jsonl</span></code> gets one line each time the coordinator starts the run: the
+time, ALF’s version and, from a git checkout, its commit and whether tracked files had uncommitted
+changes. A run restarted on newer code lists every version it used, and the run report includes them.</p>
+</section>
+<section id="sampling">
+<h2>Sampling<a class="headerlink" href="#sampling" title="Link to this heading"></a></h2>
+<p>With <code class="docutils literal notranslate"><span class="pre">trajectory_summary_path</span></code> set in the master configuration, the coordinator appends one row per
+trajectory: how it ended, when, its peak uncertainties, and its electronic state. This is the file to
+tune uncertainty cutoffs from: if almost every trajectory triggers at once, the cutoffs are too low for
+the current model; if most run to the end without triggering, QM runs short of work. The progress plots
+below are drawn from the same data. A rejected trajectory’s <code class="docutils literal notranslate"><span class="pre">reason</span></code> says why:
+<code class="docutils literal notranslate"><span class="pre">distcut</span></code>, when two atoms came closer than the sampler’s <code class="docutils literal notranslate"><span class="pre">distcut</span></code>, or the reason a topology or physical-force
+screen gave.</p>
+<p>The single-structure and multi-trajectory MLMD samplers also record the initial and final
+kinetic temperatures and the last thermostat target as
+<code class="docutils literal notranslate"><span class="pre">initial_kinetic_temperature_K</span></code>, <code class="docutils literal notranslate"><span class="pre">kinetic_temperature_K</span></code> and
+<code class="docutils literal notranslate"><span class="pre">thermostat_temperature_K</span></code>. Compare these when short trajectories stop before
+warming up; the target is not a measurement of the actual kinetic temperature.
+See <a class="reference internal" href="samplers.html#samplers-initial-velocities"><span class="std std-ref">Initial Velocities And Temperature</span></a> for optional thermal starts.</p>
+<section id="progress-plots">
+<span id="samplers-progress-plots"></span><h3>Progress Plots<a class="headerlink" href="#progress-plots" title="Link to this heading"></a></h3>
+<p>Progress plots show how sampling changes as the model improves, with one box per model.
+They work with all samplers, in batches, and with several electronic states. To turn them
+on, add this to the master config:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"plotting_utility"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.tools.plotting.analysis_plot"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"plot_dir"</span><span class="p">:</span><span class="w"> </span><span class="s2">"status_plots/"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"trajectory_summary_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"status_plots/trajectories.jsonl"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"update_plots_every"</span><span class="p">:</span><span class="w"> </span><span class="mi">30</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>With <code class="docutils literal notranslate"><span class="pre">trajectory_summary_path</span></code>, the coordinator appends one small row per trajectory to
+that file, from metadata it already receives, and plots read only that file. Each row has the
+trajectory’s outcome, state, times, and its last and peak <code class="docutils literal notranslate"><span class="pre">Es</span></code>, <code class="docutils literal notranslate"><span class="pre">Fs</span></code>, and <code class="docutils literal notranslate"><span class="pre">Fsmax</span></code>, plus
+<code class="docutils literal notranslate"><span class="pre">gap_std</span></code> and <code class="docutils literal notranslate"><span class="pre">peak_gap_std</span></code> when <code class="docutils literal notranslate"><span class="pre">gap_uncertainty</span></code> is set, and with adjacent pairs,
+<code class="docutils literal notranslate"><span class="pre">gap_lower_state</span></code> for the pair whose spread was largest on the last frame. Those peaks are what to
+compare with the cutoffs when tuning them. Prefer this to
+<code class="docutils literal notranslate"><span class="pre">meta_dir</span></code>, particularly in large runs. <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code> writes one file per trajectory into one
+directory per task by default (see <code class="docutils literal notranslate"><span class="pre">metadata_files</span></code> and <code class="docutils literal notranslate"><span class="pre">meta_dir_layout</span></code>), and plots then
+reread all of them on each update. Without <code class="docutils literal notranslate"><span class="pre">trajectory_summary_path</span></code>, plots read <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code> if
+it’s set.</p>
+<p>ALF writes these to <code class="docutils literal notranslate"><span class="pre">plot_dir</span></code>, as <code class="docutils literal notranslate"><span class="pre">analysis-plot-&lt;name&gt;.png</span></code>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 72.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Name</p></th>
+<th class="head"><p>Shows</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">outcomes</span></code></p></td>
+<td><p>The share of each model’s trajectories that were completed (ran to the end), eligible (gave QM
+a candidate), rejected, or failed. It’s only available from samplers that record an outcome,
+which includes the multi-trajectory sampler. <code class="docutils literal notranslate"><span class="pre">task_failed</span></code> means a whole batched task failed.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">simtime</span></code>, <code class="docutils literal notranslate"><span class="pre">log_simtime</span></code></p></td>
+<td><p>Simulated time per trajectory. This should grow as the model improves.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">realtime</span></code>, <code class="docutils literal notranslate"><span class="pre">log_realtime</span></code></p></td>
+<td><p>Wall time per trajectory.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Es</span></code>, <code class="docutils literal notranslate"><span class="pre">Fs</span></code>, <code class="docutils literal notranslate"><span class="pre">Fsmax</span></code></p></td>
+<td><p>Energy and force uncertainty, using each trajectory’s peak when it’s recorded. The title
+says which. With the sampler’s cutoffs, a line marks each trigger threshold (<code class="docutils literal notranslate"><span class="pre">Escut</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Fscut</span></code>, and <code class="docutils literal notranslate"><span class="pre">3</span> <span class="pre">*</span> <span class="pre">Fscut</span></code> for <code class="docutils literal notranslate"><span class="pre">Fsmax</span></code>), and the title says what share of the latest
+model’s trajectories passed it.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_std</span></code></p></td>
+<td><p>Excited states with <code class="docutils literal notranslate"><span class="pre">gap_uncertainty</span></code>: the spread of the gap, with <code class="docutils literal notranslate"><span class="pre">gap_std_cut</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;name&gt;-state&lt;N&gt;</span></code></p></td>
+<td><p>The same box plots for each selected state, when a run has more than one, however many.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sampling-cost</span></code></p></td>
+<td><p>Simulated time spent per QM candidate, and the share of simulated time in trajectories
+that gave none. It shows what a cutoff costs in sampling, mostly with
+<code class="docutils literal notranslate"><span class="pre">&quot;trajectory_policy&quot;:</span> <span class="pre">&quot;stop&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rejections</span></code></p></td>
+<td><p>Each model’s rejected trajectories by the reason recorded for them.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cutoff-tuning</span></code></p></td>
+<td><p>With the cutoffs: for the latest four models, the share of trajectories whose peak would pass
+the thresholds if every cutoff were multiplied by a factor from 0.25 to 4, for the signals
+that trigger QM together and one by one. Trajectories stopped at their first trigger have
+peaks cut short, so above a factor of 1 the shares are lower bounds.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trigger-time</span></code></p></td>
+<td><p>With the cutoffs: for the latest model, the simulated time when each trajectory stopped
+against its peak uncertainty over the threshold. Early triggers mean the model fails fast.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Plots are by ALF iteration (the model in use). Box plots show the middle half of each model’s trajectories
+with the median, whiskers from the 5th to
+the 95th percentile, and a tick at the largest value, so a long tail doesn’t hide the rest. The
+cutoffs, <code class="docutils literal notranslate"><span class="pre">Escut</span></code>, <code class="docutils literal notranslate"><span class="pre">Fscut</span></code> and <code class="docutils literal notranslate"><span class="pre">gap_std_cut</span></code>, are read from the sampler config. Which signals
+trigger QM follows the sampler’s <code class="docutils literal notranslate"><span class="pre">acquisition.eligibility</span></code>: energy and both force signals by default,
+and the gap only when <code class="docutils literal notranslate"><span class="pre">&quot;gap&quot;</span></code> is listed (see <a class="reference internal" href="acquisition.html"><span class="doc">Acquisition</span></a>). With a cutoff of <code class="docutils literal notranslate"><span class="pre">0</span></code> or none,
+its line and the cutoff-tuning and trigger-time plots are left out.</p>
+<p>A dashed line marks the first model in each sampling window. A plot with no data is skipped, and
+ALF prints which ones it skipped.</p>
+<p>What <code class="docutils literal notranslate"><span class="pre">simtime</span></code> means depends on <code class="docutils literal notranslate"><span class="pre">trajectory_policy</span></code>. With <code class="docutils literal notranslate"><span class="pre">stop</span></code>, trajectories stop at the
+first frame that triggers, so it’s the time until uncertainty got too high. With <code class="docutils literal notranslate"><span class="pre">continue</span></code>, they
+keep going, so it’s the time until a screen rejected them or <code class="docutils literal notranslate"><span class="pre">maxt</span></code>, and it can’t exceed <code class="docutils literal notranslate"><span class="pre">maxt</span></code>.</p>
+<p>Each update rereads the whole summary file, so updates take longer and use more memory on the
+coordinator’s node as the run grows.</p>
+<p>Each update runs in a new Python process (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">alframework.tools.progress_plots</span></code>), not in a
+fork of the coordinator, so its memory doesn’t grow with the labels the coordinator holds. That
+process imports <code class="docutils literal notranslate"><span class="pre">plotting_utility</span></code> by its dotted name, using the coordinator’s import path, and
+receives the plot settings as JSON. A custom plotting utility must therefore be a function in an
+importable module, not one defined in the script that starts ALF. If the previous update is still
+running when the next one is due, ALF skips the new one and prints that it did.</p>
+</section>
+</section>
+<section id="labels-and-data">
+<h2>Labels And Data<a class="headerlink" href="#labels-and-data" title="Link to this heading"></a></h2>
+<p>Stored labels are in the HDF5 shards under <code class="docutils literal notranslate"><span class="pre">h5_dir</span></code>, one shard per retraining. Finished labels that
+aren’t stored yet wait in <code class="docutils literal notranslate"><span class="pre">held_labels_dir</span></code>, so a crash doesn’t lose them. QM tasks write each
+structure’s input, output, and scratch files under <code class="docutils literal notranslate"><span class="pre">QM_scratch_dir</span></code>; look there when labels fail.</p>
+</section>
+<section id="training">
+<h2>Training<a class="headerlink" href="#training" title="Link to this heading"></a></h2>
+<p>Each training writes an ensemble directory under <code class="docutils literal notranslate"><span class="pre">model_path</span></code>, with one <code class="docutils literal notranslate"><span class="pre">model-NN</span></code> directory per
+member. In each, <code class="docutils literal notranslate"><span class="pre">training_log.txt</span></code> has the epoch-by-epoch losses, and the final test errors, which are
+the best quick check of model quality. HIPPYNN members also write <code class="docutils literal notranslate"><span class="pre">training_summary.json</span></code> with the same
+numbers for reading by a program: <code class="docutils literal notranslate"><span class="pre">final_metric</span></code> (each split’s metrics for the best model, from the final
+test), <code class="docutils literal notranslate"><span class="pre">metric</span></code> (the best value of each metric), <code class="docutils literal notranslate"><span class="pre">epoch_metric</span></code> (each epoch’s metrics), <code class="docutils literal notranslate"><span class="pre">epoch_seconds</span></code>,
+<code class="docutils literal notranslate"><span class="pre">epochs</span></code> and <code class="docutils literal notranslate"><span class="pre">split_counts</span></code>. Multi-node trainings also write a <code class="docutils literal notranslate"><span class="pre">placement-*.json</span></code> record per
+member attempt: host, GPU, and start and end times. See <a class="reference internal" href="running_at_scale.html#ml-multinode-training"><span class="std std-ref">Training Across Several Nodes</span></a>.</p>
+</section>
+<section id="task-timeline">
+<h2>Task Timeline<a class="headerlink" href="#task-timeline" title="Link to this heading"></a></h2>
+<p>To measure how long each stage takes, set <code class="docutils literal notranslate"><span class="pre">ALF_TASK_TIMELINE_DIR</span></code> to a directory on shared storage in the
+workers’ environment (<code class="docutils literal notranslate"><span class="pre">worker_init</span></code>). ALF’s builder, sampler, QM, and ML tasks then each append one JSON
+line as they end, to <code class="docutils literal notranslate"><span class="pre">&lt;host&gt;-&lt;pid&gt;.jsonl</span></code> in that directory, so no two workers write to the same file.
+Each line has <code class="docutils literal notranslate"><span class="pre">stage</span></code>, <code class="docutils literal notranslate"><span class="pre">task</span></code>, <code class="docutils literal notranslate"><span class="pre">items</span></code> (the number of structures), <code class="docutils literal notranslate"><span class="pre">start</span></code> and <code class="docutils literal notranslate"><span class="pre">end</span></code> (Unix
+seconds), <code class="docutils literal notranslate"><span class="pre">seconds</span></code>, <code class="docutils literal notranslate"><span class="pre">outcome</span></code> (<code class="docutils literal notranslate"><span class="pre">ok</span></code>, or the exception’s class name), <code class="docutils literal notranslate"><span class="pre">host</span></code>, <code class="docutils literal notranslate"><span class="pre">pid</span></code>, the
+Slurm job and Parsl block, pool and rank, and <code class="docutils literal notranslate"><span class="pre">gpu_peak_gb</span></code>: the most GPU memory PyTorch had allocated
+during the task, on the device that used the most, or <code class="docutils literal notranslate"><span class="pre">null</span></code> in a worker that doesn’t use a GPU through
+PyTorch. A task whose peak stands out from the others’ shows what grew before a GPU ran out of memory. A stage’s time is then its first task’s start to its last
+task’s end, without the time a block spends idle. Tasks in your own modules are recorded if they are
+declared with <code class="docutils literal notranslate"><span class="pre">alframework.tools.tasks.alf_task</span></code> (see <a class="reference internal" href="extending.html"><span class="doc">Extending ALF</span></a>), or decorated with
+<code class="docutils literal notranslate"><span class="pre">alframework.tools.task_timeline.timed(stage)</span></code> under <code class="docutils literal notranslate"><span class="pre">&#64;python_app</span></code>. With the variable
+unset, nothing is written, and a line that can’t be written is skipped without failing the task.</p>
+<p>A task can also time its own parts with <code class="docutils literal notranslate"><span class="pre">with</span> <span class="pre">alframework.tools.task_timeline.phase(name):</span></code>. Its line then
+has <code class="docutils literal notranslate"><span class="pre">phases</span></code>, seconds per part, and <code class="docutils literal notranslate"><span class="pre">phase_imports</span></code>, the modules each part imported, which shows a part
+spending its time on first imports. QM tasks that read sampled frames by reference (<code class="docutils literal notranslate"><span class="pre">data_by_reference</span></code>)
+record <code class="docutils literal notranslate"><span class="pre">read_frames</span></code>, <code class="docutils literal notranslate"><span class="pre">load_labeler</span></code> and <code class="docutils literal notranslate"><span class="pre">label</span></code>, and <code class="docutils literal notranslate"><span class="pre">write_labels</span></code> when they also write their labels by
+reference.</p>
+</section>
+<section id="coordinator-loop">
+<span id="monitoring-coordinator-loop"></span><h2>Coordinator Loop<a class="headerlink" href="#coordinator-loop" title="Link to this heading"></a></h2>
+<p>At scale the coordinator itself can be what a run waits for: it submits every task, collects every result
+and writes the held labels, one pass of its loop after another. To see where its time goes, set
+<code class="docutils literal notranslate"><span class="pre">coordinator_loop_path</span></code> in the master configuration, such as <code class="docutils literal notranslate"><span class="pre">&quot;coordinator_loop.csv&quot;</span></code>. Each pass then
+appends one CSV row: its <code class="docutils literal notranslate"><span class="pre">loop</span></code> (<code class="docutils literal notranslate"><span class="pre">bootstrap</span></code> or <code class="docutils literal notranslate"><span class="pre">active</span></code>), <code class="docutils literal notranslate"><span class="pre">start</span></code> and <code class="docutils literal notranslate"><span class="pre">seconds</span></code> without its
+sleep, the seconds in each phase (reloading the configuration files, submitting and collecting builders,
+submitting and collecting sampling, submitting QM, holding finished labels, storing a shard, collecting
+training results, progress plots, printing and writing status, checking the executors, and retiring
+by-reference files), the <code class="docutils literal notranslate"><span class="pre">sleep</span></code> that followed, the QM results it held, and how much work was in flight
+at its end. It is off by default, adds a few timer calls per pass when on, and a row that can’t be written
+stops the timing without stopping the run. A restarted coordinator appends to the same file.</p>
+<p>When passes get longer and their sleeps no longer leave the loop idle, the coordinator limits the run, and
+the busiest phase is where to look.</p>
+</section>
+<section id="run-report">
+<span id="monitoring-run-report"></span><h2>Run Report<a class="headerlink" href="#run-report" title="Link to this heading"></a></h2>
+<p>A run report gathers these records into figures and one JSON summary. Make one for any run, finished or
+still running, from its directory:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>alframework.tools.run_report<span class="w"> </span>RUN_DIR<span class="w"> </span><span class="o">[</span>--out<span class="w"> </span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--master<span class="w"> </span>master_config.json<span class="o">]</span><span class="w"> </span><span class="o">[</span>--timeline<span class="w"> </span>DIR<span class="o">]</span>
+</pre></div>
+</div>
+<p>It writes to <code class="docutils literal notranslate"><span class="pre">RUN_DIR/run_report</span></code> by default. To have the coordinator refresh it as the run goes, set
+<code class="docutils literal notranslate"><span class="pre">&quot;run_report&quot;:</span> <span class="pre">true</span></code> in the master configuration (and <code class="docutils literal notranslate"><span class="pre">run_report_dir</span></code> to write elsewhere): each
+progress-plot update (<code class="docutils literal notranslate"><span class="pre">update_plots_every</span></code>) then also remakes the report, in its own process, and skips an
+update while the previous one still runs. It needs no plotting utility.</p>
+<p>A <em>cycle</em> below is the model the run had when a task started, the same number as a trajectory’s
+<code class="docutils literal notranslate"><span class="pre">model</span></code>.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>File</p></th>
+<th class="head"><p>Shows</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">run-report-stages.png</span></code></p></td>
+<td><p>Tasks running in each stage over the run, with the waits for Parsl blocks shaded (from a block’s
+submission to its stage’s next task: the scheduler’s queue and the block’s startup) and a line where
+each model finished.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">run-report-task-times.png</span></code></p></td>
+<td><p>Each stage’s task times per cycle, shortest to longest. A long top whisker is a straggler the whole
+stage waited for.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">run-report-spread.png</span></code></p></td>
+<td><p>The ensemble’s energy, force and (excited states) gap spread per cycle, using each trajectory’s peak:
+the median and 90th percentile, or one line per selected state when a run has several, and a panel for each
+uncertainty the model reports of its own (<a class="reference internal" href="uncertainty_sources.html#acquisition-own-uncertainty"><span class="std std-ref">A Model’s Own Uncertainty</span></a>). Then the share
+of trajectories that gave QM a candidate, and the sampling GPU time per candidate, from the cycle’s
+sampler tasks in the task timeline. All should fall as the models improve.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">run-report-labels.png</span></code></p></td>
+<td><p>Labels stored for each training round, and in total. The shard stored when a label budget stops the
+run is hatched and isn’t counted as a round, since no model trained on it.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">run-report-training.png</span></code></p></td>
+<td><p>The last epoch’s time and the final test errors per training round, one point per member, or for
+excited states, each state’s energy and force errors as one line per state.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">run-report-health.png</span></code></p></td>
+<td><p>Each stage’s peak GPU memory per task, the coordinator’s memory over the run, and failed tasks.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">run-report-loop.png</span></code></p></td>
+<td><p>With <code class="docutils literal notranslate"><span class="pre">coordinator_loop_path</span></code>: the share of the coordinator’s loop time each phase took over the
+run, waiting included, and each pass’s time without waiting.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">run_report.json</span></code></p></td>
+<td><p>The numbers behind the figures, plus each stage’s task count, failures and time percentiles, the
+gaps between stages in each cycle, the block waits, hosts whose median task time is at least
+1.5 times their stage’s, and the ALF version of each coordinator start.</p></td>
+</tr>
+</tbody>
+</table>
+<p>It reads the task timeline (<code class="docutils literal notranslate"><span class="pre">task_timeline_dir</span></code> in the master configuration, else
+<code class="docutils literal notranslate"><span class="pre">ALF_TASK_TIMELINE_DIR</span></code>, else <code class="docutils literal notranslate"><span class="pre">RUN_DIR/task_timeline</span></code>), Parsl’s <code class="docutils literal notranslate"><span class="pre">runinfo</span></code> submit scripts, the
+trajectory summary, the label shards (<code class="docutils literal notranslate"><span class="pre">h5_path</span></code>), the members’ <code class="docutils literal notranslate"><span class="pre">training_summary.json</span></code> and, with
+<code class="docutils literal notranslate"><span class="pre">ALF_LIGHTNING_STATS=1</span></code>, their per-rank <code class="docutils literal notranslate"><span class="pre">lightning_stats</span></code>, the coordinator’s memory samples
+(<code class="docutils literal notranslate"><span class="pre">coordinator_memory_sample</span></code>), its loop timing (<code class="docutils literal notranslate"><span class="pre">coordinator_loop_path</span></code>), and <code class="docutils literal notranslate"><span class="pre">alf_versions.jsonl</span></code>.
+A figure whose records are missing is skipped, and <code class="docutils literal notranslate"><span class="pre">run_report.json</span></code> lists it under <code class="docutils literal notranslate"><span class="pre">skipped</span></code>.</p>
+</section>
+<section id="parsl">
+<h2>Parsl<a class="headerlink" href="#parsl" title="Link to this heading"></a></h2>
+<p>Parsl’s own logs are under the <code class="docutils literal notranslate"><span class="pre">runinfo</span></code> directory of the run, one directory per coordinator start. A
+block that fails to start, a worker that dies, or a scheduler error shows up there first. See
+<a class="reference internal" href="parsl.html"><span class="doc">Parsl And HPC Execution</span></a>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="qm_interfaces.html" class="btn btn-neutral float-left" title="QM Interfaces" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="excited_states.html" class="btn btn-neutral float-right" title="Excited States" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

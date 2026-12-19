@@ -1,0 +1,778 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Running At Scale &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Extending ALF" href="extending.html" />
+    <link rel="prev" title="Sizing GPU Use" href="gpu_sizing.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Running At Scale</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#scaling-settings-in-one-place">Scaling Settings In One Place</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#node-local-environment">Node-Local Environment</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#node-local-caches-and-hdf5">Node-Local Caches And HDF5</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#fewer-small-files">Fewer Small Files</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#coordinator-memory">Coordinator Memory</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#coordinator-cpu">Coordinator CPU</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#transparent-huge-pages">Transparent Huge Pages</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#batched-builders">Batched Builders</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#storing-labels">Storing Labels</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#grouping-labels-by-atom-count">Grouping Labels By Atom Count</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#training-across-several-nodes">Training Across Several Nodes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#training-with-many-labels">Training With Many Labels</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#ntk-bases">NTK Bases</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#failed-gpu-tasks">Failed GPU Tasks</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#related">Related</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Running At Scale</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/user_guide/running_at_scale.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="gpu_sizing.html" class="btn btn-neutral float-left" title="Sizing GPU Use" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="extending.html" class="btn btn-neutral float-right" title="Extending ALF" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="running-at-scale">
+<span id="id1"></span><h1>Running At Scale<a class="headerlink" href="#running-at-scale" title="Link to this heading"></a></h1>
+<p>A run on many nodes asks more of the shared filesystem, of the coordinator, which submits and collects every
+task, and of each training member, which reads every label. This page describes what ALF offers for each, and
+what each setting changes. Everything here is off unless you set it, and none of it changes what a run
+computes, only how it gets there.</p>
+<section id="scaling-settings-in-one-place">
+<span id="running-at-scale-settings"></span><h2>Scaling Settings In One Place<a class="headerlink" href="#scaling-settings-in-one-place" title="Link to this heading"></a></h2>
+<p>The settings below usually live in three configurations: the master, the sampler’s, and the ML
+configuration’s. A <code class="docutils literal notranslate"><span class="pre">scaling</span></code> block in the master configuration takes any of them, by the same names, and
+passes each to the configuration that uses it, so a large run can state them together:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="nt">"scaling"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"parsl_data_serializer"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pickle"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"coordinator_trim_after_snapshot"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"disable_transparent_huge_pages"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"label_storage_batch_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">8192</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"label_h5_layout"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"compression"</span><span class="p">:</span><span class="w"> </span><span class="s2">"gzip"</span><span class="p">,</span><span class="w"> </span><span class="nt">"level"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"shuffle"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"frame_chunk"</span><span class="p">:</span><span class="w"> </span><span class="mi">1024</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"trajectory_summary_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"records/trajectories.jsonl"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"coordinator_loop_path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"records/coordinator_loop.csv"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"returned_metadata"</span><span class="p">:</span><span class="w"> </span><span class="s2">"compact"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"returned_momenta"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"metadata_files"</span><span class="p">:</span><span class="w"> </span><span class="s2">"per_task"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"shared_training_data"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"stream_final_evaluation"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Each setting keeps its own default and meaning, and can still be set in its own configuration instead. One
+set in both places with different values stops the coordinator at startup, so neither wins silently. A sampler
+or ML setting needs a task that declares it reads it: the multi-trajectory sampler
+(<code class="docutils literal notranslate"><span class="pre">alframework.samplers.batched_mlmd</span></code>) declares the sampler settings, and the HIPPYNN multi-node tasks the ML
+ones (the HDF5 reader settings also apply to single-node training and fine-tuning). Any other task stops the coordinator at
+startup, with a message saying how a task of your own declares a setting. The block is
+read when the coordinator starts, which prints the settings it applied, and an edit to it waits for a restart.
+A run with <code class="docutils literal notranslate"><span class="pre">parallel_samplers</span></code> of 4,096 or more that leaves the serializer, bounded label storage, per-task
+metadata files or compact returns off gets a warning naming them.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 12.0%" />
+<col style="width: 58.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p>Read by</p></th>
+<th class="head"><p>What it changes</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parsl_data_serializer</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;pickle&quot;</span></code></p></td>
+<td><p>master</p></td>
+<td><p>Task inputs serialize with pickle, dill only as the fallback, which is much faster
+(<a class="reference internal" href="#running-at-scale-coordinator-cpu"><span class="std std-ref">Coordinator CPU</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">poll_interval</span></code></p></td>
+<td><p>master</p></td>
+<td><p>Seconds between the coordinator’s passes, default 60. A finished stage waits up to one before the next
+starts.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">coordinator_trim_after_snapshot</span></code></p></td>
+<td><p>master</p></td>
+<td><p>Returns the coordinator’s freed heap to the system after each stored shard, which can be gigabytes
+for a large generation, in a fraction of a second.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">write_status_on_change</span></code></p></td>
+<td><p>master</p></td>
+<td><p>The status file is rewritten only on passes where it changed. Each rewrite is a sync and a rename on the
+shared filesystem, which can take seconds while the filesystem is busy, blocking the pass; most passes,
+such as those waiting for nodes, change nothing.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">disable_transparent_huge_pages</span></code></p></td>
+<td><p>master</p></td>
+<td><p>The coordinator and its child processes opt out of huge pages, which can make large allocations many
+times slower on a busy host (<a class="reference internal" href="#running-at-scale-huge-pages"><span class="std std-ref">Transparent Huge Pages</span></a>). Workers use <code class="docutils literal notranslate"><span class="pre">ALF_THP_DISABLE</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">label_storage_batch_size</span></code></p></td>
+<td><p>master</p></td>
+<td><p>Finished labels are written as HDF5 parts while QM runs, which shortens the pause before training from
+many minutes to seconds and keeps the coordinator’s memory small (<a class="reference internal" href="#running-at-scale-storing-labels"><span class="std std-ref">Storing Labels</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">label_h5_layout</span></code></p></td>
+<td><p>master</p></td>
+<td><p>A lossless layout for those parts: lzf, or gzip at a lower level, with shuffle and whole-frame chunks
+writes and reads them several times faster than the default gzip 6. With many compositions,
+<code class="docutils literal notranslate"><span class="pre">group_by</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;atom_count&quot;</span></code> publishes a snapshot in a fraction of a second instead of many minutes
+(<a class="reference internal" href="#running-at-scale-label-groups"><span class="std std-ref">Grouping Labels By Atom Count</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data_by_reference</span></code></p></td>
+<td><p>master</p></td>
+<td><p>Sampled frames go to QM, and labels come back, through shared files rather than through the
+coordinator (<a class="reference internal" href="#running-at-scale-data-by-reference"><span class="std std-ref">by reference</span></a>). Sampled frames also need
+<code class="docutils literal notranslate"><span class="pre">maximum_stored_labels</span></code>. Labels by reference replace the coordinator writing parts with a short
+offline merge of the QM workers’ parts (<a class="reference internal" href="#running-at-scale-labels-by-reference"><span class="std std-ref">labels by reference</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trajectory_summary_path</span></code>, <code class="docutils literal notranslate"><span class="pre">coordinator_memory_sample</span></code>, <code class="docutils literal notranslate"><span class="pre">coordinator_memory_path</span></code>,
+<code class="docutils literal notranslate"><span class="pre">coordinator_loop_path</span></code></p></td>
+<td><p>master</p></td>
+<td><p>Records for watching a large run: one trajectory summary instead of every metadata file, the
+coordinator’s memory, and the time of each phase of its loop (<a class="reference internal" href="monitoring.html"><span class="doc">Monitoring A Run</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">returned_metadata</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;compact&quot;</span></code></p></td>
+<td><p>sampler</p></td>
+<td><p>Returned structures leave out the per-trajectory arrays their metadata file keeps, so each trajectory
+takes much less coordinator memory and serializes much faster
+(<a class="reference internal" href="#running-at-scale-coordinator-memory"><span class="std std-ref">Coordinator Memory</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">returned_momenta</span></code> <code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+<td><p>sampler</p></td>
+<td><p>Returned structures leave out their MD momenta, a sizable part of what each returned structure costs.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">metadata_files</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;per_task&quot;</span></code></p></td>
+<td><p>sampler</p></td>
+<td><p>One metadata file per sampler task instead of one per trajectory (<a class="reference internal" href="#running-at-scale-small-files"><span class="std std-ref">Fewer Small Files</span></a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shared_training_data</span></code></p></td>
+<td><p>ML</p></td>
+<td><p>A member’s ranks on a node map one copy of the training arrays instead of each loading its own, which
+for millions of structures is a full copy of the data per rank (<a class="reference internal" href="#running-at-scale-training"><span class="std std-ref">Training With Many Labels</span></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stream_final_evaluation</span></code></p></td>
+<td><p>ML</p></td>
+<td><p>The final test accumulates errors and histograms on each rank instead of gathering every prediction,
+which bounds the parent’s memory and shortens the test. Its metrics agree with the default to within
+floating-point rounding, not bit for bit.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5_read_workers</span></code></p></td>
+<td><p>ML</p></td>
+<td><p>Processes reading each HDF5 file; by default large files use one per core.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5_read_max_inflight_bytes</span></code></p></td>
+<td><p>ML</p></td>
+<td><p>Optional limit on the estimated decoded bytes of groups in flight during a parallel read.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Settings that size the work stay in their own configurations, since they change what tasks run or what they
+run on: <code class="docutils literal notranslate"><span class="pre">batching</span></code> (the sampler and QM configurations each have one; see <a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>),
+<code class="docutils literal notranslate"><span class="pre">maximum_builder_structures</span></code>, <code class="docutils literal notranslate"><span class="pre">parallel_samplers</span></code>, <code class="docutils literal notranslate"><span class="pre">target_queued_QM</span></code>, <code class="docutils literal notranslate"><span class="pre">gpus_per_member</span></code>,
+<code class="docutils literal notranslate"><span class="pre">member_nodes</span></code> and <code class="docutils literal notranslate"><span class="pre">member_launcher</span></code>. Naming one in the block stops the coordinator with a message saying
+where it goes. The master configuration’s <code class="docutils literal notranslate"><span class="pre">sizing</span></code> block can derive the batch sizes, the builder width and the
+queue limits from what each task holds and how many labels a round adds (see <a class="reference internal" href="batching.html#batching-sizing"><span class="std std-ref">Sizing A Run</span></a>), and every
+run prints its capacity against its Parsl executors at startup (see <a class="reference internal" href="batching.html#batching-capacity"><span class="std std-ref">the capacity report</span></a>). Settings that describe the nodes themselves stay in the workers’ environment, set in the
+Parsl configuration’s <code class="docutils literal notranslate"><span class="pre">worker_init</span></code> (for example with <code class="docutils literal notranslate"><span class="pre">alframework.tools.worker_setup.worker_setup</span></code>):
+the node-local environment and caches below, <code class="docutils literal notranslate"><span class="pre">ALF_THP_DISABLE</span></code>, and <code class="docutils literal notranslate"><span class="pre">ALF_TASK_TIMELINE_DIR</span></code>.
+<code class="docutils literal notranslate"><span class="pre">examples/large_scale</span></code> puts all of these together.</p>
+<p>When many nodes start at once, every worker importing PyTorch, CuPy, and their libraries from shared
+storage opens thousands of small files, which slows each start and loads the filesystem’s metadata
+servers. Package caches that default to your home directory are written by every node at once. The
+CPP and AcAc Parsl templates, and <code class="docutils literal notranslate"><span class="pre">examples/large_scale</span></code>, can avoid both.</p>
+</section>
+<section id="node-local-environment">
+<h2>Node-Local Environment<a class="headerlink" href="#node-local-environment" title="Link to this heading"></a></h2>
+<p>Pack the environment once into an archive on shared storage, and set
+<code class="docutils literal notranslate"><span class="pre">ALF_ENV_TARBALL</span></code> to it (<code class="docutils literal notranslate"><span class="pre">ALF_QM_ENV_TARBALL</span></code>, <code class="docutils literal notranslate"><span class="pre">ALF_ML_ENV_TARBALL</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">ALF_SAMPLER_ENV_TARBALL</span></code> override it for one role). Each block’s setup unpacks it into
+<code class="docutils literal notranslate"><span class="pre">$ALF_NODE_LOCAL_DIR</span></code> (by default <code class="docutils literal notranslate"><span class="pre">$TMPDIR</span></code>, or <code class="docutils literal notranslate"><span class="pre">/tmp</span></code>) and starts its workers from that copy. A
+node unpacks a given archive once: blocks landing on the same node take turns under a lock, and later
+blocks reuse the copy. A rebuilt archive, with a different size or modification time, unpacks into a
+new directory. If unpacking fails, the block stops with a message instead of starting workers. The
+coordinator and Parsl’s interchange keep using <code class="docutils literal notranslate"><span class="pre">ALF_&lt;ROLE&gt;_PYTHON</span></code>, and ALF’s own source still comes
+from <code class="docutils literal notranslate"><span class="pre">ALF_SOURCE</span></code>, so a code change needs no new archive.</p>
+<p>The environment in the archive must still work after being moved:</p>
+<ul class="simple">
+<li><p><strong>conda:</strong> <code class="docutils literal notranslate"><span class="pre">conda</span> <span class="pre">pack</span> <span class="pre">-n</span> <span class="pre">alf</span> <span class="pre">-o</span> <span class="pre">alf-env.tar.gz</span></code>, with <code class="docutils literal notranslate"><span class="pre">conda-pack</span></code> installed in another
+environment. Its <code class="docutils literal notranslate"><span class="pre">bin/conda-unpack</span></code> runs after unpacking.</p></li>
+<li><p><strong>uv:</strong> a plain virtual environment can’t be moved, since it refers to its base interpreter by an
+absolute path, which would still load the standard library from shared storage. Instead, install a
+uv-managed Python into the directory you will archive, with <code class="docutils literal notranslate"><span class="pre">UV_PYTHON_INSTALL_DIR</span></code>, install
+ALF’s dependencies into that interpreter with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--python</span> <span class="pre">&lt;it&gt;</span></code>, and archive the
+directory. Set <code class="docutils literal notranslate"><span class="pre">ALF_ENV_PYTHON</span></code> to the interpreter’s path inside the archive, such as
+<code class="docutils literal notranslate"><span class="pre">cpython-3.12.12-linux-x86_64-gnu/bin/python3</span></code>.</p></li>
+</ul>
+<p>Unpack the archive on the node, not onto shared storage, and check that its interpreter imports ALF’s
+dependencies there before a long run.</p>
+<p>A provider’s <code class="docutils literal notranslate"><span class="pre">worker_init</span></code> runs once per block, on its first node. For blocks of several nodes whose
+launcher starts workers on all of them (<code class="docutils literal notranslate"><span class="pre">SrunLauncher</span></code>), pass <code class="docutils literal notranslate"><span class="pre">all_nodes=True</span></code> to <code class="docutils literal notranslate"><span class="pre">worker_setup</span></code> (or
+<code class="docutils literal notranslate"><span class="pre">setup_from_environment</span></code>): the setup then runs on every node of the block as one <code class="docutils literal notranslate"><span class="pre">srun</span></code> step, and a
+node that cannot unpack stops the block. <code class="docutils literal notranslate"><span class="pre">all_nodes</span></code> can also be the command that runs one task per
+node, such as <code class="docutils literal notranslate"><span class="pre">mpiexec</span> <span class="pre">-ppn</span> <span class="pre">1</span></code>. Reading the archive from shared storage is usually fine, since
+decompressing dominates the time to unpack it.</p>
+</section>
+<section id="node-local-caches-and-hdf5">
+<h2>Node-Local Caches And HDF5<a class="headerlink" href="#node-local-caches-and-hdf5" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">ALF_NODE_LOCAL_CACHES=1</span></code> points <code class="docutils literal notranslate"><span class="pre">XDG_CACHE_HOME</span></code>, <code class="docutils literal notranslate"><span class="pre">MPLCONFIGDIR</span></code>,
+<code class="docutils literal notranslate"><span class="pre">NUMBA_CACHE_DIR</span></code>, <code class="docutils literal notranslate"><span class="pre">TRITON_CACHE_DIR</span></code>, and <code class="docutils literal notranslate"><span class="pre">CUPY_CACHE_DIR</span></code> at node-local storage. Each new node
+then compiles GPU4PySCF’s CuPy kernels once; to reuse compiled kernels, set <code class="docutils literal notranslate"><span class="pre">ALF_CUPY_CACHE_DIR</span></code> to
+a cache filled beforehand. It also sets <code class="docutils literal notranslate"><span class="pre">HDF5_USE_FILE_LOCKING=FALSE</span></code>, which is safe for ALF, since
+it writes each shard once and renames it into place, and readers never see a partial one.</p>
+</section>
+<section id="fewer-small-files">
+<span id="running-at-scale-small-files"></span><h2>Fewer Small Files<a class="headerlink" href="#fewer-small-files" title="Link to this heading"></a></h2>
+<p>A parallel filesystem handles every file creation on a metadata server, and a run that writes one file
+per structure sends all of them there at once. On Lustre, a directory’s files and subdirectories stay
+on that directory’s metadata server, and small files may be stored on it too (Data-on-MDT), so giving
+each task its own subdirectory still loads the same server. On large Lustre filesystems, single file writes
+during sampling can stall for many minutes, with or without per-task subdirectories. A stage waits for its
+slowest task, so one stall delays the whole stage, and stalls become more likely as the number of nodes grows.</p>
+<ul class="simple">
+<li><p>Set the sampler’s <code class="docutils literal notranslate"><span class="pre">metadata_files</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;per_task&quot;</span></code>, one file per task instead of one per
+trajectory, or to <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>. The metadata still returns to the coordinator with each structure
+(see <a class="reference internal" href="samplers.html"><span class="doc">Samplers</span></a>).</p></li>
+<li><p>Set <code class="docutils literal notranslate"><span class="pre">trajectory_summary_path</span></code> so progress plots read one summary file, not every metadata file
+(see <a class="reference internal" href="monitoring.html"><span class="doc">Monitoring A Run</span></a>).</p></li>
+<li><p>On Lustre, create the run’s output directories, such as <code class="docutils literal notranslate"><span class="pre">meta_dir</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ALF_TASK_TIMELINE_DIR</span></code>, before the run, spread over several metadata servers:
+<code class="docutils literal notranslate"><span class="pre">lfs</span> <span class="pre">mkdir</span> <span class="pre">-c</span> <span class="pre">8</span> <span class="pre">&lt;dir&gt;</span></code>. ALF keeps a directory that already exists, and new files and
+subdirectories are then spread over those servers. <code class="docutils literal notranslate"><span class="pre">lfs</span> <span class="pre">getdirstripe</span> <span class="pre">&lt;dir&gt;</span></code> shows the layout.</p></li>
+</ul>
+</section>
+<section id="coordinator-memory">
+<span id="running-at-scale-coordinator-memory"></span><h2>Coordinator Memory<a class="headerlink" href="#coordinator-memory" title="Link to this heading"></a></h2>
+<p>The coordinator keeps every sampled structure in memory until its QM task finishes, so its memory
+grows with the number of structures in a cycle. With the default settings each structure, mostly ASE atoms
+and sampler metadata, costs far more than its coordinates, and with thousands of samplers that reaches tens
+of gigabytes, on what is often a shared login node. Finished labels don’t add to it: each pass of
+the loop moves them to <code class="docutils literal notranslate"><span class="pre">held_labels_dir</span></code> on disk (see <a class="reference internal" href="configuration.html#configuration-restarts"><span class="std std-ref">Restarting After A Crash</span></a>), and a store
+reads them back one held piece, at most 1,000 labels, at a time.</p>
+<ul class="simple">
+<li><p>Set the sampler’s <code class="docutils literal notranslate"><span class="pre">returned_metadata</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;compact&quot;</span></code> with <code class="docutils literal notranslate"><span class="pre">metadata_files</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;per_task&quot;</span></code>:
+structures return without the per-trajectory arrays the metadata file already keeps (see
+<a class="reference internal" href="samplers.html"><span class="doc">Samplers</span></a>).</p></li>
+<li><p>Set the sampler’s <code class="docutils literal notranslate"><span class="pre">returned_momenta</span></code> to <code class="docutils literal notranslate"><span class="pre">false</span></code>: structures return without their MD momenta,
+a sizable part of each. Parsl’s interchange holds a serialized copy of every queued QM task.</p></li>
+<li><p>Progress plots don’t add to it: each update runs in its own new process rather than a fork of the
+coordinator, which would copy much of a large coordinator’s memory (see <a class="reference internal" href="monitoring.html#samplers-progress-plots"><span class="std std-ref">Progress Plots</span></a>).</p></li>
+<li><p>Watch the coordinator’s resident memory over a smaller run and scale it by the number of
+structures per cycle before going larger. Setting <code class="docutils literal notranslate"><span class="pre">coordinator_memory_sample</span></code> (see <a class="reference internal" href="configuration.html"><span class="doc">Configuration</span></a>)
+records it, with that of Parsl’s interchanges, throughout the run.</p></li>
+</ul>
+<p id="running-at-scale-data-by-reference">Finite workflows using the multi-trajectory sampler, immediate frame selection and native batched QM
+can hand sampled frames to QM by reference, through files on a shared filesystem, instead of through
+the coordinator. This is off unless the master configuration turns it on:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="nt">"data_by_reference"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"directory"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sampling-frames"</span><span class="p">,</span><span class="w"> </span><span class="nt">"sampler_frames"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">directory</span></code> is relative to <code class="docutils literal notranslate"><span class="pre">master_directory</span></code> unless absolute. The sampler
+writes one pickle file per batch with eligible frames and returns trajectory summaries and frame
+references. The coordinator counts completed frames toward the normal sampler wave, and QM workers
+read the original frames once the wave opens. Both worker roles need access to the same absolute paths.
+Set <code class="docutils literal notranslate"><span class="pre">maximum_stored_labels</span></code> for a finite workflow and size the spool for the largest in-flight
+wave, queued cleanup, and any abandoned files. A receipt publishes a closed, flushed batch file.
+ALF keeps each file through QM retries and until its last frame’s outcome is recorded. Bounded
+HDF5 storage makes successful labels durable as held parts. With legacy storage their input files
+stay until the training shard is published. The coordinator retires files in its normal polling loop
+and cleans the invocation directory after workers exit. Restart starts a fresh spool and resumes
+from persisted status and labels. Remove abandoned directories after the workers have exited.
+For debugging exact QM inputs, add <code class="docutils literal notranslate"><span class="pre">&quot;keep_files&quot;:</span> <span class="pre">true</span></code> to <code class="docutils literal notranslate"><span class="pre">data_by_reference</span></code>. The coordinator
+preserves all staged batches and prints the path, file count, and bytes at normal exit. Size a retained
+spool for the full debug run. The earlier names of these settings, <code class="docutils literal notranslate"><span class="pre">sampler_frame_spool</span></code> and
+<code class="docutils literal notranslate"><span class="pre">keep_sampler_frames</span></code>, are refused with a message naming <code class="docutils literal notranslate"><span class="pre">data_by_reference</span></code>.</p>
+<p id="running-at-scale-labels-by-reference">Labels can come back by reference too, with <code class="docutils literal notranslate"><span class="pre">&quot;labels&quot;:</span> <span class="pre">true</span></code>. It needs native batched QM and bounded
+label storage (<code class="docutils literal notranslate"><span class="pre">label_storage_batch_size</span></code>), and doesn’t need <code class="docutils literal notranslate"><span class="pre">directory</span></code> or a finite workflow:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="nt">"data_by_reference"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"directory"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sampling-frames"</span><span class="p">,</span><span class="w"> </span><span class="nt">"sampler_frames"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"labels"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+</pre></div>
+</div>
+<p>Each QM task then screens its labels as the coordinator would, writes the converged ones as one HDF5 part
+under <code class="docutils literal notranslate"><span class="pre">.alf-label-parts/incoming/</span></code> beside the label store, and returns a receipt with the IDs, the reason
+for each rejected label, and each formula’s periodicity. The coordinator appends the receipts to the
+generation’s manifest (<code class="docutils literal notranslate"><span class="pre">parts.jsonl</span></code>), with one sync per pass, so it no longer receives, holds or writes
+the labels themselves. Before a snapshot is published, <code class="docutils literal notranslate"><span class="pre">merge_workers</span></code> processes (default 16) merge the
+worker parts into parts of <code class="docutils literal notranslate"><span class="pre">label_storage_batch_size</span></code> labels, so the snapshot and every reader see the
+same layout as the coordinator’s own parts, and the worker parts are removed (kept with <code class="docutils literal notranslate"><span class="pre">keep_files</span></code>). A restart counts each
+receipt once, whether or not its part was merged, and removes worker parts no receipt names.</p>
+<p>Merging is quick next to labeling, and the merged snapshot reads much faster than the unmerged worker parts
+would, which is why they are merged.</p>
+<p>Durable labels become visible through the atomically published HDF5 snapshot. HIPPYNN training and
+fine-tuning read its backing parts directly in serial and parallel, keeping at most one part open per
+group reader, and stop with an error if a part is missing, rather than reading HDF5’s fill values.
+<code class="docutils literal notranslate"><span class="pre">ALF_H5_READ_WORKERS</span></code> controls group parallelism. Keep the snapshot and its referenced parts
+together when moving a run.</p>
+</section>
+<section id="coordinator-cpu">
+<span id="running-at-scale-coordinator-cpu"></span><h2>Coordinator CPU<a class="headerlink" href="#coordinator-cpu" title="Link to this heading"></a></h2>
+<p>The coordinator is one Python process, and it serializes every task’s input structures before Parsl sends
+them. Parsl does this with dill, a pure-Python pickler, which is slow enough that with thousands of tasks of
+hundreds of structures the coordinator spends most of its time serializing, and the last tasks of a stage
+start minutes after the first. Two settings cut this substantially:</p>
+<ul class="simple">
+<li><p>The sampler’s <code class="docutils literal notranslate"><span class="pre">returned_metadata</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;compact&quot;</span></code> (see <a class="reference internal" href="#running-at-scale-coordinator-memory"><span class="std std-ref">Coordinator Memory</span></a>):
+fewer objects per structure, much faster to serialize.</p></li>
+<li><p>The master’s <code class="docutils literal notranslate"><span class="pre">parsl_data_serializer</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;pickle&quot;</span></code> (see <a class="reference internal" href="configuration.html"><span class="doc">Configuration</span></a>): plain pickle first, dill
+only as the fallback, much faster again.</p></li>
+</ul>
+</section>
+<section id="transparent-huge-pages">
+<span id="running-at-scale-huge-pages"></span><h2>Transparent Huge Pages<a class="headerlink" href="#transparent-huge-pages" title="Link to this heading"></a></h2>
+<p>At scale the coordinator allocates large blocks of memory: harvested results, held-label pieces, and the
+arrays of each stored shard. On a host whose transparent huge pages are always on
+(<code class="docutils literal notranslate"><span class="pre">cat</span> <span class="pre">/sys/kernel/mm/transparent_hugepage/enabled</span></code> shows <code class="docutils literal notranslate"><span class="pre">[always]</span></code>), the kernel backs these with huge
+pages, and on a busy shared login node that can make large allocations many times slower. Smaller
+allocations are much less affected, so small runs don’t show it.</p>
+<p>A process can opt out for itself and every process it starts, without administrator rights (Linux’s
+<code class="docutils literal notranslate"><span class="pre">prctl(PR_SET_THP_DISABLE)</span></code>, kept across <code class="docutils literal notranslate"><span class="pre">exec</span></code> and inherited by child processes). ALF does this in two
+places, each off unless set:</p>
+<ul class="simple">
+<li><p><strong>The coordinator:</strong> <code class="docutils literal notranslate"><span class="pre">&quot;disable_transparent_huge_pages&quot;:</span> <span class="pre">true</span></code> in the master configuration. The
+coordinator opts out when it starts, before Parsl does, so Parsl’s interchanges inherit it.</p></li>
+<li><p><strong>The workers:</strong> <code class="docutils literal notranslate"><span class="pre">ALF_THP_DISABLE=1</span></code> in their environment (<code class="docutils literal notranslate"><span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">yes</span></code> also turn it on;
+<code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">no</span></code> leave it off), for example with
+<code class="docutils literal notranslate"><span class="pre">worker_setup(disable_huge_pages=True)</span></code> in the Parsl configuration’s <code class="docutils literal notranslate"><span class="pre">worker_init</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">ALF_THP_DISABLE=1</span></code> where the CPP and AcAc templates read their settings. Every ALF builder, sampler, QM
+and ML task then opts out its worker when it starts, and everything the task starts inherits it, including
+ensemble members and their ranks; each node process of a member on several nodes opts out as well.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">grep</span> <span class="pre">THP_enabled</span> <span class="pre">/proc/&lt;pid&gt;/status</span></code> shows <code class="docutils literal notranslate"><span class="pre">0</span></code> for a process once it applies. Training members allocate
+the same way as the coordinator: reading the database pads every group into arrays of the full dataset, then
+converts them, and the ranks load their setup. On a busy host, reading a large shard is several times faster
+without huge pages.</p>
+</section>
+<section id="batched-builders">
+<span id="running-at-scale-batched-builders"></span><h2>Batched Builders<a class="headerlink" href="#batched-builders" title="Link to this heading"></a></h2>
+<p>Each builder task is a Parsl task that the coordinator creates, serializes and tracks. With one structure
+per task, a run with hundreds of thousands of trajectories submits as many builder tasks: the coordinator
+spends minutes of CPU creating them, and sampling starts late while its workers work through the builders.
+A builder that takes <code class="docutils literal notranslate"><span class="pre">moleculeids</span></code> and returns a list, with
+<code class="docutils literal notranslate"><span class="pre">maximum_builder_structures</span></code> in the master configuration (see <a class="reference internal" href="builders.html"><span class="doc">Builders</span></a>), divides that by the batch
+size. Matching it to the sampler’s batch size (see <a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>) gives one builder task per sampler task.
+A failed builder task loses its whole batch, so a batched builder should draw a structure that fails again
+rather than raise.</p>
+</section>
+<section id="storing-labels">
+<span id="running-at-scale-storing-labels"></span><h2>Storing Labels<a class="headerlink" href="#storing-labels" title="Link to this heading"></a></h2>
+<p>Before each training, the coordinator stores the labels held since the last one as a new HDF5 shard, on its
+main thread, and then submits the training. The time grows with the number of labels, and reaches many
+minutes for a large round. Two things dominate it:</p>
+<ul class="simple">
+<li><p>Compression: shards are written with gzip level 6 on one thread. For coordinates and forces it saves only
+a modest fraction of the space, at several times the time of writing them uncompressed.</p></li>
+<li><p>Large allocations: storing builds one array per formula and property, which is slow on a host with
+transparent huge pages always on (see <a class="reference internal" href="#running-at-scale-huge-pages"><span class="std std-ref">Transparent Huge Pages</span></a>).</p></li>
+</ul>
+<p>Plan for this pause between the end of labeling and the start of training in large runs.</p>
+<p><code class="docutils literal notranslate"><span class="pre">label_storage_batch_size</span></code> (see <a class="reference internal" href="configuration.html"><span class="doc">Configuration</span></a>) removes most of it: finished labels are written as
+HDF5 parts of at most that many structures while QM runs, and at the training boundary ALF publishes one
+virtual shard over them. <code class="docutils literal notranslate"><span class="pre">label_h5_layout</span></code> chooses a lossless layout for those writes: lzf or a lower gzip
+level, HDF5’s byte-shuffle filter, and chunks of whole frames instead of h5py’s guess, which can split frames
+badly. Bounded storage removes almost all of the pause at the training boundary and keeps the coordinator’s
+memory small, at the cost of writing while QM runs. With gzip level 6 that writing is slowest; lzf or gzip
+level 1, with shuffle and whole-frame chunks, writes and reads back several times faster, with similar or
+smaller files. Every layout stores the same values.</p>
+<p>The shards stay HDF5 with the same datasets, dtypes and values, so trainers and other readers read them
+unchanged. Writing parts happens on the coordinator as results arrive, so choose a layout whose writing keeps
+pace with your QM wave; keep the default where other tools expect gzip level 6.</p>
+<p>Each pass of the coordinator’s loop writes one part, then more while a full part’s worth of finished labels is
+waiting, for up to 30 seconds, so the loop keeps answering while labels don’t pile up behind it.</p>
+</section>
+<section id="grouping-labels-by-atom-count">
+<span id="running-at-scale-label-groups"></span><h2>Grouping Labels By Atom Count<a class="headerlink" href="#grouping-labels-by-atom-count" title="Link to this heading"></a></h2>
+<p>A shard groups its frames by sorted species list unless told otherwise, which suits data with a few compositions:
+each group stores its species once. With many compositions, such as structures drawn from a dozen elements in
+varying proportions, almost every label is a group of its own, and every per-group step grows with the number of
+labels: creating each group’s datasets, mapping them in the snapshot, and every reader opening them in turn.
+<code class="docutils literal notranslate"><span class="pre">label_h5_layout</span></code> <code class="docutils literal notranslate"><span class="pre">{&quot;group_by&quot;:</span> <span class="pre">&quot;atom_count&quot;}</span></code> groups frames by atom count instead (and keeps periodic,
+partly periodic and topology-tagged frames apart), storing <code class="docutils literal notranslate"><span class="pre">species</span></code> for each frame. Every frame keeps its
+values; trainers read either grouping, and a directory may hold both. Frame order changes with the grouping, so
+seeded splits differ.</p>
+<p>With many compositions, grouping by formula makes nearly one group per label, so publishing the snapshot and
+walking its groups take many minutes; grouping by atom count makes a handful of groups and takes a fraction of
+a second.</p>
+<p>A warning names this setting when a stored shard has more than 10,000 formula groups and more than one group per
+ten labels. The NeuroChem interface reads only formula groups, and refuses <code class="docutils literal notranslate"><span class="pre">&quot;atom_count&quot;</span></code>.</p>
+<p>With many distinct atom counts the number of groups stays small, but each group then spans every label part, so
+a snapshot maps about groups times parts segments per column; a warning reports a snapshot that maps more than a
+million.</p>
+</section>
+<section id="training-across-several-nodes">
+<span id="ml-multinode-training"></span><h2>Training Across Several Nodes<a class="headerlink" href="#training-across-several-nodes" title="Link to this heading"></a></h2>
+<p>The standard HIPPYNN tasks train on one node, so an ensemble of 8 on a 4-GPU node runs 4
+members at a time. The multi-node tasks can spread an ensemble over any number of nodes,
+with each member still training on one GPU. To use one, set <code class="docutils literal notranslate"><span class="pre">ML_task</span></code>:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"ML_task"</span><span class="p">:</span><span class="w"> </span><span class="s2">"alframework.ml_interfaces.hippynn.train_HIPPYNN_ensemble_multinode_task"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"gpus_per_node"</span><span class="p">:</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"member_retries"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>For several electronic states, use <code class="docutils literal notranslate"><span class="pre">train_excited_state_HIPPYNN_ensemble_multinode_task</span></code>.
+Set the ensemble size with <code class="docutils literal notranslate"><span class="pre">n_models</span></code> in the ML configuration, and the nodes in the Parsl
+configuration; see <a class="reference internal" href="parsl.html#parsl-multinode-training"><span class="std std-ref">Multi-Node ML Training</span></a>. Models are written and loaded the same way
+as with the standard tasks.</p>
+<dl class="simple">
+<dt>ALF waits for the whole ensemble</dt><dd><p>ALF treats the ensemble as one training task. It promotes the new model only after every
+member has succeeded, and it doesn’t store new data or start another training until then.
+Sampling and labeling continue on the current model in the meantime, and finished labels
+wait in <code class="docutils literal notranslate"><span class="pre">held_labels_dir</span></code> until the next store. Progress appears in the coordinator’s
+output, for example <code class="docutils literal notranslate"><span class="pre">Training</span> <span class="pre">0003:</span> <span class="pre">35/40</span> <span class="pre">members</span> <span class="pre">finished,</span> <span class="pre">1</span> <span class="pre">retrying,</span> <span class="pre">0</span> <span class="pre">failed</span></code>.</p>
+</dd>
+<dt>Failed members are retried</dt><dd><p>A member that raises an error, loses its worker or node, or doesn’t finish training is run
+again, up to <code class="docutils literal notranslate"><span class="pre">member_retries</span></code> more times. The default is <code class="docutils literal notranslate"><span class="pre">1</span></code>, and <code class="docutils literal notranslate"><span class="pre">0</span></code> turns retries off.
+Members that succeeded aren’t rerun. ALF renames a failed member’s directory, for example to
+<code class="docutils literal notranslate"><span class="pre">failed-model-03-attempt-1</span></code>, which ensemble loaders ignore. Nothing is deleted. If a member
+runs out of retries, the others still finish, but ALF doesn’t promote that ensemble, and the
+next training starts from a new training ID. There’s no time limit, so training waits for as
+long as Slurm keeps a block queued. Retries mainly help with lost nodes: a retried member keeps
+its seed, so a numerical failure is likely to repeat.</p>
+</dd>
+<dt>Each member uses one GPU</dt><dd><p>Each member’s GPU comes from its Parsl worker, within any mask set by the scheduler or
+<code class="docutils literal notranslate"><span class="pre">available_accelerators</span></code>. So <code class="docutils literal notranslate"><span class="pre">device_string</span></code> must be <code class="docutils literal notranslate"><span class="pre">from_multiprocessing</span></code>, <code class="docutils literal notranslate"><span class="pre">cuda</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">cpu</span></code>. Without <code class="docutils literal notranslate"><span class="pre">available_accelerators</span></code>, ALF stops with an error if a node has more workers than
+<code class="docutils literal notranslate"><span class="pre">gpus_per_node</span></code>, counting every worker pool the launcher starts on the node (see
+<a class="reference internal" href="batching.html#batching-capacity"><span class="std std-ref">the capacity report</span></a>), since members would share a GPU. The coordinator makes this check at
+startup, and <code class="docutils literal notranslate"><span class="pre">--check_config</span></code> makes it without starting the run.</p>
+</dd>
+</dl>
+<p>Each attempt writes <code class="docutils literal notranslate"><span class="pre">placement-model-03-attempt-1.json</span></code> in the ensemble directory, with its
+host, worker, device, and start and end times. The record stays even if the node is lost.</p>
+<dl id="ml-multigpu-members">
+<dt>Several GPUs per member</dt><dd><p>Set <code class="docutils literal notranslate"><span class="pre">gpus_per_member</span></code> in the ML configuration to train each member on that many GPUs, with
+PyTorch Lightning data parallelism. For example, with <code class="docutils literal notranslate"><span class="pre">4</span></code> on 4-GPU nodes, an ensemble of 4
+trains one member per node, on 4 nodes. Each member’s Parsl worker must see that many GPUs;
+<a class="reference internal" href="parsl.html#parsl-multinode-training"><span class="std std-ref">Multi-Node ML Training</span></a> shows the layouts. Install the <code class="docutils literal notranslate"><span class="pre">lightning</span></code> extra in the ML
+worker environment. Both multi-node tasks support it; the single-node tasks stop with an error.
+The <code class="docutils literal notranslate"><span class="pre">sizing</span></code> block’s <code class="docutils literal notranslate"><span class="pre">labels_per_member_gpu</span></code> can set <code class="docutils literal notranslate"><span class="pre">gpus_per_member</span></code> and <code class="docutils literal notranslate"><span class="pre">member_nodes</span></code> from
+the labels a round adds (<a class="reference internal" href="batching.html#batching-sizing-training"><span class="std std-ref">Sizing Training</span></a>).</p>
+<p>The batch sizes in the ML configuration, including the scheduler’s maximum, are totals across
+a member’s GPUs, so each must divide evenly by <code class="docutils literal notranslate"><span class="pre">gpus_per_member</span></code>. With <code class="docutils literal notranslate"><span class="pre">batch_size</span></code> 64 and 4
+GPUs, each GPU trains on 16 per step. The optimization is the same as on one GPU, but each GPU
+does less work per step, so 4 GPUs train less than 4 times faster. Measure the speedup before
+relying on it.</p>
+<p>Several GPUs also make room for larger networks. Each GPU keeps a whole copy of the model, but
+the memory that grows with the batch is divided among them, and for HIPPYNN networks that is
+usually most of the memory. A network that runs out of memory at some batch size on one GPU can
+train at that total batch size on several. A network whose parameters don’t fit on one GPU still
+won’t fit, since the model isn’t split across GPUs.</p>
+<p>A member trained this way writes the same files as one trained on a single GPU, so it is loaded
+the same way. <code class="docutils literal notranslate"><span class="pre">lightning_training.json</span></code> records the devices and the batch sizes per GPU. Some
+things differ:</p>
+<ul class="simple">
+<li><p>Each GPU validates its own slice of the validation set, and the losses are averaged, which
+early stopping uses. When the set doesn’t divide evenly, a few structures count twice.</p></li>
+<li><p>The training set isn’t evaluated during training (<code class="docutils literal notranslate"><span class="pre">fraction_train_eval</span></code>), and plots aren’t
+made during training. The final evaluation and plots still run on the full splits: each GPU
+predicts every n-th evaluation batch, and the metrics are computed over all of them, so they are
+the ones a single GPU would report.</p></li>
+<li><p>By default a member uses one node. <code class="docutils literal notranslate"><span class="pre">member_nodes</span></code> spreads it over several, below.</p></li>
+<li><p>A training loss that isn’t finite on any GPU reaches every GPU’s weights through the averaged
+gradients, so the member stops at the end of that epoch with a <code class="docutils literal notranslate"><span class="pre">FloatingPointError</span></code>. Each GPU
+that saw it prints its host and its first such batch: one GPU before the others points at that
+batch or device. The member’s seed is printed at the start of training and recorded in
+<code class="docutils literal notranslate"><span class="pre">lightning_training.json</span></code>, so a member that fails can be trained again with the same seed.</p></li>
+</ul>
+<p>To train a member on several nodes, set <code class="docutils literal notranslate"><span class="pre">member_nodes</span></code> and <code class="docutils literal notranslate"><span class="pre">member_launcher</span></code>; <code class="docutils literal notranslate"><span class="pre">gpus_per_member</span></code>
+is then the total, and each node uses <code class="docutils literal notranslate"><span class="pre">gpus_per_member</span> <span class="pre">/</span> <span class="pre">member_nodes</span></code> of its GPUs. The member’s
+worker runs <code class="docutils literal notranslate"><span class="pre">member_launcher</span></code> followed by ALF’s own command. The launcher must start exactly one
+process on each of the member’s nodes, each seeing that node’s GPUs, give each its node number
+(<code class="docutils literal notranslate"><span class="pre">ALF_NODE_RANK</span></code>, or <code class="docutils literal notranslate"><span class="pre">SLURM_PROCID</span></code>, <code class="docutils literal notranslate"><span class="pre">PMI_RANK</span></code>, <code class="docutils literal notranslate"><span class="pre">OMPI_COMM_WORLD_RANK</span></code> or <code class="docutils literal notranslate"><span class="pre">GROUP_RANK</span></code>), and
+stop the others if one fails. With Slurm, for example, on nodes of 8 GPUs and <code class="docutils literal notranslate"><span class="pre">member_nodes</span></code> 2:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"gpus_per_member"</span><span class="p">:</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"member_nodes"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"member_launcher"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"srun"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--overlap"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-N"</span><span class="p">,</span><span class="w"> </span><span class="s2">"2"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-n"</span><span class="p">,</span><span class="w"> </span><span class="s2">"2"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--ntasks-per-node=1"</span><span class="p">,</span>
+<span class="w">                      </span><span class="s2">"--gpus-per-task=8"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--kill-on-bad-exit=1"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--nodelist=&lt;the member's nodes&gt;"</span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Each node process starts that node’s ranks, and they find node 0’s address in a small file in the
+member’s directory, which must be on storage all its nodes share. The node processes import the same
+ALF as the worker. Each member still takes one Parsl worker, so choosing each worker’s group of nodes,
+and giving it a launcher that reaches them, belongs to the site’s Parsl configuration;
+the capacity report and <code class="docutils literal notranslate"><span class="pre">check_capacity</span></code> count one worker per <code class="docutils literal notranslate"><span class="pre">member_nodes</span></code> nodes when they warn
+about members that will wait. <a class="reference internal" href="#running-at-scale-training"><span class="std std-ref">Training With Many Labels</span></a> describes how epoch time scales with nodes.</p>
+<p>These ML configuration settings apply to ground- and excited-state members. The first two are
+off by default.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">shared_training_data</span></code> (<code class="docutils literal notranslate"><span class="pre">ALF_LIGHTNING_SHARED_DATA=1</span></code>): <code class="docutils literal notranslate"><span class="pre">true</span></code> writes the split arrays once,
+as <code class="docutils literal notranslate"><span class="pre">.npy</span></code> files, instead of into the setup file every rank loads, and each rank maps them, so a
+node holds one copy instead of one per GPU; with <code class="docutils literal notranslate"><span class="pre">ALF_NODE_LOCAL_DIR</span></code> set, each node copies them
+there first. The ranks train on the same arrays with the same sampling.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">stream_final_evaluation</span></code> (<code class="docutils literal notranslate"><span class="pre">ALF_LIGHTNING_STREAM_FINAL=1</span></code>): <code class="docutils literal notranslate"><span class="pre">true</span></code> bounds memory during the
+final test, as described in <a class="reference internal" href="#running-at-scale-training"><span class="std std-ref">Training With Many Labels</span></a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">h5_read_workers</span></code> (<code class="docutils literal notranslate"><span class="pre">ALF_H5_READ_WORKERS</span></code>): how many processes read each HDF5 file, for
+HIPPYNN training and fine-tuning. For large files, ground-state training and fine-tuning
+can use one per core, up to the number of groups. Excited-state training uses one by default.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">h5_read_max_inflight_bytes</span></code>: optional positive integer in the ML configuration. It limits the
+estimated decoded bytes of groups being read or waiting to be returned by parallel workers.
+Oversized groups and groups with variable-length values read alone. Training arrays that
+have already reached the trainer also consume memory.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">ALF_LIGHTNING_STATS=1</span></code> writes each rank’s node, step and epoch times and peak memory to
+<code class="docutils literal notranslate"><span class="pre">lightning_stats/</span></code> in the member’s directory; steps are synchronized when it is on, so their times
+include the gradient all-reduce.</p>
+</dd>
+</dl>
+</section>
+<section id="training-with-many-labels">
+<span id="running-at-scale-training"></span><h2>Training With Many Labels<a class="headerlink" href="#training-with-many-labels" title="Link to this heading"></a></h2>
+<p>Every member reads the whole HDF5 database and screens every structure for close atom pairs before it
+trains, and tests the best model on every split afterwards, so these grow with the number of labels. The
+screen uses ALF’s batched neighbor search, once per training, and the final test is split over the member’s
+GPUs (see <a class="reference internal" href="#ml-multigpu-members"><span class="std std-ref">Several GPUs per member</span></a>). For a large round, loading and screening the data take minutes before
+training starts, and the final test, plots and saving take minutes after it.</p>
+<p>The training log reports how long each step of this preparation took, in lines starting with
+<code class="docutils literal notranslate"><span class="pre">Preparation:</span></code>: reading the HDF5 data, screening close atoms, conversion and outlier removal, splitting,
+E0 values, and the setup written for the ranks. Reading a large shard decompresses each dataset on one
+thread, so ALF reads the groups of files of 256 MiB or more in parallel processes, one per available core
+up to one per group; the batches are the same, in the same order. The ML configuration’s <code class="docutils literal notranslate"><span class="pre">h5_read_workers</span></code>
+sets the number (<code class="docutils literal notranslate"><span class="pre">1</span></code> reads serially), or <code class="docutils literal notranslate"><span class="pre">ALF_H5_READ_WORKERS</span></code> without it. For a large shard, with huge
+pages off, several processes read it noticeably faster than one, with identical arrays. Turning off huge pages
+(see <a class="reference internal" href="#running-at-scale-huge-pages"><span class="std std-ref">Transparent Huge Pages</span></a>) matters more.</p>
+<p>The parallel reader keeps up to one pending group per reader and returns groups in file order. Set
+<code class="docutils literal notranslate"><span class="pre">h5_read_max_inflight_bytes</span></code> to lower the estimated decoded bytes held by pending reads. A group whose
+size exceeds the limit, or whose variable-length values make its size unknown, runs alone. The limit
+applies to pending reads. Arrays already received by the training process can use additional memory.</p>
+<p>A shard published over parts (<code class="docutils literal notranslate"><span class="pre">label_storage_batch_size</span></code>) is a small file of virtual datasets: ALF counts the
+parts it references when deciding to read in parallel, and each process reads the parts’ datasets directly
+rather than through HDF5’s virtual layer, which is several times slower. The arrays are the same.</p>
+<p>Data parallelism (see <a class="reference internal" href="#ml-multigpu-members"><span class="std std-ref">Several GPUs per member</span></a>) keeps the time per epoch flat only while a member’s GPUs
+grow with the labels. On one node, each epoch takes longer in proportion to the labels per GPU (four times
+the labels per GPU, four times the epoch). <code class="docutils literal notranslate"><span class="pre">member_nodes</span></code> spreads a member over several nodes. Keeping the
+batch per GPU fixed as nodes are added gives close to a linear speedup; keeping the total batch fixed gives
+less, because each GPU processes fewer structures per second at smaller batches. A larger total batch means
+fewer optimizer steps per epoch, so check accuracy before changing it. Reading and preparing the data, and the
+final test and plots, don’t get faster with more GPUs, and each rank holds a full copy of the data unless the
+ML configuration’s <code class="docutils literal notranslate"><span class="pre">shared_training_data</span></code> is <code class="docutils literal notranslate"><span class="pre">true</span></code>. Size the ML job’s walltime for all of these, and
+measure the scaling on your own system with <code class="docutils literal notranslate"><span class="pre">ALF_LIGHTNING_STATS=1</span></code>.</p>
+<p>For ALF’s standard Lightning loss and plot graphs, set the ML configuration’s <code class="docutils literal notranslate"><span class="pre">stream_final_evaluation</span></code> to
+<code class="docutils literal notranslate"><span class="pre">true</span></code> (or <code class="docutils literal notranslate"><span class="pre">ALF_LIGHTNING_STREAM_FINAL=1</span></code> in the ML workers’ environment) to bound memory during final
+evaluation. Each rank accumulates sums and element counts so RMSE
+and combined losses use the whole split. For histogram plots, ranks save only the plotted columns temporarily
+to <code class="docutils literal notranslate"><span class="pre">ALF_NODE_LOCAL_DIR</span></code> or the system temporary directory, then use common bin edges and return bin counts.
+Unrecognized loss and plot graphs use the regular whole-split evaluator. The option applies after training
+has finished and the ranks have loaded the best checkpoint.</p>
+</section>
+<section id="ntk-bases">
+<span id="running-at-scale-ntk-bases"></span><h2>NTK Bases<a class="headerlink" href="#ntk-bases" title="Link to this heading"></a></h2>
+<p>A sampler that scores with NTK loads a fitted basis, <code class="docutils literal notranslate"><span class="pre">ntk_basis.npz</span></code>, saved beside the model checkpoint.
+When that basis is fitted depends on the model:</p>
+<ul class="simple">
+<li><p><strong>Ground-state packed HIPPYNN:</strong> you prepare the basis once, after training (see
+<a class="reference internal" href="uncertainty_sources.html#prepared-ground-state-hippynn-force-ntk"><span class="std std-ref">Prepared Ground-State HIPPYNN Force NTK</span></a>). Sampler workers only read it.</p></li>
+<li><p><strong>Fine-tuned HIPPYNN and UMA members:</strong> with an <code class="docutils literal notranslate"><span class="pre">ntk</span></code> block in <code class="docutils literal notranslate"><span class="pre">fine_tune</span></code>, the training task fits
+the basis after each member trains and records it in <code class="docutils literal notranslate"><span class="pre">ntk_fit.log</span></code> (see <a class="reference internal" href="fine_tuning_hippynn.html"><span class="doc">Fine-Tuning HIPPYNN</span></a>
+and <a class="reference internal" href="fine_tuning_uma.html"><span class="doc">Fine-Tuning UMA</span></a>). Sampler workers only read it.</p></li>
+<li><p><strong>Excited-state HIPPYNN:</strong> the first worker to load a new checkpoint fits the basis (see
+<a class="reference internal" href="excited_states.html"><span class="doc">Excited States</span></a>). It holds an exclusive lock on <code class="docutils literal notranslate"><span class="pre">.ntk_basis.npz.lock</span></code> in the member directory
+while it fits. Other workers loading the same member wait for the lock, then load the saved basis. This
+happens once per checkpoint, so expect a pause after each retraining. The task timeline (see
+<a class="reference internal" href="monitoring.html"><span class="doc">Monitoring A Run</span></a>) records the fit as the <code class="docutils literal notranslate"><span class="pre">ntk_fit</span></code> phase.</p></li>
+</ul>
+<p>The lock is a POSIX <code class="docutils literal notranslate"><span class="pre">flock</span></code> on the shared filesystem that holds the models, so it needs <code class="docutils literal notranslate"><span class="pre">flock</span></code> to work
+across nodes. On Lustre, that is the <code class="docutils literal notranslate"><span class="pre">flock</span></code> mount option. With <code class="docutils literal notranslate"><span class="pre">localflock</span></code>, workers on different nodes
+don’t see each other’s locks and may each fit the same basis; the saved file stays valid but the work is
+repeated. With <code class="docutils literal notranslate"><span class="pre">noflock</span></code>, the lock fails and so does the sampler task.</p>
+</section>
+<section id="failed-gpu-tasks">
+<span id="running-at-scale-failed-gpu-tasks"></span><h2>Failed GPU Tasks<a class="headerlink" href="#failed-gpu-tasks" title="Link to this heading"></a></h2>
+<p>A Parsl worker runs many tasks, one after another. ALF’s tasks free what they held when they fail, including
+PyTorch’s and CuPy’s cached GPU memory in a worker that uses them, before the worker takes its next task, and a trajectory
+that fails keeps only its error message (<code class="docutils literal notranslate"><span class="pre">sampling_error</span></code>), not the exception. Ensemble members train in a
+child process, so their memory is freed when it exits. Python otherwise keeps a failed task’s objects, such as its MD engine
+and the tensors of the evaluation that failed, until its cycle collector happens to run. A batch that runs
+its GPU out of memory can then leave tens of gigabytes allocated: that worker fails its next tasks almost at
+once and, being free first, takes the tasks resubmitted to replace them. Your own tasks do the same when declared with
+<code class="docutils literal notranslate"><span class="pre">alframework.tools.tasks.alf_task</span></code> (see <a class="reference internal" href="extending.html"><span class="doc">Extending ALF</span></a>); one declared with <code class="docutils literal notranslate"><span class="pre">&#64;python_app</span></code> can use
+<code class="docutils literal notranslate"><span class="pre">alframework.tools.task_failure_cleanup.releases_memory_on_failure</span></code>, under <code class="docutils literal notranslate"><span class="pre">&#64;python_app</span></code> and <code class="docutils literal notranslate"><span class="pre">timed</span></code>.</p>
+<p>The task timeline (see <a class="reference internal" href="monitoring.html"><span class="doc">Monitoring A Run</span></a>) records each task’s peak GPU memory, to find what grew.</p>
+</section>
+<section id="related">
+<h2>Related<a class="headerlink" href="#related" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="parsl.html#parsl-multinode-training"><span class="std std-ref">Multi-Node ML Training</span></a>: one-node blocks, so a lost node only affects its own ensemble members.</p></li>
+<li><p><a class="reference internal" href="#ml-multinode-training"><span class="std std-ref">Training Across Several Nodes</span></a> and <a class="reference internal" href="#ml-multigpu-members"><span class="std std-ref">Several GPUs per member</span></a>: spreading an ensemble over nodes, and
+training one member on several GPUs.</p></li>
+<li><p><a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>: several structures per task, so fewer, larger tasks.</p></li>
+<li><p><a class="reference internal" href="gpu_sizing.html"><span class="doc">Sizing GPU Use</span></a>: measuring batch sizes and GPUs per member on your own hardware.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="gpu_sizing.html" class="btn btn-neutral float-left" title="Sizing GPU Use" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="extending.html" class="btn btn-neutral float-right" title="Extending ALF" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

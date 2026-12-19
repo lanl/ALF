@@ -1,0 +1,7 @@
+alframework.tools.cohorts module
+================================
+
+.. automodule:: alframework.tools.cohorts
+   :members:
+   :show-inheritance:
+   :undoc-members:

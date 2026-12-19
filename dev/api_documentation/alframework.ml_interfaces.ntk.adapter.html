@@ -1,0 +1,444 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.ml_interfaces.ntk.adapter module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.ml_interfaces.ntk.estimator module" href="alframework.ml_interfaces.ntk.estimator.html" />
+    <link rel="prev" title="alframework.ml_interfaces.ntk package" href="alframework.ml_interfaces.ntk.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.ml_interfaces.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.ml_interfaces.fine_tuning.html">alframework.ml_interfaces.fine_tuning package</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.ml_interfaces.hippynn.html">alframework.ml_interfaces.hippynn package</a></li>
+<li class="toctree-l7 current"><a class="reference internal" href="alframework.ml_interfaces.ntk.html">alframework.ml_interfaces.ntk package</a><ul class="current">
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.NTKASECalculator"><code class="docutils literal notranslate"><span class="pre">NTKASECalculator</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.NTKAdapter"><code class="docutils literal notranslate"><span class="pre">NTKAdapter</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.NTKEstimator"><code class="docutils literal notranslate"><span class="pre">NTKEstimator</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.NTKPackedEvaluator"><code class="docutils literal notranslate"><span class="pre">NTKPackedEvaluator</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.Posterior"><code class="docutils literal notranslate"><span class="pre">Posterior</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.RowRequest"><code class="docutils literal notranslate"><span class="pre">RowRequest</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.Sketch"><code class="docutils literal notranslate"><span class="pre">Sketch</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.Structure"><code class="docutils literal notranslate"><span class="pre">Structure</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.compute_rows"><code class="docutils literal notranslate"><span class="pre">compute_rows()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#alframework.ml_interfaces.ntk.reported_uncertainty"><code class="docutils literal notranslate"><span class="pre">reported_uncertainty()</span></code></a></li>
+<li class="toctree-l8 current"><a class="reference internal" href="alframework.ml_interfaces.ntk.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l9 current"><a class="current reference internal" href="#">alframework.ml_interfaces.ntk.adapter module</a><ul>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter"><code class="docutils literal notranslate"><span class="pre">NTKAdapter</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.device"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.device</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.digest"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.digest()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.energies()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.forward_context"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.forward_context()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.live_parameters"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.live_parameters()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.parameter_shapes"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.parameter_shapes()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.parameter_values"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.parameter_values()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.predict_batch"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.predict_batch()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.prepare"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.prepare()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.reverse_context"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.reverse_context()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.state_names"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.state_names</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.structure"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.structure()</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.supports_forward"><code class="docutils literal notranslate"><span class="pre">NTKAdapter.supports_forward</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.Structure"><code class="docutils literal notranslate"><span class="pre">Structure</span></code></a><ul>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.Structure.cell"><code class="docutils literal notranslate"><span class="pre">Structure.cell</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.Structure.extra"><code class="docutils literal notranslate"><span class="pre">Structure.extra</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.Structure.n_atoms"><code class="docutils literal notranslate"><span class="pre">Structure.n_atoms</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.Structure.numbers"><code class="docutils literal notranslate"><span class="pre">Structure.numbers</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.Structure.pbc"><code class="docutils literal notranslate"><span class="pre">Structure.pbc</span></code></a></li>
+<li class="toctree-l11"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.Structure.positions"><code class="docutils literal notranslate"><span class="pre">Structure.positions</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.check_finite"><code class="docutils literal notranslate"><span class="pre">check_finite()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.gaussian_probes"><code class="docutils literal notranslate"><span class="pre">gaussian_probes()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.resolve_device_dtype"><code class="docutils literal notranslate"><span class="pre">resolve_device_dtype()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.select_parameters"><code class="docutils literal notranslate"><span class="pre">select_parameters()</span></code></a></li>
+<li class="toctree-l10"><a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.update_state_digest"><code class="docutils literal notranslate"><span class="pre">update_state_digest()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.estimator.html">alframework.ml_interfaces.ntk.estimator module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.mace.html">alframework.ml_interfaces.ntk.mace module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.posterior.html">alframework.ml_interfaces.ntk.posterior module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.rows.html">alframework.ml_interfaces.ntk.rows module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.sketch.html">alframework.ml_interfaces.ntk.sketch module</a></li>
+<li class="toctree-l9"><a class="reference internal" href="alframework.ml_interfaces.ntk.uma.html">alframework.ml_interfaces.ntk.uma module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l6"><a class="reference internal" href="alframework.ml_interfaces.html#submodules">Submodules</a></li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.ml_interfaces.ntk.html">alframework.ml_interfaces.ntk package</a></li>
+      <li class="breadcrumb-item active">alframework.ml_interfaces.ntk.adapter module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.ml_interfaces.ntk.adapter.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.ml_interfaces.ntk.html" class="btn btn-neutral float-left" title="alframework.ml_interfaces.ntk package" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.ml_interfaces.ntk.estimator.html" class="btn btn-neutral float-right" title="alframework.ml_interfaces.ntk.estimator module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.ml_interfaces.ntk.adapter">
+<span id="alframework-ml-interfaces-ntk-adapter-module"></span><h1>alframework.ml_interfaces.ntk.adapter module<a class="headerlink" href="#module-alframework.ml_interfaces.ntk.adapter" title="Link to this heading"></a></h1>
+<p>What a potential provides to the NTK core.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">NTKAdapter</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Base class for a potential seen by the NTK core.</p>
+<p>A subclass sets <code class="docutils literal notranslate"><span class="pre">state_names</span></code>, <code class="docutils literal notranslate"><span class="pre">device</span></code> and <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, implements <a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies" title="alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies"><code class="xref py py-meth docutils literal notranslate"><span class="pre">energies()</span></code></a>, and sets
+<code class="docutils literal notranslate"><span class="pre">_parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">_digest</span></code> for <a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.live_parameters" title="alframework.ml_interfaces.ntk.adapter.NTKAdapter.live_parameters"><code class="xref py py-meth docutils literal notranslate"><span class="pre">live_parameters()</span></code></a> and <a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.digest" title="alframework.ml_interfaces.ntk.adapter.NTKAdapter.digest"><code class="xref py py-meth docutils literal notranslate"><span class="pre">digest()</span></code></a> (or overrides them). Set
+<code class="docutils literal notranslate"><span class="pre">supports_forward</span></code> only when <a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies" title="alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies"><code class="xref py py-meth docutils literal notranslate"><span class="pre">energies()</span></code></a> works inside <code class="docutils literal notranslate"><span class="pre">torch.func</span></code> transforms with <code class="docutils literal notranslate"><span class="pre">params</span></code>
+given. The reverse engine needs <code class="docutils literal notranslate"><span class="pre">energies</span></code> with <code class="docutils literal notranslate"><span class="pre">params=None</span></code> to use the live parameters from
+<a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.live_parameters" title="alframework.ml_interfaces.ntk.adapter.NTKAdapter.live_parameters"><code class="xref py py-meth docutils literal notranslate"><span class="pre">live_parameters()</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.device">
+<span class="sig-name descname"><span class="pre">device</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'cpu'</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.device" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.digest">
+<span class="sig-name descname"><span class="pre">digest</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.digest" title="Link to this definition"></a></dt>
+<dd><p>A hash of the model snapshot that a saved basis must match.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies">
+<span class="sig-name descname"><span class="pre">energies</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">structure</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">params</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies" title="Link to this definition"></a></dt>
+<dd><p>Return the per-state energies <code class="docutils literal notranslate"><span class="pre">[n_states]</span></code> in eV at <code class="docutils literal notranslate"><span class="pre">positions</span></code> <code class="docutils literal notranslate"><span class="pre">[N,</span> <span class="pre">3]</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">params</span></code> is a <code class="docutils literal notranslate"><span class="pre">{name:</span> <span class="pre">tensor}</span></code> mapping for <code class="docutils literal notranslate"><span class="pre">torch.func.functional_call</span></code>, or None for the
+live parameters.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.forward_context">
+<span class="sig-name descname"><span class="pre">forward_context</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.forward_context" title="Link to this definition"></a></dt>
+<dd><p>A context in which <a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies" title="alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies"><code class="xref py py-meth docutils literal notranslate"><span class="pre">energies()</span></code></a> is valid inside <code class="docutils literal notranslate"><span class="pre">torch.func</span></code> transforms.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.live_parameters">
+<span class="sig-name descname"><span class="pre">live_parameters</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.live_parameters" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">{name:</span> <span class="pre">parameter}</span></code> for the trainable parameters, in a fixed order.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.parameter_shapes">
+<span class="sig-name descname"><span class="pre">parameter_shapes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.parameter_shapes" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.parameter_values">
+<span class="sig-name descname"><span class="pre">parameter_values</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.parameter_values" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.predict_batch">
+<span class="sig-name descname"><span class="pre">predict_batch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cells</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.predict_batch" title="Link to this definition"></a></dt>
+<dd><p>Energies <code class="docutils literal notranslate"><span class="pre">[n_states,</span> <span class="pre">n_systems]</span></code> and forces <code class="docutils literal notranslate"><span class="pre">[n_states,</span> <span class="pre">n_atoms,</span> <span class="pre">3]</span></code> for a packed batch.</p>
+<p>The default evaluates one structure at a time. Adapters can override this with a batched model call.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.prepare">
+<span class="sig-name descname"><span class="pre">prepare</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">structure</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.prepare" title="Link to this definition"></a></dt>
+<dd><p>Precompute geometry-fixed inputs, such as neighbor lists, into <code class="docutils literal notranslate"><span class="pre">structure.extra</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.reverse_context">
+<span class="sig-name descname"><span class="pre">reverse_context</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.reverse_context" title="Link to this definition"></a></dt>
+<dd><p>A context in which <a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies" title="alframework.ml_interfaces.ntk.adapter.NTKAdapter.energies"><code class="xref py py-meth docutils literal notranslate"><span class="pre">energies()</span></code></a> supports reverse mode to third order.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.state_names">
+<span class="sig-name descname"><span class="pre">state_names</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('energy',)</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.state_names" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.structure">
+<span class="sig-name descname"><span class="pre">structure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.structure" title="Link to this definition"></a></dt>
+<dd><p>Build a <a class="reference internal" href="#alframework.ml_interfaces.ntk.adapter.Structure" title="alframework.ml_interfaces.ntk.adapter.Structure"><code class="xref py py-class docutils literal notranslate"><span class="pre">Structure</span></code></a> from NumPy or tensor inputs, validating them.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.NTKAdapter.supports_forward">
+<span class="sig-name descname"><span class="pre">supports_forward</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.NTKAdapter.supports_forward" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.Structure">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Structure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">numbers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">positions</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cell</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pbc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">torch.Tensor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extra</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.Structure" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One structure on the adapter’s device: atomic numbers, positions in Å, a row-vector cell, pbc.</p>
+<p><code class="docutils literal notranslate"><span class="pre">extra</span></code> holds whatever the adapter precomputes from the fixed geometry, such as a neighbor list.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.Structure.cell">
+<span class="sig-name descname"><span class="pre">cell</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">torch.Tensor</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.Structure.cell" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.Structure.extra">
+<span class="sig-name descname"><span class="pre">extra</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.Structure.extra" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.Structure.n_atoms">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">n_atoms</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.Structure.n_atoms" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.Structure.numbers">
+<span class="sig-name descname"><span class="pre">numbers</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">torch.Tensor</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.Structure.numbers" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.Structure.pbc">
+<span class="sig-name descname"><span class="pre">pbc</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">torch.Tensor</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.Structure.pbc" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.Structure.positions">
+<span class="sig-name descname"><span class="pre">positions</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">torch.Tensor</span></span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.Structure.positions" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.check_finite">
+<span class="sig-name descname"><span class="pre">check_finite</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.check_finite" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.gaussian_probes">
+<span class="sig-name descname"><span class="pre">gaussian_probes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">count</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_atoms</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.gaussian_probes" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">count</span></code> independent standard normal probes <code class="docutils literal notranslate"><span class="pre">[count,</span> <span class="pre">n_atoms,</span> <span class="pre">3]</span></code>, generated on the CPU.</p>
+<p>The probes are not normalized, so E[v vᵀ] = I, as in Hutchinson estimation and Projected Hessian Learning.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.resolve_device_dtype">
+<span class="sig-name descname"><span class="pre">resolve_device_dtype</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">device</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.resolve_device_dtype" title="Link to this definition"></a></dt>
+<dd><p>Validate an NTK device and choose float64 on CPU and float32 on GPUs by default.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.select_parameters">
+<span class="sig-name descname"><span class="pre">select_parameters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">module</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">selection</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trainable'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.select_parameters" title="Link to this definition"></a></dt>
+<dd><p>Choose the parameters the NTK posterior covers, and set <code class="docutils literal notranslate"><span class="pre">requires_grad</span></code> to match.</p>
+<p><code class="docutils literal notranslate"><span class="pre">&quot;trainable&quot;</span></code> keeps the parameters that require gradients in the model as given, so the frozen
+layers of a fine-tuned or LoRA model stay out. <code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code> includes every parameter. A callable
+<code class="docutils literal notranslate"><span class="pre">selection(name,</span> <span class="pre">parameter)</span> <span class="pre">-&gt;</span> <span class="pre">bool</span></code> chooses parameters by name.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.ml_interfaces.ntk.adapter.update_state_digest">
+<span class="sig-name descname"><span class="pre">update_state_digest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">digest</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.ml_interfaces.ntk.adapter.update_state_digest" title="Link to this definition"></a></dt>
+<dd><p>Add a module’s <code class="docutils literal notranslate"><span class="pre">state_dict</span></code> to <code class="docutils literal notranslate"><span class="pre">digest</span></code>, a <code class="docutils literal notranslate"><span class="pre">hashlib</span></code> hash.</p>
+<p>Tensors add their name, shape, dtype and bytes. Other entries, such as the extra state a module returns from
+<code class="docutils literal notranslate"><span class="pre">get_extra_state</span></code> (HIPPYNN’s vector and quadratic interaction layers keep <code class="docutils literal notranslate"><span class="pre">cusp_reg</span></code> there), add their name and
+a canonical form of their value, so that they still change the digest.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.ml_interfaces.ntk.html" class="btn btn-neutral float-left" title="alframework.ml_interfaces.ntk package" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.ml_interfaces.ntk.estimator.html" class="btn btn-neutral float-right" title="alframework.ml_interfaces.ntk.estimator module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

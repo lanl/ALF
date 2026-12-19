@@ -1,0 +1,21 @@
+alframework.ml\_interfaces.ntk package
+======================================
+
+.. automodule:: alframework.ml_interfaces.ntk
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 5
+
+   alframework.ml_interfaces.ntk.adapter
+   alframework.ml_interfaces.ntk.estimator
+   alframework.ml_interfaces.ntk.mace
+   alframework.ml_interfaces.ntk.posterior
+   alframework.ml_interfaces.ntk.rows
+   alframework.ml_interfaces.ntk.sketch
+   alframework.ml_interfaces.ntk.uma

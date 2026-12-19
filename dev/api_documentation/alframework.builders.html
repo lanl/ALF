@@ -1,0 +1,429 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.builders package &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.builders.builders module" href="alframework.builders.builders.html" />
+    <link rel="prev" title="alframework.benchmark.systems module" href="alframework.benchmark.systems.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5 current"><a class="current reference internal" href="#">alframework.builders package</a><ul>
+<li class="toctree-l6"><a class="reference internal" href="#submodules">Submodules</a><ul>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.builders.html">alframework.builders.builders module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.defect_crystal_builder.html">alframework.builders.defect_crystal_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.external_geometry_builder.html">alframework.builders.external_geometry_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.ligand_placement.html">alframework.builders.ligand_placement module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.moltensalt_builder.html">alframework.builders.moltensalt_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.nanotube_builder.html">alframework.builders.nanotube_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.point_defects.html">alframework.builders.point_defects module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.polymer_builder.html">alframework.builders.polymer_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.quantum_dot_builder.html">alframework.builders.quantum_dot_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html">alframework.builders.rdkit_condensed_phase_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html">alframework.builders.rdkit_molecules_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.reactive_builder.html">alframework.builders.reactive_builder module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.rng.html">alframework.builders.rng module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.builders.surface_builder.html">alframework.builders.surface_builder module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+      <li class="breadcrumb-item active">alframework.builders package</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.builders.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.benchmark.systems.html" class="btn btn-neutral float-left" title="alframework.benchmark.systems module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.builders.builders.html" class="btn btn-neutral float-right" title="alframework.builders.builders module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.builders">
+<span id="alframework-builders-package"></span><h1>alframework.builders package<a class="headerlink" href="#module-alframework.builders" title="Link to this heading"></a></h1>
+<p>Structure builders. A module that provides a builder task ends in <code class="docutils literal notranslate"><span class="pre">_builder</span></code>.</p>
+<p>Modules that used to sit here under other names still import, from the table below, with a <code class="docutils literal notranslate"><span class="pre">FutureWarning</span></code>
+naming their new location, so existing configurations and scripts keep working.</p>
+<section id="submodules">
+<h2>Submodules<a class="headerlink" href="#submodules" title="Link to this heading"></a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.builders.html">alframework.builders.builders module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.builders.html#alframework.builders.builders.TiAl_builder_task"><code class="docutils literal notranslate"><span class="pre">TiAl_builder_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.builders.html#alframework.builders.builders.condensed_phase_builder"><code class="docutils literal notranslate"><span class="pre">condensed_phase_builder()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.builders.html#alframework.builders.builders.readMolFiles"><code class="docutils literal notranslate"><span class="pre">readMolFiles()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.builders.html#alframework.builders.builders.simple_cfg_loader_task"><code class="docutils literal notranslate"><span class="pre">simple_cfg_loader_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.builders.html#alframework.builders.builders.simple_condensed_phase_builder_task"><code class="docutils literal notranslate"><span class="pre">simple_condensed_phase_builder_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.builders.html#alframework.builders.builders.simple_multi_condensed_phase_builder_task"><code class="docutils literal notranslate"><span class="pre">simple_multi_condensed_phase_builder_task()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.defect_crystal_builder.html">alframework.builders.defect_crystal_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.defect_crystal_builder.html#alframework.builders.defect_crystal_builder.builder"><code class="docutils literal notranslate"><span class="pre">builder()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.defect_crystal_builder.html#alframework.builders.defect_crystal_builder.defect_cell_builder_task"><code class="docutils literal notranslate"><span class="pre">defect_cell_builder_task()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.external_geometry_builder.html">alframework.builders.external_geometry_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.external_geometry_builder.html#alframework.builders.external_geometry_builder.GeometryManifest"><code class="docutils literal notranslate"><span class="pre">GeometryManifest</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.external_geometry_builder.html#alframework.builders.external_geometry_builder.build_external_geometries"><code class="docutils literal notranslate"><span class="pre">build_external_geometries()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.external_geometry_builder.html#alframework.builders.external_geometry_builder.external_geometry_builder_task"><code class="docutils literal notranslate"><span class="pre">external_geometry_builder_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.external_geometry_builder.html#alframework.builders.external_geometry_builder.geometry_manifest"><code class="docutils literal notranslate"><span class="pre">geometry_manifest()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.external_geometry_builder.html#alframework.builders.external_geometry_builder.molecular_collection_builder_task"><code class="docutils literal notranslate"><span class="pre">molecular_collection_builder_task()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.ligand_placement.html">alframework.builders.ligand_placement module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateInput"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateInput.anchor_count"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.anchor_count</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateInput.atoms"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.atoms</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateInput.charge_sources"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.charge_sources</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateInput.force_field"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.force_field</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateInput.source"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.source</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateInput.source_kind"><code class="docutils literal notranslate"><span class="pre">AdsorbateInput.source_kind</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateSampling"><code class="docutils literal notranslate"><span class="pre">AdsorbateSampling</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateSampling.max_count"><code class="docutils literal notranslate"><span class="pre">AdsorbateSampling.max_count</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateSampling.min_count"><code class="docutils literal notranslate"><span class="pre">AdsorbateSampling.min_count</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.AdsorbateSampling.mode"><code class="docutils literal notranslate"><span class="pre">AdsorbateSampling.mode</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.DEFAULT_TILT_BINS"><code class="docutils literal notranslate"><span class="pre">DEFAULT_TILT_BINS</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.DEFAULT_VDW_CLEARANCE"><code class="docutils literal notranslate"><span class="pre">DEFAULT_VDW_CLEARANCE</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Geometry"><code class="docutils literal notranslate"><span class="pre">Geometry</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Geometry.atoms"><code class="docutils literal notranslate"><span class="pre">Geometry.atoms</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Geometry.charges"><code class="docutils literal notranslate"><span class="pre">Geometry.charges</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.MAX_VDW_RADIUS"><code class="docutils literal notranslate"><span class="pre">MAX_VDW_RADIUS</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement"><code class="docutils literal notranslate"><span class="pre">Placement</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.additional_height"><code class="docutils literal notranslate"><span class="pre">Placement.additional_height</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.anchors"><code class="docutils literal notranslate"><span class="pre">Placement.anchors</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.gap"><code class="docutils literal notranslate"><span class="pre">Placement.gap</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.geometry"><code class="docutils literal notranslate"><span class="pre">Placement.geometry</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.lateral_offset"><code class="docutils literal notranslate"><span class="pre">Placement.lateral_offset</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.mode"><code class="docutils literal notranslate"><span class="pre">Placement.mode</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.site_types"><code class="docutils literal notranslate"><span class="pre">Placement.site_types</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.surface_elements"><code class="docutils literal notranslate"><span class="pre">Placement.surface_elements</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.Placement.tilt_bins"><code class="docutils literal notranslate"><span class="pre">Placement.tilt_bins</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.SiteFractionSampling"><code class="docutils literal notranslate"><span class="pre">SiteFractionSampling</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.SiteFractionSampling.fraction"><code class="docutils literal notranslate"><span class="pre">SiteFractionSampling.fraction</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.SiteFractionSampling.mode"><code class="docutils literal notranslate"><span class="pre">SiteFractionSampling.mode</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.adsorbates_clash"><code class="docutils literal notranslate"><span class="pre">adsorbates_clash()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.charge_metadata"><code class="docutils literal notranslate"><span class="pre">charge_metadata()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.check_neutral"><code class="docutils literal notranslate"><span class="pre">check_neutral()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.composition_settings"><code class="docutils literal notranslate"><span class="pre">composition_settings()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.draw_composition"><code class="docutils literal notranslate"><span class="pre">draw_composition()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.draw_site_composition"><code class="docutils literal notranslate"><span class="pre">draw_site_composition()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.eligible_surface_atoms"><code class="docutils literal notranslate"><span class="pre">eligible_surface_atoms()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.failing_anchor"><code class="docutils literal notranslate"><span class="pre">failing_anchor()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.load_adsorbate"><code class="docutils literal notranslate"><span class="pre">load_adsorbate()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.oriented_adsorbate"><code class="docutils literal notranslate"><span class="pre">oriented_adsorbate()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.pair_clearance"><code class="docutils literal notranslate"><span class="pre">pair_clearance()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.place_adsorbate"><code class="docutils literal notranslate"><span class="pre">place_adsorbate()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.place_ligands"><code class="docutils literal notranslate"><span class="pre">place_ligands()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.prepare_adsorbates"><code class="docutils literal notranslate"><span class="pre">prepare_adsorbates()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.prepare_placement"><code class="docutils literal notranslate"><span class="pre">prepare_placement()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.read_geometry"><code class="docutils literal notranslate"><span class="pre">read_geometry()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.reserved_adsorbate_atoms"><code class="docutils literal notranslate"><span class="pre">reserved_adsorbate_atoms()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.sample_adsorbate"><code class="docutils literal notranslate"><span class="pre">sample_adsorbate()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.source_key"><code class="docutils literal notranslate"><span class="pre">source_key()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.tilt_bins"><code class="docutils literal notranslate"><span class="pre">tilt_bins()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.ligand_placement.html#alframework.builders.ligand_placement.vdw_clearance"><code class="docutils literal notranslate"><span class="pre">vdw_clearance()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.moltensalt_builder.html">alframework.builders.moltensalt_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.moltensalt_builder.html#alframework.builders.moltensalt_builder.atomic_system_builder"><code class="docutils literal notranslate"><span class="pre">atomic_system_builder()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.moltensalt_builder.html#alframework.builders.moltensalt_builder.atomic_system_task"><code class="docutils literal notranslate"><span class="pre">atomic_system_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.moltensalt_builder.html#alframework.builders.moltensalt_builder.construct_simulation_box"><code class="docutils literal notranslate"><span class="pre">construct_simulation_box()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.moltensalt_builder.html#alframework.builders.moltensalt_builder.create_atomic_system"><code class="docutils literal notranslate"><span class="pre">create_atomic_system()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.moltensalt_builder.html#alframework.builders.moltensalt_builder.to_mic"><code class="docutils literal notranslate"><span class="pre">to_mic()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.moltensalt_builder.html#alframework.builders.moltensalt_builder.validate_atomic_system_config"><code class="docutils literal notranslate"><span class="pre">validate_atomic_system_config()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.nanotube_builder.html">alframework.builders.nanotube_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.nanotube_builder.html#alframework.builders.nanotube_builder.build_nanotube"><code class="docutils literal notranslate"><span class="pre">build_nanotube()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.nanotube_builder.html#alframework.builders.nanotube_builder.honeycomb_sheet"><code class="docutils literal notranslate"><span class="pre">honeycomb_sheet()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.nanotube_builder.html#alframework.builders.nanotube_builder.load_sheet"><code class="docutils literal notranslate"><span class="pre">load_sheet()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.nanotube_builder.html#alframework.builders.nanotube_builder.nanotube_builder_task"><code class="docutils literal notranslate"><span class="pre">nanotube_builder_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.nanotube_builder.html#alframework.builders.nanotube_builder.roll"><code class="docutils literal notranslate"><span class="pre">roll()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.nanotube_builder.html#alframework.builders.nanotube_builder.validate_nanotube_config"><code class="docutils literal notranslate"><span class="pre">validate_nanotube_config()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.point_defects.html">alframework.builders.point_defects module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.DefectRequest"><code class="docutils literal notranslate"><span class="pre">DefectRequest</span></code></a><ul>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.DefectRequest.element"><code class="docutils literal notranslate"><span class="pre">DefectRequest.element</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.DefectRequest.maximum"><code class="docutils literal notranslate"><span class="pre">DefectRequest.maximum</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.DefectRequest.minimum"><code class="docutils literal notranslate"><span class="pre">DefectRequest.minimum</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.DefectRequest.region"><code class="docutils literal notranslate"><span class="pre">DefectRequest.region</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.DefectRequest.substitute"><code class="docutils literal notranslate"><span class="pre">DefectRequest.substitute</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.check_multiplicity"><code class="docutils literal notranslate"><span class="pre">check_multiplicity()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.defect_requests"><code class="docutils literal notranslate"><span class="pre">defect_requests()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.draw_substitutions"><code class="docutils literal notranslate"><span class="pre">draw_substitutions()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.draw_vacancies"><code class="docutils literal notranslate"><span class="pre">draw_vacancies()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.point_defects.html#alframework.builders.point_defects.electronic_state"><code class="docutils literal notranslate"><span class="pre">electronic_state()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.polymer_builder.html">alframework.builders.polymer_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.build_polymer_box"><code class="docutils literal notranslate"><span class="pre">build_polymer_box()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.chain_of"><code class="docutils literal notranslate"><span class="pre">chain_of()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.chain_sequence"><code class="docutils literal notranslate"><span class="pre">chain_sequence()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.chain_units"><code class="docutils literal notranslate"><span class="pre">chain_units()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.cut_cluster"><code class="docutils literal notranslate"><span class="pre">cut_cluster()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.embed"><code class="docutils literal notranslate"><span class="pre">embed()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.oligomer"><code class="docutils literal notranslate"><span class="pre">oligomer()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.pack"><code class="docutils literal notranslate"><span class="pre">pack()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.polymer_builder.html#alframework.builders.polymer_builder.polymer_builder_task"><code class="docutils literal notranslate"><span class="pre">polymer_builder_task()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.quantum_dot_builder.html">alframework.builders.quantum_dot_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.quantum_dot_builder.html#alframework.builders.quantum_dot_builder.build_quantum_dot"><code class="docutils literal notranslate"><span class="pre">build_quantum_dot()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.quantum_dot_builder.html#alframework.builders.quantum_dot_builder.quantum_dot_builder_task"><code class="docutils literal notranslate"><span class="pre">quantum_dot_builder_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.quantum_dot_builder.html#alframework.builders.quantum_dot_builder.validate_quantum_dot_config"><code class="docutils literal notranslate"><span class="pre">validate_quantum_dot_config()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html">alframework.builders.rdkit_condensed_phase_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html#alframework.builders.rdkit_condensed_phase_builder.ASEfromSMILES"><code class="docutils literal notranslate"><span class="pre">ASEfromSMILES()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html#alframework.builders.rdkit_condensed_phase_builder.check_neutral"><code class="docutils literal notranslate"><span class="pre">check_neutral()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html#alframework.builders.rdkit_condensed_phase_builder.embedding_problem"><code class="docutils literal notranslate"><span class="pre">embedding_problem()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html#alframework.builders.rdkit_condensed_phase_builder.formal_charge"><code class="docutils literal notranslate"><span class="pre">formal_charge()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html#alframework.builders.rdkit_condensed_phase_builder.rdkit_condensed_phase_builder_task"><code class="docutils literal notranslate"><span class="pre">rdkit_condensed_phase_builder_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_condensed_phase_builder.html#alframework.builders.rdkit_condensed_phase_builder.regularize_hypervalent"><code class="docutils literal notranslate"><span class="pre">regularize_hypervalent()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html">alframework.builders.rdkit_molecules_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.RDKIT_FEATURE"><code class="docutils literal notranslate"><span class="pre">RDKIT_FEATURE</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.build_rdkit_molecules"><code class="docutils literal notranslate"><span class="pre">build_rdkit_molecules()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.collection_workflow_settings"><code class="docutils literal notranslate"><span class="pre">collection_workflow_settings()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.farthest_point_order"><code class="docutils literal notranslate"><span class="pre">farthest_point_order()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.generate_pool"><code class="docutils literal notranslate"><span class="pre">generate_pool()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.geometry_failure"><code class="docutils literal notranslate"><span class="pre">geometry_failure()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.ladder_quotas"><code class="docutils literal notranslate"><span class="pre">ladder_quotas()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.load_molecule_panel"><code class="docutils literal notranslate"><span class="pre">load_molecule_panel()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.main"><code class="docutils literal notranslate"><span class="pre">main()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.pair_descriptor"><code class="docutils literal notranslate"><span class="pre">pair_descriptor()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.prepare_rdkit_collection"><code class="docutils literal notranslate"><span class="pre">prepare_rdkit_collection()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.prepare_rdkit_pool"><code class="docutils literal notranslate"><span class="pre">prepare_rdkit_pool()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.prepare_rdkit_seed"><code class="docutils literal notranslate"><span class="pre">prepare_rdkit_seed()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.rdkit_molecule_builder_task"><code class="docutils literal notranslate"><span class="pre">rdkit_molecule_builder_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.resolve_config"><code class="docutils literal notranslate"><span class="pre">resolve_config()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.select_seeds"><code class="docutils literal notranslate"><span class="pre">select_seeds()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.stratum_seed"><code class="docutils literal notranslate"><span class="pre">stratum_seed()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rdkit_molecules_builder.html#alframework.builders.rdkit_molecules_builder.widened_bounds_matrix"><code class="docutils literal notranslate"><span class="pre">widened_bounds_matrix()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.reactive_builder.html">alframework.builders.reactive_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.reactive_builder.html#alframework.builders.reactive_builder.load_reactive_task"><code class="docutils literal notranslate"><span class="pre">load_reactive_task()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.rng.html">alframework.builders.rng module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rng.html#alframework.builders.rng.builder_rng"><code class="docutils literal notranslate"><span class="pre">builder_rng()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rng.html#alframework.builders.rng.builder_seed"><code class="docutils literal notranslate"><span class="pre">builder_seed()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.rng.html#alframework.builders.rng.seeded_rng"><code class="docutils literal notranslate"><span class="pre">seeded_rng()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="alframework.builders.surface_builder.html">alframework.builders.surface_builder module</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.surface_builder.html#alframework.builders.surface_builder.build_surface"><code class="docutils literal notranslate"><span class="pre">build_surface()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.surface_builder.html#alframework.builders.surface_builder.surface_builder_task"><code class="docutils literal notranslate"><span class="pre">surface_builder_task()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="alframework.builders.surface_builder.html#alframework.builders.surface_builder.validate_surface_config"><code class="docutils literal notranslate"><span class="pre">validate_surface_config()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.benchmark.systems.html" class="btn btn-neutral float-left" title="alframework.benchmark.systems module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.builders.builders.html" class="btn btn-neutral float-right" title="alframework.builders.builders module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

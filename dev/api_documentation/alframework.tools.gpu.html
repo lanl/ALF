@@ -1,0 +1,343 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.tools.gpu module &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=5f2a28c6" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="alframework.tools.h5_parallel module" href="alframework.tools.h5_parallel.html" />
+    <link rel="prev" title="alframework.tools.geometry module" href="alframework.tools.geometry.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/how_active_learning_works.html">How Active Learning Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/first_cluster_run.html">Your First Cluster Run</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/your_own_system.html">Adapting ALF To Your System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../getting_started/troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">The Active-Learning Loop</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/acquisition.html">Acquisition</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/uncertainty_sources.html">Uncertainty Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/monitoring.html">Monitoring A Run</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Extended Workflows</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/excited_states.html">Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/teacher_student.html">Teacher–Student Labeling (Distillation)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/fine_tuning.html">Fine-Tuning Existing Models With ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Running On Clusters</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/batching.html">Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/gpu_sizing.html">Sizing GPU Use</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/running_at_scale.html">Running At Scale</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Adding Your Own Code</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/extending.html">Extending ALF</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user_guide/glossary.html">Glossary</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Ground State</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/simple_water_multi_builder.html">Simple Water With Batching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_water.html">Periodic Water With PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/periodic_polymer_lammps.html">Periodic Polymer With LAMMPS Dynamics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/polymer_clusters.html">Polymer Clusters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/structure_builders.html">Nanotube And Polymer Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/carbonate_electrolyte.html">Carbonate Electrolyte</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/staged_ase_qm.html">Staged QM Labeling Through ASE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/reactive_sampling.html">Reactive Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_adsorption.html">Surface Builder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/atom_resolved_uncertainty.html">Uncertainty Replays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/large_scale.html">Running On Many Nodes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Fine-Tuning</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/fine_tuning.html">Fine-Tuning A Pretrained HIPPYNN Ensemble</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/mace_fine_tuning.html">Fine-Tuning MACE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/uma_fine_tuning.html">Fine-Tuning UMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/surface_training.html">Train On CO/Cu(111) With UMA Or HIPPYNN</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples: Excited States</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/acac_excited_pyseqm.html">Excited-State Acetylacetone With PySEQM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/cpp_excited_gpu4pyscf.html">Excited-State Cycloparaphenylene With GPU4PySCF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/molecular_excited_states.html">S₀ And S₁ Surfaces From A SMILES Panel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">alframework</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="modules.html#shared-tools">Shared Tools</a><ul class="current">
+<li class="toctree-l3 current"><a class="reference internal" href="alframework.html">alframework package</a><ul class="current">
+<li class="toctree-l4 current"><a class="reference internal" href="alframework.html#subpackages">Subpackages</a><ul class="current">
+<li class="toctree-l5"><a class="reference internal" href="alframework.benchmark.html">alframework.benchmark package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.builders.html">alframework.builders package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.ml_interfaces.html">alframework.ml_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.parsl_resource_configs.html">alframework.parsl_resource_configs package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.qm_interfaces.html">alframework.qm_interfaces package</a></li>
+<li class="toctree-l5"><a class="reference internal" href="alframework.samplers.html">alframework.samplers package</a></li>
+<li class="toctree-l5 current"><a class="reference internal" href="alframework.tools.html">alframework.tools package</a><ul class="current">
+<li class="toctree-l6 current"><a class="reference internal" href="alframework.tools.html#submodules">Submodules</a><ul class="current">
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.annealing.html">alframework.tools.annealing module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.atom_order.html">alframework.tools.atom_order module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.batching.html">alframework.tools.batching module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.bootstrap.html">alframework.tools.bootstrap module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.builder_outputs.html">alframework.tools.builder_outputs module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.builder_preview.html">alframework.tools.builder_preview module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.capabilities.html">alframework.tools.capabilities module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.capacity.html">alframework.tools.capacity module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.cohorts.html">alframework.tools.cohorts module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.config.html">alframework.tools.config module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.config_keys.html">alframework.tools.config_keys module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.data_shards.html">alframework.tools.data_shards module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.elements.html">alframework.tools.elements module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.ensemble_training.html">alframework.tools.ensemble_training module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.excited_state_schema.html">alframework.tools.excited_state_schema module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.files.html">alframework.tools.files module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.force_screen.html">alframework.tools.force_screen module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.gap_seeking.html">alframework.tools.gap_seeking module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.geometry.html">alframework.tools.geometry module</a></li>
+<li class="toctree-l7 current"><a class="current reference internal" href="#">alframework.tools.gpu module</a><ul>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.gpu.mask_entries"><code class="docutils literal notranslate"><span class="pre">mask_entries()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.gpu.neurochem_device"><code class="docutils literal notranslate"><span class="pre">neurochem_device()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.gpu.normalize_amd_visibility"><code class="docutils literal notranslate"><span class="pre">normalize_amd_visibility()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.gpu.sampling_device"><code class="docutils literal notranslate"><span class="pre">sampling_device()</span></code></a></li>
+<li class="toctree-l8"><a class="reference internal" href="#alframework.tools.gpu.use_device"><code class="docutils literal notranslate"><span class="pre">use_device()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.h5_parallel.html">alframework.tools.h5_parallel module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_arrays.html">alframework.tools.label_arrays module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_hdf5.html">alframework.tools.label_hdf5 module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_parts.html">alframework.tools.label_parts module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_settings.html">alframework.tools.label_settings module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_sources.html">alframework.tools.label_sources module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.label_validation.html">alframework.tools.label_validation module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.labeling_coordinator.html">alframework.tools.labeling_coordinator module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.legacy_ani.html">alframework.tools.legacy_ani module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.loop_timing.html">alframework.tools.loop_timing module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.memory.html">alframework.tools.memory module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.memory_sampler.html">alframework.tools.memory_sampler module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.molecular_topology.html">alframework.tools.molecular_topology module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.molecules.html">alframework.tools.molecules module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.parsl_tasks.html">alframework.tools.parsl_tasks module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.plot_style.html">alframework.tools.plot_style module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.plotting.html">alframework.tools.plotting module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.preflight.html">alframework.tools.preflight module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.progress_plots.html">alframework.tools.progress_plots module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.provenance.html">alframework.tools.provenance module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.restarts.html">alframework.tools.restarts module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.retraining.html">alframework.tools.retraining module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.run_records.html">alframework.tools.run_records module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.run_report.html">alframework.tools.run_report module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.sampled_frames.html">alframework.tools.sampled_frames module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.sampler_coordinator.html">alframework.tools.sampler_coordinator module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.sampling_windows.html">alframework.tools.sampling_windows module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.scaling.html">alframework.tools.scaling module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.screen_audit.html">alframework.tools.screen_audit module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.serialization.html">alframework.tools.serialization module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.sizing.html">alframework.tools.sizing module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.splits.html">alframework.tools.splits module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.surface_screen.html">alframework.tools.surface_screen module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.task_failure_cleanup.html">alframework.tools.task_failure_cleanup module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.task_timeline.html">alframework.tools.task_timeline module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.tasks.html">alframework.tools.tasks module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.tools.html">alframework.tools.tools module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.trajectory_summary.html">alframework.tools.trajectory_summary module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.velocities.html">alframework.tools.velocities module</a></li>
+<li class="toctree-l7"><a class="reference internal" href="alframework.tools.worker_setup.html">alframework.tools.worker_setup module</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="alframework.html#submodules">Submodules</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">alframework</a></li>
+          <li class="breadcrumb-item"><a href="alframework.html">alframework package</a></li>
+          <li class="breadcrumb-item"><a href="alframework.tools.html">alframework.tools package</a></li>
+      <li class="breadcrumb-item active">alframework.tools.gpu module</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/api_documentation/alframework.tools.gpu.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
+        <a href="alframework.tools.geometry.html" class="btn btn-neutral float-left" title="alframework.tools.geometry module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.tools.h5_parallel.html" class="btn btn-neutral float-right" title="alframework.tools.h5_parallel module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+  </div>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+<div class="admonition warning alf-development-banner">
+  <p class="admonition-title">Development docs</p>
+  <p>These pages describe the development branch, which may include features that aren't released yet.
+  The docs for the released version are at <a href="https://lanl.github.io/ALF/">https://lanl.github.io/ALF/</a>.</p>
+</div>
+
+           <div itemprop="articleBody">
+             
+  <section id="module-alframework.tools.gpu">
+<span id="alframework-tools-gpu-module"></span><h1>alframework.tools.gpu module<a class="headerlink" href="#module-alframework.tools.gpu" title="Link to this heading"></a></h1>
+<p>Resolve worker GPU devices and handle scheduler visibility masks.</p>
+<p>The CUDA/HIP runtime owns mask interpretation and local device numbering.
+In particular, ROCr and HIP masks must not be independently reindexed here.
+The one exception is <code class="docutils literal notranslate"><span class="pre">normalize_amd_visibility</span></code>, which removes a CUDA mask
+that only repeats the ROCr mask on AMD nodes, where it would hide the GPU.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.gpu.mask_entries">
+<span class="sig-name descname"><span class="pre">mask_entries</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mask</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.gpu.mask_entries" title="Link to this definition"></a></dt>
+<dd><p>The device entries of a visibility mask such as <code class="docutils literal notranslate"><span class="pre">&quot;2,</span> <span class="pre">5&quot;</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.gpu.neurochem_device">
+<span class="sig-name descname"><span class="pre">neurochem_device</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.gpu.neurochem_device" title="Link to this definition"></a></dt>
+<dd><p>Resolve a CUDA ordinal for the Torch-free NeuroChem inference adapter.</p>
+<p>NeuroChem only targets CUDA. With no Torch runtime, CUDA mask entries
+determine the visible width; an unmasked legacy task supplies its width
+through <code class="docutils literal notranslate"><span class="pre">gpus_per_node</span></code>. No physical identifiers are passed to the model.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.gpu.normalize_amd_visibility">
+<span class="sig-name descname"><span class="pre">normalize_amd_visibility</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">environ</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amd</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.gpu.normalize_amd_visibility" title="Link to this definition"></a></dt>
+<dd><p>On an AMD GPU node, drop a <code class="docutils literal notranslate"><span class="pre">CUDA_VISIBLE_DEVICES</span></code> that only repeats <code class="docutils literal notranslate"><span class="pre">ROCR_VISIBLE_DEVICES</span></code>.</p>
+<p>Parsl’s HighThroughputExecutor gives a worker accelerator <code class="docutils literal notranslate"><span class="pre">N</span></code> by setting both masks to <code class="docutils literal notranslate"><span class="pre">N</span></code>. On AMD,
+ROCr first narrows the node to that GPU, numbered 0, and HIP then applies <code class="docutils literal notranslate"><span class="pre">CUDA_VISIBLE_DEVICES=N</span></code> to
+what is left, so every worker but the one on GPU 0 sees no GPU (7 of 8 on an 8-GPU node). The repeat
+adds nothing there, so it is removed. NVIDIA nodes, where <code class="docutils literal notranslate"><span class="pre">CUDA_VISIBLE_DEVICES</span></code> is the mask that
+counts, and every other combination are left alone. <code class="docutils literal notranslate"><span class="pre">amd</span></code> defaults to whether the AMD GPU driver
+(<code class="docutils literal notranslate"><span class="pre">/dev/kfd</span></code>) is present. This must run before the process first uses the GPU runtime, which reads the
+masks once; importing <code class="docutils literal notranslate"><span class="pre">alframework</span></code> runs it. <code class="docutils literal notranslate"><span class="pre">environ</span></code> defaults to the current process
+environment. Returns whether the environment changed.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.gpu.sampling_device">
+<span class="sig-name descname"><span class="pre">sampling_device</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sampler_config</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gpus_per_node</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.gpu.sampling_device" title="Link to this definition"></a></dt>
+<dd><p>Resolve a local Torch device; default to automatic GPU/CPU selection.</p>
+<p>An explicit non-CUDA device (including CPU) requires no Torch import.
+<code class="docutils literal notranslate"><span class="pre">cuda:N</span></code> pins a visible ordinal; <code class="docutils literal notranslate"><span class="pre">cuda</span></code> and automatic GPU selection
+distribute workers by rank. Existing masks take precedence over the
+unmasked <code class="docutils literal notranslate"><span class="pre">gpus_per_node</span></code> compatibility cap.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="alframework.tools.gpu.use_device">
+<span class="sig-name descname"><span class="pre">use_device</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">device</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#alframework.tools.gpu.use_device" title="Link to this definition"></a></dt>
+<dd><p>Make a resolved <code class="docutils literal notranslate"><span class="pre">cuda:N</span></code> the process’s current CUDA device, and return <code class="docutils literal notranslate"><span class="pre">device</span></code>.</p>
+<p>A worker that computes on <code class="docutils literal notranslate"><span class="pre">cuda:N</span></code> but leaves the current device at 0 still opens a CUDA context (about
+200 MB) on GPU 0 whenever a library makes a CUDA call without naming a device, as HIPPYNN’s checkpoint
+loading does. With several sampler workers per node, each then holds memory on GPU 0. Other devices,
+including CPU and an unindexed <code class="docutils literal notranslate"><span class="pre">cuda</span></code>, are returned unchanged.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="alframework.tools.geometry.html" class="btn btn-neutral float-left" title="alframework.tools.geometry module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="alframework.tools.h5_parallel.html" class="btn btn-neutral float-right" title="alframework.tools.h5_parallel module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

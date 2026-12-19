@@ -1,0 +1,7 @@
+alframework.tools.label\_settings module
+========================================
+
+.. automodule:: alframework.tools.label_settings
+   :members:
+   :show-inheritance:
+   :undoc-members:

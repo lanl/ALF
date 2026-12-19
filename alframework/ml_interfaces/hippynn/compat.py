@@ -25,6 +25,25 @@ def checkpoints():
     return checkpoints
 
 
+def select_kernels(request):
+    """Select the HIPPYNN kernels and return the effective ALF setting.
+
+    HIPPYNN now selects sparse message passing within the PyTorch backend.
+    Restore the family preference so later requests, including auto, stay independent.
+    """
+    from hippynn import custom_kernels, settings
+
+    if request != 'sparse':
+        return custom_kernels.set_custom_kernels(request)
+    previous = settings.USE_ENV_KERNELS
+    try:
+        settings.USE_ENV_KERNELS = 'sparse'
+        custom_kernels.set_custom_kernels('pytorch')
+    finally:
+        settings.USE_ENV_KERNELS = previous
+    return 'sparse'
+
+
 @contextmanager
 def plain_pytorch_kernels():
     """Select plain PyTorch for NTK derivatives and restore the previous kernels on exit.

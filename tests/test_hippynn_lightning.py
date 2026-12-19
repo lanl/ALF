@@ -53,12 +53,16 @@ def test_excited_state_member_trains_on_two_devices(tmp_path):
     config = dict(n_models=1, cell_key=None, train_forces=True, network_choice=0, valid_size=0.25, test_size=0.25,
                   device_string="cpu", exports={"pdf": False, "png": False, "csv": False}, max_epochs=3,
                   batch_size=4, eval_batch_size=4, termination_patience=10, torch_threads=1,
-                  fraction_train_eval=1.0, network_params=TINY_NETWORK, gpus_per_member=2)
-    ml.train_single_excited_state_model(model_id=0, model_dir=str(member), h5_train_dir=str(tmp_path / "data"),
-                                        properties_list=STATES, ML_config=config)
+                  fraction_train_eval=1.0, network_params=TINY_NETWORK, gpus_per_member=2, hippynn_kernel="sparse")
+    from alframework.ml_interfaces.hippynn.compat import plain_pytorch_kernels
+    with plain_pytorch_kernels():
+        ml.train_single_excited_state_model(model_id=0, model_dir=str(member), h5_train_dir=str(tmp_path / "data"),
+                                            properties_list=STATES, ML_config=config)
     _check_member(member)
     summary = json.loads((member / "training_summary.json").read_text())
     assert summary["gpus_per_member"] == 2 and summary["parameters_changed"]
+    assert summary["hippynn_kernel"] == "sparse"
+    assert json.loads((member / "lightning_training.json").read_text())["hippynn_kernel"] == "sparse"
     model = ml._load_member(member, "cpu")
     for key in ("E0", "F0", "E1", "F1"):
         ml._target(model, key)

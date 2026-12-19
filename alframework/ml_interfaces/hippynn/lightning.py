@@ -122,7 +122,8 @@ class AlfLightningModule(HippynnLightningModule):
         # Each process starts fresh, so repeat the parent's settings before anything runs.
         import hippynn
         import torch
-        hippynn.custom_kernels.set_custom_kernels(self.parent_settings['custom_kernels'])
+        from alframework.ml_interfaces.hippynn.compat import select_kernels
+        self.hippynn_kernel = select_kernels(self.parent_settings['custom_kernels'])
         hippynn.settings.WARN_LOW_DISTANCES = self.parent_settings['warn_low_distances']
         torch.backends.cuda.matmul.allow_tf32 = self.parent_settings['matmul_tf32']
         torch.backends.cudnn.allow_tf32 = self.parent_settings['cudnn_tf32']
@@ -203,6 +204,7 @@ class AlfLightningModule(HippynnLightningModule):
         import torch
         torch.save(self.metric_tracker, 'training_metrics.pt')
         record = dict(devices=self.n_devices, nodes=self.parent_settings.get('nodes', 1),
+                      hippynn_kernel=self.hippynn_kernel,
                       accelerator=self.parent_settings['accelerator'],
                       epochs=int(self.controller.current_epoch),
                       batch_size_per_device=int(self.controller.batch_size),
@@ -242,7 +244,7 @@ def stream_final_enabled(value=None, environ=None):
 
 
 def train_data_parallel(training_modules, database, controller, *, n_devices, accelerator, seed, nodes=1,
-                        launcher=None, shared_data=None, stream_final=None):
+                        launcher=None, shared_data=None, stream_final=None, hippynn_kernel=None):
     """Train ``training_modules`` on ``n_devices`` devices, in the current directory; return the metric tracker.
 
     ``accelerator`` is ``'gpu'`` or ``'cpu'``; CPU runs use the gloo backend and exist for testing.
@@ -250,7 +252,8 @@ def train_data_parallel(training_modules, database, controller, *, n_devices, ac
     ``launcher`` is the command, as a list of words, that starts one process on each of those nodes,
     each seeing its node's share of the devices (see ``node_rank``). ``shared_data`` and ``stream_final``
     are ML_config's ``shared_training_data`` and ``stream_final_evaluation``; ``None`` uses their
-    environment variables.
+    environment variables. Pass the effective ``hippynn_kernel`` to preserve family-specific
+    choices such as sparse message passing when each process starts.
     """
     require_lightning()
     import hippynn
@@ -269,8 +272,10 @@ def train_data_parallel(training_modules, database, controller, *, n_devices, ac
     _split_batches(controller, n_devices)
     training_modules, controller, metric_tracker = setup_training(
         training_modules, SetupParams(controller=controller, device='cpu'))
+    if hippynn_kernel is None:
+        hippynn_kernel = hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE or False
     settings = dict(
-        custom_kernels=hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE or False,
+        custom_kernels=hippynn_kernel,
         warn_low_distances=hippynn.settings.WARN_LOW_DISTANCES,
         matmul_tf32=torch.backends.cuda.matmul.allow_tf32, cudnn_tf32=torch.backends.cudnn.allow_tf32,
         directory=os.getcwd(), accelerator=accelerator, n_devices=n_devices, nodes=nodes, seed=seed)

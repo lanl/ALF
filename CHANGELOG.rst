@@ -48,6 +48,10 @@ including Coulomb and Wolf models, without converting the files. Before
 resuming a campaign, compare the energy and forces for a known structure
 in the old and new environments.
 
+**Sparse message passing.** Keep ``hippynn_kernel="sparse"`` in existing ALF
+configurations. ALF selects sparse message passing within HIPPYNN's PyTorch
+backend for training, sampling and benchmarks.
+
 Improvements
 ~~~~~~~~~~~~
 

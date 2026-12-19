@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, canonical_orders
 from alframework.tools import ensemble_training
+from alframework.ml_interfaces.hippynn import compat
 from alframework.tools.excited_state_schema import derive_state_property_table, derive_gap_property_table
 from alframework.tools.files import cached_sha256, write_json_atomic
 from alframework.tools.data_shards import PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS
@@ -1609,8 +1610,7 @@ class HippynnBatchedEnsemble:
     def __init__(self, model_directory, device="cuda:0", energy_key=None, force_key="forces",
                  hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="auto", *, _member=None):
         import torch
-        import hippynn
-        hippynn.custom_kernels.set_custom_kernels(hippynn_kernel)
+        compat.select_kernels(hippynn_kernel)
         self.pair_skin = pair_skin
         from alframework.tools.geometry import neighbor_search
         neighbor_search(neighbor_backend)  # check the name, and that its library is installed, now
@@ -1714,13 +1714,12 @@ class HippynnExcitedStateEnsemble:
 
     def __init__(self, model_directory, device, properties_list, hippynn_kernel="auto"):
         import torch
-        import hippynn
         from hippynn.graphs import GraphModule
         from hippynn.graphs.nodes.inputs import SpeciesNode, PositionsNode
         self.state_table = validate_excited_state_training_properties(properties_list)
         self.n_states = len(self.state_table)
         self.device = torch.device(device)
-        hippynn.custom_kernels.set_custom_kernels(hippynn_kernel)
+        compat.select_kernels(hippynn_kernel)
         self.hippynn_kernel = hippynn_kernel
         self._graphs = []
         self._composition = None
@@ -2561,7 +2560,7 @@ def train_single_excited_state_model(
 
     # HIPPYNN's own default: the fastest kernels available here. An explicit choice is used as given;
     # never silently retry with another.
-    active_kernel = hippynn.custom_kernels.set_custom_kernels(config.get('hippynn_kernel', 'auto'))
+    active_kernel = compat.select_kernels(config.get('hippynn_kernel', 'auto'))
 
     device = torch.device(selected_device)
     if device.type == 'cuda':
@@ -2821,6 +2820,7 @@ def train_single_excited_state_model(
             if gpus_per_member > 1:
                 from alframework.ml_interfaces.hippynn.lightning import train_data_parallel
                 metric_tracker = train_data_parallel(training_modules, database, controller,
+                                                     hippynn_kernel=active_kernel,
                                                      n_devices=gpus_per_member, seed=seed,
                                                      accelerator='cpu' if device.type == 'cpu' else 'gpu',
                                                      nodes=config.get('member_nodes', 1),

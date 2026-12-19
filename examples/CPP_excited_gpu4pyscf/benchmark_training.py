@@ -26,10 +26,10 @@ DEFAULT_PROFILES = ('hiphop145', 'hiphop100', 'hiphop64', 'hipnn100', 'hipnn64')
 def run_case(profile, batch, mode, device, warmup, steps, states, hippynn_kernel=None):
     import numpy as np
     import torch
-    import hippynn
     from ase.io import read
     from hippynn.graphs import GraphModule, inputs
 
+    from alframework.ml_interfaces.hippynn.compat import select_kernels
     from alframework.ml_interfaces.hippynn.interface import (_build_shared_network,
                                                              build_excited_state_training_graph)
     from prepare import apply_model_profile
@@ -38,7 +38,7 @@ def run_case(profile, batch, mode, device, warmup, steps, states, hippynn_kernel
     atoms = read(HERE/'references/cpp9_s0.xyz')
     config = apply_model_profile(json.loads((HERE/'hippynn_config.json').read_text()), profile, len(atoms))
     requested_kernel = hippynn_kernel if hippynn_kernel is not None else config['hippynn_kernel']
-    active_kernel = hippynn.custom_kernels.set_custom_kernels(requested_kernel)
+    active_kernel = select_kernels(requested_kernel)
     species = inputs.SpeciesNode(db_name='species')
     positions = inputs.PositionsNode(db_name='coordinates')
     network = _build_shared_network(species, positions, network_choice=config['network_choice'],

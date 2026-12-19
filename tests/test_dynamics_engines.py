@@ -663,13 +663,17 @@ def test_zero_skin_rebuilds_neighbors_even_for_identical_coordinates(trained_per
 @pytest.mark.slow
 def test_batched_hippynn_selects_the_requested_kernels(trained_ensemble):
     import hippynn
+    from alframework.ml_interfaces.hippynn.compat import plain_pytorch_kernels
 
-    previous = hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE
-    try:
+    kernels = hippynn.custom_kernels
+    with plain_pytorch_kernels():
+        env_setting = hippynn.settings.USE_ENV_KERNELS
+        load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, hippynn_kernel="sparse")
+        sparse = kernels.MessagePassingKernels.get_implementation("sparse")
+        assert all(getattr(kernels, name) is getattr(sparse, name) for name in ("envsum", "sensesum", "featsum"))
+        assert hippynn.settings.USE_ENV_KERNELS == env_setting
         load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, hippynn_kernel="pytorch")
-        assert hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE == "pytorch"
-    finally:
-        hippynn.custom_kernels.set_custom_kernels(previous or "pytorch")
+        assert kernels.CUSTOM_KERNELS_ACTIVE == "pytorch"
 
 
 @pytest.mark.slow

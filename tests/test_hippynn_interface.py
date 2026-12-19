@@ -330,6 +330,41 @@ def test_hippynn_stress_targets_are_full_tensors_of_right_handed_cells():
         ml.full_stress_targets({"stress": torch.zeros(2, 3, 3), "cell": cells}, "stress", "cell")
 
 
+@pytest.mark.science
+def test_hippynn_trains_with_both_stress_loss_weights(tmp_path, monkeypatch):
+    """The stress weights must affect the optimized loss and its gradient, even if validation logs both metrics."""
+    pytest.importorskip("hippynn")
+    import torch
+    from hippynn.experiment import assembly
+
+    from tests.helpers.hippynn import train_tiny_member
+
+    # Stop after building the actual training graph. No optimizer steps or checkpoint are needed.
+    class Assembled(Exception):
+        pass
+
+    assemble = assembly.assemble_for_training
+
+    def capture(*args, **kwargs):
+        modules, _ = assemble(*args, **kwargs)
+        raise Assembled(modules)
+
+    monkeypatch.setattr(assembly, "assemble_for_training", capture)
+    with pytest.raises(Assembled) as result:
+        train_tiny_member(tmp_path, cell=6.0, stress=True, stress_mae_loss_weight=9.0, stress_rmse_loss_weight=15.0)
+    [modules] = result.value.args
+    [stress] = [node for node in modules.model.nodes_to_compute if node.db_name == "stress"]
+    # Set all other errors and regularizers to zero. The nine stress entries have MAE 7/9 and RMSE 5/3.
+    predicted = torch.diag(torch.tensor([3.0, -4.0, 0.0]))[None].requires_grad_()
+    values = {"species": torch.tensor([[8, 1, 1]]), "forces": torch.zeros(1, 3, 3), "stress": torch.zeros(1, 3, 3)}
+    inputs = [predicted if node is stress.pred else values.get(node.origin_node.db_name, torch.zeros(1, 1))
+              for node in modules.loss.input_nodes]
+    [loss] = modules.loss(*inputs)
+    assert loss.item() == pytest.approx(7.0 + 25.0)
+    [gradient] = torch.autograd.grad(loss, predicted)
+    torch.testing.assert_close(gradient, torch.diag(torch.tensor([4.0, -5.0, 0.0]))[None])
+
+
 @pytest.fixture(scope="module", params=[False, True], ids=["short_range", "electrostatics"])
 def stress_member(tmp_path_factory, request):
     """One tiny periodic water member trained on energies, forces and stress, built through each of the trainer's two
@@ -1482,11 +1517,13 @@ def test_hippynn_four_state_network_predicts_finite_outputs(choice, monkeypatch)
     pytest.importorskip("hippynn")
     from hippynn.graphs import GraphModule, inputs
     import hippynn.custom_kernels as kernels
+    from alframework.ml_interfaces.hippynn.compat import KERNEL_GLOBALS
 
     # set_custom_kernels changes these module globals. Registering each current value with
     # monkeypatch restores it after the test, so other tests keep their kernels.
-    for name in ("envsum", "sensesum", "featsum", "CUSTOM_KERNELS_ACTIVE"):
-        monkeypatch.setattr(kernels, name, getattr(kernels, name))
+    for name in KERNEL_GLOBALS:
+        if hasattr(kernels, name):
+            monkeypatch.setattr(kernels, name, getattr(kernels, name))
     kernels.set_custom_kernels("pytorch")
     params = {
         "possible_species": [0, 1, 8],

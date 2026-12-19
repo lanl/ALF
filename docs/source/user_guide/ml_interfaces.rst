@@ -353,12 +353,33 @@ The sampler accepts the following ``batched_calculator_options``.
        system at a time on the CPU. ``"auto"`` never uses Vesin, whose thread pool can hang a forked process at
        exit on systems that add exit hooks to every process.
    * - ``compile_networks``
-     - ``true`` compiles the members' HIP-NN networks with ``torch.compile`` (default ``false``). Large batches
-       on a GPU gain the most, and more when hippynn uses its fused ``tensor_envsum`` kernel. Every sampler task
-       compiles at its first evaluation, which can take a minute, so leave it off for short trajectories or
-       small batches. Energies and forces agree with the uncompiled ones to floating-point rounding. HIPPYNN's
-       low-distance warning is off in compiled networks; the sampler's ``distcut`` still screens for close
-       contacts.
+     - ``true`` compiles each member's HIP-NN network with ``torch.compile`` (default ``false``).
+       The first evaluation on a worker pays the compilation cost. The worker reuses the loaded ensemble
+       while the model, device and loader options stay the same. Large batches and long trajectories
+       are most likely to benefit. Floating-point rounding can change energies and forces slightly.
+       Leave it off for unsupported networks or PyTorch installations.
+   * - ``warn_low_distances``
+     - ``null`` (default) follows HIPPYNN's ``WARN_LOW_DISTANCES`` setting, including during compilation.
+       ``true`` enables and ``false`` disables warnings from this evaluator's standard Gaussian and inverse
+       sensitivity layers. The warning checks whether a distance falls below the learned sensitivity
+       range. Checking it can make the CPU wait for the GPU in each layer. The sampler independently
+       checks ``distcut`` at the configured ``Ncheck`` interval. That cutoff can miss distances that would
+       trigger a sensitivity warning.
+
+Both options belong to the batched ground-state HIPPYNN loader. For example, to compile the networks
+and retain HIPPYNN's warning preference, use
+
+.. code-block:: json
+
+   {
+     "batched_calculator": "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble",
+     "batched_calculator_options": {"compile_networks": true, "warn_low_distances": null}
+   }
+
+HIPPYNN keeps its kernel functions in the process. ALF temporarily wraps selected functions during
+compiled evaluation and restores them on exit, including on errors. ALF serializes these calls with
+other packed HIPPYNN evaluations and NTK kernel changes in the same process. Use separate worker
+processes for parallel evaluations or for independent HIPPYNN calls outside ALF.
 
 See :ref:`samplers-multi-trajectory`.
 

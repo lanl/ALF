@@ -1080,6 +1080,34 @@ def test_trajectories_in_one_task_record_their_own_wall_time():
 LOADS = []
 
 
+@pytest.mark.parametrize("key, value", [("compile_networks", "false"), ("compile_networks", None),
+                                         ("warn_low_distances", 0), ("warn_low_distances", "true")])
+def test_hippynn_options_are_checked_before_loading_a_model(key, value):
+    from alframework.ml_interfaces.hippynn import load_hippynn_batched_ensemble
+    from alframework.tools.capabilities import validate_task_config
+
+    options = {key: value}
+    config = dict(batched_calculator="alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble",
+                  batched_calculator_options=options)
+    with pytest.raises(ValueError, match=key):
+        validate_task_config(batched_mlmd.mlmd_trajectories_task, config, {})
+    with pytest.raises(ValueError, match=key):
+        load_hippynn_batched_ensemble("missing", device="cpu", **options)
+
+
+def test_batched_options_belong_to_the_configured_loader():
+    from alframework.tools.capabilities import validate_task_config
+
+    task = batched_mlmd.mlmd_trajectories_task
+    config = dict(batched_calculator_options={"compile_networks": True})
+    for name in ("mace", "uma"):
+        loader = f"alframework.ml_interfaces.fine_tuning.{name}.load_{name}_batched_ensemble"
+        with pytest.raises(ValueError, match=f"{name}.*compile_networks"):
+            validate_task_config(task, dict(config, batched_calculator=loader), {})
+    # An external calculator can be installed only on the workers and have its own options.
+    validate_task_config(task, dict(config, batched_calculator="worker_only.custom_loader"), {})
+
+
 def _counting_loader(model_directory, device="cpu", **options):
     LOADS.append((model_directory, device, options))
     return object()

@@ -1,10 +1,14 @@
 """Read historical HIPPYNN checkpoints and select kernels for differentiable scoring."""
 
 from contextlib import contextmanager
+from functools import lru_cache, partial
+import threading
 
 #: The available kernel families depend on the HIPPYNN revision.
 KERNEL_GLOBALS = ('CUSTOM_KERNELS_ACTIVE', 'envsum', 'sensesum', 'featsum', 'tensor_envsum', 'indexmul',
-                  'hop_invariants')
+                  'hop_invariants', 'interaction_sum')
+# HIPPYNN selects kernels for the whole process. NTK scoring can nest kernel contexts.
+kernel_lock = threading.RLock()
 PLAIN_PYTORCH_SETTINGS = {'USE_ENV_KERNELS': '_pytorch_raw', 'USE_TENSOR_ENV_KERNELS': 'pytorch',
                           'USE_INDEXMUL_KERNELS': 'pytorch', 'USE_POLYNOMIAL_KERNELS': 'pytorch'}
 
@@ -44,18 +48,47 @@ def select_kernels(request):
     return 'sparse'
 
 
+def set_distance_warning(member, enabled):
+    """Pass an explicit warning preference to the standard layers of one privately loaded model."""
+    from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule, InverseSensitivityModule
+
+    for layer in member.modules():
+        if type(layer) in (GaussianSensitivityModule, InverseSensitivityModule):
+            layer.forward = partial(layer.forward, warn_low_distances=enabled)
+
+
+@contextmanager
+def _saved_kernels(names):
+    from hippynn import custom_kernels
+    with kernel_lock:
+        saved = {name: getattr(custom_kernels, name) for name in names if hasattr(custom_kernels, name)}
+        try:
+            yield saved
+        finally:
+            for name, value in saved.items():
+                setattr(custom_kernels, name, value)
+
+
+@lru_cache(maxsize=32)
+def _uncompiled(kernel):
+    # Reuse the same callable across MD steps so that compiler guards on its identity still hold.
+    import torch
+    return torch.compiler.disable(kernel)
+
+
+@contextmanager
 def keep_kernels_uncompiled():
     """Leave hippynn functions that don't suit ``torch.compile`` out of it, so that it compiles the code around them.
 
     Before hippynn #217, the message-passing kernels' cache of sorted pairs compares tensors, which can't be compiled.
     The ``interaction_sum`` of later versions, for scalar HIP-NN, would compile again for every new number of pairs. The
-    fused ``tensor_envsum`` of #217 supports compilation and stays in. ``set_custom_kernels`` restores the kernels.
+    fused ``tensor_envsum`` of #217 supports compilation and stays in. Restore every original function on exit.
     """
-    import torch
     from hippynn import custom_kernels
-    for name in ('envsum', 'sensesum', 'featsum', 'interaction_sum'):
-        if hasattr(custom_kernels, name):
-            setattr(custom_kernels, name, torch.compiler.disable(getattr(custom_kernels, name)))
+    with _saved_kernels(('envsum', 'sensesum', 'featsum', 'interaction_sum')) as saved:
+        for name, kernel in saved.items():
+            setattr(custom_kernels, name, _uncompiled(kernel))
+        yield
 
 
 @contextmanager
@@ -67,9 +100,8 @@ def plain_pytorch_kernels():
     """
     from hippynn import custom_kernels, settings
 
-    saved = {name: getattr(custom_kernels, name) for name in KERNEL_GLOBALS if hasattr(custom_kernels, name)}
-    family_settings = {name: getattr(settings, name) for name in PLAIN_PYTORCH_SETTINGS if hasattr(settings, name)}
-    try:
+    with _saved_kernels(KERNEL_GLOBALS):
+        family_settings = {name: getattr(settings, name) for name in PLAIN_PYTORCH_SETTINGS if hasattr(settings, name)}
         try:
             for name in family_settings:
                 setattr(settings, name, PLAIN_PYTORCH_SETTINGS[name])
@@ -78,6 +110,3 @@ def plain_pytorch_kernels():
             for name, value in family_settings.items():
                 setattr(settings, name, value)
         yield
-    finally:
-        for name, value in saved.items():
-            setattr(custom_kernels, name, value)

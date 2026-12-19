@@ -145,7 +145,7 @@ class HippynnNTKAdapter(NTKAdapter):
         species[mask] = numbers.to(device=device, dtype=torch.long)
         coordinates[mask] = positions.detach().to(device=device, dtype=dtype).clone()
         cell = None if not self.periodic else torch.as_tensor(cells).to(device=device, dtype=dtype).clone()
-        with torch.inference_mode(False), torch.enable_grad():
+        with compat.kernel_lock, torch.inference_mode(False), torch.enable_grad():
             coordinates.requires_grad_(True)
             energies = self._stack_outputs(self._functional(*self._arguments(species, coordinates, cell)), len(counts))
             forces = []

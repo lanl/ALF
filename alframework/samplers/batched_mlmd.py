@@ -837,7 +837,41 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         if audit is not None:audit.write()
 
 
-@alf_task('sampler', declares=('returned_metadata', 'returned_momenta', 'metadata_files', 'frame_spool'))
+def _validate_loader_options(path, options):
+    """Check built-in loaders that can be imported before workers have their ML dependencies."""
+    if options is None:
+        return
+    if not isinstance(options, dict):
+        raise ValueError("batched_calculator_options must be a mapping.")
+    if path == 'alframework.samplers.local_novelty.load_local_novelty_batched':
+        _validate_loader_options(options.get('base_loader'), options.get('base_options'))
+        return
+    if not isinstance(path, str) or not path.startswith('alframework.ml_interfaces.'):
+        return
+    if path.rpartition('.')[0] not in ('alframework.ml_interfaces.hippynn', 'alframework.ml_interfaces.hippynn.interface',
+                                      'alframework.ml_interfaces.hippynn_interface',
+                                      'alframework.ml_interfaces.fine_tuning.mace',
+                                      'alframework.ml_interfaces.fine_tuning.uma'):
+        return
+    import inspect
+    from alframework.tools.config import load_module_from_string
+
+    loader = load_module_from_string(path)
+    try:
+        inspect.signature(loader).bind_partial(**options)
+    except TypeError as error:
+        raise ValueError(f"{path} cannot take these batched_calculator_options. {error}") from error
+    validate = getattr(loader, 'validate_settings', None)
+    if validate is not None:
+        validate(options)
+
+
+def _validate_batched_calculator(config, master_config):
+    _validate_loader_options(config.get('batched_calculator'), config.get('batched_calculator_options'))
+
+
+@alf_task('sampler', declares=('returned_metadata', 'returned_momenta', 'metadata_files', 'frame_spool'),
+          validate_config=_validate_batched_calculator)
 def mlmd_trajectories_task(molecule_objects, sampler_config, model_path, current_model_id, gpus_per_node=None,
                            frame_spool=None):
     """Run MLMD for several trajectories in one task.

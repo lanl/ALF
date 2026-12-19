@@ -951,6 +951,7 @@ def test_force_spread_is_found_once_per_evaluation(engine_name, monkeypatch):
         assert (row["Fs"], row["Fsmax"]) == pytest.approx((spread.mean(), spread.max()), rel=1e-12)
 
     monkeypatch.setattr(packed.np, "std", count_force_spreads)
+    engine.observe(0)["prediction"]["force_std"][0].fill(0)  # A caller can edit its own observation.
     check(0)
     engine.finish(0)
     check(1)
@@ -1145,7 +1146,7 @@ class _NonFiniteWhenSwollen(Tether):
     def calculate(self, atoms=None, properties=("energy",), system_changes=all_changes):
         super().calculate(atoms, properties, system_changes)
         if atoms.cell.lengths()[0] > 10.5:
-            self.results = {"energy": float("nan"), "forces": np.full_like(self.results["forces"], np.nan)}
+            self.results = {"energy": float("nan"), "forces": np.full_like(self.results["forces"], np.inf)}
 
 
 def _boxed_waters(count):
@@ -1180,7 +1181,9 @@ def test_a_scaled_system_that_turns_non_finite_fails_alone(engine_name):
     engine.scale_cell(0, 1.1)
     with pytest.raises(FloatingPointError, match="non-finite"):
         engine.observe(0)
-    engine.observe(1)
+    with np.errstate(invalid="raise"):
+        prediction = engine.observe(1)["prediction"]
+    np.testing.assert_array_equal(prediction["force_std"][0], np.zeros((3, 3)))
     failures = engine.step([0, 1], 1)
     assert set(failures) == {0} and isinstance(failures[0], FloatingPointError)
 

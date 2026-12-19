@@ -98,6 +98,9 @@ class _Evaluator:
     ({"energies": np.full((2, 2), np.nan)}, "nonfinite energies"),
     ({"force_std": np.zeros((3, 3))}, r"one \[atoms, 3\] array per structure"),
     ({"force_std": [np.zeros((3, 3)), np.ones((3, 3))]}, "population standard deviation"),
+    ({"force_std": np.full((2, 3, 3), -1e-8)}, "finite and nonnegative"),
+    ({"force_std": np.full((2, 3, 3), np.nan)}, "finite and nonnegative"),
+    ({"force_std": np.zeros((2, 3, 3), dtype=complex)}, "real array"),
     ({"uncertainty": [{"Es": 1.0}, {"Es": 1.0}]}, r"\['Es'\] are taken by built-in signals"),
     ({"uncertainty": [{"x": 1.0}]}, "one dict of named numbers per structure"),
     ({"atomic_uncertainty": [{}]}, "one mapping per structure"),
@@ -110,7 +113,14 @@ def test_an_evaluator_that_breaks_the_layout_is_named(changes, message):
         check_evaluator(_Evaluator(**changes), [WATER, WATER])
 
 
-@pytest.mark.parametrize("wrong", ["value", "moved", "dropped"])
+def test_an_evaluator_can_stack_the_force_spread_of_equal_sized_structures():
+    spread = np.arange(18).reshape(2, 3, 3) / 2
+    forces = [np.stack([-std, std]) for std in spread]
+    rows = check_evaluator(_Evaluator(forces=forces, force_std=spread), [WATER, WATER])
+    assert [(row["Fs"], row["Fsmax"]) for row in rows] == [(2., 4.), (6.5, 8.5)]
+
+
+@pytest.mark.parametrize("wrong", ["value", "moved", "dropped", "negative infinity", "array"])
 def test_an_evaluator_with_wrong_minimum_distances_is_named(wrong):
     """A wrong distance, and distances that ignore that the atoms moved or that a structure left."""
     torch = pytest.importorskip("torch")
@@ -122,6 +132,10 @@ def test_an_evaluator_with_wrong_minimum_distances_is_named(wrong):
     evaluated = torch.as_tensor(boxed.positions).repeat(2, 1)
 
     def minimum_distances(numbers, positions, cells, counts):
+        if wrong == "negative infinity":
+            return torch.full((len(counts),), -float("inf"))
+        if wrong == "array":
+            return np.full(len(counts), np.inf)
         if wrong == "value":
             return torch.tensor([float("inf"), 1.5])
         if wrong == "dropped" and len(counts) == 2 and not torch.equal(positions, evaluated):
@@ -132,6 +146,36 @@ def test_an_evaluator_with_wrong_minimum_distances_is_named(wrong):
     evaluator.minimum_distances = minimum_distances
     with pytest.raises(ContractError, match=r"minimum_distances\(\) returned"):
         check_evaluator(evaluator, [boxed, boxed])
+
+
+@pytest.mark.parametrize("wrapper", ["selected state", "ground state NTK", "local novelty"])
+def test_packed_wrappers_preserve_the_optional_distance_screen(wrapper):
+    from types import SimpleNamespace
+    torch = pytest.importorskip("torch")
+    from alframework.ml_interfaces.ensemble_inference import SelectedStateEvaluator
+    from alframework.ml_interfaces.ntk.estimator import GroundStateNTKPackedEvaluator
+    from alframework.samplers.local_novelty import LocalNoveltyEvaluator
+    from alframework.samplers.engines.packed import ASECalculatorBatch
+    from tests.helpers.fakes import QuadraticStateEnsemble
+
+    if wrapper == "local novelty":
+        pytest.importorskip("torch_sim")
+    base = QuadraticStateEnsemble() if wrapper == "selected state" else ASECalculatorBatch(spring_ensemble()[:1])
+    estimator = SimpleNamespace(state_names=("energy",), pick_kinds=("energy",))
+    wrap = {"selected state": lambda: SelectedStateEvaluator(base, 0),
+            "ground state NTK": lambda: GroundStateNTKPackedEvaluator(estimator, base),
+            "local novelty": lambda: LocalNoveltyEvaluator(base, None)}[wrapper]
+    assert not callable(getattr(wrap(), "minimum_distances", None))
+
+    def minimum_distances(numbers, positions, cells, counts):
+        return (positions[1::2] - positions[::2]).norm(dim=1) if counts == [2, 2] else None
+
+    base.minimum_distances = minimum_distances
+    wrapped = wrap()
+    positions = torch.tensor([[0., 0., 0.], [0.7, 0., 0.], [1., 0., 0.], [1., 1.3, 0.]])
+    numbers, cells = torch.ones(4, dtype=torch.long), torch.eye(3).repeat(2, 1, 1) * 10
+    torch.testing.assert_close(wrapped.minimum_distances(numbers, positions, cells, [2, 2]), torch.tensor([0.7, 1.3]))
+    assert wrapped.minimum_distances(numbers[:2], positions[:2], cells[:1], [2]) is None
 
 
 def test_an_evaluator_with_its_own_uncertainty_passes():

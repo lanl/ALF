@@ -41,7 +41,7 @@ from ase.io.trajectory import Trajectory
 
 from alframework.ml_interfaces.ensemble_inference import (ASEEnsembleEvaluator, add_observed_uncertainty,
                                                           atomic_uncertainty_batch, batched_uncertainty_observations,
-                                                          merge_uncertainty_observations)
+                                                          merge_uncertainty_observations, minimum_distance_array)
 from alframework.tools.geometry import batched_minimum_distances, minimum_distance
 from alframework.samplers.engines import biases
 from alframework.tools.gap_seeking import gap_seeking_energy_forces
@@ -450,12 +450,11 @@ class PackedMLMDEngine:
                 state, cells = self.state, self.state.cell.transpose(-1, -2)
                 listed = getattr(self.evaluator, "minimum_distances", None)
                 found = listed(state.atomic_numbers, state.positions, cells, self._counts) if callable(listed) else None
-                if found is not None and len(found) != len(self._rows):
-                    raise ValueError(f'The evaluator gave minimum distances for {len(found)} systems, not '
-                                     f'{len(self._rows)}.')
                 if found is None:
                     found = batched_minimum_distances(state.positions, cells, state.system_idx, len(self._rows))
-                self._distances = False if found is None else found.cpu().numpy()
+                    self._distances = False if found is None else found.cpu().numpy()
+                else:
+                    self._distances = minimum_distance_array(found, len(self._rows))
             if self._distances is not False:
                 value = float(self._distances[self._position[index]])
                 if np.isfinite(value):

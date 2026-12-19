@@ -1416,20 +1416,27 @@ def _inference_gradient_node():
 
 
 def _forces(model, energy, key):
-    """The negative gradient of ``energy``, for inference only. A member whose output named ``key`` is anything else
-    keeps that output, unless it is the strain derivative of stress training (see ``_without_strain``)."""
+    """Keep the member's named force output unless it is the standard negative position gradient or the
+    strain derivative of stress training (see ``_without_strain``)."""
     from hippynn.graphs import find_unique_relative
     from hippynn.graphs.nodes import physics
     from hippynn.graphs.nodes.inputs import PositionsNode
+    from hippynn.layers.physics import Gradient
 
+    positions = None
     if any(node.db_name == key for node in model.nodes_to_compute):
         forces = _target(model, key)
-        source = forces.parents[0]
-        gradient = isinstance(forces, physics.GradientNode) and forces.sign == -1 and source is energy.main_output
-        if not gradient and not isinstance(source, physics.StressForceNode):
+        source = forces.parents[0] if forces.parents else None
+        # A GradientNode can differentiate transformed coordinates or use a custom torch module.
+        if (type(forces) is physics.GradientNode and type(forces.torch_module) is Gradient
+                and forces.sign == forces.torch_module.sign == -1 and source is energy.main_output
+                and isinstance(forces.parents[1], PositionsNode)):
+            positions = forces.parents[1]
+        elif not isinstance(source, physics.StressForceNode):
             return forces
 
-    positions = find_unique_relative(energy, PositionsNode)
+    if positions is None:
+        positions = find_unique_relative(energy, PositionsNode)
     return _inference_gradient_node()("alf_forces", (energy, positions), sign=-1)
 
 
@@ -1558,7 +1565,7 @@ class VerletPairs:
         import torch
         return (tuple(int(count) for count in counts) == self._counts and torch.equal(numbers, self._numbers)
                 and torch.equal(cells, self._cells)
-                and not bool((positions - self._positions).norm(dim=1).max() > 0.5 * self.skin))
+                and bool((positions - self._positions).norm(dim=1).max() <= 0.5 * self.skin))
 
     def _build(self, numbers, positions, cells, counts):
         import torch

@@ -90,13 +90,14 @@ def keep_kernels_uncompiled():
     """Leave hippynn functions that don't suit ``torch.compile`` out of it, so that it compiles the code around them.
 
     Before hippynn #217, the message-passing kernels' cache of sorted pairs compares tensors, which can't be compiled.
-    The ``interaction_sum`` of #217 would compile again for every new number of pairs. Versions whose vector layers also
-    use it (they have ``_pair_costs``) don't, and run faster with it compiled. The fused ``tensor_envsum`` of #217
-    supports compilation and stays in. Restore every original function on exit.
+    In #217, automatic scheduling of ``interaction_sum`` can recompile as the number of pairs changes. Versions with
+    a ``_pair_costs`` function choose the order from the layer shape while tracing, so the sum can stay compiled.
+    The fused ``tensor_envsum`` of #217 supports compilation too. Restore every original function on exit.
     """
     from hippynn import custom_kernels
     names = ('envsum', 'sensesum', 'featsum')
-    if not hasattr(getattr(custom_kernels, 'interaction_sums', None), '_pair_costs'):
+    sums = getattr(custom_kernels, 'interaction_sums', None)
+    if not callable(getattr(sums, '_pair_costs', None)):
         names += ('interaction_sum',)
     with _saved_kernels(names) as saved:
         for name, kernel in saved.items():

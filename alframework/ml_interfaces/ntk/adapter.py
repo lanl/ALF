@@ -58,6 +58,11 @@ class NTKAdapter:
     ``supports_forward`` only when :meth:`energies` works inside ``torch.func`` transforms with ``params``
     given. The reverse engine needs ``energies`` with ``params=None`` to use the live parameters from
     :meth:`live_parameters`.
+
+    To support batched ground-state scoring, implement ``packed_energies(numbers, positions, cells,
+    pbc, counts)``. Return flat coordinates ``[sum(counts), 3]`` and a differentiable callable
+    ``evaluate(coordinates, params=None)`` producing energies ``[1, len(counts)]`` in eV. Each system's
+    energy must be independent of every other system's coordinates. The adapter handles padding.
     """
 
     state_names = ("energy",)

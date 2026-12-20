@@ -11,7 +11,7 @@ from ase.calculators.calculator import Calculator, all_changes
 
 from alframework.ml_interfaces.ntk.adapter import gaussian_probes
 from alframework.ml_interfaces.ntk.posterior import Posterior
-from alframework.ml_interfaces.ntk.rows import RowRequest, compute_rows
+from alframework.ml_interfaces.ntk.rows import RowRequest, compute_rows, packed_force_rows
 from alframework.ml_interfaces.ntk.sketch import Sketch
 from alframework.tools.config import finite_float, integer
 from alframework.tools.excited_state_schema import gap_key_for_pair
@@ -256,7 +256,13 @@ class NTKEstimator:
         ``state`` (see :meth:`candidate_rows`).
         """
         count = integer(force_probes, "force_probes", minimum=0)
-        n_atoms = structure.n_atoms
+        picks = self._pick_force_count(pick_force_probes) if pick_force_probes is not None else None
+        request = self._force_request(structure.n_atoms, count, atom_indices, include_energy, picks)
+        _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
+                               direction_batch=self.direction_batch)
+        return self._force_scores(rows, structure.n_atoms, request, count, include_energy, picks, state)
+
+    def _force_request(self, n_atoms, count, atom_indices, include_energy, pick_count):
         if atom_indices is not None:
             atom_indices = tuple(atom_indices)
             if count:
@@ -266,28 +272,26 @@ class NTKEstimator:
                            or not 0 <= i < n_atoms for i in atom_indices)
                     or len(set(atom_indices)) != len(atom_indices)):
                 raise ValueError("atom_indices must contain distinct, in-range atom indices.")
-            n_atoms = len(atom_indices)
-        picks = pick_force_probes is not None
-        pick_count = self._pick_force_count(pick_force_probes) if picks else 0
-        probes = [p for p in (self._probes(_FORCE_PROBES, count, structure.n_atoms),
-                              self._probes(_PICK_PROBES, pick_count, structure.n_atoms)) if p is not None]
-        request = RowRequest(energy=include_energy or picks, forces=count == 0, force_atom_indices=atom_indices,
-                             force_probes=torch.cat(probes) if probes else None)
-        _, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
-                               direction_batch=self.direction_batch)
+        probes = [p for p in (self._probes(_FORCE_PROBES, count, n_atoms),
+                              self._probes(_PICK_PROBES, pick_count, n_atoms)) if p is not None]
+        return RowRequest(energy=include_energy or pick_count is not None, forces=count == 0,
+                          force_atom_indices=atom_indices, force_probes=torch.cat(probes) if probes else None)
+
+    def _force_scores(self, rows, n_atoms, request, count, include_energy, pick_count, state=0):
+        n_selected = n_atoms if request.force_atom_indices is None else len(request.force_atom_indices)
         pick_rows = None
         if pick_count:
             projection = rows.pop("force_projection")
             pick_rows = projection[:, count:]
             if count:
                 rows["force_projection"] = projection[:, :count]
-        scores = self._force_uncertainty(rows, n_atoms)
+        scores = self._force_uncertainty(rows, n_selected)
         if include_energy:
             scores["energy_uncertainty_score"] = self.posterior.variance(rows["energy"]).sqrt()
-        if picks:
+        if pick_count is not None:
             scores["ntk_rows"] = self._pick_payload(rows["energy"][state],
                                                     None if pick_rows is None else pick_rows[state],
-                                                    structure.n_atoms, pick_count)
+                                                    n_atoms, pick_count)
         return scores
 
     @torch.inference_mode(False)
@@ -509,10 +513,14 @@ class NTKPackedEvaluator:
         energies, forces = self.evaluate_states(numbers, positions, cells, pbc, counts)
         return energies[:, self.selected_state], forces[:, self.selected_state]
 
-    def evaluate_states(self, numbers, positions, cells, pbc, counts):
-        """Return unscored physical predictions with axes ``[member, state, system or atom, ...]``."""
+    @staticmethod
+    def _check_packed_atoms(numbers, positions, counts):
         if not counts or min(counts) <= 0 or sum(counts) != len(numbers) or positions.shape != (len(numbers), 3):
             raise ValueError("Packed atom counts must match the nonempty input structures.")
+
+    def evaluate_states(self, numbers, positions, cells, pbc, counts):
+        """Return unscored physical predictions with axes ``[member, state, system or atom, ...]``."""
+        self._check_packed_atoms(numbers, positions, counts)
         energies, forces = self.estimator.adapter.predict_batch(numbers, positions, cells, pbc, counts)
         return energies[None], forces[None]
 
@@ -559,6 +567,15 @@ class NTKPackedEvaluator:
                                               crossing_gap_eV=self.crossing_gap_eV)
         return {"uncertainty": scalar, "atomic_uncertainty": atomic}
 
+    @staticmethod
+    def _force_selections(counts, force_atom_indices):
+        if force_atom_indices is None:
+            return [None] * len(counts)
+        if len(force_atom_indices) != len(counts):
+            raise ValueError("Supply one force atom selection per packed structure. "
+                             f"Received {len(force_atom_indices)} for {len(counts)} structures.")
+        return force_atom_indices
+
     def observe_uncertainty_batch(self, numbers, positions, cells, pbc, counts, energies, forces,
                                   *, force_atom_indices=None):
         """Score every active structure at an acquisition check, in batch order.
@@ -566,9 +583,7 @@ class NTKPackedEvaluator:
         This is one call per check, so the packed engine can retry structures one at a time if a batch
         fails. Each structure's rows are still computed separately.
         """
-        selections = [None] * len(counts) if force_atom_indices is None else force_atom_indices
-        if len(selections) != len(counts):
-            raise ValueError("Supply one force atom selection per packed structure.")
+        selections = self._force_selections(counts, force_atom_indices)
         observations, start = [], 0
         for index, count in enumerate(counts):
             stop = start + count
@@ -583,14 +598,25 @@ class NTKPackedEvaluator:
 class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
     """Ordinary one-member dynamics with NTK acquisition checks.
 
+    ``ntk_batch_size`` bounds the number of independent structures per derivative calculation.
+    Values above one require an adapter with ``packed_energies``. Physical predictions are unchanged.
+
     For adaptive selection, :meth:`enable_ntk_rows` makes each check also report ``ntk_rows``: the energy row,
     and for a basis fitted on forces, ``pick_force_probes`` force projections, from the same derivative pass
     as the force scores.
     """
 
     def __init__(self, estimator, inference=None, *, force_score="projected", force_probes=8, energy_score=False,
-                 pick_force_probes=8):
+                 pick_force_probes=8, ntk_batch_size=1):
         super().__init__(estimator)
+        self.ntk_batch_size = integer(ntk_batch_size, "ntk_batch_size", minimum=1)
+        if self.ntk_batch_size > 1:
+            adapter = getattr(estimator, "adapter", None)
+            if self.n_states != 1 or not callable(getattr(adapter, "packed_energies", None)):
+                model = type(estimator if adapter is None else adapter).__name__
+                raise ValueError(f"ntk_batch_size={ntk_batch_size!r} is unsupported for {model}. "
+                                 "Use a single-state adapter with differentiable packed energies "
+                                 "or set ntk_batch_size to 1.")
         if "forces" in estimator.pick_kinds:
             integer(pick_force_probes, "pick_force_probes", minimum=0)
             if not pick_force_probes:
@@ -629,6 +655,41 @@ class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
         return self.inference.evaluate(numbers, positions, cells, pbc, counts)
 
     @torch.inference_mode(False)
+    def observe_uncertainty_batch(self, numbers, positions, cells, pbc, counts, energies, forces,
+                                  *, force_atom_indices=None):
+        """Score groups of active structures in order, keeping each trajectory's probes and atom selection."""
+        if self.ntk_batch_size == 1:
+            return super().observe_uncertainty_batch(numbers, positions, cells, pbc, counts, energies, forces,
+                                                     force_atom_indices=force_atom_indices)
+        self._check_packed_atoms(numbers, positions, counts)
+        if cells is not None and len(cells) != len(counts):
+            raise ValueError("Supply one cell per packed structure. "
+                             f"Received {len(cells)} for {len(counts)} structures.")
+        selections = self._force_selections(counts, force_atom_indices)
+        if self.requires_force_atom_indices and any(indices is None for indices in selections):
+            raise ValueError("force_score='selected' requires acquisition.force_atoms.")
+
+        est = self.estimator
+        picks = est._pick_force_count(self.pick_force_probes) if self.ntk_rows_enabled else None
+        periodic = self.energy_score and bool(torch.as_tensor(pbc).any())
+        reports, start = [], 0
+        for first in range(0, len(counts), self.ntk_batch_size):
+            group = slice(first, first + self.ntk_batch_size)
+            sizes = counts[group]
+            stop = start + sum(sizes)
+            requests = [est._force_request(n, self.force_probes, indices, self.energy_score, picks)
+                        for n, indices in zip(sizes, selections[group], strict=True)]
+            x, evaluate = est.adapter.packed_energies(numbers[start:stop], positions[start:stop],
+                                                      None if cells is None else cells[group], pbc, sizes)
+            batch = packed_force_rows(est.adapter, x, evaluate, sizes, requests, est.sketch,
+                                      engine=est.engine, direction_batch=est.direction_batch)
+            for n, request, rows in zip(sizes, requests, batch, strict=True):
+                scores = est._force_scores(rows, n, request, self.force_probes, self.energy_score, picks)
+                reports.append(self._report(scores, n, periodic))
+            start = stop
+        return reports
+
+    @torch.inference_mode(False)
     def observe_uncertainty(self, numbers, positions, cell, pbc, *, force_atom_indices=None):
         if self.requires_force_atom_indices and force_atom_indices is None:
             raise ValueError("force_score='selected' requires acquisition.force_atoms.")
@@ -637,13 +698,16 @@ class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
         scores = estimator.score_forces(structure, force_probes=self.force_probes,
                                          atom_indices=force_atom_indices, include_energy=self.energy_score,
                                          pick_force_probes=self.pick_force_probes if self.ntk_rows_enabled else None)
+        return self._report(scores, len(numbers), self.energy_score and bool(torch.as_tensor(pbc).any()))
+
+    def _report(self, scores, n_atoms, periodic):
         scalar, report = {}, {}
         if self.ntk_rows_enabled:
             report["ntk_rows"] = scores["ntk_rows"]
         if self.energy_score:
             scalar["ntk_energy"] = float(scores["energy_uncertainty_score"][0])
-            if bool(torch.as_tensor(pbc).any()):
-                scalar["ntk_energy_per_atom"] = scalar["ntk_energy"] / len(numbers)
+            if periodic:
+                scalar["ntk_energy_per_atom"] = scalar["ntk_energy"] / n_atoms
         if self.requires_force_atom_indices:
             report["selected_force_uncertainty"] = {
                 "ntk_force_selected_max": scores["force_uncertainty_score"][0].cpu().numpy()}

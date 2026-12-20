@@ -878,10 +878,12 @@ def _validate_loader_options(path, options):
         for key in _WORKER_LOADER_REQUIRED[path]:
             if key not in options:
                 raise ValueError(f"{path} requires {key} in batched_calculator_options.")
-        for key in ('compile_networks', 'warn_low_distances'):
+        for key in ('compile_networks', 'warn_low_distances', 'ntk_batch_size'):
             if key in options:
-                hint = " Put options for the wrapped loader in base_options." if path == _LOCAL_NOVELTY else ""
-                raise ValueError(f"{path} cannot take {key} in batched_calculator_options.{hint}")
+                hint = "Remove the option or choose a loader that supports it."
+                if path == _LOCAL_NOVELTY and key != 'ntk_batch_size':
+                    hint = "Put options for the wrapped loader in base_options."
+                raise ValueError(f"{path} cannot take batched_calculator_options.{key}={options[key]!r}. {hint}")
         if path == _LOCAL_NOVELTY:
             _validate_loader_options(options['base_loader'], options.get('base_options'))
         return
@@ -900,9 +902,21 @@ def _validate_loader_options(path, options):
         validate(options)
 
 
+def _batched_calculator_options(config):
+    """Check that the worker will pass ntk_batch_size to a loader. The loader owns its value."""
+    if 'ntk_batch_size' in config:
+        raise ValueError(f"This sampler does not read top-level ntk_batch_size={config['ntk_batch_size']!r}. "
+                         "Set batched_calculator_options.ntk_batch_size instead.")
+    options = config.get('batched_calculator_options')
+    if config.get('batched_calculator') is None and isinstance(options, dict) and 'ntk_batch_size' in options:
+        raise ValueError(f"batched_calculator_options.ntk_batch_size={options['ntk_batch_size']!r} "
+                         "requires batched_calculator. Supply a batched loader or remove the option.")
+    return options
+
+
 def _validate_batched_calculator(config, master_config):
     sampler_udd(config)
-    _validate_loader_options(config.get('batched_calculator'), config.get('batched_calculator_options'))
+    _validate_loader_options(config.get('batched_calculator'), _batched_calculator_options(config))
 
 
 @alf_task('sampler', declares=('returned_metadata', 'returned_momenta', 'metadata_files', 'frame_spool',
@@ -962,7 +976,7 @@ def worker_ensemble(sampler_config, model_directory, device):
     """Load the sampler's ensemble, or return the one this worker already loaded for the same model."""
     import json
     batched = sampler_config.get('batched_calculator') is not None
-    options = sampler_config.get('batched_calculator_options') or {}
+    options = _batched_calculator_options(sampler_config) or {}
     key = (sampler_config.get('batched_calculator') if batched else sampler_config.get('ase_calculator'),
            str(model_directory), str(device), json.dumps(options, sort_keys=True, default=str))
     if key not in _WORKER_ENSEMBLE:

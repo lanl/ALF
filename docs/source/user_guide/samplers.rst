@@ -263,6 +263,8 @@ Select it in ``master_config.json``, then add its settings to the sampler config
        even when using an external loader. Include any arguments the loader requires, such as ``task`` for
        ``load_uma_batched_ensemble`` or ``properties_list`` for excited-state HIPPYNN.
        When using local novelty, put the underlying loader's options in ``base_options``.
+       For :ref:`prepared-ground-state-hippynn-force-ntk`, ``ntk_batch_size``
+       controls how many active structures to score together at acquisition checks (default 1).
    * - ``random_seed``
      - Optional. Derives each trajectory's random numbers from this seed and its
        molecule ID, so results don't depend on how trajectories are grouped.

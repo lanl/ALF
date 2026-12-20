@@ -1095,6 +1095,35 @@ def test_hippynn_options_are_checked_before_loading_a_model(key, value):
         load_hippynn_batched_ensemble("missing", device="cpu", **options)
 
 
+@pytest.mark.parametrize("value", [0, True, 1.5, "2", None])
+def test_ntk_batch_size_is_checked_before_loading_the_basis(value):
+    from alframework.ml_interfaces.hippynn.ntk_basis import load_hippynn_ground_state_ntk
+    from alframework.tools.capabilities import validate_task_config
+
+    options = {"ntk_batch_size": value}
+    config = dict(batched_calculator="alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk",
+                  batched_calculator_options=options)
+    with pytest.raises(ValueError, match="ntk_batch_size.*positive integer"):
+        validate_task_config(batched_mlmd.mlmd_trajectories_task, config, {})
+    with pytest.raises(ValueError, match="ntk_batch_size.*positive integer"):
+        load_hippynn_ground_state_ntk("missing", device="cpu", **options)
+
+
+@pytest.mark.parametrize("config, message", [
+    ({"batched_calculator": "alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk",
+      "ntk_batch_size": 4}, r"ntk_batch_size=4.*batched_calculator_options\.ntk_batch_size"),
+    ({"ase_calculator": "unused", "batched_calculator_options": {"ntk_batch_size": 4}},
+     r"batched_calculator_options\.ntk_batch_size=4.*requires batched_calculator"),
+], ids=["top-level", "no-batched-loader"])
+def test_ntk_batch_size_cannot_be_silently_ignored_at_startup_or_on_workers(config, message):
+    from alframework.tools.capabilities import validate_task_config
+
+    with pytest.raises(ValueError, match=message):
+        validate_task_config(batched_mlmd.mlmd_trajectories_task, config, {})
+    with pytest.raises(ValueError, match=message):
+        batched_mlmd.worker_ensemble(config, "missing", "cpu")
+
+
 @pytest.mark.parametrize("loader, options, problem", [
     ("hippynn.load_hippynn_batched_ensemble", {"device": "cpu"}, "device"),
     ("hippynn.interface.load_hippynn_batched_ensemble", {"model_directory": "models"}, "model_directory"),
@@ -1104,6 +1133,7 @@ def test_hippynn_options_are_checked_before_loading_a_model(key, value):
     ("fine_tuning.mace.load_mace_batched_ensemble", {"compile_networks": True}, "compile_networks"),
     ("hippynn.ntk_basis.load_hippynn_ground_state_ntk", {"compile_networks": True}, "compile_networks"),
     ("hippynn.ntk.load_hippynn_excited_state_ntk", {}, "properties_list"),
+    ("ntk.mace.load_mace_ntk", {"ntk_batch_size": 2}, r"batched_calculator_options\.ntk_batch_size=2.*Remove"),
     ("ntk.mace.load_mace_ntk", {"warn_low_distances": False}, "warn_low_distances"),
     ("ntk.uma.load_uma_ntk", {"compile_networks": True}, "compile_networks"),
     ("ntk.uma.load_uma_ntk", {"device": "cuda"}, "device"),
@@ -1131,6 +1161,10 @@ def test_local_novelty_checks_the_wrapped_loader_without_importing_worker_depend
     options["base_loader"] = "alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble"
     options["base_options"] = {"compile_networks": True, "warn_low_distances": None}
     validate_task_config(task, config, {})
+    options["ntk_batch_size"] = 2
+    with pytest.raises(ValueError, match=r"batched_calculator_options\.ntk_batch_size=2.*Remove"):
+        validate_task_config(task, config, {})
+    del options["ntk_batch_size"]
     options["compile_networks"] = True
     with pytest.raises(ValueError, match="base_options"):
         validate_task_config(task, config, {})
@@ -1153,9 +1187,11 @@ def test_batched_options_cannot_repeat_device_for_external_loaders(wrapped):
 @pytest.mark.parametrize("loader, options", [
     ("alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble", {}),
     ("alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk", {"force_probes": 2}),
+    ("alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk", {"ntk_batch_size": 2}),
     ("alframework.ml_interfaces.ntk.uma.load_uma_ntk", {"energy_score": True}),
     ("alframework.ml_interfaces.fine_tuning.uma.load_uma_batched_ensemble", {"task": "omat"}),
     ("worker_only.custom_loader", {"compile_networks": True, "model_directory": "auxiliary"}),
+    ("worker_only.custom_loader", {"ntk_batch_size": "auto"}),
 ])
 def test_valid_batched_options_do_not_require_a_model_or_worker_dependencies(loader, options):
     from alframework.tools.capabilities import validate_task_config

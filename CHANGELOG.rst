@@ -70,6 +70,10 @@ backend for training, sampling and benchmarks.
 Improvements
 ~~~~~~~~~~~~
 
+- For ground-state HIPPYNN sampling with TorchSim or ALCHEMI, set
+  ``ntk_batch_size`` in ``batched_calculator_options`` to score several
+  structures together at acquisition checks. The default of 1 preserves
+  single-structure scoring. This setting is independent of the MD batch size.
 - For batched ground-state HIPPYNN sampling, set ``compile_networks`` to
   ``true`` in ``batched_calculator_options`` to compile each member's network
   on first use. Compilation is off by default. The optional

@@ -398,7 +398,9 @@ This sampler uses an illustrative cutoff of 0.05 eV/Å for the projected RMS.
      "driver": {"strategy": "batched", "engine": "torchsim"},
      "batching": {"batch_size": 8},
      "batched_calculator": "alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk",
-     "batched_calculator_options": {"member": 0, "force_score": "projected", "force_probes": 8},
+     "batched_calculator_options": {
+       "member": 0, "force_score": "projected", "force_probes": 8, "ntk_batch_size": 2
+     },
      "acquisition": {
        "terms": {"force_ntk": {"uncertainty": "ntk_force_rms", "cutoff": 0.05}},
        "eligibility": ["force_ntk"],
@@ -437,7 +439,29 @@ in both the sampler and replay.
 
 To compare derivative performance on the same basis, set ``ntk_engine`` in
 ``batched_calculator_options`` to ``"reverse"`` or ``"forward"``. The default
-``"auto"`` chooses the differentiation backend from the number of requested rows.
+``"auto"`` chooses the differentiation backend from the number of requested rows
+in each group.
+
+For ground-state HIPPYNN, set ``ntk_batch_size`` in ``batched_calculator_options``
+to limit how many active structures share a derivative calculation at an
+acquisition check. Use a positive integer. The default of 1 scores each
+structure separately. In the example above, the physical evaluator can
+advance eight trajectories together and score them in groups of two.
+If five trajectories remain, ALF scores two pairs and then the last structure.
+
+Structures in a group share the model, basis and periodicity. They may have
+different atom counts, cells and selected atoms. The model must recognize
+every element in the group. Each trajectory keeps its own scores, local
+atom indices and rows for adaptive selection. The setting leaves the
+MD forces and the interval between acquisition checks unchanged.
+
+Larger groups can share work in forward mode and require more memory.
+Changing the group size can change which engine ``"auto"`` selects.
+As with other batched operations, floating-point rounding can change scores
+slightly, especially near an acquisition cutoff.
+Reverse mode differentiates each requested output and can slow down with
+larger groups. Compare throughput and peak memory on representative frames.
+Reduce ``ntk_batch_size`` if the derivative calculation exceeds device memory.
 
 To combine exact selected-atom forces and total-energy uncertainty, use the
 same prepared basis and change the calculator options and acquisition block.

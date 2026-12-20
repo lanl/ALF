@@ -127,14 +127,15 @@ python -m alframework --master master_config.json --test_builder --builder_count
 ```
 
 - `--check_config` validates the normal configuration and executor bindings without starting Parsl.
-  Investigate unread keys. A typo can silently leave a default in effect.
+  Before testing with existing labels, run it first and resolve any label settings or reference mismatches.
+  Stage tests skip those checks. Investigate unread keys. A typo can silently leave a default in effect.
 - Standalone `--test_builder` writes `structures.extxyz` and `report.json` in a new local preview directory.
   Inspect the geometry before labeling.
 
 **The remaining stage checks start Parsl and may submit scheduler jobs.** Inspect `parsl_debug_configuration`
-or, if absent, the normal `parsl_configuration`. Check executor settings and output paths first. These commands
-can update run status. Prefer a disposable run directory. Get approval before submitting jobs, starting a
-campaign or scaling up.
+or, if absent, the normal `parsl_configuration`. Check the executors. ALF creates or rewrites the configured
+status file before the stage runs, even if the stage later fails. Use a disposable run directory and verify
+that status and output paths point there. Get approval before submitting jobs, starting a campaign or scaling up.
 
 | Stage flag after `--master master_config.json` | Prerequisites and effects |
 | --- | --- |
@@ -142,7 +143,7 @@ campaign or scaling up.
 | `--test_ml` | Needs existing labeled shards. Trains or fine-tunes an ensemble and can advance model and training IDs. |
 | `--test_sampler` | Needs a trained model. Builds structures and runs one sampler task with the current model. |
 
-Keep checks small. Use a few structures, a short trajectory or a few epochs. See
+Fix failures before testing dependent stages. Use a few structures, a short trajectory or a few epochs. See
 [Stage Test Commands](https://lanl.github.io/ALF/dev/user_guide/configuration.html#stage-test-commands).
 
 ## Troubleshooting

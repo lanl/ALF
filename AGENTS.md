@@ -22,8 +22,9 @@ conflicts with these principles.
 4. **Record what changes the labels.** Use `alf_task(label_settings=...)` and `alframework/tools/label_settings.py`
    to record the effective policy after resolving defaults, config and native inputs. A k-point spacing is a
    policy. Each structure's mesh is its result. See the VASP dipole correction. On resume or append, check
-   compatibility before writing. Stop on mismatches and report the fields and both values. If provenance is
-   missing, explain how to recover it from the original inputs or start a separate dataset.
+   compatibility at startup, before launching Parsl or writing labels. On mismatch, stop and report the fields
+   and both values. If provenance is missing, explain how to recover it from the original inputs or start a
+   separate dataset.
 
 5. **Validate early.** Check configuration with `validate_config` and `--check_config`. Check runtime data as soon
    as it arrives. Name the offending setting, value and remedy. For small splits give available and required counts.
@@ -41,9 +42,10 @@ conflicts with these principles.
 9. **Keep dependencies light.** Prefer existing dependencies. Add optional ones as extras in `setup.py` and
    import them only where used.
 
-10. **Document supported versions.** Prefer published packages where possible. For features that need an
-    upstream development version, document the tested revision and explain how to install it.
-    Keep compatibility logic together. Support CPU, CUDA and ROCm where available and document limits.
+10. **Keep workflows working with supported dependency versions.** Prefer published packages where possible.
+    For features that need a newer revision, check compatibility in one module when the feature is requested.
+    Name the required revision in the error and document how to install the tested revision.
+    Support CPU, CUDA and ROCm where available and document limits.
 
 11. **Check scaling.** Consider how work grows with atoms, frames, trajectories, ensemble size and nodes.
     Batch operations, reuse results, keep tensors on device and avoid per-step synchronization and unnecessary
@@ -65,7 +67,8 @@ conflicts with these principles.
 
 ## Verification
 
-Use the entry point affected by the change. For the CPU water example, run
+Use the affected entry point. For new settings or validation changes, run `--check_config` on a representative
+config. For the CPU water example, run
 `python -m alframework --master master_config_cpu.json --check_config` from `examples/simple_water/`.
 
 Run the relevant stage in a disposable run directory when a real execution is needed. Standalone

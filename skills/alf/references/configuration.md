@@ -34,8 +34,10 @@ That is part of `examples/simple_water/master_config_cpu.json`. Relative paths r
 ## Choosing settings
 
 - **`properties_list`** maps a result key to `[dataset, scope, multiplier]`. Use `system` per structure, `atomic`
-  per atom and `pair_atomic` for arrays shaped `[pairs, atoms, 3]`, such as nonadiabatic couplings. The multiplier
-  converts the labeler's output at write time. Check the output units first. For Hartree and Hartree/Bohr,
+  per atom and `pair_atomic` for arrays shaped `[pairs, atoms, 3]`, such as nonadiabatic couplings. For
+  `pair_atomic`, the labeler must record `nac_pairs` in molecule metadata. Give one unique pair of nonnegative
+  integer state indices per row, ordered low to high. The multiplier converts the labeler's output at write
+  time. Check the output units first. For Hartree and Hartree/Bohr,
   use `27.211386024367243` and `51.422067090480645` to store eV and eV/Å. Stress uses eV/Å³ for periodic cells.
 - **Ground state through a state-aware labeler** (PySCF, GPU4PySCF with `nroots: 0`): store `E0` and `F0` under
   the datasets `energy` and `forces`, as above. Excited states use `E1`, `F1`, ... and gaps `dE01`.

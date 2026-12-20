@@ -64,6 +64,7 @@ import hashlib
 
 import numpy as np
 
+from alframework.samplers.engines.biases import configured_udd
 from alframework.tools.config import finite_float, integer
 
 STRATEGIES = ("uncertainty", "summed", "largest", "random")
@@ -133,11 +134,16 @@ def used_terms(settings):
     return set(settings["eligibility"]) | set(ranking[settings["strategy"]])
 
 
+def used_signals(settings, sampler_config):
+    """Signals read by eligibility or ranking, including aliases in custom terms."""
+    return {term_signal_and_cutoff(term, sampler_config)[0] for term in used_terms(settings)}
+
+
 def uses_spread(sampler_config):
     """Whether acquisition reads an ensemble spread and therefore needs two or more members."""
     settings = acquisition_settings(sampler_config)
-    return (any(term in SCORE_TERMS for term in used_terms(settings))
-            or ENSEMBLE_FORCE_SELECTED in settings.get("selected_force_signals", ()))
+    spreads = {signal for signal, _, _ in SCORE_TERMS.values()} | {ENSEMBLE_FORCE_SELECTED}
+    return bool(spreads & used_signals(settings, sampler_config))
 
 
 def resolve_force_atom_indices(selection, atoms, trajectory_id):
@@ -206,8 +212,10 @@ def member_count(models):
 
 
 def require_members(models, sampler_config, what='The sampler\'s model'):
-    """Refuse a one-member model for a run whose acquisition reads the ensemble's spread."""
-    if member_count(models) == 1 and uses_spread(sampler_config):
+    """Check the loaded member count for both dynamics and acquisition."""
+    count = member_count(models)
+    configured_udd(sampler_config.get('MLMD_calculator_options'), n_models=count)
+    if count == 1 and uses_spread(sampler_config):
         raise ValueError(SINGLE_MEMBER.format(what=what))
 
 
@@ -340,8 +348,8 @@ def acquisition_settings(sampler_config):
             settings["force_atoms"] = {"tags": tuple(tags)}
         else:
             raise ValueError('acquisition.force_atoms requires {"indices": [...]}, {"array": "..."}, or {"tags": [...]}')
-    used_signals = {custom[term]["uncertainty"] for term in used_terms(settings) & custom.keys()}
-    selected_sources = tuple(source for source in SELECTED_FORCE_SIGNALS if source in used_signals)
+    custom_signals = {custom[term]["uncertainty"] for term in used_terms(settings) & custom.keys()}
+    selected_sources = tuple(source for source in SELECTED_FORCE_SIGNALS if source in custom_signals)
     if selected_sources:
         if "force_atoms" not in settings:
             raise ValueError("Selected force uncertainty requires acquisition.force_atoms.")

@@ -49,6 +49,55 @@ def select_kernels(request):
     return 'sparse'
 
 
+def species_mask(*members):
+    """Atomic numbers recognized by every one-hot encoder in the supplied graphs."""
+    import torch
+    from hippynn.layers.indexers import OneHotSpecies
+
+    maps = [m.species_map for member in members for m in member.modules() if isinstance(m, OneHotSpecies)]
+    if not maps:
+        return None  # Custom graphs can encode species themselves.
+    # Unlisted elements map to padding. False entries at both ends also let us check
+    # negative and out-of-range numbers safely before HIPPYNN indexes its maps.
+    limit = min(map(len, maps))
+    mask = torch.zeros(limit + 1, dtype=torch.bool, device=maps[0].device)
+    mask[1:limit] = torch.stack([table[1:limit] > 0 for table in maps]).all(0)
+    return mask
+
+
+def validate_species(numbers, mask):
+    """Check only caller-supplied atoms, before the evaluator inserts its own padding."""
+    valid = numbers > 0 if mask is None else mask[numbers.clamp(0, len(mask) - 1)]
+    if not valid.all():
+        missing = sorted(set(numbers[~valid].tolist()))
+        raise ValueError(f"A HIPPYNN member does not support atomic numbers {missing}. "
+                         "Supply only real atoms recognized by every member.")
+
+
+def __getattr__(name):
+    # Defer optional imports and keep the class importable when a calculator is unpickled.
+    if name != "HippynnCalculator":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    import torch
+    from hippynn.interfaces.ase_interface import HippynnCalculator as BaseCalculator
+
+    class HippynnCalculator(BaseCalculator):
+        """Check ASE atoms on the host before HIPPYNN caches them or builds neighbors."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            mask = species_mask(self.module)
+            self._species_mask = None if mask is None else mask.cpu()
+
+        def calculate(self, atoms=None, properties=None, system_changes=True):
+            current = self.atoms if atoms is None else atoms
+            validate_species(torch.as_tensor(current.numbers), self._species_mask)
+            return super().calculate(atoms, properties, system_changes)
+
+    HippynnCalculator.__qualname__ = name
+    return globals().setdefault(name, HippynnCalculator)
+
+
 def _sensitivity_inputs(layer, args):
     """Supply the second argument of forward(distflat, warn_low_distances=None)."""
     return (*args, layer._alf_warn_low_distances)

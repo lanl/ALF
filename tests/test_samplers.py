@@ -15,7 +15,9 @@ from ase.mep import NEB
 from alframework.samplers import reactive_sampler
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator, Well_Potential
 from alframework.samplers.batched_mlmd import minimum_distance, sample_trajectories
-from alframework.samplers.mlmd_sampling import mlmd_sampling
+from alframework.samplers.mlmd_sampling import mlmd_sampling, simple_mlmd_sampling_task
+from alframework.samplers.udd_sampling import simple_udd_sampling_task
+from alframework.tools.capabilities import validate_task_config
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.annealing import annealing_schedule
 from tests.helpers.fakes import FakeLangevin, FakeUncertaintyCalculator, FixedCalculator
@@ -196,14 +198,16 @@ def test_mlmd_calculator_averages_the_ensemble(fixed_calculator_factory):
     assert calc.results["energy_stdev"] == 1.0
     assert calc.results["forces_stdev_max"] == 1.0
     assert calc.results["forces_stdev_mean"] == 1.0 / 3.0
+    assert calc.get_property("forces_stdev_rms", atoms) == pytest.approx(np.sqrt(1 / 3))
     assert "E_en_bias" not in calc.results
     assert "F_en_bias" not in calc.results
 
 
-def test_mlmd_calculator_single_model_has_zero_uncertainty(fixed_calculator_factory):
+@pytest.mark.parametrize("weight", [None, 0.0])
+def test_mlmd_calculator_single_model_has_zero_uncertainty(fixed_calculator_factory, weight):
     atoms = Atoms("H", positions=[[0.0, 0.0, 0.0]])
     model = fixed_calculator_factory(energy=1.5, forces=[[0.1, 0.2, 0.3]])
-    calc = MLMD_calculator([model])
+    calc = MLMD_calculator([model], udd_bias_weight=weight)
 
     calc.calculate(atoms, ["energy", "forces", "energy_stdev", "forces_stdev_mean", "forces_stdev_max"])
 
@@ -212,6 +216,26 @@ def test_mlmd_calculator_single_model_has_zero_uncertainty(fixed_calculator_fact
     assert calc.results["energy_stdev"] == 0.0
     assert calc.results["forces_stdev_mean"] == 0.0
     assert calc.results["forces_stdev_max"] == 0.0
+
+
+@pytest.mark.parametrize("count,options", [
+    (1, {"udd_bias_weight": -0.5}),
+    (2, {"udd_bias_weight": np.inf}),
+    (2, {"udd_bias_weight": -0.5, "udd_bias_eps": -1.0}),
+])
+def test_the_ase_calculator_rejects_invalid_udd_before_dynamics(count, options):
+    models = [FixedCalculator(1.0, [[0.0, 0.0, 0.0]]) for _ in range(count)]
+    with pytest.raises(ValueError, match="udd_bias|UDD"):
+        MLMD_calculator(models, well_params={"r_start": 1.0, "force": 1.0}, **options)
+
+
+def test_reusing_models_does_not_count_a_well_as_an_ensemble_member():
+    models = [FixedCalculator(1.0, [[0., 0., 0.]])]
+    well = {"r_start": 0., "force": 1.}
+    MLMD_calculator(models, well_params=well)
+    with pytest.raises(ValueError, match="udd_bias_weight"):
+        MLMD_calculator(models, well_params=well, udd_bias_weight=-0.5)
+    assert len(models) == 1 and "zero_properties" not in well
 
 
 def test_mlmd_calculator_applies_udd_bias(fixed_calculator_factory):
@@ -262,6 +286,27 @@ def test_udd_bias_ignores_the_well(fixed_calculator_factory):
     assert calc.results["E_en_bias"] == 0.5
     np.testing.assert_allclose(calc.results["F_en_bias"], [[0.5, 0.0, 0.0], [0.0, 0.5, 0.0]])
     assert calc.results["unbiased_energy"] > 2.0
+    assert calc.get_property("forces_stdev_rms", atoms) == pytest.approx(np.sqrt(1 / 3))
+
+
+@pytest.mark.science
+@pytest.mark.parametrize("acquisition", [
+    {"strategy": "largest", "eligibility": ["force_rms"]},
+    {"strategy": "largest", "eligibility": ["spread"],
+     "terms": {"spread": {"uncertainty": "Fsrms", "cutoff": 0.7}}},
+])
+def test_single_structure_acquisition_can_trigger_on_rms_force_spread(acquisition, h2_atoms):
+    # One component has spread 2, the other five have zero. Only RMS exceeds its cutoff.
+    models = [FixedCalculator(0.0, [[0.0, 0.0, 0.0], [0.0, force, 0.0]]) for force in (-2.0, 2.0)]
+    result = mlmd_sampling(
+        MoleculesObject(h2_atoms, "rms"), MLMD_calculator(models), dt=0.5, maxt=0.0005, Ncheck=1,
+        Tsrt=0.0, Tend=0.0, Tamp=0.0, Tper=1.0, Ramp=None, Rper=None, Rend=None, distcut=0.1,
+        acquisition=acquisition, Escut=1.0, Fscut=0.7)
+    assert result.get_atoms() is not None
+    metadata = result.get_metadata()
+    assert metadata["Fsrms"] == pytest.approx(np.sqrt(4 / 6))
+    assert not metadata["Fcrit"] and not metadata["Fmcrit"]
+    assert metadata["acquisition_trigger_flags"] == {acquisition["eligibility"][0]: True}
 
 
 def test_mlmd_sampling_density_schedule_changes_the_cell(monkeypatch):
@@ -330,7 +375,31 @@ def test_udd_task_requires_a_bias_weight(h2_atoms):
         error.reraise()
 
 
-def test_udd_task_passes_bias_to_the_sampler(monkeypatch, h2_atoms):
+@pytest.mark.parametrize("task,settings,message", [
+    (simple_udd_sampling_task, {"udd_bias_weight": 0.5, "MLMD_calculator_options": {"udd_bias_weight": -0.5}},
+     "udd_bias_weight"),
+    (simple_mlmd_sampling_task, {"MLMD_calculator_options": {"udd_bias_eps": -1.0}}, "udd_bias_eps"),
+    (simple_udd_sampling_task, {"use_potential_specific_code": "neurochem", "udd_bias_weight": -0.5},
+     "NeuroChem"),
+    (simple_mlmd_sampling_task, {"use_potential_specific_code": "neurochem",
+                                "MLMD_calculator_options": {"udd_bias_weight": 0.2}}, "NeuroChem"),
+    (simple_mlmd_sampling_task, {"use_potential_specific_code": "neurochem", "Fscut": 0.1,
+                                "acquisition": {"strategy": "largest", "eligibility": ["force_rms"]}}, "force_rms"),
+    (simple_mlmd_sampling_task, {"use_potential_specific_code": "neurochem",
+                                "acquisition": {"strategy": "largest", "eligibility": ["spread"],
+                                                "terms": {"spread": {"uncertainty": "Fsrms", "cutoff": 0.1}}}},
+     "Fsrms"),
+])
+def test_simple_tasks_reject_unsupported_settings_at_startup_and_on_workers(task, settings, message, h2_atoms):
+    with pytest.raises(ValueError, match=message):
+        validate_task_config(task, settings, {})
+    with pytest.raises(ValueError, match=message):
+        error = task.func(MoleculesObject(h2_atoms, "invalid"), settings, "models/model-{:04d}", 0, 1)
+        error.reraise()
+
+
+@pytest.mark.parametrize("source", ["top", "nested", "both"])
+def test_udd_task_passes_bias_to_the_sampler(monkeypatch, h2_atoms, source):
     udd_sampling_module = importlib.import_module("alframework.samplers.udd_sampling")
     molecule = MoleculesObject(h2_atoms, "h2-udd")
     captured = {}
@@ -346,10 +415,15 @@ def test_udd_task_passes_bias_to_the_sampler(monkeypatch, h2_atoms):
     monkeypatch.setattr(udd_sampling_module.simple_mlmd_sampling_task, "func", fake_mlmd_task)
 
     original_config = {
-        "udd_bias_weight": 0.45,
         "MLMD_calculator_options": {"well_params": None},
         "dt": 0.25,
     }
+    if source != "nested":
+        original_config["udd_bias_weight"] = 0.45
+    if source != "top":
+        original_config["MLMD_calculator_options"]["udd_bias_weight"] = 0.45
+    before = original_config["MLMD_calculator_options"].copy()
+    validate_task_config(simple_udd_sampling_task, original_config, {})
     result = udd_sampling_module.simple_udd_sampling_task.func(
         molecule,
         original_config,
@@ -369,7 +443,8 @@ def test_udd_task_passes_bias_to_the_sampler(monkeypatch, h2_atoms):
         "udd_bias_weight": 0.45,
     }
     assert "udd_bias_weight" not in captured["sampler_config"]
-    assert original_config["MLMD_calculator_options"] == {"well_params": None}
+    assert original_config["MLMD_calculator_options"] == before
+    assert ("udd_bias_weight" in original_config) == (source != "nested")
 
 
 @pytest.mark.parametrize(

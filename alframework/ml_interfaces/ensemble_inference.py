@@ -241,6 +241,11 @@ def merge_own_uncertainty(signals, own):
     return signals
 
 
+def force_spreads(force_std):
+    """Mean, maximum and RMS over atoms and Cartesian components of the ensemble force spread."""
+    return float(np.mean(force_std)), float(np.max(force_std)), float(np.sqrt(np.mean(force_std ** 2)))
+
+
 def ensemble_statistics(prediction):
     """Return per-structure uncertainty signals from member predictions.
 
@@ -269,11 +274,12 @@ def ensemble_statistics(prediction):
             force_std = force_std.astype(float, copy=False)
             if not np.all(np.isfinite(force_std) & (force_std >= 0)):
                 raise ValueError("An evaluator's force_std must be finite and nonnegative.")
+        mean, maximum, rms = force_spreads(force_std)
         rows.append({
             "Es": float(np.std(energies[:, system])),
-            "Fs": float(np.mean(force_std)),
-            "Fsmax": float(np.max(force_std)),
-            "Fsrms": float(np.sqrt(np.mean(force_std ** 2))),
+            "Fs": mean,
+            "Fsmax": maximum,
+            "Fsrms": rms,
             "energy": float(np.mean(energies[:, system])),
         })
     for row, values in zip(rows, own or ()):

@@ -156,6 +156,12 @@ def test_mliap_ensemble_refuses_members_that_disagree(change, message):
         MLIAPEnsemble([first, second])
 
 
+@pytest.mark.parametrize("weight, eps, count", [(np.nan, 0.0, 2), (0.5, -1.0, 2), (-0.5, 0.0, 1)])
+def test_mliap_ensemble_refuses_invalid_udd_settings(weight, eps, count):
+    with pytest.raises(ValueError, match="udd_bias|UDD"):
+        MLIAPEnsemble(members()[:count], udd_bias_weight=weight, udd_bias_eps=eps)
+
+
 class OtherRank:
     """MPI.COMM_WORLD whose allreduce adds another rank's member energies."""
 
@@ -203,6 +209,53 @@ def test_mliap_ensemble_applies_the_udd_bias_of_the_other_engines(data, comm):
         assert energy == pytest.approx(local.mean() + energy_bias)
     # The reported spread is the members' own.
     np.testing.assert_allclose(ensemble.atom_property_values["atom_energy_std"].numpy(), [1.0, 2.0])
+
+
+@pytest.mark.science
+@pytest.mark.parametrize("data", [CPUData, KokkosData], ids=["cpu", "kokkos"])
+@pytest.mark.parametrize("eps", [1.0, 2.0], ids=["at-threshold", "below-threshold"])
+def test_mliap_preserves_the_udd_energy_across_ranks_when_the_force_bias_is_zero(data, eps):
+    from alframework.samplers.engines._lammps_worker import check_consistency
+
+    # The second rank reverses the energy ordering. Totals 11 and 9 eV give sigma=1 eV and
+    # weight=-0.5 gives the first member 1/4 of the energy and the second 3/4 on both ranks.
+    bias = dict(udd_bias_weight=-0.5, udd_bias_eps=eps)
+    other = [Member([6.0, 2.0], np.zeros((2, 3))), Member([0.0, 0.0], np.zeros((2, 3)))]
+    total, forces = 0.0, []
+    for local, remote, expected in [(members(), [8.0, 0.0], [2.5, 5.0]), (other, [3.0, 9.0], [1.5, 0.5])]:
+        rank = data()
+        ensemble = MLIAPEnsemble(local, comm=OtherRank(remote), **bias)
+        ensemble.compute_forces(rank)
+        atoms = rank.eatoms if isinstance(rank, KokkosData) else rank.written["eatoms"]
+        energy = rank.energy if isinstance(rank, KokkosData) else rank.written["energy"]
+        np.testing.assert_allclose(np.asarray(atoms), expected)
+        assert energy == pytest.approx(sum(expected))
+        total += energy
+        pairs = np.asarray(rank.written["pair_forces"])
+        forces.extend(pairs - pairs[::-1])  # Pairs (0, 1) and (1, 0) on each rank.
+    assert total == pytest.approx(9.5)
+    member_forces = np.zeros((2, 4, 3))
+    member_forces[:, :2] = [[[1.0, -1.0, 0], [-1.0, 1.0, 0]], [[3.0, -3.0, 0], [-3.0, 3.0, 0]]]
+    np.testing.assert_allclose(forces, member_forces.mean(0))
+    check_consistency(total, np.asarray(forces), {"energies": [11.0, 9.0], "forces": [member_forces]}, bias=bias)
+
+
+@pytest.mark.parametrize("source", ["lammps_energy", "lammps_forces", "member_energy", "member_forces"])
+def test_lammps_start_check_rejects_nonfinite_energies_and_forces(source):
+    from alframework.samplers.engines._lammps_worker import check_consistency
+
+    prediction = {"energies": [1.0, 3.0], "forces": [np.zeros((2, 1, 3))]}
+    energy, forces = 2.0, np.zeros((1, 3))
+    if source == "lammps_energy":
+        energy = np.nan
+    elif source == "lammps_forces":
+        forces[0, 0] = np.nan
+    elif source == "member_energy":
+        prediction["energies"][1] = np.inf
+    else:
+        prediction["forces"][0][1, 0, 2] = np.nan
+    with pytest.raises(ValueError, match="Nonfinite"):
+        check_consistency(energy, forces, prediction)
 
 
 @pytest.mark.parametrize("second", ["no-local-atoms", "member-fails"])

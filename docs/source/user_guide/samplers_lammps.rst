@@ -32,7 +32,7 @@ Select the engine in a ``mlmd_trajectories_task`` sampler with
 * **A consistency check at the start.** Before the dynamics start, ALF compares LAMMPS's energy and forces with
   the evaluator's member mean (with the Uncertainty-Driven Dynamics bias, when it is on), to 1e-3 eV (plus 1e-5 of
   the energy, for float32 sums over many atoms) and 1e-3 eV/Angstrom, so that both load the same models. The check
-  runs before the thermostat, a well and your commands add forces.
+  rejects nonfinite values and runs before the thermostat, a well and your commands add forces.
 * **Dynamics.** LAMMPS runs in ``units metal``; ALF converts its timestep, velocities and friction. With
   ``friction_per_fs: 0``, LAMMPS integrates at constant energy (``fix nve``); otherwise it adds a Langevin
   thermostat (``fix langevin``) that follows the temperature schedule. As in the other engines, the center of mass
@@ -189,7 +189,8 @@ Supported:
 * The density schedule (``end_dens``), which scales the cell and the atoms in it at each check, as in the other
   engines.
 * Wells and Uncertainty-Driven Dynamics (``MLMD_calculator_options``), with the same formulas as the other
-  engines.
+  engines. ALF sums each member's energy across MPI ranks before computing the spread. At or below
+  ``udd_bias_eps``, the bias still contributes to total and per-atom energies while its force is zero.
 * Models with several message-passing layers, on the CPU and the GPU (see `KOKKOS, GPUs And Multi-Layer Models`_).
 * Any model with an ML-IAP interface, through ``lammps.mliap_member``.
 * The CPU with threads or MPI ranks, KOKKOS on the CPU, and NVIDIA or AMD GPUs through KOKKOS, one per trajectory

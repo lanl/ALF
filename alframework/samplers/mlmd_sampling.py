@@ -20,6 +20,7 @@ import pickle as pkl
 from alframework.tools.annealing import annealing_schedule, check_step as md_check_step, md_steps
 from alframework.tools.config import load_module_from_config
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
+from alframework.samplers.engines.biases import configured_udd
 from alframework.tools.velocities import has_fixed_atoms
 
 # A density schedule scales every coordinate. A cluster with no periodic axis has no box to fill, so the scaling would
@@ -102,6 +103,11 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
     criteria = {key: value for key, value in dict(Escut=Escut, Fscut=Fscut, distcut=distcut, min_time=min_time,
                                                   acquisition=acquisition).items() if value is not None}
     settings = acquisition_settings(criteria)
+    if (use_potential_specific_code or '').lower() == 'neurochem':
+        _check_neurochem_acquisition(criteria, settings)
+    spread_properties = ['energy_stdev', 'forces_stdev_mean', 'forces_stdev_max']
+    if 'forces_stdev_rms' in getattr(ase_calculator, 'implemented_properties', ()):
+        spread_properties.append('forces_stdev_rms')
     if settings['selection']['mode'] == 'final_frame':
         raise ValueError("acquisition.selection.mode 'final_frame' requires the batched sampler "
                          "(mlmd_trajectories_task).")
@@ -164,7 +170,7 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
 
         # Check if MD should be ran
         if use_potential_specific_code is None:
-            ase_atoms.calc.calculate(ase_atoms, properties=['energy_stdev', 'forces_stdev_mean', 'forces_stdev_max'])
+            ase_atoms.calc.calculate(ase_atoms, properties=spread_properties)
             Es = ase_atoms.calc.results['energy_stdev']
             Fs = ase_atoms.calc.results['forces_stdev_mean']
             Fsmax = ase_atoms.calc.results['forces_stdev_max']
@@ -177,6 +183,8 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
         own_scores = results.get('alf_uncertainty') or {}
         # The batched sampler's rule: a model's own value can't replace a committee signal.
         signals = merge_own_uncertainty({'Es': Es, 'Fs': Fs, 'Fsmax': Fsmax}, own_scores)
+        if 'forces_stdev_rms' in results:
+            signals['Fsrms'] = results['forces_stdev_rms']
         if selected_sources:
             member_forces = results.get('forces_contributions')
             if member_forces is not None:
@@ -243,6 +251,8 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
                     "positions" : ase_atoms.get_positions(wrap=True),
                     "cell" : ase_atoms.get_cell()
                 }
+    if 'Fsrms' in signals:
+        meta_dict['Fsrms'] = signals['Fsrms']
     if max_uncertainty:
         meta_dict['max_uncertainty'] = max_uncertainty
 
@@ -256,6 +266,7 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
         if atomic or own_scores or force_diagnostics:
             meta_dict.update(force_diagnostics)
             meta_dict['uncertainty'] = {**own_scores, **{name: signals[name] for name in selected_sources}}
+        if acquisition or atomic or own_scores or force_diagnostics:
             for key in ('acquisition_trigger_flags', 'acquisition_cutoffs', 'acquisition_score_terms'):
                 meta_dict[key] = decision[key]
 
@@ -278,7 +289,28 @@ def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tp
         return molecule_object
 
 
-@alf_task('sampler')
+def _check_neurochem_acquisition(config, settings):
+    from alframework.samplers.acquisition import used_signals
+
+    if 'Fsrms' in used_signals(settings, config):
+        raise ValueError("NeuroChem does not report force_rms (Fsrms). Use force_mean or force_max instead.")
+
+
+def _validate_mlmd_config(config, master_config):
+    """Check the calculator settings before loading a model on a worker."""
+    neurochem = (config.get('use_potential_specific_code') or '').lower() == 'neurochem'
+    weight, _ = configured_udd(config.get('MLMD_calculator_options'),
+                               legacy_weight=config.get('udd_bias_weight') if neurochem else None)
+    if neurochem:
+        if weight:
+            raise ValueError(f"NeuroChem bypasses the UDD calculator. Disable udd_bias_weight={weight} "
+                             "or use an ASE ensemble.")
+        if config.get('acquisition'):
+            from alframework.samplers.acquisition import acquisition_settings
+            _check_neurochem_acquisition(config, acquisition_settings(config))
+
+
+@alf_task('sampler', validate_config=_validate_mlmd_config)
 def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, current_model_id, gpus_per_node):
     """ A simple implementation of uncertainty based MD sampling.
 
@@ -312,6 +344,7 @@ def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, curre
     """
     assert isinstance(molecule_object, MoleculesObject), 'molecule_object must be an instance of MoleculesObject'
 
+    _validate_mlmd_config(sampler_config, None)
     velocity_initialization_settings(sampler_config)
     feed_parameters = {}
 
@@ -338,7 +371,7 @@ def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, curre
         
     calc_class = load_module_from_config(sampler_config, 'ase_calculator')
     
-    if sampler_config.get("use_potential_specific_code", None) == 'neurochem':
+    if (sampler_config.get('use_potential_specific_code') or '').lower() == 'neurochem':
         device = neurochem_device(sampler_config, gpus_per_node)
         model_info = {'model_path': model_path.format(current_model_id) + '/',
                       'Nn': 8,

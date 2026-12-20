@@ -25,6 +25,8 @@ weights its atom energies and pair forces.
 
 import numpy as np
 
+from alframework.samplers.engines.biases import udd_coefficients, udd_settings
+
 try:
     from lammps.mliap.mliap_unified_abc import MLIAPUnified
 except (ImportError, OSError):  # Without LAMMPS's Python ML-IAP the class still imports, e.g. for documentation.
@@ -176,8 +178,7 @@ class MLIAPEnsemble(MLIAPUnified):
         self.atom_property_values = {}
         self.atom_property_callback = None
         self._applies_ghost_pairs = None  # Whether LAMMPS's CPU update_pair_forces applies ghost-centered pairs.
-        self.udd_bias_weight = udd_bias_weight
-        self.udd_bias_eps = float(udd_bias_eps)
+        self.udd_bias_weight, self.udd_bias_eps = udd_settings(udd_bias_weight, udd_bias_eps, n_models=len(members))
         self.comm = comm  # MPI.COMM_WORLD when LAMMPS runs on several ranks.
 
     @property
@@ -202,13 +203,14 @@ class MLIAPEnsemble(MLIAPUnified):
             member.compute_forces(stand_in)
             writes.append(stand_in.written)
         energies = torch.tensor([float(written.get('energy', 0.0)) for written in writes], dtype=torch.float64)
-        coefficients = self._udd_coefficients(energies)  # Collective under MPI, so before any rank returns.
-        data.energy = float(_combine(energies, coefficients))  # Zero without local atoms; see the module docstring.
-        self._write_pair_forces(data, writes, coefficients)
+        # Collective under MPI, so before any rank returns. Empty ranks contribute zero energy.
+        energy_weights, force_weights = self._udd_coefficients(energies)
+        data.energy = float(_combine(energies, energy_weights))
+        self._write_pair_forces(data, writes, force_weights)
         if data.nlistatoms <= 0:  # No atom energies or per-atom values to report.
             return
         atom_energies = torch.stack([_tensor(written['eatoms']).reshape(-1) for written in writes])
-        propagated = _combine(atom_energies, coefficients)
+        propagated = _combine(atom_energies, energy_weights)
         if uses_kokkos(data):
             torch.as_tensor(data.eatoms).copy_(propagated)
         else:
@@ -234,15 +236,20 @@ class MLIAPEnsemble(MLIAPUnified):
             getattr(data, method)(mean.to(torch.as_tensor(first).device))
 
     def _udd_coefficients(self, energies):
-        """Each member's UDD coefficient from its energy summed over all ranks, or None without UDD."""
+        """Energy and force coefficients from the members' global energies, shared by all ranks."""
         if self.udd_bias_weight is None:
-            return None
-        from alframework.samplers.engines.biases import udd_coefficients
+            return None, None
 
         energies = energies.numpy()
         if self.comm is not None:
             energies = self.comm.allreduce(energies)
-        return udd_coefficients(energies, self.udd_bias_weight, self.udd_bias_eps)[0]
+        coefficients, energy_bias = udd_coefficients(energies, self.udd_bias_weight, self.udd_bias_eps)
+        if energy_bias and not coefficients.any():
+            # The threshold suppresses only the force. Use the unthresholded coefficients to distribute
+            # weight * sigma across the ranks and their atoms exactly as at larger spreads.
+            energy_weights, _ = udd_coefficients(energies, self.udd_bias_weight, 0.0)
+            return energy_weights, None
+        return coefficients, coefficients
 
     def _keep_atom_properties(self, atom_energies, data):
         import torch

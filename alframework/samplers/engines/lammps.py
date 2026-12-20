@@ -319,7 +319,7 @@ class LammpsEngine:
             raise ValueError("driver.engine 'lammps' runs one trajectory per task (driver.strategy 'single').")
         if not isinstance(models, LammpsEnsemble):
             raise ValueError("driver.engine 'lammps' takes the LammpsEnsemble of LammpsEngine.load_models.")
-        bias = biases.calculator_options(calculator_options, 'LAMMPS')
+        bias = biases.calculator_options(calculator_options, 'LAMMPS', n_models=models.n_models)
         atoms = atoms_list[0].copy()
         if not len(atoms):
             raise ValueError("driver.engine 'lammps' needs a nonempty structure.")

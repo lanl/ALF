@@ -118,6 +118,14 @@ def test_sampling_window_with_bad_settings_stops_the_run_at_startup(settings, me
         coordinator_for(**settings)
 
 
+@pytest.mark.parametrize("key,bad", [("udd_bias_eps", -0.1), ("udd_bias_eps", float("nan")),
+                                    ("udd_bias_weight", float("inf")), ("udd_bias_weight", True)])
+def test_invalid_udd_settings_stop_before_a_later_window(key, bad):
+    windows = [{"until_stored_labels": 10}, {"MLMD_calculator_options": {key: bad}}]
+    with pytest.raises(ValueError, match=key):
+        coordinator_for(sampling_windows=windows)
+
+
 def test_sampling_windows_need_a_multi_trajectory_sampler():
     with pytest.raises(ValueError, match="molecule_objects"):
         SamplerCoordinator(simple_mlmd_sampling_task, "mlmd", {**CUTOFFS, "sampling_windows": TWO_WINDOWS})

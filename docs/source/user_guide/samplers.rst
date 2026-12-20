@@ -194,6 +194,12 @@ interface requirements.
      - Whether to translate the incoming structure so its center of mass is
        near the origin before sampling.
 
+Every HIPPYNN ensemble member must recognize every element in a structure.
+ALF checks the one-hot encoders when evaluating ASE and packed inputs. For
+example, an H/O model rejects carbon even though its atomic number lies
+between those of H and O. Supply only real atoms. ALF adds any padding
+needed for a batch of different-sized molecules.
+
 .. _samplers-multi-trajectory:
 
 Multi-Trajectory Sampling
@@ -343,26 +349,37 @@ Other differences from ``simple_mlmd_sampling_task``:
 Uncertainty-Driven Dynamics
 ---------------------------
 
-Uncertainty-driven dynamics (UDD) adds a bias that pushes trajectories toward
-structures where the members' energies disagree. The usual cutoffs still decide
-which frames go to QM, and acquisition scores use unbiased predictions.
-
-Either MLMD task applies the bias when ``MLMD_calculator_options`` sets
-``udd_bias_weight``, its strength. ``udd_bias_eps`` (default ``1e-12``) is the
-energy spread below which the bias force is zero.
+Use a **negative** ``udd_bias_weight`` to explore structures where ensemble
+members disagree. A positive weight favors agreement. This sign convention
+is unchanged. For example, the following setting lowers the propagation
+energy by 0.45 eV when the energy spread is 1 eV.
 
 .. code-block:: json
 
    {
      "MLMD_calculator_options": {
-       "udd_bias_weight": 0.45,
+       "udd_bias_weight": -0.45,
        "well_params": null
      }
    }
 
-``simple_udd_sampling_task`` requires ``udd_bias_weight`` and also accepts it at the
-top of the sampler config. To turn UDD on partway through a run, use
-`Sampling Windows`_. UDD can't be combined with gap-seeking.
+At each step ALF adds ``udd_bias_weight`` times the population standard
+deviation of member **total energies** to the mean energy. The bias force
+is the negative gradient of this term. At or below ``udd_bias_eps``
+(default ``1e-12`` eV), ALF sets the bias force to zero and keeps the energy
+term. Use a finite, dimensionless weight and a finite, nonnegative threshold.
+Omit the weight or set it to zero to run without a bias.
+
+Acquisition still uses the unbiased predictions at the sampled geometry.
+A force cutoff or a model's own uncertainty can select frames for QM, but
+the bias always uses the ensemble energy spread. A nonzero weight requires
+at least two members, including in later `Sampling Windows`_.
+
+Set the weight in ``MLMD_calculator_options`` for ``simple_mlmd_sampling_task``
+or ``mlmd_trajectories_task``. The convenience task ``simple_udd_sampling_task``
+requires a weight and also accepts the legacy top-level ``udd_bias_weight``.
+If both are present, they must agree. UDD is unavailable with the NeuroChem
+sampler path or gap-seeking.
 
 .. _samplers-initial-velocities:
 
@@ -578,7 +595,7 @@ retrain. ``sampling_windows`` goes in the sampler config, and requires
        {"until_stored_labels": 40000},
        {
          "until_stored_labels": 50000,
-         "MLMD_calculator_options": {"udd_bias_weight": 0.1}
+         "MLMD_calculator_options": {"udd_bias_weight": -0.1}
        },
        {
          "gap_seeking": {

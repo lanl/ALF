@@ -28,6 +28,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 from alframework.samplers.acquisition import cohort_selection
+from alframework.samplers.engines.biases import configured_udd
 from alframework.tools.batching import (
     BatchedSubmitter, SampledFrameQueue, StartupSettings, batching_settings, check_full_only, default_batch_key,
 )
@@ -169,6 +170,8 @@ def driver_settings(sampler_config):
     validate = getattr(found, "validate_settings", None)
     if validate is not None:
         validate(sampler_config, strategy)
+    if engine in ('ase', 'torchsim', 'alchemi'):
+        configured_udd(sampler_config.get('MLMD_calculator_options'))
     states = state_settings(sampler_config)
     if sampler_config.get("batched_calculator") is not None and not accepts_batched and states is None:
         raise ValueError(f"batched_calculator needs an engine that evaluates batches ('torchsim', 'alchemi', or a "

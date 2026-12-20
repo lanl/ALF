@@ -253,8 +253,8 @@ Select it in ``master_config.json``, then add its settings to the sampler config
        one structure at a time.
    * - ``batched_calculator_options``
      - Keyword arguments for that loader. The worker supplies the model directory and
-       ``device``. To choose a device, set ``device`` at the top level of the sampler
-       configuration. Include any arguments the loader requires, such as ``task`` for
+       ``device``. Set ``device`` only at the top level of the sampler configuration,
+       even when using an external loader. Include any arguments the loader requires, such as ``task`` for
        ``load_uma_batched_ensemble`` or ``properties_list`` for excited-state HIPPYNN.
        When using local novelty, put the underlying loader's options in ``base_options``.
    * - ``random_seed``

@@ -55,6 +55,14 @@ backend for training, sampling and benchmarks.
 Improvements
 ~~~~~~~~~~~~
 
+- For batched ground-state HIPPYNN sampling, set ``compile_networks`` to
+  ``true`` in ``batched_calculator_options`` to compile each member's network
+  on first use. Compilation is off by default. The optional
+  ``warn_low_distances`` setting controls sensitivity warnings for this
+  evaluator independently of compilation.
+- ``--check_config`` now catches missing arguments and misplaced options for
+  built-in batched loaders before ALF submits sampling tasks. For local
+  novelty, put the wrapped loader's options in ``base_options``.
 - Use ``python -m pytest -m "not real_qm and not real_model"`` to check
   ALF without solving a QM problem or running a neural network potential.
   The full suite retains real solver, training and checkpoint tests.

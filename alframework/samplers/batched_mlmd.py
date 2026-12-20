@@ -865,11 +865,14 @@ def _validate_loader_options(path, options):
         raise ValueError("batched_calculator_options must be a mapping.")
     if not isinstance(path, str):
         return
+    # The worker passes device by keyword even for loaders installed only on the worker.
+    if 'device' in options:
+        raise ValueError(f"{path} receives device from the worker. Set device at the top level of the sampler "
+                         "configuration, outside batched_calculator_options and base_options.")
     if path not in _WORKER_LOADER_REQUIRED and path.rpartition('.')[0] not in _LOADER_MODULES:
         return
-    for key in ('device', 'model_directory'):
-        if key in options:
-            raise ValueError(f"{path} receives {key} from the worker. Remove it from batched_calculator_options.")
+    if 'model_directory' in options:
+        raise ValueError(f"{path} receives model_directory from the worker. Remove it from the loader options.")
     if path in _WORKER_LOADER_REQUIRED:
         for key in _WORKER_LOADER_REQUIRED[path]:
             if key not in options:

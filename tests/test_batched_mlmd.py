@@ -1136,12 +1136,26 @@ def test_local_novelty_checks_the_wrapped_loader_without_importing_worker_depend
         validate_task_config(task, config, {})
 
 
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_batched_options_cannot_repeat_device_for_external_loaders(wrapped):
+    from alframework.tools.capabilities import validate_task_config
+
+    loader = "worker_only.custom_loader"
+    options = {"device": "cpu"}
+    if wrapped:
+        options = dict(base_loader=loader, reference_path="reference.xyz", base_options=options)
+        loader = "alframework.samplers.local_novelty.load_local_novelty_batched"
+    config = dict(batched_calculator=loader, batched_calculator_options=options)
+    with pytest.raises(ValueError, match="worker_only.custom_loader.*device"):
+        validate_task_config(batched_mlmd.mlmd_trajectories_task, config, {})
+
+
 @pytest.mark.parametrize("loader, options", [
     ("alframework.ml_interfaces.hippynn.load_hippynn_batched_ensemble", {}),
     ("alframework.ml_interfaces.hippynn.ntk_basis.load_hippynn_ground_state_ntk", {"force_probes": 2}),
     ("alframework.ml_interfaces.ntk.uma.load_uma_ntk", {"energy_score": True}),
     ("alframework.ml_interfaces.fine_tuning.uma.load_uma_batched_ensemble", {"task": "omat"}),
-    ("worker_only.custom_loader", {"compile_networks": True}),
+    ("worker_only.custom_loader", {"compile_networks": True, "model_directory": "auxiliary"}),
 ])
 def test_valid_batched_options_do_not_require_a_model_or_worker_dependencies(loader, options):
     from alframework.tools.capabilities import validate_task_config

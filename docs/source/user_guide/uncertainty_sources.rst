@@ -442,17 +442,18 @@ To compare derivative performance on the same basis, set ``ntk_engine`` in
 ``"auto"`` chooses the differentiation backend from the number of requested rows
 in each group.
 
-For ground-state HIPPYNN, ``ntk_batch_size`` limits how many active structures
-share a derivative calculation at an acquisition check. It must be a positive
-integer and defaults to 1, which scores each structure separately. In the
-example above, the physical evaluator can advance eight trajectories together
-and score them in groups of two. If five trajectories remain, ALF scores
-two pairs and then the last structure.
+For ground-state HIPPYNN, set ``ntk_batch_size`` in ``batched_calculator_options``
+to limit how many active structures share a derivative calculation at an
+acquisition check. Use a positive integer. The default of 1 scores each
+structure separately. In the example above, the physical evaluator can
+advance eight trajectories together and score them in groups of two.
+If five trajectories remain, ALF scores two pairs and then the last structure.
 
 Structures in a group share the model, basis and periodicity. They may have
-different atom counts, cells and selected atoms. Each trajectory keeps its own
-scores, local atom indices and rows for adaptive selection. The setting leaves
-the MD forces and the interval between acquisition checks unchanged.
+different atom counts, cells and selected atoms. The model must recognize
+every element in the group. Each trajectory keeps its own scores, local
+atom indices and rows for adaptive selection. The setting leaves the
+MD forces and the interval between acquisition checks unchanged.
 
 Larger groups can share work in forward mode and require more memory.
 Changing the group size can change which engine ``"auto"`` selects.

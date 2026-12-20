@@ -24,7 +24,7 @@ from alframework.ml_interfaces.ntk import estimator as estimator_module
 from alframework.ml_interfaces.ntk.adapter import NTKAdapter, gaussian_probes
 from alframework.samplers.adaptive_ntk import initial_score, select_ntk_candidates
 from alframework.samplers.engines.packed import PackedMLMDEngine
-from alframework.testing import check_evaluator
+from alframework.testing import _packed, check_evaluator
 from tests.helpers.engines import require_engine
 
 DEVICES = list(dict.fromkeys(("cpu", os.environ.get("ALF_TEST_NTK_DEVICE", "cpu"))))
@@ -256,7 +256,7 @@ def test_ntk_selected_forces_refuse_probes():
 def test_batched_ntk_scoring_requires_adapter_support_only_when_requested():
     estimator = linear_pair_estimator(sketch_dim=4)
     assert estimator_module.GroundStateNTKPackedEvaluator(estimator).ntk_batch_size == 1
-    with pytest.raises(ValueError, match="ntk_batch_size.*packed energies"):
+    with pytest.raises(ValueError, match="ntk_batch_size=2.*LinearPairAdapter.*packed energies"):
         estimator_module.GroundStateNTKPackedEvaluator(estimator, ntk_batch_size=2)
 
 
@@ -284,6 +284,24 @@ def test_batched_ntk_rows_respect_reverse_only_adapters_and_check_predictions():
     offset[1] = float("nan")
     with pytest.raises(FloatingPointError, match="nonfinite"):
         packed_force_rows(*args, engine="reverse")
+
+
+@pytest.mark.parametrize("engine", ["forward", "reverse"])
+def test_batched_ntk_checks_the_energy_shape_even_when_scoring_only_forces(engine):
+    from alframework.ml_interfaces.ntk.rows import packed_force_rows
+
+    adapter = LinearPairAdapter()
+    sketch = Sketch(adapter.parameter_shapes(), 4, seed=1)
+    x = torch.tensor([[1., -2., 0.], [0., 3., 4.]], dtype=torch.float64)
+
+    def evaluate(positions, params=None):
+        theta = adapter.module.theta if params is None else params["theta"]
+        # Without a state axis, indexing state zero would silently discard the second energy.
+        return theta[0] * positions.square().sum(-1)
+
+    requests = [RowRequest(energy=False, forces=True)] * 2
+    with pytest.raises(ValueError, match=r"LinearPairAdapter.*\(1, 2\).*\(2,\)"):
+        packed_force_rows(adapter, x, evaluate, [1, 1], requests, sketch, engine=engine)
 
 
 def test_ntk_reverse_rows_fall_back_to_one_gradient_per_output_when_batching_fails(monkeypatch):
@@ -1200,10 +1218,8 @@ def _assert_same_observation(observed, reference):
 
 
 def _packed_inputs(frames):
-    numbers = torch.as_tensor(np.concatenate([a.numbers for a in frames]))
-    positions = torch.as_tensor(np.concatenate([a.positions for a in frames]))
-    cells = torch.as_tensor(np.stack([a.cell.array for a in frames]))
-    return numbers, positions, cells, torch.as_tensor(frames[0].pbc), [len(a) for a in frames]
+    numbers, positions, cells, counts = _packed(frames)
+    return numbers, positions, cells, torch.as_tensor(frames[0].pbc), counts
 
 
 @pytest.mark.real_model
@@ -1230,9 +1246,10 @@ def test_batched_ntk_acquisition_reproduces_single_frame_scores_and_pick_rows(hi
             observed = batched.observe_uncertainty_batch(*inputs, *physical, force_atom_indices=selections)
     assert set(sizes) == {1, 2} and sizes[0] == 2 and sizes[-1] == 1
     assert len(expected) == len(observed) == 3
-    for reference, actual in zip(expected, observed):
+    for reference, actual in zip(expected, observed, strict=True):
         left, right = reference.pop("ntk_rows"), actual.pop("ntk_rows")
         _assert_same_observation(actual, reference)
+        assert left["basis_id"] == right["basis_id"] == basis.basis_id
         assert left["n_atoms"] == right["n_atoms"]
         for key in ("energy", "forces"):
             assert left[key]["scale"] == right[key]["scale"]
@@ -1251,12 +1268,16 @@ def test_batched_ntk_scores_follow_the_remaining_periodic_systems(hippynn_ntk):
     inputs = _packed_inputs(frames)
     expected = serial.observe_uncertainty_batch(*inputs, *serial.evaluate(*inputs))
     assert len(expected) == len(frames)
+    signals = check_evaluator(evaluator, frames)
+    assert len(signals) == len(frames)
+    for signal, reference in zip(signals, expected, strict=True):
+        assert signal["ntk_force_rms"] == pytest.approx(reference["uncertainty"]["ntk_force_rms"])
     # The first batch has different sizes and cells. Drop the middle system and reverse the survivors.
     for order in ((0, 1, 2), (2, 0)):
         inputs = _packed_inputs([frames[i] for i in order])
         observed = evaluator.observe_uncertainty_batch(*inputs, *evaluator.evaluate(*inputs))
         assert len(observed) == len(order)
-        for i, result in zip(order, observed):
+        for i, result in zip(order, observed, strict=True):
             _assert_same_observation(result, expected[i])
             scores = result["uncertainty"]
             assert scores["ntk_energy_per_atom"] == pytest.approx(scores["ntk_energy"] / len(frames[i]))
@@ -1269,12 +1290,16 @@ def test_batched_ntk_scoring_rejects_invalid_atoms_and_cells(hippynn_ntk):
     evaluator = estimator_module.GroundStateNTKPackedEvaluator(basis, ntk_batch_size=2)
     inputs = _packed_inputs([silicon(4), silicon(3, cubic=False)])
     physical = evaluator.evaluate(*inputs)
-    for field, bad in ((0, 0), (1, float("nan")), (2, float("inf"))):
+    # Carbon falls inside the silicon encoder's numeric range but maps to padding.
+    for field, bad in ((0, 0), (0, 6), (0, 15), (1, float("nan")), (2, float("inf"))):
         invalid = list(inputs)
         invalid[field] = inputs[field].clone()
         invalid[field][-1] = bad
-        with pytest.raises(ValueError, match="atomic numbers|finite"):
+        message = rf"atomic numbers.*\[{bad}\]" if field == 0 else "finite positions and cells"
+        with pytest.raises(ValueError, match=message):
             evaluator.observe_uncertainty_batch(*invalid, *physical)
+    with pytest.raises(ValueError, match="fully periodic"):
+        evaluator.observe_uncertainty_batch(*inputs[:3], [True, False, True], inputs[-1], *physical)
 
 
 @pytest.mark.real_model

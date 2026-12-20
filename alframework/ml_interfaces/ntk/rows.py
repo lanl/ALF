@@ -17,6 +17,7 @@ from torch.func import grad, jacrev, jvp, vmap
 from alframework.ml_interfaces.ntk.adapter import check_finite
 
 ENGINES = ("auto", "forward", "reverse")
+#: Maximum number of outputs differentiated together in one reverse-mode pass.
 _OUTPUT_CHUNK = 256
 
 
@@ -243,6 +244,12 @@ def packed_force_rows(adapter, x, evaluate, counts, requests, sketch, *, engine,
     keys = requests[0].row_keys
     sizes = [n if r.force_atom_indices is None else len(r.force_atom_indices) for r, n in zip(requests, counts)]
 
+    def ground_state(energies):
+        if energies.shape != (1, len(counts)):
+            raise ValueError(f"{type(adapter).__name__}.packed_energies must supply energies of shape "
+                             f"(1, {len(counts)}). Received {tuple(energies.shape)}.")
+        return energies[0]
+
     def outputs(energies, forces):
         result = {"energy": energies, "forces": forces}
         parts = forces.split(counts)
@@ -256,7 +263,7 @@ def packed_force_rows(adapter, x, evaluate, counts, requests, sketch, *, engine,
 
     def functional(params):
         def total(positions):
-            energies = evaluate(positions, params)[0]
+            energies = ground_state(evaluate(positions, params))
             return energies.sum(), energies
 
         # Systems do not interact, so the derivative of the sum gives each system's own forces.
@@ -264,7 +271,7 @@ def packed_force_rows(adapter, x, evaluate, counts, requests, sketch, *, engine,
         return outputs(energies, -derivative)
 
     def reverse():
-        energies = evaluate(x.requires_grad_(True))[0]
+        energies = ground_state(evaluate(x.requires_grad_(True)))
         gradient = None
         if energies.requires_grad:
             gradient, = torch.autograd.grad(energies.sum(), x, allow_unused=True, create_graph=True)

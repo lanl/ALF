@@ -141,10 +141,6 @@ class HippynnNTKAdapter(NTKAdapter):
         Keep padding inside the function so its force derivatives flow back to the packed coordinates.
         """
         device, dtype = self.device, self.dtype
-        pbc = torch.as_tensor(pbc)
-        if bool(pbc.any()) != self.periodic or (self.periodic and not bool(pbc.all())):
-            raise ValueError("This HIPPYNN graph needs " + ("fully periodic" if self.periodic else "nonperiodic")
-                             + " structures.")
         batch, width = len(counts), max(counts)
         # Equal-size systems need no padding. For a ragged batch compute the destination indices once,
         # outside the repeated directional derivatives and without a device-to-host size query.
@@ -159,15 +155,16 @@ class HippynnNTKAdapter(NTKAdapter):
             return flat.reshape(batch, width, *flat.shape[1:])
 
         numbers = torch.as_tensor(numbers).to(device=device, dtype=torch.long).clone()
+        self.validate_inputs(numbers, pbc)
         coords = torch.as_tensor(positions).detach().to(dtype=dtype).to(device).clone()
-        valid = (numbers > 0).all() & torch.isfinite(coords).all()
+        valid = torch.isfinite(coords).all()
         if cells is not None:
             cells = torch.as_tensor(cells).detach().to(dtype=dtype).to(device).clone()
             valid = valid & torch.isfinite(cells).all()
         if self.periodic and (cells is None or cells.shape != (batch, 3, 3)):
             raise ValueError("Supply one 3 by 3 cell per periodic system.")
         if not valid:
-            raise ValueError("Supply positive atomic numbers and finite positions and cells.")
+            raise ValueError("Supply finite positions and cells.")
         species = pad(numbers)
 
         def energies(x, params=None):

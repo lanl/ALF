@@ -2056,6 +2056,7 @@ def test_separate_test_set_matches_the_training_arrays_and_leaves_them_alone(tmp
 
 @pytest.mark.real_model
 @pytest.mark.slow
+@pytest.mark.science
 @pytest.mark.parametrize("periodic,force_key", [
     pytest.param(False, "forces", id="internal-test-molecules"),
     pytest.param(True, "forces", id="external-test-periodic"),
@@ -2220,9 +2221,15 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
 
     batched = ntk_basis.load_hippynn_ground_state_ntk(member.parent, device="cpu", ntk_batch_size=2)
     physical = batched.evaluate(*tensors)
+    assert len(physical) == 2
     for actual, baseline in zip(physical, projected.evaluate(*tensors), strict=True):
         torch.testing.assert_close(actual, baseline)
+    with pytest.raises(ValueError, match="atomic numbers.*6"):
+        batched.observe_uncertainty_batch(unsupported, *tensors[1:], *physical)
+    with pytest.raises(ValueError, match="fully periodic" if periodic else "nonperiodic"):
+        batched.observe_uncertainty_batch(*tensors[:3], ~state.pbc, tensors[-1], *physical)
     reports = batched.observe_uncertainty_batch(*tensors, *physical)
+    assert len(reports) == len(expected_scores) == 2
     for report, expected_score in zip(reports, expected_scores, strict=True):
         assert report["uncertainty"] == {"ntk_force_rms": pytest.approx(expected_score)}
     assert len(requests) == 2, "batched scoring must not repeat the single-structure derivative calls"

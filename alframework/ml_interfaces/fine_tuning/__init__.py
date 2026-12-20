@@ -99,7 +99,7 @@ def ntk_settings(ntk, defaults):
     if 'forces' not in rows:
         merged['force_scale'] = None
     for key in ('energy_scale', 'force_scale', 'ridge_factor'):
-        if merged[key] is not None or key != 'force_scale':
+        if key != 'force_scale' or 'forces' in rows:
             finite_float(merged[key], f'fine_tune.ntk.{key}', positive=True)
     integer(merged['sketch_dim'], 'fine_tune.ntk.sketch_dim', minimum=1)
     if type(merged['seed']) is not int or merged['seed'] < 0:

@@ -35,6 +35,11 @@ Breaking Changes
   ignored. Remove it to reproduce an unbiased run or put it under
   ``MLMD_calculator_options`` to apply the bias. The dedicated
   ``simple_udd_sampling_task`` still accepts the top-level setting.
+- **Check explicit null NTK force scales.** If ``fine_tune.ntk.rows`` includes
+  forces or is omitted, ``force_scale: null`` previously produced an energy-only
+  basis and now fails validation. Omit ``force_scale`` to use 0.1 eV/Å or
+  supply a finite positive value. To reproduce the energy-only fit, set
+  ``rows`` to ``["energy"]`` and omit ``force_scale``.
 
 Upgrading Your Environment
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

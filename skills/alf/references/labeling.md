@@ -17,10 +17,11 @@
 | DFT for molecules or periodic cells, CPU or NVIDIA GPU | `alframework.qm_interfaces.pyscf.pyscf_task` |
 | Excited states on an NVIDIA GPU | `alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task` |
 | Any ASE calculator (ORCA, Quantum ESPRESSO, and others) | `alframework.qm_interfaces.ase.generic.ase_calculator_task` |
-| Several ASE calculations on one geometry | `ase_calculator_task` with a staged workflow; see the QM guide |
+| Several ASE calculations on one geometry | `alframework.qm_interfaces.ase.workflow.ase_workflow_task` |
 | Coupled cluster for molecules | `ase_calculator_task` with `alframework.qm_interfaces.pyscf.coupled_cluster.CoupledClusterCalculator` |
 | VASP | `alframework.qm_interfaces.ase.vasp.VASP_ase_calculator_task` |
 | Semiempirical ground states | `alframework.qm_interfaces.pyseqm_interface.pyseqm_task` |
+| Semiempirical excited states | `alframework.qm_interfaces.pyseqm_interface.pyseqm_excited_state_batch_task` |
 | A foundation model as the reference (MACE, UMA) | `alframework.qm_interfaces.teacher_interface.teacher_batch_task` or `teacher_task` |
 
 Q-Chem energies and forces go through `ase_calculator_task` with `ase.calculators.qchem.QChem`; the legacy task in
@@ -45,6 +46,7 @@ SCF energy, so they take Hartree-Fock and DFT methods only.
 
 ## How to check
 
-`--test_qm` builds one structure, labels it, and writes `qm_test.h5`. It prints the stage where labeling failed and
-the reason. With the ASE calculator task, each structure's scratch directory keeps the program's input and output.
-Compare one label with a calculation the user trusts before scaling up.
+After checking the Parsl configuration and output paths, use `--test_qm` to build and label a sample.
+This replaces `qm_test.h5` without adding training shards. Inspect the failing stage and the reason ALF
+reports. With the ASE calculator task, check the program's input and output in its scratch directory.
+Compare a label with a trusted calculation before scaling up.

@@ -1,78 +1,35 @@
 ---
 name: alf
 description: >-
-  Set up, check, and run ALF (alframework) active-learning campaigns for machine-learned interatomic potentials:
-  choosing builders, QM labelers, ML trainers or fine-tuners, samplers and acquisition, writing the master and stage
-  configs, running ALF's stage checks, and preparing Parsl configurations for workstations and clusters. Use when
-  the code imports alframework or the user wants an ALF run. Not for plain ASE, MD or training work with no ALF
-  loop, and not for changing ALF's own source, which follows AGENTS.md at the repository root.
+  Help users configure, check and run ALF (alframework) active-learning campaigns for interatomic potentials.
+  Covers builders, QM and teacher labels, training, fine-tuning, acquisition, samplers and Parsl executors.
+  Use AGENTS.md for changes to ALF's source. One-off ASE, MD, QM or training tasks outside ALF are out of scope.
 license: BSD-3-Clause
 compatibility: >-
-  Runs Python and shell commands to inspect the installed alframework and to run ALF's stage checks locally. Reads
-  the linked docs and example pages. Never submits scheduler jobs or starts a production run without the user.
+  Uses Python and shell commands to inspect the installed alframework and run selected checks. Reads linked
+  documentation and examples. Scheduler submissions and production runs require user approval.
 metadata:
   tags: [alframework, active-learning, mlip, qm-labeling, parsl]
 ---
 
 # ALF
 
-This skill helps you set up and run ALF, the active learning framework for machine-learned interatomic potentials.
-ALF loops over four stages: builders make structures, a QM labeler labels them, an ML trainer fits an ensemble,
-and samplers run the models to find uncertain structures for the next round. A coordinator schedules the stages as
-Parsl tasks. A run is a master config plus four stage configs.
+Use ALF to select structures for labeling and training or fine-tuning a potential. A master config connects
+four stages through Parsl. Builders create structures, labelers supply reference data, trainers fit models
+and samplers select new structures. For an introduction see the
+[quickstart](https://lanl.github.io/ALF/dev/getting_started/quickstart.html).
 
-## What ALF Is For
+The repository ships this skill in `skills/alf/`. Copy the whole directory to install it separately, including
+on Windows if the `.claude/skills/alf` symlink is unavailable.
 
-ALF chooses which structures are worth an expensive label. Use it to:
+## Scope the request
 
-- build a training set for a new potential from scratch, labeling only the structures the current models are
-  unsure about;
-- select samples to fine-tune an existing or foundation model (HIPPYNN, MACE, UMA) at a new level of theory;
-- label with a foundation-model teacher instead of QM and train a smaller student.
+For an existing run or a focused question, begin with the supplied command, config, error and logs. Ask only
+for information that would change the diagnosis. Use the least expensive check that can answer the question.
+A settings question usually needs only the matching docs, source or `--check_config`.
 
-It is the wrong tool for one-off MD with an existing model, single-point QM calculations, or training once on a
-fixed dataset with no selection. Use the underlying packages for those.
-
-Start with [What ALF Is](https://lanl.github.io/ALF/dev/getting_started/what_is_alf.html),
-[How Active Learning Works](https://lanl.github.io/ALF/dev/getting_started/how_active_learning_works.html), the
-[quickstart](https://lanl.github.io/ALF/dev/getting_started/quickstart.html) and the
-[glossary](https://lanl.github.io/ALF/dev/user_guide/glossary.html).
-
-## Finding Answers
-
-- **Match the docs to the install.** The [release docs](https://lanl.github.io/ALF/) follow `main`, and the
-  [development docs](https://lanl.github.io/ALF/dev/) follow `development`; the links in this skill point to the
-  development docs. Check which branch a checkout is on with `git -C <ALF checkout> rev-parse --abbrev-ref HEAD`.
-- **Read the docs for the code that runs.** The install check below prints where `alframework` is imported
-  from. If that path is inside the checkout (an editable install), its `docs/source/*.rst` and module docstrings
-  describe the code at the checked-out revision (`git -C <ALF checkout> rev-parse HEAD`), uncommitted edits
-  included. If it's elsewhere, such as a pip install or another checkout, read the docstrings in that installed
-  copy and the rendered docs for its version or branch, not this checkout's. Module docstrings explain the design
-  and the reasons for it.
-- **Ask ALF.** `--check_config` lists the settings no task reads and suggests the closest real name.
-- **Errors.** The troubleshooting page's
-  [Where To Look](https://lanl.github.io/ALF/dev/getting_started/troubleshooting.html#where-to-look) section, and
-  "Where the evidence is" below.
-
-## Getting This Skill
-
-The skill ships with the ALF repository, not with the pip package. Clone ALF, or copy `skills/alf/` into your
-agent's skills directory; for Claude Code, that is `~/.claude/skills/alf` or a project's `.claude/skills/alf`. The
-repository's `.claude/skills/alf` is a symbolic link; on a Windows checkout without symbolic links, copy the folder
-instead.
-
-## Instructions
-
-Scope the request in proportion to it, then follow the steps that apply.
-
-### Scope the request first
-
-- **An existing run, a failing command, or a focused question** (an error, a setting, a config check): start from
-  the config, command and error the user gave. Run the install check and the stage check for that stage, and ask
-  only for missing information that would change the diagnosis or the next action.
-- **A new campaign:** go through this checklist before writing configs or running anything. Ask about the
-  scientific choices, hardware, budget and permissions (items 2, 3, 6, 7, 8, 9); for the others, state a one-line
-  assumption if needed.
+For a new campaign, agree on the scientific choices, hardware, budget, acceptance criteria and permissions
+before writing configs. State assumptions about the intended result, model and sampling plan.
 
 1. **Intended result.** A trained ensemble, a fine-tuned model, a labeled dataset, or a working config to hand off.
 2. **System.** Molecular or periodic, elements, charge and spin, density or cell, and where the starting
@@ -85,7 +42,12 @@ Scope the request in proportion to it, then follow the steps that apply.
 8. **Correctness check.** How the user will judge the labels and the model (see each note).
 9. **Permissions.** What you may write, install, or submit.
 
-### Check the installation
+## Match the installation
+
+Check the interpreter for each stage. Match Python minor and Parsl versions across the coordinator and workers.
+Use the docstrings and local docs for the copy that the interpreter imports.
+The [release docs](https://lanl.github.io/ALF/) follow `main`.
+The [development docs](https://lanl.github.io/ALF/dev/) and the examples linked here follow `development`.
 
 ```bash
 python - <<'EOF'
@@ -107,9 +69,21 @@ ALF requires Python 3.14 or newer. Its optional packages are extras such as `.[f
 [installation guide](https://lanl.github.io/ALF/dev/getting_started/installation.html)). The `full` extra pins
 HIPPYNN development. Keep UMA workers in a separate environment from HIPPYNN and MACE. If something the run needs is missing, say what and ask before installing anything.
 
-### Start from the nearest example
+## Choose the relevant notes
 
-Copy the closest example and change one stage at a time; the
+Read the notes for the stages you need before writing configs.
+
+| Task | Note |
+| --- | --- |
+| Master config, stage configs, task paths, `properties_list`, units, restarts | [configuration.md](references/configuration.md) |
+| Choosing and configuring a QM labeler or a foundation-model teacher | [labeling.md](references/labeling.md) |
+| Training HIPPYNN, fine-tuning HIPPYNN, MACE or UMA, single-model NTK uncertainty | [models.md](references/models.md) |
+| Samplers, dynamics engines, acquisition cutoffs and frame selection | [sampling.md](references/sampling.md) |
+| Parsl configurations, clusters, which hardware runs what, GPUs and MPI, scaling, monitoring a run | [clusters.md](references/clusters.md) |
+
+## Start from the nearest example
+
+Copy the closest example and change one stage at a time. The
 [your own system guide](https://lanl.github.io/ALF/dev/getting_started/your_own_system.html) walks through it.
 
 | Starting point | Example |
@@ -126,53 +100,15 @@ Copy the closest example and change one stage at a time; the
 | Excited states | [AcAc_excited_pyseqm](https://github.com/lanl/ALF/tree/development/examples/AcAc_excited_pyseqm), [CPP_excited_gpu4pyscf](https://github.com/lanl/ALF/tree/development/examples/CPP_excited_gpu4pyscf) |
 | Many nodes | [large_scale](https://github.com/lanl/ALF/tree/development/examples/large_scale) |
 
-### Run the stage checks, in order
+## Reuse first
 
-Each check runs one stage in the foreground through ALF's normal entry point and stops with that stage's error.
-Run them from the run directory, in this order, and fix each before the next:
-
-```bash
-python -m alframework --master master_config.json --check_config
-python -m alframework --master master_config.json --test_builder --builder_count 4
-python -m alframework --master master_config.json --test_qm
-python -m alframework --master master_config.json --test_ml       # needs labeled shards
-python -m alframework --master master_config.json --test_sampler  # needs a trained model
-```
-
-- `--check_config` loads every config and task and binds them to Parsl executors, without starting Parsl. Read
-  its unread-key warnings: they usually mean a misspelled setting.
-- `--test_builder` exports `structures.extxyz` and `report.json` to a new preview directory. Look at the
-  structures before labeling them.
-- `--test_qm` writes `qm_test.h5`. Check that energies and forces are in eV and eV/Å.
-- The QM, ML and sampler checks create or update the status file and use `parsl_debug_configuration` when the
-  master config has one.
-
-Keep exploratory work small: a few structures, one short trajectory, a tiny network or a few epochs. Don't start
-the full loop, submit scheduler jobs, or scale up until the user agrees to the settings.
-
-### Route to a note
-
-Read the notes named in every matching row before writing configs.
-
-| Task | Note |
-| --- | --- |
-| Master config, stage configs, task paths, `properties_list`, units, restarts | [configuration.md](references/configuration.md) |
-| Choosing and configuring a QM labeler or a foundation-model teacher | [labeling.md](references/labeling.md) |
-| Training HIPPYNN, fine-tuning HIPPYNN, MACE or UMA, single-model NTK uncertainty | [models.md](references/models.md) |
-| Samplers, dynamics engines, acquisition cutoffs and frame selection | [sampling.md](references/sampling.md) |
-| Parsl configurations, clusters, which hardware runs what, GPUs and MPI, scaling, monitoring a run | [clusters.md](references/clusters.md) |
-
-### Reuse first
-
-1. Use a shipped task: builders, labelers, trainers and samplers are chosen by import path in the master config.
-2. Pass native input through: ASE calculators, VASP and LAMMPS take their own settings in the stage config.
+1. Use a shipped task. Builders, labelers, trainers and samplers are chosen by import path in the master config.
+2. Pass native input through. ASE calculators, VASP and LAMMPS take their own settings in the stage config.
 3. Write a new piece only for missing behavior, following the contracts in the
    [extending guide](https://lanl.github.io/ALF/dev/user_guide/extending.html), and check it with
    `alframework.testing`.
 
-Say which path you took and why, in one line, when you hand back the work.
-
-### Workspace rules
+## Protect the run directory
 
 - Keep each run's configs together in one run directory, and keep scratch files in the folder you were given.
 - Don't delete or overwrite an existing run's status file, `h5store/`, `models/`, or sampler output. To start a
@@ -180,38 +116,51 @@ Say which path you took and why, in one line, when you hand back the work.
 - Don't print environment variables or credentials. Ask before installing, upgrading, or removing packages.
 - Put site details (accounts, partitions, paths) where the user tells you, never in shared example files.
 
-### Report the result
+## Choose a check
 
-Name the configs you wrote and the ALF tasks they use. Report only measured results, with units, and say which
-stage checks ran. If something wasn't run, say "Not run" and why. A failed or capped run is reported as such.
+Run from the run directory with its actual master filename. For the CPU quickstart, use
+`master_config_cpu.json`. Begin with the relevant low-cost checks.
+
+```bash
+python -m alframework --master master_config.json --check_config
+python -m alframework --master master_config.json --test_builder --builder_count 4
+```
+
+- `--check_config` validates the normal configuration and executor bindings without starting Parsl.
+  Before testing with existing labels, run it first and resolve any label settings or reference mismatches.
+  Stage tests skip those checks. Investigate unread keys. A typo can silently leave a default in effect.
+- Standalone `--test_builder` writes `structures.extxyz` and `report.json` in a new local preview directory.
+  Inspect the geometry before labeling.
+
+**The remaining stage checks start Parsl and may submit scheduler jobs.** Inspect `parsl_debug_configuration`
+or, if absent, the normal `parsl_configuration`. Check the executors. ALF creates or rewrites the configured
+status file before the stage runs, even if the stage later fails. Use a disposable run directory and verify
+that status and output paths point there. Get approval before submitting jobs, starting a campaign or scaling up.
+
+| Stage flag after `--master master_config.json` | Prerequisites and effects |
+| --- | --- |
+| `--test_qm` | Builds and labels a sample. Replaces `qm_test.h5` outside the training shards. Check energy and forces in eV and eV/Å. |
+| `--test_ml` | Needs existing labeled shards. Trains or fine-tunes an ensemble and can advance model and training IDs. |
+| `--test_sampler` | Needs a trained model. Builds structures and runs one sampler task with the current model. |
+
+Fix failures before testing dependent stages. Use a few structures, a short trajectory or a few epochs. See
+[Stage Test Commands](https://lanl.github.io/ALF/dev/user_guide/configuration.html#stage-test-commands).
 
 ## Troubleshooting
 
-The [troubleshooting guide](https://lanl.github.io/ALF/dev/getting_started/troubleshooting.html) lists more.
+Start with the [troubleshooting guide](https://lanl.github.io/ALF/dev/getting_started/troubleshooting.html).
+For GPU or LAMMPS issues, check [cluster settings](references/clusters.md) and the
+[LAMMPS guide](https://lanl.github.io/ALF/dev/user_guide/samplers_lammps.html).
+Use the following evidence to locate the failure.
 
-| Symptom | Likely cause | Fix |
-| --- | --- | --- |
-| `... requires unconfigured Parsl executors [...]` | No executor with the label a task needs | Add it, or check `parsl_configuration` |
-| `Required input parameter ... not defined in any space.` | A task needs a setting no config gives | Add it to that stage's config |
-| `Nothing in ALF or the configured tasks reads these keys ...` | Misspelled or unused setting | Use the suggested name |
-| Many labels fail to converge | Strained starting structures | Check `--test_builder` output; raise the minimum distance or lower the density |
-| Energies or forces at the wrong scale | Wrong `properties_list` multiplier | Convert to eV and eV/Å (see the units page) |
-| `possible_species is missing atomic numbers present in HDF5` | An element the model doesn't list | Add its atomic number to `possible_species` |
-| `Need to train model before testing sampling` | `--test_sampler` before any training | Run the bootstrap or `--test_ml` first |
-| No frames selected | Cutoffs above the models' uncertainty | Compare recorded uncertainty with the cutoffs; lengthen trajectories |
-| Jobs start but tasks never run | Workers can't import ALF or reach the coordinator | Check `worker_init` and the logs under `runinfo/` |
-| `Another ALF coordinator is using this run: ...` | A coordinator or check already runs there | Stop it, or use another directory |
-| GPU out of memory in training or sampling | Batch, network or trajectory count too large for the GPU | Lower them, or size them with `python -m alframework.benchmark` (see the GPU sizing guide) |
-| No GPU found, or CUDA or ROCm errors at import | A PyTorch build that doesn't match the driver or vendor | Install the PyTorch build for that hardware in the worker environment |
-| A task runs on an unexpected GPU | The scheduler or Parsl visibility mask, or `gpus_per_node` | See GPU Selection in the samplers guide; set the sampler's `device` |
-| `LAMMPS's Python ML-IAP can't run in this Python` | LAMMPS can't attach to this Python | Use a Python with a shared `libpython`, as LAMMPS was built against |
-| `The LAMMPS worker didn't connect` | LAMMPS or its MPI launcher didn't start | Check the launcher in `PARSL_MPI_PREFIX` and `mpi4py` in the worker environment |
+- The coordinator traceback and `lifetime_failed_*` counters in the status file identify the failing stage.
+- Logs under `runinfo/` show scheduler and Parsl worker errors.
+- `QM_scratch_dir` holds program input and output for external calculations.
+- HIPPYNN writes `training_log.txt`. MACE and UMA fine-tuning write `train.log`.
+- Check sampler metadata, LAMMPS logs and existing reports. To generate a separate report, use
+  `python -m alframework.tools.run_report RUN_DIR --out NEW_DIR`.
 
-### Where the evidence is
+## Report the result
 
-- The status file: its `lifetime_failed_*` counters show which stage fails.
-- `runinfo/` in the run directory: Parsl's logs, for jobs that don't start or workers that don't connect.
-- QM scratch directories (`QM_scratch_dir`): each structure's program input and output.
-- Each model member's `training_log.txt`.
-- Sampler metadata, and each LAMMPS trajectory's `log.lammps`.
-- The task timeline and the run report: `python -m alframework.tools.run_report RUN_DIR`.
+Name the configs and tasks used, the reason for the choice and the checks run. Give measured results with
+units. Identify failed or capped runs and explain any checks omitted.

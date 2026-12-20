@@ -20,6 +20,10 @@ Breaking Changes
 - **UMA workers need a separate environment.** FairChem 2.27 requires
   PyTorch 2.13. Install ``teacher-uma`` in the environment that runs UMA
   and keep ``full`` in the HIPPYNN environment.
+- **Refit older HIPPYNN NTK bases.** The model check now includes distance
+  cutoffs that were missing from saved model identities. For prepared bases,
+  choose a new ``--basis-file`` and pass that filename as ``basis_file`` when loading.
+  The original model checkpoint can be reused.
 
 Upgrading Your Environment
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -73,6 +77,12 @@ Improvements
 Bug Fixes
 ~~~~~~~~~
 
+- HIPPYNN NTK rejects unrecognized elements before they can be treated as
+  padding. Prepared bases verify both checkpoint files on load, and models
+  trained without force labels can supply forces for packed dynamics.
+- NTK replay with a positive ``force_probes`` count now returns projected RMS
+  as requested. Use ``forces=True`` for the previous exact result, including
+  maximum and per-atom scores. The default without probes stays exact.
 - PySEQM checks each molecule's ``charge`` and ``mult`` before labeling.
   Use an integer charge and a positive integer multiplicity consistent
   with the electron count. Invalid metadata fails only that molecule,

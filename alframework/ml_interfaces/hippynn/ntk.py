@@ -19,6 +19,7 @@ import torch
 from torch.func import functional_call
 
 from hippynn.graphs import inputs as hippynn_inputs
+from hippynn.layers.indexers import OneHotSpecies
 
 from alframework.ml_interfaces.hippynn import compat
 from alframework.ml_interfaces.ntk.adapter import (NTKAdapter, resolve_device_dtype, select_parameters,
@@ -51,10 +52,28 @@ def _graph_digest(graph):
     digest = hashlib.sha256()
     for name, module in graph.named_modules():
         digest.update(repr((name, type(module).__module__, type(module).__qualname__)).encode())
+        # Pair indexers and sensitivity layers keep their distance limits outside state_dict.
+        for key in ("dist_hard_max", "hard_max_dist", "dist_soft_min", "dist_soft_max"):
+            value = getattr(module, key, None)
+            if value is not None:
+                digest.update(repr((key, float(value))).encode())
     for name, parameter in graph.named_parameters():
         digest.update(repr((name, parameter.requires_grad)).encode())
     update_state_digest(digest, graph.state_dict())
     return digest.hexdigest()
+
+
+def _species_mask(graph):
+    """Real atoms must be recognized by every one-hot encoder in the energy graph."""
+    maps = [m.species_map for m in graph.modules() if isinstance(m, OneHotSpecies)]
+    if not maps:
+        return None  # Custom graphs may encode species themselves.
+    # The encoders map unlisted elements to padding. Keep a false entry at either end
+    # so even a negative or out-of-range atomic number can be checked safely on device.
+    limit = min(map(len, maps))
+    mask = torch.zeros(limit + 1, dtype=torch.bool, device=maps[0].device)
+    mask[1:limit] = torch.stack([table[1:limit] > 0 for table in maps]).all(0)
+    return mask
 
 
 class HippynnNTKAdapter(NTKAdapter):
@@ -92,6 +111,7 @@ class HippynnNTKAdapter(NTKAdapter):
             raise ValueError("energy_scales needs one finite positive factor per state.")
         self.energy_scales = torch.tensor(scales, dtype=self.dtype, device=self.device)
         self.graph = graph
+        self._species = _species_mask(graph)
         self._functional = _Functional(graph)
         try:
             self._parameters = select_parameters(graph, parameters)
@@ -99,12 +119,23 @@ class HippynnNTKAdapter(NTKAdapter):
             raise ValueError("The energy graph has no trainable parameters.") from None
         self._digest = _graph_digest(graph) + ("" if energy_scales is None else repr(scales))
 
+    def validate_inputs(self, numbers, pbc):
+        """Check real atomic numbers and periodicity before padding."""
+        numbers = numbers.to(device=self.device, dtype=torch.long)
+        valid = numbers > 0 if self._species is None else self._species[numbers.clamp(0, len(self._species) - 1)]
+        # During dynamics, check both conditions with one device-to-host synchronization.
+        periodicity = (torch.as_tensor(pbc, dtype=torch.bool, device=self.device) == self.periodic).all()
+        if valid.all() & periodicity:
+            return
+        if not periodicity:
+            raise ValueError("This HIPPYNN graph needs " + ("fully periodic" if self.periodic else "nonperiodic")
+                             + " structures.")
+        missing = sorted(set(numbers[~valid].tolist()))
+        raise ValueError(f"The HIPPYNN model does not support atomic numbers {missing}. "
+                         "Use a model trained on these elements and supply only real atoms.")
+
     def prepare(self, structure):
-        periodic = bool(structure.pbc.any())
-        if periodic and not self.periodic:
-            raise ValueError("This HIPPYNN graph takes no cell, so it scores nonperiodic structures only.")
-        if self.periodic and not bool(structure.pbc.all()):
-            raise ValueError("A periodic HIPPYNN graph needs fully periodic cells.")
+        self.validate_inputs(structure.numbers, structure.pbc)
 
     def _arguments(self, species, positions, cells):
         values = {"species": species, "positions": positions, "cell": cells}
@@ -134,15 +165,13 @@ class HippynnNTKAdapter(NTKAdapter):
     def predict_batch(self, numbers, positions, cells, pbc, counts):
         """Padded batch energies and forces with the active kernels (Triton, for example)."""
         device, dtype = self.device, self.dtype
-        pbc = torch.as_tensor(pbc)
-        if bool(pbc.any()) != self.periodic or (self.periodic and not bool(pbc.all())):
-            raise ValueError("This HIPPYNN graph needs " + ("fully periodic" if self.periodic else "nonperiodic")
-                             + " structures.")
+        numbers = numbers.to(device=device, dtype=torch.long)
+        self.validate_inputs(numbers, pbc)
         width = max(counts)
         mask = torch.arange(width, device=device)[None] < torch.as_tensor(counts, device=device)[:, None]
         species = torch.zeros((len(counts), width), dtype=torch.long, device=device)
         coordinates = torch.zeros((len(counts), width, 3), dtype=dtype, device=device)
-        species[mask] = numbers.to(device=device, dtype=torch.long)
+        species[mask] = numbers
         coordinates[mask] = positions.detach().to(device=device, dtype=dtype).clone()
         cell = None if not self.periodic else torch.as_tensor(cells).to(device=device, dtype=dtype).clone()
         with compat.kernel_lock, torch.inference_mode(False), torch.enable_grad():

@@ -198,6 +198,13 @@ double precision on CUDA or ROCm; MPS uses float32. HIPPYNN scoring switches to 
 message-passing kernels and then restores the active ones, so MD forces can keep using Triton.
 Recalibrate cutoffs for the deployed model and precision.
 
+For HIPPYNN, supply real atoms only. ALF checks their atomic numbers against
+the graph's one-hot encoders before fitting, scoring or running packed dynamics.
+For example, a model that recognizes H and O rejects C even though its atomic
+number lies between them. ALF adds any padding needed for unequal molecule
+sizes. Custom encoders must check their own element sets. Use nonperiodic
+structures with a molecular graph and fully periodic cells with a periodic graph.
+
 For TorchSim or ALCHEMI, return ``NTKPackedEvaluator(estimator)`` from a ``batched_calculator``
 loader. It computes ordinary batched energies and forces at each step, and NTK scores only at
 acquisition checks. The graph and sketch use the estimator's precision; the engines keep their
@@ -215,10 +222,10 @@ The calculator and the packed evaluator take the scores to compute:
    * - always
      - ``ntk_energy``
      - Energy standard deviation in eV. Periodic cells also report ``ntk_energy_per_atom``.
-   * - ``forces=True`` (default)
+   * - ``forces=True``
      - ``ntk_force_max``, ``ntk_force_rms``, ``ntk_force`` (per atom)
      - Exact scores from every force component's row: 3N rows.
-   * - ``force_probes=k``
+   * - ``force_probes=k`` with k > 0
      - ``ntk_force_rms``
      - The RMS force-component uncertainty from k random projections wᵀF, using E‖δF‖² = E[(wᵀδF)²]: k rows.
    * - ``hessian_probes=k``
@@ -228,6 +235,11 @@ The calculator and the packed evaluator take the scores to compute:
    * - ``hvp_probes=k``
      - ``ntk_hvp`` (per atom)
      - The per-atom Hessian uncertainty from k Hessian-vector products: 3N rows per probe.
+
+With neither option, ``predict`` uses exact force rows. A positive ``force_probes``
+count alone selects projected RMS. Explicit ``forces=True`` takes precedence
+over probes. With ``forces=False`` and no probes, ALF skips force uncertainty.
+All of these choices return physical forces.
 
 A model with several states adds the state name to each score (``ntk_energy_E1``, ``ntk_hessian_E1``).
 It reports adjacent gaps by default. To score specific pairs, give ``gap_pairs`` to ``predict`` or in
@@ -340,17 +352,19 @@ Prepared Ground-State HIPPYNN Force NTK
 
 For packed ground-state HIPPYNN, set ``record_ntk_training_split`` to ``true`` in
 the ML configuration before training. Each member records its training rows
-after filtering and splitting. Prepare the basis once after training, using
-energy and force scales in eV and eV/Å chosen from validation data. The numbers
-below are illustrative.
+after filtering and splitting. Prepare the basis once after training. Use the
+validation RMSE of total energy in eV and of force components in eV/Å for
+the two scales. The numbers below are illustrative.
 
 .. code-block:: sh
 
    python -m alframework.ml_interfaces.hippynn.ntk_basis prepare models/model-0000 \
        --member 0 --device cuda:0 --energy-scale 0.05 --force-scale 0.10
 
-Without ``--force-scale``, the basis has energy rows only; see
-:ref:`adaptive-ntk-selection`. Preparation writes ``ntk_basis.npz`` beside that
+Omit ``--force-scale`` for an energy-only basis (see :ref:`adaptive-ntk-selection`).
+This is required for a checkpoint trained without force labels. ALF still derives
+physical forces from the energy gradient and can score force uncertainty.
+Preparation writes ``ntk_basis.npz`` beside that
 member's checkpoint and ``ntk_training_split.json``. Keep both files with the checkpoint. The
 default device is CPU, sketch width is 64, and seed is 0. Use the target GPU when
 preparing a basis in GPU precision. If the training shards moved, specify their
@@ -378,10 +392,31 @@ The same loader works with ALCHEMI. One chosen member evaluates the physical
 energies and forces during packed MD. At acquisition checks, ``projected`` uses
 eight force probes by default and reports only frame-level RMS uncertainty. For
 exact atom scores, set ``force_score`` to ``"exact"`` and use ``ntk_force_max``
-as the acquisition signal. Both modes use the same basis. Replay can load that
-basis directly with ``load_hippynn_ground_state_ntk_estimator`` from the same
-module. Loading verifies the checkpoint and split without reopening label shards
-or fitting in a worker. Prepare a basis for each new checkpoint before sampling.
+as the acquisition signal. Both modes use the same basis.
+
+To replay the projected example on a held-out ASE structure ``atoms``, load the
+same member and basis and match the sampler's probe count.
+
+.. code-block:: python
+
+   from alframework.ml_interfaces.hippynn.ntk_basis import load_hippynn_ground_state_ntk_estimator
+
+   estimator = load_hippynn_ground_state_ntk_estimator("models/model-0000", member=0)
+   replay = estimator.predict(atoms, force_probes=8)
+   ntk_force_rms = replay["force_rms_uncertainty"][0].item()
+
+Keep the atom order and orientation fixed when comparing projected scores.
+Finite probes can change the RMS and which frames cross a cutoff. Calibrate the
+chosen score against held-out force errors. To reproduce earlier replay calls
+that silently used exact rows despite a positive probe count, pass ``forces=True``.
+
+Loading checks both checkpoint files against the training manifest and verifies
+the basis against the split without reopening label shards. If a file changed,
+restore the matching checkpoint and manifest or prepare a basis for the new run.
+For a basis saved before HIPPYNN distance cutoffs were included in the model
+identity, refit using a new ``--basis-file`` and set ``basis_file`` to that name
+in both the sampler and replay.
+
 To compare derivative performance on the same basis, set ``ntk_engine`` in
 ``batched_calculator_options`` to ``"reverse"`` or ``"forward"``. The default
 ``"auto"`` chooses the differentiation backend from the number of requested rows.

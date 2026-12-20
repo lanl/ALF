@@ -1433,7 +1433,8 @@ def _forces(model, energy, key):
     from hippynn.layers.physics import Gradient
 
     positions = None
-    if any(node.db_name == key for node in model.nodes_to_compute):
+    # Energy-only checkpoints can have several unnamed outputs, including regularization terms.
+    if key is not None and any(node.db_name == key for node in model.nodes_to_compute):
         forces = _target(model, key)
         source = forces.parents[0] if forces.parents else None
         # A custom forward method or hook can change even an otherwise standard gradient.
@@ -1694,7 +1695,8 @@ class HippynnBatchedEnsemble:
 
     def evaluate(self, numbers, positions, cells, pbc, counts):
         import torch
-        pbc = [bool(value) for value in pbc]
+        # Read the three flags together to avoid a separate device synchronization per axis.
+        pbc = torch.as_tensor(pbc, dtype=torch.bool).tolist()
         if any(pbc) and not all(pbc):
             raise ValueError("Batched HIPPYNN inference supports fully periodic or nonperiodic systems only.")
         counts_tensor = torch.as_tensor(counts, device=self.device)

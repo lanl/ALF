@@ -78,6 +78,9 @@ def _member_manifest(model_directory, member, *, forces=True):
         raise ValueError(f"{path} is missing. Train the checkpoint with record_ntk_training_split enabled.") from None
     if forces and not manifest["keys"]["forces"]:
         raise ValueError("Force NTK preparation requires a HIPPYNN checkpoint trained on forces.")
+    if manifest.get("checkpoint") != _checkpoint_fingerprint(directory):
+        raise ValueError(f"{directory} does not match the checkpoint recorded in its NTK training manifest. "
+                         "Restore the checkpoint and manifest from the same training run.")
     return directory, manifest
 
 
@@ -144,8 +147,6 @@ def prepare_hippynn_ground_state_ntk(model_directory, *, energy_scale, force_sca
     force_scale = None if force_scale is None else finite_float(force_scale, "force_scale", positive=True)
     sketch_dim = integer(sketch_dim, "sketch_dim", minimum=1)
     directory, manifest = _member_manifest(model_directory, member, forces=force_scale is not None)
-    if manifest.get("checkpoint") != _checkpoint_fingerprint(directory):
-        raise ValueError(f"{directory} does not match the checkpoint recorded in its NTK training manifest.")
     adapter = _adapter(_load_member(str(directory), "cpu"), manifest, device)
     provenance = {"training_split_sha256": _split_fingerprint(manifest), "ridge_factor": ridge_factor}
     expected = {"fit_provenance": provenance, "model": adapter.digest(), "sketch_dim": sketch_dim,

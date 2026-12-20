@@ -198,7 +198,7 @@ class NTKEstimator:
         if information.shape != (width, width) or not np.isfinite(information).all():
             raise ValueError("Invalid NTK information matrix.")
         if metadata["adapter"] != type(adapter).__name__ or metadata["model"] != adapter.digest():
-            raise ValueError("The NTK basis does not match this model snapshot.")
+            raise ValueError("The NTK basis does not match this model snapshot. Refit it with the current model.")
         if tuple(metadata["states"]) != tuple(adapter.state_names):
             raise ValueError("The NTK basis was fit for different model states.")
         scales = metadata["scales"]
@@ -283,10 +283,12 @@ class NTKEstimator:
         return scores
 
     @torch.inference_mode(False)
-    def score(self, structure, *, forces=True, force_probes=0, hessian_probes=0, hvp_probes=0, gap_pairs=None):
+    def score(self, structure, *, forces=None, force_probes=0, hessian_probes=0, hvp_probes=0, gap_pairs=None):
         """Predictions and raw posterior standard deviations for one :class:`Structure`.
 
-        - ``forces``: rows for every force component, which give per-atom scores.
+        - ``forces=True`` scores every force component and takes precedence over ``force_probes``.
+          By default, use exact rows unless a positive probe count requests projected RMS.
+          ``forces=False`` without probes skips force uncertainty. Physical forces are always returned.
         - ``force_probes``, ``hessian_probes``: k Gaussian projections that estimate the RMS force and
           Hessian-element uncertainty, with about k rows each.
         - ``hvp_probes``: rows for H v, giving per-atom Hessian scores. That's 3N rows per probe.
@@ -307,7 +309,8 @@ class NTKEstimator:
 
         variance = self.posterior.variance
         bilinear = (probes(_BILINEAR_U, k_h), probes(_BILINEAR_V, k_h)) if k_h else None
-        request = RowRequest(energy=True, forces=bool(forces), force_probes=probes(_FORCE_PROBES, k_f),
+        exact = (k_f == 0) if forces is None else bool(forces)
+        request = RowRequest(energy=True, forces=exact, force_probes=probes(_FORCE_PROBES, 0 if exact else k_f),
                              hvp_probes=probes(_HVP_PROBES, k_v), bilinear_probes=bilinear, force_values=True)
         values, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
                                direction_batch=self.direction_batch)
@@ -323,7 +326,7 @@ class NTKEstimator:
                 result.update(gap_pairs=pairs, gap=values["energy"][upper] - values["energy"][lower])
                 gap_rows = rows["energy"][upper] - rows["energy"][lower]
             result["gap_uncertainty_score"] = variance(gap_rows).sqrt()
-        if forces or k_f:
+        if exact or k_f:
             result.update(self._force_uncertainty(rows, n))
         if k_h:
             # E_{u,v}[(uᵀ δH v)²] = ‖δH‖_F², so this is the RMS uncertainty of one Hessian element.
@@ -603,6 +606,7 @@ class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
     def evaluate(self, numbers, positions, cells, pbc, counts):
         if self.inference is None:
             return super().evaluate(numbers, positions, cells, pbc, counts)
+        self.estimator.adapter.validate_inputs(numbers, pbc)
         return self.inference.evaluate(numbers, positions, cells, pbc, counts)
 
     @torch.inference_mode(False)

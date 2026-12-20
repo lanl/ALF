@@ -1333,8 +1333,16 @@ def HIPNN_ASE_load_ensemble(HIPNN_ensemble_directory,device="cuda:0"):
 # memory for batches than the pytorch kernels).
 # ---------------------------------------------------------------------------------------------
 
+def _validate_batched_options(options):
+    if type(options.get("compile_networks", False)) is not bool:
+        raise ValueError(f"compile_networks must be true or false, got {options['compile_networks']!r}.")
+    if options.get("warn_low_distances") is not None and type(options["warn_low_distances"]) is not bool:
+        raise ValueError(f"warn_low_distances must be true, false or null, got {options['warn_low_distances']!r}.")
+
+
 def load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key=None, force_key="forces",
-                                  hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="auto"):
+                                  hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="auto",
+                                  compile_networks=False, warn_low_distances=None):
     """Load a HIPPYNN ensemble for batched evaluation (``batched_calculator`` loader).
 
     ``hippynn_kernel`` and ``pair_skin`` (Angstrom) can be set through the sampler's
@@ -1345,12 +1353,19 @@ def load_hippynn_batched_ensemble(model_directory, device="cuda:0", energy_key=N
     ``"ase"`` or ``"vesin"`` one system at a time on the CPU; or TorchSim's ``"torch_linked_cell"`` or
     ``"torch_n2"``, or ``"alchemiops"`` on NVIDIA GPUs, by name. Every one finds the same pairs. ``"auto"`` never
     uses Vesin, whose thread pool can hang a forked process at exit on systems that add exit hooks to every process.
+    ``compile_networks=True`` compiles the members' networks with ``torch.compile`` at the first evaluation, which then
+    takes longer. ``warn_low_distances`` controls the standard sensitivity layers' warning for this evaluator,
+    independently of compilation. Its default, ``None``, follows HIPPYNN's setting.
 
     ``energy_key`` defaults to the key each member was trained with. Forces come from the output named
     ``force_key``, or, for a member without one, from the gradient of its energy.
     """
     return HippynnBatchedEnsemble(model_directory, device=device, energy_key=energy_key, force_key=force_key,
-                                  hippynn_kernel=hippynn_kernel, pair_skin=pair_skin, neighbor_backend=neighbor_backend)
+                                  hippynn_kernel=hippynn_kernel, pair_skin=pair_skin, neighbor_backend=neighbor_backend,
+                                  compile_networks=compile_networks, warn_low_distances=warn_low_distances)
+
+
+load_hippynn_batched_ensemble.validate_settings = _validate_batched_options
 
 
 def _load_member(member_directory, device):
@@ -1608,9 +1623,20 @@ class HippynnBatchedEnsemble:
     """
 
     def __init__(self, model_directory, device="cuda:0", energy_key=None, force_key="forces",
-                 hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="auto", *, _member=None):
+                 hippynn_kernel="auto", pair_skin=1.0, neighbor_backend="auto", compile_networks=False,
+                 warn_low_distances=None, *, _member=None):
+        _validate_batched_options(dict(compile_networks=compile_networks, warn_low_distances=warn_low_distances))
+        if _member is not None and (compile_networks or warn_low_distances is not None):
+            raise ValueError("compile_networks and warn_low_distances require a privately loaded ensemble.")
         import torch
-        compat.select_kernels(hippynn_kernel)
+        if compile_networks and not (callable(getattr(torch.nn.Module, "compile", None))
+                                     and callable(getattr(getattr(torch, "compiler", None), "disable", None))):
+            raise RuntimeError("compile_networks needs PyTorch with Module.compile and torch.compiler.disable. "
+                               "Set compile_networks to false or update PyTorch.")
+        with compat.kernel_lock:
+            compat.select_kernels(hippynn_kernel)
+        self.compile_networks = compile_networks
+        self._compiled_networks = set()
         self.pair_skin = pair_skin
         from alframework.tools.geometry import neighbor_search
         neighbor_search(neighbor_backend)  # check the name, and that its library is installed, now
@@ -1626,6 +1652,8 @@ class HippynnBatchedEnsemble:
             self._members = [_load_member(directory, self.device).requires_grad_(False) for directory in directories]
             for directory, member in zip(directories, self._members):
                 warn_without_reference_energy(member, directory)
+                if warn_low_distances is not None:
+                    compat.set_distance_warning(member, warn_low_distances)
         else:
             self._members = [_member.to(self.device)]
         self.n_models = len(self._members)
@@ -1634,11 +1662,23 @@ class HippynnBatchedEnsemble:
     def _member_graphs(self, periodic):
         if periodic not in self._graphs:
             from hippynn.graphs.nodes.inputs import CellNode, PositionsNode, SpeciesNode
+            from hippynn.networks.hipnn import Hipnn
             graphs = []
             for model in self._members:
                 graph, cutoff = _member_graph(model, self.energy_key, self.force_key, periodic)
                 graph.to(self.device)
                 graph.eval()
+                if self.compile_networks:
+                    # Only the networks: the number of real atoms, found around them, depends on the data. Members of
+                    # one architecture share the compiled code, and dynamic shapes keep it as the batch changes.
+                    networks = [module for module in graph.modules() if isinstance(module, Hipnn)]
+                    if not networks:
+                        raise ValueError("compile_networks needs members with a HIP-NN network; set it to false.")
+                    for network in networks:
+                        # Periodic and molecular graphs can share the same network.
+                        if network not in self._compiled_networks:
+                            network.compile(dynamic=True)
+                            self._compiled_networks.add(network)
                 kinds = []
                 for node in graph.input_nodes:
                     kind = node.name if node.name in PAIR_INPUTS else next(
@@ -1666,7 +1706,8 @@ class HippynnBatchedEnsemble:
         species[mask] = numbers.to(self.device, torch.long)
         coordinates[mask] = single_positions
         values = {"species": species, "cell": cells.detach().to(self.device, torch.float32)}
-        graphs = self._member_graphs(all(pbc))
+        with compat.kernel_lock:
+            graphs = self._member_graphs(all(pbc))
         pairs = {None: ()}  # by cutoff
         cutoffs = {cutoff for _, _, cutoff in graphs} - {None}
         if cutoffs:
@@ -1674,14 +1715,15 @@ class HippynnBatchedEnsemble:
                                     cells.detach().to(self.device), counts)
             pairs.update({cutoff: _pairs_within(cutoff, single_positions, *listed) for cutoff in cutoffs})
         energies, forces = [], []
-        for graph, kinds, cutoff in graphs:
-            values.update(zip(PAIR_INPUTS, pairs[cutoff]))
-            # Forces are autograd derivatives with respect to the coordinates input.
-            values["positions"] = coordinates.clone().requires_grad_(True)
-            with torch.enable_grad():
+        kernels = compat.keep_kernels_uncompiled() if self.compile_networks else compat.kernel_lock
+        with kernels, torch.enable_grad():
+            for graph, kinds, cutoff in graphs:
+                values.update(zip(PAIR_INPUTS, pairs[cutoff]))
+                # Forces are autograd derivatives with respect to the coordinates input.
+                values["positions"] = coordinates.clone().requires_grad_(True)
                 energy, force = graph(*(values[kind] for kind in kinds))
-            energies.append(energy.detach().reshape(n_systems))
-            forces.append(force.detach().reshape(n_systems, max_atoms, 3)[mask])
+                energies.append(energy.detach().reshape(n_systems))
+                forces.append(force.detach().reshape(n_systems, max_atoms, 3)[mask])
         return torch.stack(energies), torch.stack(forces)
 
     def minimum_distances(self, numbers, positions, cells, counts):
@@ -1719,7 +1761,8 @@ class HippynnExcitedStateEnsemble:
         self.state_table = validate_excited_state_training_properties(properties_list)
         self.n_states = len(self.state_table)
         self.device = torch.device(device)
-        compat.select_kernels(hippynn_kernel)
+        with compat.kernel_lock:
+            compat.select_kernels(hippynn_kernel)
         self.hippynn_kernel = hippynn_kernel
         self._graphs = []
         self._composition = None
@@ -1788,7 +1831,7 @@ class HippynnExcitedStateEnsemble:
             coordinates = torch.zeros((batch, width, 3), dtype=dtype, device=self.device)
             coordinates[mask] = positions.detach().to(dtype)
             values = dict(species=species, positions=coordinates.requires_grad_(True))
-            with torch.enable_grad():
+            with compat.kernel_lock, torch.enable_grad():
                 outputs = graph(*(values[k] for k in kinds))
             energy = torch.stack([outputs[k].reshape(batch) / self._scales[k][0]
                                   for k in range(self.n_states)])

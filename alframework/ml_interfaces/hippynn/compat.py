@@ -1,12 +1,17 @@
 """Read historical HIPPYNN checkpoints and select kernels for differentiable scoring."""
 
 from contextlib import contextmanager
+from functools import lru_cache
+import threading
 
 #: The available kernel families depend on the HIPPYNN revision.
-KERNEL_GLOBALS = ('CUSTOM_KERNELS_ACTIVE', 'envsum', 'sensesum', 'featsum', 'tensor_envsum', 'indexmul',
-                  'hop_invariants')
+KERNEL_GLOBALS = ('CUSTOM_KERNELS_ACTIVE', 'envsum', 'sensesum', 'featsum', 'tensor_envsum', 'mixmsg', 'angsum',
+                  'indexmul', 'hop_invariants', 'interaction_sum')
+# HIPPYNN selects kernels for the whole process. NTK scoring can nest kernel contexts.
+kernel_lock = threading.RLock()
 PLAIN_PYTORCH_SETTINGS = {'USE_ENV_KERNELS': '_pytorch_raw', 'USE_TENSOR_ENV_KERNELS': 'pytorch',
-                          'USE_INDEXMUL_KERNELS': 'pytorch', 'USE_POLYNOMIAL_KERNELS': 'pytorch'}
+                          'USE_PREMIX_KERNELS': 'pytorch', 'USE_INDEXMUL_KERNELS': 'pytorch',
+                          'USE_POLYNOMIAL_KERNELS': 'pytorch'}
 
 
 def checkpoints():
@@ -44,6 +49,62 @@ def select_kernels(request):
     return 'sparse'
 
 
+def _sensitivity_inputs(layer, args):
+    """Supply the second argument of forward(distflat, warn_low_distances=None)."""
+    return (*args, layer._alf_warn_low_distances)
+
+
+def set_distance_warning(member, enabled):
+    """Pass an explicit warning preference to the standard layers of one privately loaded model."""
+    from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule, InverseSensitivityModule
+
+    for layer in member.modules():
+        if type(layer) in (GaussianSensitivityModule, InverseSensitivityModule):
+            # A different partial on each layer makes torch.compile retrace for every member.
+            # Use the same positional hook everywhere and keep the preference on the layer.
+            layer._alf_warn_low_distances = enabled
+            layer.register_forward_pre_hook(_sensitivity_inputs)
+
+
+@contextmanager
+def _saved_kernels(names):
+    from hippynn import custom_kernels
+    with kernel_lock:
+        saved = {name: getattr(custom_kernels, name) for name in names if hasattr(custom_kernels, name)}
+        try:
+            yield saved
+        finally:
+            for name, value in saved.items():
+                setattr(custom_kernels, name, value)
+
+
+@lru_cache(maxsize=32)
+def _uncompiled(kernel):
+    # Reuse the same callable across MD steps so that compiler guards on its identity still hold.
+    import torch
+    return torch.compiler.disable(kernel)
+
+
+@contextmanager
+def keep_kernels_uncompiled():
+    """Keep selected HIPPYNN kernels outside the compiled graph and restore them on exit.
+
+    The message-passing kernels can compare tensors when caching sorted pairs. Automatic scheduling
+    of ``interaction_sum`` can also trigger recompilation when the number of pairs changes. HIPPYNN
+    versions with a callable ``_pair_costs`` choose the order from the layer shape while tracing, so
+    the sum can stay in the graph. The fused ``tensor_envsum`` also stays in the graph.
+    """
+    from hippynn import custom_kernels
+    names = ('envsum', 'sensesum', 'featsum')
+    sums = getattr(custom_kernels, 'interaction_sums', None)
+    if not callable(getattr(sums, '_pair_costs', None)):
+        names += ('interaction_sum',)
+    with _saved_kernels(names) as saved:
+        for name, kernel in saved.items():
+            setattr(custom_kernels, name, _uncompiled(kernel))
+        yield
+
+
 @contextmanager
 def plain_pytorch_kernels():
     """Select plain PyTorch for NTK derivatives and restore the previous kernels on exit.
@@ -53,9 +114,8 @@ def plain_pytorch_kernels():
     """
     from hippynn import custom_kernels, settings
 
-    saved = {name: getattr(custom_kernels, name) for name in KERNEL_GLOBALS if hasattr(custom_kernels, name)}
-    family_settings = {name: getattr(settings, name) for name in PLAIN_PYTORCH_SETTINGS if hasattr(settings, name)}
-    try:
+    with _saved_kernels(KERNEL_GLOBALS):
+        family_settings = {name: getattr(settings, name) for name in PLAIN_PYTORCH_SETTINGS if hasattr(settings, name)}
         try:
             for name in family_settings:
                 setattr(settings, name, PLAIN_PYTORCH_SETTINGS[name])
@@ -64,6 +124,3 @@ def plain_pytorch_kernels():
             for name, value in family_settings.items():
                 setattr(settings, name, value)
         yield
-    finally:
-        for name, value in saved.items():
-            setattr(custom_kernels, name, value)

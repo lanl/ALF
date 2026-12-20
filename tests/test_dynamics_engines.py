@@ -676,6 +676,173 @@ def test_batched_hippynn_selects_the_requested_kernels(trained_ensemble):
         assert kernels.CUSTOM_KERNELS_ACTIVE == "pytorch"
 
 
+@pytest.mark.science
+def test_compiled_hippynn_networks_match_ase_and_compile_once(neighbor_ensemble, monkeypatch):
+    import hippynn
+    import torch
+
+    compiled, networks = [], []
+    torch_compile = torch.nn.Module.compile
+
+    def backend(graph, inputs):
+        """Counts the compilations and runs the traced graph as it is, so that the test needs no C++ compiler."""
+        compiled.append(graph)
+        return graph.forward
+
+    def compile_module(module, **options):
+        networks.append(module)
+        return torch_compile(module, backend=backend, **options)
+
+    monkeypatch.setattr(torch.nn.Module, "compile", compile_module)
+    monkeypatch.setattr(hippynn.settings, "WARN_LOW_DISTANCES", True)
+    batched = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE, compile_networks=True,
+                                           warn_low_distances=False)
+    # Both members have the same architecture. An evaluator-local warning override must
+    # let the second member reuse the first member's compiled graphs.
+    first = batched._member_graphs(True)[0][0]
+    after_first = []
+    with first.register_forward_hook(lambda *_: after_first.append(len(compiled))):
+        _batched_and_reference(batched, neighbor_ensemble, _periodic_waters(2, SKEWED_AND_SMALL))
+    count = len(compiled)
+    assert count
+    assert after_first == [count]
+    # Another loader resets HIPPYNN's kernel selection. The original evaluator must still run.
+    ordinary = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE)
+    systems = _periodic_waters(5, SKEWED_AND_SMALL * 2)
+    _batched_and_reference(ordinary, neighbor_ensemble, systems)
+    _batched_and_reference(batched, neighbor_ensemble, systems)
+    assert len(compiled) == count
+    from hippynn.graphs.nodes.inputs import CellNode
+    if not any(isinstance(node, CellNode) for node in batched._members[0].input_nodes):
+        batched._member_graphs(False)  # HIPPYNN shares the modules between graph copies.
+    assert len(networks) == len(set(networks)) == batched.n_models
+    assert hippynn.settings.WARN_LOW_DISTANCES is True
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("schedule", ["legacy", "placeholder", "per_pair"])
+def test_compiled_hippynn_restores_kernels_even_when_a_member_fails(trained_ensemble, monkeypatch, schedule):
+    """Inspect the functions before any test teardown or another loader can reset them. HIPPYNN versions that choose
+    the order of ``interaction_sum`` by ``_pair_costs`` keep it in the compiled networks."""
+    from types import SimpleNamespace
+    import hippynn
+    import torch
+
+    kernels = hippynn.custom_kernels
+    kernels.set_custom_kernels("auto")
+    # The newer scalar interaction function is not reset by set_custom_kernels.
+    monkeypatch.setattr(kernels, "interaction_sum", lambda *args: None, raising=False)
+    sums = SimpleNamespace()
+    if schedule == "per_pair":
+        sums._pair_costs = lambda weights, angular: (1, 2)
+    elif schedule == "placeholder":
+        sums._pair_costs = None
+    monkeypatch.setattr(kernels, "interaction_sums", sums, raising=False)
+    saved = {name: getattr(kernels, name) for name in ("envsum", "sensesum", "featsum", "interaction_sum")}
+    monkeypatch.setattr(hippynn.settings, "WARN_LOW_DISTANCES", True)
+    compiled = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, compile_networks=True,
+                                             warn_low_distances=False)
+    assert all(getattr(kernels, key) is fn for key, fn in saved.items())
+    calls = []
+
+    def member(positions):
+        assert hippynn.settings.WARN_LOW_DISTANCES is True
+        left_out = {key for key, fn in saved.items() if getattr(kernels, key) is not fn}
+        assert left_out == saved.keys() - ({"interaction_sum"} if schedule == "per_pair" else set())
+        calls.append(kernels.envsum)
+        if len(calls) == 2:
+            raise RuntimeError("member failed")
+        return torch.zeros(1), torch.zeros_like(positions)
+
+    compiled._graphs[False] = [(member, ["positions"], None)]
+    numbers, positions, cells, counts = _packed([WATER])
+    args = numbers, positions, cells, WATER.pbc, counts
+    compiled.evaluate(*args)
+    assert all(getattr(kernels, key) is fn for key, fn in saved.items())
+    with pytest.raises(RuntimeError, match="member failed"):
+        compiled.evaluate(*args)
+    assert calls[0] is calls[1], "stable wrappers avoid compiler cache misses"
+    assert all(getattr(kernels, key) is fn for key, fn in saved.items())
+
+
+def test_compiled_hippynn_requires_supported_torch(monkeypatch):
+    pytest.importorskip("hippynn")
+    import torch
+
+    monkeypatch.setattr(torch.nn.Module, "compile", None)
+    with pytest.raises(RuntimeError, match="compile_networks.*PyTorch"):
+        load_hippynn_batched_ensemble("missing", device=DEVICE, compile_networks=True)
+
+
+@pytest.mark.slow
+def test_concurrent_hippynn_evaluations_see_their_own_kernels(trained_ensemble):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from hippynn import custom_kernels
+    from alframework.ml_interfaces.hippynn import compat
+
+    ordinary = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE)
+    numbers, positions, cells, counts = _packed([WATER])
+    original = custom_kernels.envsum
+    started, entered = Event(), Event()
+
+    def run():
+        started.set()
+        return ordinary.evaluate(numbers, positions, cells, WATER.pbc, counts)
+
+    def member(coordinates):
+        entered.set()
+        assert custom_kernels.envsum is original
+        return coordinates.new_zeros(1), coordinates
+
+    ordinary._graphs[False] = [(member, ["positions"], None)]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with compat.keep_kernels_uncompiled():
+            wrapped = custom_kernels.envsum
+            assert wrapped is not original
+            with compat.plain_pytorch_kernels():
+                assert custom_kernels.envsum is not wrapped
+            assert custom_kernels.envsum is wrapped
+            future = pool.submit(run)
+            assert started.wait(timeout=10)
+            assert not entered.wait(timeout=0.1)
+        future.result(timeout=10)
+    assert entered.is_set()
+    assert custom_kernels.envsum is original
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("compiled", [False, True])
+def test_hippynn_distance_warning_is_local_to_the_evaluator(trained_ensemble, monkeypatch, compiled):
+    import warnings
+    import hippynn
+    import torch
+
+    if compiled:
+        compile_module = torch.nn.Module.compile
+        monkeypatch.setattr(torch.nn.Module, "compile",
+                            lambda module, **kw: compile_module(module, backend="eager", **kw))
+
+    atoms = WATER.copy()
+    atoms.positions[1] = [0.1, 0, 0]  # Below the trained sensitivity range.
+    numbers, positions, cells, counts = _packed([atoms])
+    inherited, quiet, loud = [load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE,
+                                                           compile_networks=compiled, warn_low_distances=setting)
+                              for setting in (None, False, True)]
+    for default in (True, False):
+        monkeypatch.setattr(hippynn.settings, "WARN_LOW_DISTANCES", default)
+        for evaluator, expected in ((quiet, False), (loud, True), (inherited, default)):
+            message = "Provided distances are underneath sensitivity range"
+            if expected:
+                with pytest.warns(UserWarning, match=message):
+                    evaluator.evaluate(numbers, positions, cells, atoms.pbc, counts)
+            else:
+                with warnings.catch_warnings():
+                    warnings.filterwarnings("error", message=message)
+                    evaluator.evaluate(numbers, positions, cells, atoms.pbc, counts)
+            assert hippynn.settings.WARN_LOW_DISTANCES is default
+
+
 @pytest.mark.slow
 def test_batched_hippynn_rejects_a_negative_skin(trained_ensemble):
     batched = load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, pair_skin=-0.1)

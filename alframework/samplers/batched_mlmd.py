@@ -837,7 +837,74 @@ def sample_trajectories(molecule_objects, models, sampler_config, engine_class=N
         if audit is not None:audit.write()
 
 
-@alf_task('sampler', declares=('returned_metadata', 'returned_momenta', 'metadata_files', 'frame_spool'))
+# These modules expose their loader signatures without importing the worker's ML stack.
+_LOADER_MODULES = (
+    'alframework.ml_interfaces.hippynn',
+    'alframework.ml_interfaces.hippynn.interface',
+    'alframework.ml_interfaces.hippynn_interface',
+    'alframework.ml_interfaces.hippynn.ntk_basis',
+    'alframework.ml_interfaces.fine_tuning.mace',
+    'alframework.ml_interfaces.fine_tuning.uma',
+)
+# These loaders import PyTorch at module scope. Check only the required arguments and
+# misplaced options we can diagnose on a coordinator without PyTorch.
+_LOCAL_NOVELTY = 'alframework.samplers.local_novelty.load_local_novelty_batched'
+_WORKER_LOADER_REQUIRED = {
+    _LOCAL_NOVELTY: ('base_loader', 'reference_path'),
+    'alframework.ml_interfaces.hippynn.ntk.load_hippynn_excited_state_ntk': ('properties_list',),
+    'alframework.ml_interfaces.ntk.mace.load_mace_ntk': (),
+    'alframework.ml_interfaces.ntk.uma.load_uma_ntk': (),
+}
+
+
+def _validate_loader_options(path, options):
+    """Check ALF's loaders before submission. External loaders may exist only on workers."""
+    if options is None:
+        options = {}
+    if not isinstance(options, dict):
+        raise ValueError("batched_calculator_options must be a mapping.")
+    if not isinstance(path, str):
+        return
+    # The worker passes device by keyword even for loaders installed only on the worker.
+    if 'device' in options:
+        raise ValueError(f"{path} receives device from the worker. Set device at the top level of the sampler "
+                         "configuration, outside batched_calculator_options and base_options.")
+    if path not in _WORKER_LOADER_REQUIRED and path.rpartition('.')[0] not in _LOADER_MODULES:
+        return
+    if 'model_directory' in options:
+        raise ValueError(f"{path} receives model_directory from the worker. Remove it from the loader options.")
+    if path in _WORKER_LOADER_REQUIRED:
+        for key in _WORKER_LOADER_REQUIRED[path]:
+            if key not in options:
+                raise ValueError(f"{path} requires {key} in batched_calculator_options.")
+        for key in ('compile_networks', 'warn_low_distances'):
+            if key in options:
+                hint = " Put options for the wrapped loader in base_options." if path == _LOCAL_NOVELTY else ""
+                raise ValueError(f"{path} cannot take {key} in batched_calculator_options.{hint}")
+        if path == _LOCAL_NOVELTY:
+            _validate_loader_options(options['base_loader'], options.get('base_options'))
+        return
+
+    import inspect
+    from alframework.tools.config import load_module_from_string
+
+    loader = load_module_from_string(path)
+    try:
+        # Mirror worker_ensemble's positional model directory and keyword device.
+        inspect.signature(loader).bind(None, device=None, **options)
+    except TypeError as error:
+        raise ValueError(f"Invalid batched_calculator_options for {path} ({error}).") from error
+    validate = getattr(loader, 'validate_settings', None)
+    if validate is not None:
+        validate(options)
+
+
+def _validate_batched_calculator(config, master_config):
+    _validate_loader_options(config.get('batched_calculator'), config.get('batched_calculator_options'))
+
+
+@alf_task('sampler', declares=('returned_metadata', 'returned_momenta', 'metadata_files', 'frame_spool'),
+          validate_config=_validate_batched_calculator)
 def mlmd_trajectories_task(molecule_objects, sampler_config, model_path, current_model_id, gpus_per_node=None,
                            frame_spool=None):
     """Run MLMD for several trajectories in one task.

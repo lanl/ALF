@@ -102,8 +102,8 @@ jobs:
 
       - name: Install package and test dependencies
         env:
-          # Precompile the small base environment. Defer compilation for the larger optional stacks.
-          PIP_COMPILE: ${{ matrix.dependencies == 'base' && '1' || '0' }}
+          # Let the first import compile just the modules we use. Later workers reuse their bytecode.
+          PIP_COMPILE: '0'
         run: |
           python -m pip install --upgrade pip
           case "${{ matrix.dependencies }}" in

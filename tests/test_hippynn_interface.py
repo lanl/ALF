@@ -2218,6 +2218,15 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
         assert "atomic_uncertainty" not in prediction
     assert requests == [("force_projection",), ("force_projection",)]
 
+    batched = ntk_basis.load_hippynn_ground_state_ntk(member.parent, device="cpu", ntk_batch_size=2)
+    physical = batched.evaluate(*tensors)
+    for actual, baseline in zip(physical, projected.evaluate(*tensors), strict=True):
+        torch.testing.assert_close(actual, baseline)
+    reports = batched.observe_uncertainty_batch(*tensors, *physical)
+    for report, expected_score in zip(reports, expected_scores, strict=True):
+        assert report["uncertainty"] == {"ntk_force_rms": pytest.approx(expected_score)}
+    assert len(requests) == 2, "batched scoring must not repeat the single-structure derivative calls"
+
     expected = offline.predict(systems[1])["force_uncertainty_score"][0].numpy()
     report = exact.observe_uncertainty(tensors[0][2:], tensors[1][2:], tensors[2][1], tensors[3])
     np.testing.assert_allclose(report["atomic_uncertainty"]["ntk_force"], expected)

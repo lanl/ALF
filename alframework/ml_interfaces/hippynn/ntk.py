@@ -123,13 +123,57 @@ class HippynnNTKAdapter(NTKAdapter):
                 raise ValueError("Each graph output must be one energy per structure with shape [batch, 1].")
         return torch.stack([output[:, 0] for output in outputs]) / self.energy_scales[:, None]  # [S, batch], eV
 
-    def energies(self, structure, positions, params=None):
-        arguments = self._arguments(structure.numbers[None], positions[None], structure.cell[None])
+    def _batch_energies(self, species, coordinates, cells, params):
+        arguments = self._arguments(species, coordinates, cells)
         if params is None:
             outputs = self._functional(*arguments)
         else:
             outputs = functional_call(self._functional, {f"graph.{k}": v for k, v in params.items()}, arguments)
-        return self._stack_outputs(outputs, 1)[:, 0]
+        return self._stack_outputs(outputs, len(species))
+
+    def energies(self, structure, positions, params=None):
+        return self._batch_energies(structure.numbers[None], positions[None], structure.cell[None], params)[:, 0]
+
+    def packed_energies(self, numbers, positions, cells, pbc, counts):
+        """Prepare flat coordinates and a differentiable energy function for a packed batch.
+
+        Padding belongs to this adapter. The NTK core sees only real atoms and one energy per state and system.
+        Keep padding inside the function so its force derivatives flow back to the packed coordinates.
+        """
+        device, dtype = self.device, self.dtype
+        pbc = torch.as_tensor(pbc)
+        if bool(pbc.any()) != self.periodic or (self.periodic and not bool(pbc.all())):
+            raise ValueError("This HIPPYNN graph needs " + ("fully periodic" if self.periodic else "nonperiodic")
+                             + " structures.")
+        batch, width = len(counts), max(counts)
+        # Equal-size systems need no padding. For a ragged batch compute the destination indices once,
+        # outside the repeated directional derivatives and without a device-to-host size query.
+        slots = None
+        if len(numbers) != batch * width:
+            offsets = np.arange(batch) * width - np.cumsum([0, *counts[:-1]])
+            slots = torch.as_tensor(np.repeat(offsets, counts) + np.arange(len(numbers)), device=device)
+
+        def pad(flat):
+            if slots is not None:
+                flat = flat.new_zeros(batch * width, *flat.shape[1:]).index_copy(0, slots, flat)
+            return flat.reshape(batch, width, *flat.shape[1:])
+
+        numbers = torch.as_tensor(numbers).to(device=device, dtype=torch.long).clone()
+        coords = torch.as_tensor(positions).detach().to(dtype=dtype).to(device).clone()
+        valid = (numbers > 0).all() & torch.isfinite(coords).all()
+        if cells is not None:
+            cells = torch.as_tensor(cells).detach().to(dtype=dtype).to(device).clone()
+            valid = valid & torch.isfinite(cells).all()
+        if self.periodic and (cells is None or cells.shape != (batch, 3, 3)):
+            raise ValueError("Supply one 3 by 3 cell per periodic system.")
+        if not valid:
+            raise ValueError("Supply positive atomic numbers and finite positions and cells.")
+        species = pad(numbers)
+
+        def energies(x, params=None):
+            return self._batch_energies(species, pad(x), cells, params)
+
+        return coords, energies
 
     def forward_context(self):
         return compat.plain_pytorch_kernels()

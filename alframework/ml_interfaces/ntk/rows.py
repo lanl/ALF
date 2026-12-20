@@ -12,11 +12,12 @@ model at once. Peak memory scales with it, and the rows don't depend on it.
 from dataclasses import dataclass
 
 import torch
-from torch.func import jacrev, jvp, vmap
+from torch.func import grad, jacrev, jvp, vmap
 
 from alframework.ml_interfaces.ntk.adapter import check_finite
 
 ENGINES = ("auto", "forward", "reverse")
+_OUTPUT_CHUNK = 256
 
 
 @dataclass(frozen=True)
@@ -134,13 +135,10 @@ def _batched_directions(directions, size):
     return [{name: block[start:start + size] for name, block in directions.items()} for start in range(0, count, size)]
 
 
-def _forward_rows(adapter, structure, request, sketch, keys, direction_batch=None):
+def _forward_rows(adapter, values, sketch, keys, direction_batch):
     params = adapter.parameter_values()
     if tuple(params) != sketch.names:
         raise ValueError("The sketch does not match the adapter's trainable parameters.")
-
-    def values(prm):
-        return _functional_values(adapter, structure, request, prm)
 
     def tangent(directions):
         return {key: value for key, value in jvp(values, (params,), (directions,))[1].items() if key in keys}
@@ -177,13 +175,13 @@ def _flat_gradients(part, parameters, adapter):
     return torch.cat(rows)
 
 
-def _reverse_rows(adapter, structure, request, sketch, keys, output_chunk):
+def _reverse_rows(adapter, evaluate, sketch, keys, output_chunk):
     live = adapter.live_parameters()
     if tuple(live) != sketch.names:
         raise ValueError("The sketch does not match the adapter's trainable parameters.")
     parameters = list(live.values())
     with adapter.reverse_context():
-        values = _autograd_values(adapter, structure, request)
+        values = evaluate()
         rows = {}
         for key in keys:
             flat = values[key].reshape(-1)
@@ -195,7 +193,8 @@ def _reverse_rows(adapter, structure, request, sketch, keys, output_chunk):
     return {key: value.detach() for key, value in values.items()}, rows
 
 
-def compute_rows(adapter, structure, request, sketch, *, engine="auto", output_chunk=256, direction_batch=None):
+def compute_rows(adapter, structure, request, sketch, *, engine="auto", output_chunk=_OUTPUT_CHUNK,
+                 direction_batch=None):
     """Return ``(values, rows)`` for one structure.
 
     ``values[key]`` holds the predictions (energies ``[S]``, forces ``[S, N, 3]`` or ``[S, M, 3]`` for a
@@ -204,20 +203,76 @@ def compute_rows(adapter, structure, request, sketch, *, engine="auto", output_c
     the keys in ``request.row_keys``. ``direction_batch`` bounds the directions per forward-mode pass, and
     ``output_chunk`` the outputs per reverse-mode pass; both trade speed for peak memory without changing rows.
     """
+    def functional(params):
+        return _functional_values(adapter, structure, request, params)
+
+    def reverse():
+        return _autograd_values(adapter, structure, request)
+
+    n_outputs = request.output_count(len(adapter.state_names), structure.n_atoms)
+    return _differentiate(adapter, sketch, request.row_keys, n_outputs, functional, reverse,
+                          engine, output_chunk, direction_batch)
+
+
+def _differentiate(adapter, sketch, keys, n_outputs, functional, reverse, engine, output_chunk, direction_batch):
+    """Choose the derivative engine and check predictions and rows for either one structure or a group."""
     if engine not in ENGINES:
         raise ValueError(f"engine must be one of {ENGINES}.")
     if direction_batch is not None and (type(direction_batch) is not int or direction_batch < 1):
         raise ValueError("direction_batch must be a positive integer or None.")
-    keys = request.row_keys
     if engine == "auto":
-        many = request.output_count(len(adapter.state_names), structure.n_atoms) > sketch.width // 2
+        many = n_outputs > sketch.width // 2
         engine = "forward" if adapter.supports_forward and many else "reverse"
     if engine == "forward" and not adapter.supports_forward:
         raise ValueError(f"{type(adapter).__name__} does not support forward-mode rows.")
     with torch.inference_mode(False), torch.enable_grad():
         if engine == "forward":
-            values, rows = _forward_rows(adapter, structure, request, sketch, keys, direction_batch)
+            values, rows = _forward_rows(adapter, functional, sketch, keys, direction_batch)
         else:
-            values, rows = _reverse_rows(adapter, structure, request, sketch, keys, output_chunk)
+            values, rows = _reverse_rows(adapter, reverse, sketch, keys, output_chunk)
     check_finite("predictions or NTK rows", *values.values(), *rows.values())
     return values, rows
+
+
+def packed_force_rows(adapter, x, evaluate, counts, requests, sketch, *, engine, direction_batch=None):
+    """Differentiate one packed ground-state graph and split its rows in the original atom order.
+
+    Each frame gets its usual probes and atom indices. Forward mode shares each sketch direction across the
+    systems. Reverse mode differentiates the distinct outputs in bounded blocks to limit intermediate storage.
+    """
+    keys = requests[0].row_keys
+    sizes = [n if r.force_atom_indices is None else len(r.force_atom_indices) for r, n in zip(requests, counts)]
+
+    def outputs(energies, forces):
+        result = {"energy": energies, "forces": forces}
+        parts = forces.split(counts)
+        if "force_projection" in keys:
+            result["force_projection"] = torch.stack([
+                torch.einsum("nc,knc->k", f, r.force_probes) for f, r in zip(parts, requests)])
+        if "forces" in keys and any(r.force_atom_indices is not None for r in requests):
+            result["forces"] = torch.cat([f if r.force_atom_indices is None else f[r.force_atom_indices, :]
+                                           for f, r in zip(parts, requests)])
+        return result
+
+    def functional(params):
+        def total(positions):
+            energies = evaluate(positions, params)[0]
+            return energies.sum(), energies
+
+        # Systems do not interact, so the derivative of the sum gives each system's own forces.
+        derivative, energies = grad(total, has_aux=True)(x)
+        return outputs(energies, -derivative)
+
+    def reverse():
+        energies = evaluate(x.requires_grad_(True))[0]
+        gradient = None
+        if energies.requires_grad:
+            gradient, = torch.autograd.grad(energies.sum(), x, allow_unused=True, create_graph=True)
+        return outputs(energies, torch.zeros_like(x) if gradient is None else -gradient)
+
+    n_outputs = sum(r.output_count(1, n) for r, n in zip(requests, counts))
+    # Use the same derivative block sizes as single-structure scoring.
+    _, rows = _differentiate(adapter, sketch, keys, n_outputs, functional, reverse, engine,
+                             output_chunk=_OUTPUT_CHUNK, direction_batch=direction_batch)
+    split = {key: (v.split(sizes) if key == "forces" else v.unbind()) for key, v in rows.items()}
+    return [{key: blocks[i][None] for key, blocks in split.items()} for i in range(len(counts))]

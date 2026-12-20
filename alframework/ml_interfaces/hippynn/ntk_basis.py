@@ -207,11 +207,20 @@ def load_hippynn_ground_state_ntk_estimator(model_directory, device="cpu", *, me
     return estimator
 
 
+def _validate_ntk_options(options):
+    integer(options.get("ntk_batch_size", 1), "batched_calculator_options.ntk_batch_size", minimum=1)
+
+
 def load_hippynn_ground_state_ntk(model_directory, device="cuda:0", *, member=0, basis_file=BASIS_FILE,
                                  force_score="projected", force_probes=8, hippynn_kernel="auto",
                                  pair_skin=1.0, neighbor_backend="auto", energy_score=False, ntk_engine="auto",
-                                 pick_force_probes=8):
-    """Load one HIPPYNN member for packed dynamics and NTK acquisition."""
+                                 pick_force_probes=8, ntk_batch_size=1):
+    """Load one HIPPYNN member for packed dynamics and NTK acquisition.
+
+    ``ntk_batch_size`` limits how many structures share a derivative calculation at each acquisition
+    check. The default scores one structure at a time. Physical predictions use the full packed batch.
+    """
+    _validate_ntk_options({"ntk_batch_size": ntk_batch_size})
     from alframework.ml_interfaces.hippynn.interface import HippynnBatchedEnsemble
     from alframework.ml_interfaces.hippynn.ntk import _PreparedHippynnEvaluator
 
@@ -220,7 +229,11 @@ def load_hippynn_ground_state_ntk(model_directory, device="cuda:0", *, member=0,
                                       force_key=keys["forces"], hippynn_kernel=hippynn_kernel,
                                       pair_skin=pair_skin, neighbor_backend=neighbor_backend, _member=model)
     return _PreparedHippynnEvaluator(estimator, inference, force_score=force_score, force_probes=force_probes,
-                                     energy_score=energy_score, pick_force_probes=pick_force_probes)
+                                     energy_score=energy_score, pick_force_probes=pick_force_probes,
+                                     ntk_batch_size=ntk_batch_size)
+
+
+load_hippynn_ground_state_ntk.validate_settings = _validate_ntk_options
 
 
 def main(argv=None):

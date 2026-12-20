@@ -878,7 +878,7 @@ def _validate_loader_options(path, options):
         for key in _WORKER_LOADER_REQUIRED[path]:
             if key not in options:
                 raise ValueError(f"{path} requires {key} in batched_calculator_options.")
-        for key in ('compile_networks', 'warn_low_distances'):
+        for key in ('compile_networks', 'warn_low_distances', 'ntk_batch_size'):
             if key in options:
                 hint = " Put options for the wrapped loader in base_options." if path == _LOCAL_NOVELTY else ""
                 raise ValueError(f"{path} cannot take {key} in batched_calculator_options.{hint}")

@@ -189,16 +189,16 @@ interface requirements.
    * - ``ase_calculator``
      - Import string for the ML calculator or model-loader function.
    * - ``MLMD_calculator_options``
-     - Options passed to ``MLMD_calculator``, such as ``well_params``.
+     - Options passed to ``MLMD_calculator``, such as ``well_params``. Omitting
+       the block or setting it to ``null`` is equivalent to an empty dictionary.
    * - ``translate_to_center``
      - Whether to translate the incoming structure so its center of mass is
        near the origin before sampling.
 
 Every HIPPYNN ensemble member must recognize every element in a structure.
-ALF checks the one-hot encoders when evaluating ASE and packed inputs. For
-example, an H/O model rejects carbon even though its atomic number lies
-between those of H and O. Supply only real atoms. ALF adds any padding
-needed for a batch of different-sized molecules.
+ALF checks the one-hot encoders for ASE and packed inputs. An element can
+be missing even if its atomic number falls within the encoder's range.
+Supply only real atoms. ALF adds padding for batches of different-sized molecules.
 
 .. _samplers-multi-trajectory:
 
@@ -350,16 +350,14 @@ Uncertainty-Driven Dynamics
 ---------------------------
 
 Use a **negative** ``udd_bias_weight`` to explore structures where ensemble
-members disagree. A positive weight favors agreement. This sign convention
-is unchanged. For example, the following setting lowers the propagation
-energy by 0.45 eV when the energy spread is 1 eV.
+members disagree. A positive weight favors agreement. The following setting
+lowers the propagation energy by 0.45 eV when the energy spread is 1 eV.
 
 .. code-block:: json
 
    {
      "MLMD_calculator_options": {
-       "udd_bias_weight": -0.45,
-       "well_params": null
+       "udd_bias_weight": -0.45
      }
    }
 
@@ -368,22 +366,31 @@ deviation of member **total energies** to the mean energy. The bias force
 is the negative gradient of this term. At or below ``udd_bias_eps``
 (default ``1e-12`` eV), ALF sets the bias force to zero and keeps the energy
 term. Use a finite, dimensionless weight and a finite, nonnegative threshold.
-Omit the weight or set it to zero to run without a bias.
+Set the weight to zero to run without a bias.
 
 ASE computes spreads and the bias in double precision even when members
 return single-precision predictions. This avoids rounding the ensemble
 mean back to single precision before subtracting it from large energies.
 
 Acquisition still uses the unbiased predictions at the sampled geometry.
+You can keep existing ``Escut``, ``Fscut`` and ``well_params`` settings.
 A force cutoff or a model's own uncertainty can select frames for QM, but
 the bias always uses the ensemble energy spread. A nonzero weight requires
 at least two members, including in later `Sampling Windows`_.
 
-Set the weight in ``MLMD_calculator_options`` for ``simple_mlmd_sampling_task``
-or ``mlmd_trajectories_task``. The convenience task ``simple_udd_sampling_task``
-requires a weight and also accepts the legacy top-level ``udd_bias_weight``.
-If both are present, they must agree. UDD is unavailable with the NeuroChem
-sampler path or gap-seeking.
+For the single-structure sampler (``simple_mlmd_sampling_task``) and the
+multi-trajectory sampler (``mlmd_trajectories_task``), put the weight inside
+``MLMD_calculator_options`` in the sampler JSON. Omit the weight to disable
+UDD. Missing or null calculator options have the same effect. A numeric
+top-level weight fails validation, even if zero.
+
+Only ``simple_udd_sampling_task`` accepts a top-level ``udd_bias_weight``.
+If your sampler JSON already has ``"udd_bias_weight": -0.45`` at the top
+level for this task, you can keep it. The task requires a weight and
+accepts both locations if their values agree. Keep ``udd_bias_eps`` inside
+``MLMD_calculator_options`` in either case.
+
+The NeuroChem sampler path and gap-seeking require the bias to be off.
 
 .. _samplers-initial-velocities:
 

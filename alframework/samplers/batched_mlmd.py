@@ -53,6 +53,7 @@ from alframework.samplers.acquisition import (acquisition_settings, assess_frame
 # Keep the old paths importable, including for previously pickled calculators.
 from alframework.samplers.engines.ase import (ASEEngine, OBSERVED_PROPERTIES, _PredictedMember,
                                              _StateMeanCalculator, has_fixed_atoms)
+from alframework.samplers.engines.biases import sampler_udd
 from alframework.samplers.engines.factory import BUILT_IN_ENGINES, engine_class as named_engine_class, make_engine
 from alframework.samplers.mlmd_sampling import NONPERIODIC_DENSITY, langevin_friction
 from alframework.tools.gap_seeking import adjacent_pairs, gap_seeking_settings, select_trigger
@@ -900,10 +901,12 @@ def _validate_loader_options(path, options):
 
 
 def _validate_batched_calculator(config, master_config):
+    sampler_udd(config)
     _validate_loader_options(config.get('batched_calculator'), config.get('batched_calculator_options'))
 
 
-@alf_task('sampler', declares=('returned_metadata', 'returned_momenta', 'metadata_files', 'frame_spool'),
+@alf_task('sampler', declares=('returned_metadata', 'returned_momenta', 'metadata_files', 'frame_spool',
+                               'MLMD_calculator_options'),
           validate_config=_validate_batched_calculator)
 def mlmd_trajectories_task(molecule_objects, sampler_config, model_path, current_model_id, gpus_per_node=None,
                            frame_spool=None):
@@ -922,6 +925,7 @@ def mlmd_trajectories_task(molecule_objects, sampler_config, model_path, current
         (list): One MoleculesObject per input. ``atoms`` is the selected frame
         for eligible trajectories and ``None`` otherwise.
     """
+    sampler_udd(sampler_config)
     if sampler_config.get('use_potential_specific_code') is not None:
         raise ValueError("mlmd_trajectories_task does not support use_potential_specific_code; "
                          "use simple_mlmd_sampling_task.")

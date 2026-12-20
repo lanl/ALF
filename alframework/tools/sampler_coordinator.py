@@ -28,13 +28,13 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 from alframework.samplers.acquisition import cohort_selection
-from alframework.samplers.engines.biases import configured_udd
+from alframework.samplers.engines.biases import sampler_udd
 from alframework.tools.batching import (
     BatchedSubmitter, SampledFrameQueue, StartupSettings, batching_settings, check_full_only, default_batch_key,
 )
 from alframework.tools.config import integer, stored_label_budget
 from alframework.tools.sampled_frames import FrameRetirement, data_by_reference_settings
-from alframework.tools.capabilities import require
+from alframework.tools.capabilities import require, supports
 from alframework.tools.cohorts import CohortPool
 from alframework.ml_interfaces.ensemble_inference import ADJACENT_GAPS
 from alframework.tools.gap_seeking import gap_seeking_settings
@@ -170,8 +170,6 @@ def driver_settings(sampler_config):
     validate = getattr(found, "validate_settings", None)
     if validate is not None:
         validate(sampler_config, strategy)
-    if engine in ('ase', 'torchsim', 'alchemi'):
-        configured_udd(sampler_config.get('MLMD_calculator_options'))
     states = state_settings(sampler_config)
     if sampler_config.get("batched_calculator") is not None and not accepts_batched and states is None:
         raise ValueError(f"batched_calculator needs an engine that evaluates batches ('torchsim', 'alchemi', or a "
@@ -190,6 +188,14 @@ def check_md_duration(sampler_config):
     if all(key in sampler_config for key in ('dt', 'maxt', 'Ncheck')):
         from alframework.tools.annealing import md_steps
         md_steps(sampler_config['dt'], sampler_config['maxt'], sampler_config['Ncheck'])
+
+
+def check_sampler_udd(task, config, *, n_models=None):
+    """Validate each active window for samplers that use ALF's calculator options."""
+    if supports(task, 'MLMD_calculator_options'):
+        legacy = supports(task, 'udd_bias_weight')
+        for window in config.get('sampling_windows') or [{}]:
+            sampler_udd({**config, **window}, allow_legacy=legacy, n_models=n_models)
 
 
 class SamplerCoordinator(BatchedSubmitter):
@@ -237,6 +243,7 @@ class SamplerCoordinator(BatchedSubmitter):
         summary_path = (master_config or {}).get("trajectory_summary_path")
         self._summary = None if summary_path is None else TrajectorySummary(summary_path)
         self._windows = validated_windows(sampler_config)
+        check_sampler_udd(sampler_task, sampler_config)
         self._window = None
         if not self.multi_trajectory:
             if self._windows is not None:

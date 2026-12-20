@@ -264,6 +264,7 @@ def test_selected_state_well_udd_forces_match_mlmd_calculator(engine_name):
     assert float(engine.state.energy[0]) == pytest.approx(reference.results["energy"])
 
 
+@pytest.mark.science
 def test_selected_state_bias_leaves_observations_unbiased(engine_name):
     options = {"well_params": {"r_start": 0.5, "force": 0.1}, "udd_bias_weight": 0.3}
     atoms = Atoms("OH2CH", positions=np.random.default_rng(0).normal(size=(5, 3)) * 1.6)

@@ -142,16 +142,19 @@ def test_reactive_sampler_fails_without_a_gpu_unless_cpu_is_requested(monkeypatc
         reactive_sampler._reactive_device({}, 4)
 
 
-def test_well_pulls_outlying_atoms_inward():
+@pytest.mark.science
+@pytest.mark.parametrize("r_start, energy", [(1.0, 2.0), (0.0, 4.0)])
+def test_well_pulls_outlying_atoms_inward(r_start, energy):
     atoms = Atoms("H2", positions=[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]])
-    calc = Well_Potential(r_start=1.0, force=2.0, origin=[0.0, 0.0, 0.0], mass_weighted=False)
+    calc = Well_Potential(r_start=r_start, force=2.0, origin=[0.0, 0.0, 0.0], mass_weighted=False)
 
     calc.calculate(atoms, properties=["energy", "forces"])
 
-    assert calc.results["energy"] == 2.0
+    assert calc.results["energy"] == energy
     np.testing.assert_allclose(calc.results["forces"], [[0.0, 0.0, 0.0], [-2.0, 0.0, 0.0]])
 
 
+@pytest.mark.science
 def test_well_forces_scale_with_mass():
     atoms = Atoms("HeH", positions=[[2.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
     calc = Well_Potential(r_start=1.0, force=1.0, origin=[0.0, 0.0, 0.0])
@@ -162,6 +165,7 @@ def test_well_forces_scale_with_mass():
     np.testing.assert_allclose(calc.results["forces"][:, 0], -masses)
 
 
+@pytest.mark.science
 def test_well_cannot_zero_energy_or_forces():
     atoms = Atoms("H", positions=[[2.0, 0.0, 0.0]])
     calc = Well_Potential(
@@ -183,6 +187,7 @@ def test_well_cannot_zero_energy_or_forces():
     assert calc.results["stress"] == 0
 
 
+@pytest.mark.science
 def test_mlmd_calculator_averages_the_ensemble(fixed_calculator_factory):
     atoms = Atoms("H2", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.7]])
     model_a = fixed_calculator_factory(energy=1.0, forces=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
@@ -203,6 +208,7 @@ def test_mlmd_calculator_averages_the_ensemble(fixed_calculator_factory):
     assert "F_en_bias" not in calc.results
 
 
+@pytest.mark.science
 @pytest.mark.parametrize("weight", [None, 0.0])
 def test_mlmd_calculator_single_model_has_zero_uncertainty(fixed_calculator_factory, weight):
     atoms = Atoms("H", positions=[[0.0, 0.0, 0.0]])
@@ -216,6 +222,7 @@ def test_mlmd_calculator_single_model_has_zero_uncertainty(fixed_calculator_fact
     assert calc.results["energy_stdev"] == 0.0
     assert calc.results["forces_stdev_mean"] == 0.0
     assert calc.results["forces_stdev_max"] == 0.0
+    assert calc.results["forces_stdev_rms"] == 0.0
 
 
 @pytest.mark.parametrize("count,options", [
@@ -238,6 +245,7 @@ def test_reusing_models_does_not_count_a_well_as_an_ensemble_member():
     assert len(models) == 1 and "zero_properties" not in well
 
 
+@pytest.mark.science
 def test_mlmd_calculator_applies_udd_bias(fixed_calculator_factory):
     atoms = Atoms("H2", positions=[[0.0, 0.0, 0.0], [0.0, 0.0, 0.7]])
     model_a = fixed_calculator_factory(energy=1.0, forces=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
@@ -269,6 +277,7 @@ def test_float32_members_resolve_a_one_step_energy_difference():
     assert calc.results["F_en_bias"][0, 0] == pytest.approx(0.45)
 
 
+@pytest.mark.science
 def test_identical_float32_predictions_have_zero_spread_and_bias():
     value = np.float32(-100000.015625)
     models = [FixedCalculator(value, [[0., 0., 0.]]) for _ in range(3)]
@@ -280,6 +289,7 @@ def test_identical_float32_predictions_have_zero_spread_and_bias():
     assert calc.results["E_en_bias"] == 0
 
 
+@pytest.mark.science
 def test_agreeing_models_get_no_udd_bias(fixed_calculator_factory):
     atoms = Atoms("H", positions=[[0.0, 0.0, 0.0]])
     model_a = fixed_calculator_factory(energy=1.5, forces=[[0.1, 0.2, 0.3]])
@@ -295,6 +305,7 @@ def test_agreeing_models_get_no_udd_bias(fixed_calculator_factory):
     np.testing.assert_allclose(calc.results["forces"], calc.results["unbiased_forces"])
 
 
+@pytest.mark.science
 def test_udd_bias_ignores_the_well(fixed_calculator_factory):
     atoms = Atoms("H2", positions=[[0.2, 0.0, 0.0], [0.0, 0.0, 0.7]])
     model_a = fixed_calculator_factory(energy=1.0, forces=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
@@ -310,7 +321,7 @@ def test_udd_bias_ignores_the_well(fixed_calculator_factory):
     assert calc.results["energy_stdev"] == 1.0
     assert calc.results["E_en_bias"] == 0.5
     np.testing.assert_allclose(calc.results["F_en_bias"], [[0.5, 0.0, 0.0], [0.0, 0.5, 0.0]])
-    assert calc.results["unbiased_energy"] > 2.0
+    assert calc.results["unbiased_energy"] == pytest.approx(2.0 + 10.0 * (0.2 + 0.7))
     assert calc.get_property("forces_stdev_rms", atoms) == pytest.approx(np.sqrt(1 / 3))
 
 
@@ -402,7 +413,7 @@ def test_udd_task_requires_a_bias_weight(h2_atoms):
 
 @pytest.mark.parametrize("task,settings,message", [
     (simple_udd_sampling_task, {"udd_bias_weight": 0.5, "MLMD_calculator_options": {"udd_bias_weight": -0.5}},
-     "udd_bias_weight"),
+     r"Top-level udd_bias_weight=0\.5 conflicts with MLMD_calculator_options\.udd_bias_weight=-0\.5"),
     (simple_mlmd_sampling_task, {"MLMD_calculator_options": {"udd_bias_eps": -1.0}}, "udd_bias_eps"),
     (simple_udd_sampling_task, {"use_potential_specific_code": "neurochem", "udd_bias_weight": -0.5},
      "NeuroChem"),
@@ -686,11 +697,16 @@ def test_dynamics_biases_agree_on_numpy_and_torch():
     np.testing.assert_allclose(numpy_result[1], 0.5 * energies.std(0))
     assert not numpy_result[0].any()
     positions, masses = rng.normal(scale=3.0, size=(6, 3)), rng.uniform(1.0, 16.0, size=6)
-    params = {"r_start": 2.0, "force": 0.3, "origin": [0.5, 0.0, -0.5]}
-    for mass_weighted in (True, False):
-        params["mass_weighted"] = mass_weighted
+    origin = [0.5, 0.0, -0.5]
+    positions[0] = origin
+    for radius, mass_weighted in ((2.0, True), (2.0, False), (0.0, True), (0.0, False)):
+        params = {"r_start": radius, "force": 0.3, "origin": origin, "mass_weighted": mass_weighted}
         numpy_result = well_atom_energies_forces(positions, masses, params)
         torch_result = well_atom_energies_forces(torch.as_tensor(positions), torch.as_tensor(masses), params)
+        # Both backends share the same well formula. Check each against the physical result at the origin.
+        for energy, force in (numpy_result, torch_result):
+            assert energy[0] == 0.0
+            np.testing.assert_array_equal(force[0], [0.0, 0.0, 0.0])
         for expected, actual in zip(numpy_result, torch_result, strict=True):
             np.testing.assert_allclose(actual.numpy(), expected)
 

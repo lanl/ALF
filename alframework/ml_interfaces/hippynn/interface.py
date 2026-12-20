@@ -1693,14 +1693,12 @@ class HippynnBatchedEnsemble:
             self._graphs[periodic] = graphs
         return self._graphs[periodic]
 
-    def evaluate(self, numbers, positions, cells, pbc, counts):
+    def evaluate(self, numbers, positions, cells, pbc, counts, *, required_periodic=None):
         import torch
-        # Read the three flags together to avoid a separate device synchronization per axis.
-        pbc = torch.as_tensor(pbc, dtype=torch.bool).tolist()
-        if any(pbc) and not all(pbc):
-            raise ValueError("Batched HIPPYNN inference supports fully periodic or nonperiodic systems only.")
+        if pbc is None:
+            raise ValueError("Supply the periodic boundary flags for the HIPPYNN batch.")
         numbers = numbers.to(self.device, torch.long)
-        compat.validate_species(numbers, self._species_mask)
+        periodic = compat.validate_species(numbers, self._species_mask, pbc, required_periodic=required_periodic)
         counts_tensor = torch.as_tensor(counts, device=self.device)
         n_systems, max_atoms = len(counts), int(max(counts))
         mask = torch.arange(max_atoms, device=self.device).unsqueeze(0) < counts_tensor.unsqueeze(1)
@@ -1711,7 +1709,7 @@ class HippynnBatchedEnsemble:
         coordinates[mask] = single_positions
         values = {"species": species, "cell": cells.detach().to(self.device, torch.float32)}
         with compat.kernel_lock:
-            graphs = self._member_graphs(all(pbc))
+            graphs = self._member_graphs(periodic)
         pairs = {None: ()}  # by cutoff
         cutoffs = {cutoff for _, _, cutoff in graphs} - {None}
         if cutoffs:

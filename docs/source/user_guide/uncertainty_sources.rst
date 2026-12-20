@@ -198,19 +198,21 @@ double precision on CUDA or ROCm; MPS uses float32. HIPPYNN scoring switches to 
 message-passing kernels and then restores the active ones, so MD forces can keep using Triton.
 Recalibrate cutoffs for the deployed model and precision.
 
-For HIPPYNN, supply real atoms only. ALF checks their atomic numbers against
-the graph's one-hot encoders before fitting, scoring or running packed dynamics.
-For example, a model that recognizes H and O rejects C even though its atomic
-number lies between them. ALF adds any padding needed for unequal molecule
-sizes. Custom encoders must check their own element sets. Use nonperiodic
-structures with a molecular graph and fully periodic cells with a periodic graph.
+For HIPPYNN, supply real atoms only. ALF checks atomic numbers against the
+graph's one-hot encoders before inserting any padding. Custom encoders must
+check their own element sets. Use nonperiodic structures with a molecular
+graph and fully periodic cells with a periodic graph. The prepared ground-state
+loader checks both the elements and the boundary conditions once per packed
+evaluation.
 
 For TorchSim or ALCHEMI, return ``NTKPackedEvaluator(estimator)`` from a ``batched_calculator``
 loader. It computes ordinary batched energies and forces at each step, and NTK scores only at
 acquisition checks. The graph and sketch use the estimator's precision; the engines keep their
 integration precision. Use TorchSim for ROCm, TorchSim or ALCHEMI for NVIDIA CUDA, and ASE for Apple MPS.
 
-The calculator and the packed evaluator take the scores to compute:
+The following options select the scores for ``NTKASECalculator`` and the
+generic ``NTKPackedEvaluator``. The :ref:`prepared-ground-state-hippynn-force-ntk`
+loader has its own ``force_score`` setting.
 
 .. list-table::
    :header-rows: 1
@@ -221,7 +223,8 @@ The calculator and the packed evaluator take the scores to compute:
      - Meaning and cost
    * - always
      - ``ntk_energy``
-     - Energy standard deviation in eV. Periodic cells also report ``ntk_energy_per_atom``.
+     - Energy standard deviation in eV. Periodic cells also report ``ntk_energy_per_atom``
+       except in the generic packed evaluator's adaptive energy report.
    * - ``forces=True``
      - ``ntk_force_max``, ``ntk_force_rms``, ``ntk_force`` (per atom)
      - Exact scores from every force component's row: 3N rows.
@@ -236,10 +239,25 @@ The calculator and the packed evaluator take the scores to compute:
      - ``ntk_hvp`` (per atom)
      - The per-atom Hessian uncertainty from k Hessian-vector products: 3N rows per probe.
 
-With neither option, ``predict`` uses exact force rows. A positive ``force_probes``
-count alone selects projected RMS. Explicit ``forces=True`` takes precedence
-over probes. With ``forces=False`` and no probes, ALF skips force uncertainty.
-All of these choices return physical forces.
+Use ``forces=True`` for exact RMS, the maximum, and per-atom force scores
+in eV/Å. A positive ``force_probes`` count alone selects projected RMS.
+Explicit ``forces=True`` takes precedence over probes. With ``forces=False``
+and no probes, ALF skips force uncertainty. Physical forces are available
+in all cases.
+
+With both options omitted, ``score``, ``predict`` and ``NTKASECalculator``
+use exact force rows. The generic packed evaluator follows this default
+except for a single-state basis fitted only on energies. In that case,
+``NTKPackedEvaluator(estimator)`` reports energy uncertainty and the energy
+row for :ref:`adaptive-ntk-selection`. To request projected RMS from the
+same basis, use ``NTKPackedEvaluator(estimator, force_probes=8)``. The
+energy row and the force scores share one derivative pass. Only the energy
+row contributes to the adaptive update.
+
+To take force scores from a separate force-fitted estimator, pass it as
+``force_diagnostics``. It must use the same model, device and precision.
+It supplies exact scores by default and honors the same force options.
+The energy uncertainty and adaptive row always come from the energy basis.
 
 A model with several states adds the state name to each score (``ntk_energy_E1``, ``ntk_hessian_E1``).
 It reports adjacent gaps by default. To score specific pairs, give ``gap_pairs`` to ``predict`` or in
@@ -372,7 +390,7 @@ paths in manifest order with ``--shards`` and keep any backing parts alongside
 them in their original relative layout. Use ``--basis-file`` to prepare a separate
 artifact for different fit settings.
 
-Configure the sampler with an illustrative cutoff for the projected score.
+This sampler uses an illustrative cutoff of 0.05 eV/Å for the projected RMS.
 
 .. code-block:: json
 
@@ -407,8 +425,8 @@ same member and basis and match the sampler's probe count.
 
 Keep the atom order and orientation fixed when comparing projected scores.
 Finite probes can change the RMS and which frames cross a cutoff. Calibrate the
-chosen score against held-out force errors. To reproduce earlier replay calls
-that silently used exact rows despite a positive probe count, pass ``forces=True``.
+chosen score against held-out force errors. For exact replay, use
+``estimator.predict(atoms, forces=True)`` and compare with ``force_score="exact"``.
 
 Loading checks both checkpoint files against the training manifest and verifies
 the basis against the split without reopening label shards. If a file changed,

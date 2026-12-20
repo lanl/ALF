@@ -20,7 +20,7 @@ import pickle as pkl
 from alframework.tools.annealing import annealing_schedule, check_step as md_check_step, md_steps
 from alframework.tools.config import load_module_from_config
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
-from alframework.samplers.engines.biases import configured_udd
+from alframework.samplers.engines.biases import sampler_udd
 from alframework.tools.velocities import has_fixed_atoms
 
 # A density schedule scales every coordinate. A cluster with no periodic axis has no box to fill, so the scaling would
@@ -298,19 +298,17 @@ def _check_neurochem_acquisition(config, settings):
 
 def _validate_mlmd_config(config, master_config):
     """Check the calculator settings before loading a model on a worker."""
-    neurochem = (config.get('use_potential_specific_code') or '').lower() == 'neurochem'
-    weight, _ = configured_udd(config.get('MLMD_calculator_options'),
-                               legacy_weight=config.get('udd_bias_weight') if neurochem else None)
-    if neurochem:
+    weight, _ = sampler_udd(config)
+    if (config.get('use_potential_specific_code') or '').lower() == 'neurochem':
         if weight:
-            raise ValueError(f"NeuroChem bypasses the UDD calculator. Disable udd_bias_weight={weight} "
-                             "or use an ASE ensemble.")
+            raise ValueError(f"NeuroChem bypasses the UDD calculator. Set MLMD_calculator_options.udd_bias_weight "
+                             f"to zero or use an ASE ensemble. Received {weight}.")
         if config.get('acquisition'):
             from alframework.samplers.acquisition import acquisition_settings
             _check_neurochem_acquisition(config, acquisition_settings(config))
 
 
-@alf_task('sampler', validate_config=_validate_mlmd_config)
+@alf_task('sampler', declares=('MLMD_calculator_options',), validate_config=_validate_mlmd_config)
 def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, current_model_id, gpus_per_node):
     """ A simple implementation of uncertainty based MD sampling.
 
@@ -387,7 +385,7 @@ def simple_mlmd_sampling_task(molecule_object, sampler_config, model_path, curre
         calculator_list = calc_class(model_path.format(current_model_id) + '/', device=device)
         from alframework.samplers.acquisition import require_members
         require_members(calculator_list, sampler_config)
-        ase_calculator = MLMD_calculator(calculator_list, **sampler_config['MLMD_calculator_options'])
+        ase_calculator = MLMD_calculator(calculator_list, **(sampler_config.get('MLMD_calculator_options') or {}))
         
     if sampler_config.get('translate_to_center', False):
         if has_fixed_atoms(molecule_object.atoms):

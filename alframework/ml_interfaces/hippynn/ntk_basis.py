@@ -213,14 +213,14 @@ def load_hippynn_ground_state_ntk(model_directory, device="cuda:0", *, member=0,
                                  pick_force_probes=8):
     """Load one HIPPYNN member for packed dynamics and NTK acquisition."""
     from alframework.ml_interfaces.hippynn.interface import HippynnBatchedEnsemble
-    from alframework.ml_interfaces.hippynn.ntk import GroundStateNTKPackedEvaluator
+    from alframework.ml_interfaces.hippynn.ntk import _PreparedHippynnEvaluator
 
     estimator, model, keys = _load_prepared_basis(model_directory, device, member, basis_file, ntk_engine)
     inference = HippynnBatchedEnsemble(model_directory, device=device, energy_key=keys["energy"],
                                       force_key=keys["forces"], hippynn_kernel=hippynn_kernel,
                                       pair_skin=pair_skin, neighbor_backend=neighbor_backend, _member=model)
-    return GroundStateNTKPackedEvaluator(estimator, inference, force_score=force_score, force_probes=force_probes,
-                                        energy_score=energy_score, pick_force_probes=pick_force_probes)
+    return _PreparedHippynnEvaluator(estimator, inference, force_score=force_score, force_probes=force_probes,
+                                     energy_score=energy_score, pick_force_probes=pick_force_probes)
 
 
 def main(argv=None):

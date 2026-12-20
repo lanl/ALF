@@ -122,8 +122,19 @@ def test_sampling_window_with_bad_settings_stops_the_run_at_startup(settings, me
                                     ("udd_bias_weight", float("inf")), ("udd_bias_weight", True)])
 def test_invalid_udd_settings_stop_before_a_later_window(key, bad):
     windows = [{"until_stored_labels": 10}, {"MLMD_calculator_options": {key: bad}}]
-    with pytest.raises(ValueError, match=key):
+    with pytest.raises(ValueError, match=rf"MLMD_calculator_options\.{key}"):
         coordinator_for(sampling_windows=windows)
+
+
+def test_a_custom_sampler_owns_its_calculator_settings_in_every_window():
+    @python_app(executors=["alf_sampler_executor"])
+    def sampler(molecule_objects, sampler_config):
+        return molecule_objects
+
+    custom = {"udd_bias_weight": "adaptive"}
+    config = {**CUTOFFS, "sampling_windows": [{"until_stored_labels": 10}, {"MLMD_calculator_options": custom}]}
+    coordinator = SamplerCoordinator(sampler, "custom", config)
+    assert coordinator.apply_window(config, 10)["MLMD_calculator_options"] == custom
 
 
 def test_sampling_windows_need_a_multi_trajectory_sampler():

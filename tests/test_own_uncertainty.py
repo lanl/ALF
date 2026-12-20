@@ -12,6 +12,10 @@ from alframework.ml_interfaces.ensemble_inference import ASEEnsembleEvaluator, e
 from alframework.samplers import acquisition
 from alframework.samplers.acquisition import acquisition_settings, assess_frame, require_members, uses_spread
 from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
+from alframework.samplers.batched_mlmd import mlmd_trajectories_task
+from alframework.samplers.mlmd_sampling import simple_mlmd_sampling_task
+from alframework.samplers.udd_sampling import simple_udd_sampling_task
+from alframework.tools.capabilities import validate_task_config
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.trajectory_summary import OWN_UNCERTAINTY_PREFIX, trajectory_row
 from tests.helpers.engines import DEVICE, require_engine
@@ -88,6 +92,27 @@ def test_udd_needs_ensemble_energies_even_when_acquisition_uses_only_model_score
     require_members([object(), object()], config)
     config["MLMD_calculator_options"]["udd_bias_weight"] = 0
     require_members([object()], config)
+
+
+@pytest.mark.parametrize("task", [simple_mlmd_sampling_task, mlmd_trajectories_task], ids=["single", "multi"])
+@pytest.mark.parametrize("weight", [-0.45, 0.0])
+def test_mlmd_tasks_refuse_a_misplaced_weight_at_startup_and_on_workers(task, weight):
+    config = {"udd_bias_weight": weight}
+    message = r"MLMD_calculator_options\.udd_bias_weight"
+    with pytest.raises(ValueError, match=message):
+        validate_task_config(task, config, {})
+    molecules = _molecules(1)
+    with pytest.raises(ValueError, match=message):
+        error = task.func(molecules if task is mlmd_trajectories_task else molecules[0], config, "model-{:04d}", 0, 1)
+        error.reraise()
+
+
+def test_direct_multi_trajectory_sampling_does_not_ignore_a_top_level_udd_weight():
+    from alframework.samplers.batched_mlmd import sample_trajectories
+
+    models = [PairSpringCalculator(k) for k in (3.0, 4.0)]
+    with pytest.raises(ValueError, match=r"MLMD_calculator_options\.udd_bias_weight"):
+        sample_trajectories(_molecules(1), models, dict(SAMPLER, Escut=1.0, Fscut=1.0, udd_bias_weight=0.2))
 
 
 def test_a_frame_is_chosen_and_ranked_by_the_models_own_uncertainty():
@@ -358,17 +383,32 @@ def test_the_coordinator_refuses_one_member_when_the_run_reads_the_spread(tmp_pa
 
 @pytest.mark.integration
 @pytest.mark.slow
-def test_one_member_cannot_enable_udd_in_a_later_window(tmp_path, monkeypatch):
-    from alframework.samplers.batched_mlmd import mlmd_trajectories_task
+@pytest.mark.parametrize("task,settings", [
+    pytest.param(mlmd_trajectories_task, {"sampling_windows": [
+        {"until_stored_labels": 10}, {"MLMD_calculator_options": {"udd_bias_weight": -0.45}}]}, id="later-window"),
+    pytest.param(simple_udd_sampling_task, {"udd_bias_weight": -0.45}, id="legacy-udd"),
+    pytest.param(simple_mlmd_sampling_task, {"MLMD_calculator_options": {"udd_bias_weight": -0.45}}, id="single"),
+])
+def test_one_member_cannot_enable_udd_even_for_own_scores(tmp_path, monkeypatch, task, settings):
     from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver
 
     tasks = restart_tasks(tmp_path, [])
-    tasks["sampler"] = mlmd_trajectories_task
-    config = {"acquisition": OWN, "sampling_windows": [
-        {"until_stored_labels": 10}, {"MLMD_calculator_options": {"udd_bias_weight": -0.45}}]}
-    with pytest.raises(ValueError, match="udd_bias_weight"):
-        run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, sampler_config=config,
+    tasks["sampler"] = task
+    with pytest.raises(ValueError, match="udd_bias_weight.*two ensemble members"):
+        run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, sampler_config={"acquisition": OWN, **settings},
                        ml_config={"n_models": 1}, arguments=("--check_config",))
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_a_custom_sampler_does_not_inherit_the_mlmd_bias_rules(tmp_path, monkeypatch):
+    from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver
+
+    with pytest.raises(SystemExit) as checked:
+        run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, []), **LOOP,
+                       sampler_config={"acquisition": OWN, "udd_bias_weight": -0.45},
+                       ml_config={"n_models": 1}, arguments=("--check_config",))
+    assert checked.value.code == 0
 
 
 @pytest.mark.integration

@@ -19,7 +19,6 @@ import torch
 from torch.func import functional_call
 
 from hippynn.graphs import inputs as hippynn_inputs
-from hippynn.layers.indexers import OneHotSpecies
 
 from alframework.ml_interfaces.hippynn import compat
 from alframework.ml_interfaces.ntk.adapter import (NTKAdapter, resolve_device_dtype, select_parameters,
@@ -63,19 +62,6 @@ def _graph_digest(graph):
     return digest.hexdigest()
 
 
-def _species_mask(graph):
-    """Real atoms must be recognized by every one-hot encoder in the energy graph."""
-    maps = [m.species_map for m in graph.modules() if isinstance(m, OneHotSpecies)]
-    if not maps:
-        return None  # Custom graphs may encode species themselves.
-    # The encoders map unlisted elements to padding. Keep a false entry at either end
-    # so even a negative or out-of-range atomic number can be checked safely on device.
-    limit = min(map(len, maps))
-    mask = torch.zeros(limit + 1, dtype=torch.bool, device=maps[0].device)
-    mask[1:limit] = torch.stack([table[1:limit] > 0 for table in maps]).all(0)
-    return mask
-
-
 class HippynnNTKAdapter(NTKAdapter):
     """A frozen copy of a HIPPYNN energy graph on the scoring device and precision."""
 
@@ -111,7 +97,7 @@ class HippynnNTKAdapter(NTKAdapter):
             raise ValueError("energy_scales needs one finite positive factor per state.")
         self.energy_scales = torch.tensor(scales, dtype=self.dtype, device=self.device)
         self.graph = graph
-        self._species = _species_mask(graph)
+        self._species = compat.species_mask(graph)
         self._functional = _Functional(graph)
         try:
             self._parameters = select_parameters(graph, parameters)
@@ -122,17 +108,7 @@ class HippynnNTKAdapter(NTKAdapter):
     def validate_inputs(self, numbers, pbc):
         """Check real atomic numbers and periodicity before padding."""
         numbers = numbers.to(device=self.device, dtype=torch.long)
-        valid = numbers > 0 if self._species is None else self._species[numbers.clamp(0, len(self._species) - 1)]
-        # During dynamics, check both conditions with one device-to-host synchronization.
-        periodicity = (torch.as_tensor(pbc, dtype=torch.bool, device=self.device) == self.periodic).all()
-        if valid.all() & periodicity:
-            return
-        if not periodicity:
-            raise ValueError("This HIPPYNN graph needs " + ("fully periodic" if self.periodic else "nonperiodic")
-                             + " structures.")
-        missing = sorted(set(numbers[~valid].tolist()))
-        raise ValueError(f"The HIPPYNN model does not support atomic numbers {missing}. "
-                         "Use a model trained on these elements and supply only real atoms.")
+        compat.validate_species(numbers, self._species, pbc, required_periodic=self.periodic)
 
     def prepare(self, structure):
         self.validate_inputs(structure.numbers, structure.pbc)
@@ -182,6 +158,15 @@ class HippynnNTKAdapter(NTKAdapter):
                 gradient, = torch.autograd.grad(state.sum(), coordinates, retain_graph=True, allow_unused=True)
                 forces.append(torch.zeros_like(coordinates[mask]) if gradient is None else -gradient[mask])
         return energies.detach(), torch.stack(forces).detach()
+
+
+class _PreparedHippynnEvaluator(GroundStateNTKPackedEvaluator):
+    """The prepared loader builds both graphs from one checkpoint, so its member can check both inputs."""
+
+    @torch.inference_mode(False)
+    def evaluate(self, numbers, positions, cells, pbc, counts):
+        return self.inference.evaluate(numbers, positions, cells, pbc, counts,
+                                       required_periodic=self.estimator.adapter.periodic)
 
 
 class EnergyForceNTK(NTKEstimator):

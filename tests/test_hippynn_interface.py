@@ -2049,8 +2049,12 @@ def test_separate_test_set_matches_the_training_arrays_and_leaves_them_alone(tmp
 
 @pytest.mark.real_model
 @pytest.mark.slow
-@pytest.mark.parametrize("periodic", [False, True], ids=["internal-test-molecules", "external-test-periodic"])
-def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path, monkeypatch, periodic):
+@pytest.mark.parametrize("periodic,force_key", [
+    pytest.param(False, "forces", id="internal-test-molecules"),
+    pytest.param(True, "forces", id="external-test-periodic"),
+    pytest.param(False, None, id="energy-only", marks=pytest.mark.hippynn_only),
+])
+def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path, monkeypatch, periodic, force_key):
     torch = pytest.importorskip("torch")
     pytest.importorskip("hippynn")
     from hippynn import experiment
@@ -2100,7 +2104,7 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
 
     monkeypatch.setattr(experiment, "setup_and_train", capture_split)
     ml.train_HIPNN_model(str(member), str(data), energy_key="energy", coordinates_key="coordinates",
-                         species_key="species", force_key="forces", cell_key="cell" if periodic else None,
+                         species_key="species", force_key=force_key, cell_key="cell" if periodic else None,
                          network_params=dict(TINY_NETWORK), device_string="cpu", valid_size=0.25, test_size=0.25,
                          controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=1,
                                                  termination_patience=10, fraction_train_eval=1.0),
@@ -2117,8 +2121,12 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
         ntk_basis.load_hippynn_ground_state_ntk_estimator(member.parent)
     relocated = tmp_path / "relocated.h5"
     shutil.copyfile(shard, relocated)
-    fit = dict(energy_scale=0.2, force_scale=0.4, sketch_dim=8)
+    fit = dict(energy_scale=0.2, force_scale=0.4 if force_key else None, sketch_dim=8)
+    if force_key is None:
+        with pytest.raises(ValueError, match="trained on forces"):
+            ntk_basis.prepare_hippynn_ground_state_ntk(member.parent, energy_scale=0.2, force_scale=0.4)
     prepared = ntk_basis.prepare_hippynn_ground_state_ntk(member.parent, shards=[relocated], **fit)
+    assert prepared.energy_only == (force_key is None)
 
     split = observed["train"]
     training = [Atoms(numbers=numbers[numbers > 0], positions=positions[numbers > 0],
@@ -2148,7 +2156,7 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
     exact = ntk_basis.load_hippynn_ground_state_ntk(member.parent, device="cpu", force_score="exact")
     assert offline.basis_id == projected.estimator.basis_id == exact.estimator.basis_id == prepared.basis_id
     reference = ml.HippynnBatchedEnsemble(member.parent, device="cpu")
-    expected_scores = [offline.predict(atoms, forces=False, force_probes=8)["force_rms_uncertainty"][0].item()
+    expected_scores = [offline.predict(atoms, force_probes=8)["force_rms_uncertainty"][0].item()
                        for atoms in systems]
     requests = []
     row_counts = []
@@ -2173,8 +2181,16 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
     tensors = (state.atomic_numbers, state.positions, state.cell.transpose(-1, -2), state.pbc, [2, 3])
     for actual, baseline in zip(projected.evaluate(*tensors), reference.evaluate(*tensors), strict=True):
         torch.testing.assert_close(actual, baseline[:1])
+    unsupported = tensors[0].clone()
+    unsupported[-1] = 6
+    with pytest.raises(ValueError, match="atomic numbers.*6"):
+        projected.evaluate(unsupported, *tensors[1:])
     if periodic:
         assert projected.inference.pairs.builds == 1
+    else:
+        # Ordinary inference can add periodic neighbors, but this NTK graph has no cell input.
+        with pytest.raises(ValueError, match="nonperiodic"):
+            projected.evaluate(*tensors[:2], 8.0 * torch.eye(3).repeat(2, 1, 1), ~state.pbc, [2, 3])
     for i, expected in enumerate(expected_scores):
         prediction = engine.observe(i)["prediction"]
         assert prediction["uncertainty"][0] == {"ntk_force_rms": pytest.approx(expected)}
@@ -2232,13 +2248,25 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
     with pytest.raises(ValueError, match="does not match the recorded training split"):
         ntk_basis.load_hippynn_ground_state_ntk_estimator(member.parent)
     manifest_path.write_text(manifest_text)
+    # A checkpoint can change without altering the energy graph's state_dict.
+    structure_path = member / "experiment_structure.pt"
+    original_structure = structure_path.read_bytes()
+    structure = torch.load(structure_path, map_location="cpu", weights_only=False)
+    structure["description"] = "different checkpoint"
+    torch.save(structure, structure_path)
+    try:
+        with pytest.raises(ValueError, match="does not match the checkpoint recorded"):
+            ntk_basis.load_hippynn_ground_state_ntk(member.parent, device="cpu")
+    finally:
+        structure_path.write_bytes(original_structure)
+
     weights_path = member / "best_model.pt"
     original_weights = weights_path.read_bytes()
     weights = torch.load(weights_path, map_location="cpu", weights_only=True)
     next(value for value in weights.values() if value.is_floating_point() and value.numel()).add_(0.1)
     torch.save(weights, weights_path)
     try:
-        with pytest.raises(ValueError, match="does not match this model snapshot"):
+        with pytest.raises(ValueError, match="does not match the checkpoint recorded"):
             ntk_basis.load_hippynn_ground_state_ntk_estimator(member.parent)
         with pytest.raises(ValueError, match="does not match the checkpoint recorded"):
             ntk_basis.prepare_hippynn_ground_state_ntk(member.parent, **fit)

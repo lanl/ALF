@@ -106,6 +106,9 @@ class NTKAdapter:
     def prepare(self, structure):
         """Precompute geometry-fixed inputs, such as neighbor lists, into ``structure.extra``."""
 
+    def validate_inputs(self, numbers, pbc):
+        """Check real atoms and periodicity before a separate MD evaluator runs the model."""
+
     # -- evaluation ------------------------------------------------------------------------------------
     def energies(self, structure, positions, params=None):
         """Return the per-state energies ``[n_states]`` in eV at ``positions`` ``[N, 3]``.

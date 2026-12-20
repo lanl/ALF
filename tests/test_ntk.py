@@ -131,6 +131,26 @@ def test_ntk_scores_equal_bayesian_linear_regression(engine):
                                expected(g.reshape(-1, 5) @ S.T).reshape(3, 3).sqrt())
 
 
+def test_ntk_force_probes_replay_the_projected_sampler_score():
+    estimator = linear_pair_estimator(sketch_dim=8)
+    atoms = molecule(4)
+    sampler = estimator_module.GroundStateNTKPackedEvaluator(estimator)
+    observed = sampler.observe_uncertainty(atoms.numbers, atoms.positions, atoms.cell.array, atoms.pbc)
+    projected = estimator.predict(atoms, force_probes=8)
+    rms = projected["force_rms_uncertainty"].item()
+    assert rms == pytest.approx(observed["uncertainty"]["ntk_force_rms"])
+    assert "force_uncertainty_score" not in projected and "max_force_uncertainty_score" not in projected
+
+    exact = estimator.predict(atoms)
+    assert rms != pytest.approx(exact["force_rms_uncertainty"].item())
+    for key in ("energy", "forces"):
+        torch.testing.assert_close(projected[key], exact[key])
+    explicit = estimator.predict(atoms, forces=True, force_probes=8)
+    torch.testing.assert_close(explicit, exact)
+    torch.testing.assert_close(estimator.predict(atoms, forces=False, force_probes=8), projected)
+    assert "force_rms_uncertainty" not in estimator.predict(atoms, forces=False)
+
+
 @pytest.mark.parametrize("engine", ["forward", "reverse"])
 def test_ntk_hvp_rows_are_hessian_columns(engine):
     estimator = linear_pair_estimator(sketch_dim=8, seed=4, engine=engine)
@@ -387,7 +407,7 @@ def hippynn_ntk():
         custom_kernels.set_custom_kernels(previous)
 
 
-def molecular_graph(kind, n_states=1):
+def molecular_graph(kind, n_states=1, *, cutoff=3.0):
     from hippynn.graphs import GraphModule, inputs, networks, targets
 
     with torch.random.fork_rng():
@@ -395,7 +415,7 @@ def molecular_graph(kind, n_states=1):
         species = inputs.SpeciesNode("species")
         positions = inputs.PositionsNode("positions")
         network = getattr(networks, kind)("hipnn", (species, positions), module_kwargs={
-            "possible_species": [0, 1, 8], "dist_soft_min": 0.5, "dist_soft_max": 2.5, "dist_hard_max": 3.0,
+            "possible_species": [0, 1, 8], "dist_soft_min": 0.5, "dist_soft_max": 2.5, "dist_hard_max": cutoff,
             **NETWORK})
         energies = [targets.HEnergyNode(f"energy{i}", network).system_energy for i in range(n_states)]
         return GraphModule((species, positions), tuple(energies)).double().eval()
@@ -627,6 +647,37 @@ def test_hippynn_ntk_calculator_reports_atom_scores(hippynn_ntk, graph, atoms):
     calculator.calculate(atoms)
     np.testing.assert_allclose(calculator.results["alf_atomic_uncertainty"]["ntk_force"],
                                estimator.predict_energy_forces(atoms)["force_uncertainty_score"])
+
+
+@pytest.mark.real_model
+def test_hippynn_ntk_refuses_species_the_model_lacks(hippynn_ntk):
+    """An H/O graph can otherwise silently treat carbon as padding and give it zero force uncertainty."""
+    graph = molecular_graph("Hipnn")
+    estimator = hippynn_ntk.EnergyNTK(graph, [water()], sketch_dim=4)
+    query = water(1.1)
+    for number in (6, 9):
+        query.numbers[-1] = number
+        with pytest.raises(ValueError, match=f"atomic numbers.*{number}"):
+            estimator.predict(query)
+        with pytest.raises(ValueError, match=f"atomic numbers.*{number}"):
+            hippynn_ntk.EnergyNTK(graph, [query], sketch_dim=4)
+
+
+@pytest.mark.real_model
+def test_hippynn_ntk_validates_real_atoms_before_padding_a_batch(hippynn_ntk):
+    estimator = hippynn_ntk.EnergyNTK(molecular_graph("Hipnn"), [water()], sketch_dim=4)
+    evaluator = NTKPackedEvaluator(estimator)
+    frames = [water()[:2], water(1.1)]
+    numbers = torch.as_tensor(np.concatenate([a.numbers for a in frames]))
+    positions = torch.as_tensor(np.concatenate([a.positions for a in frames]))
+    batch = (numbers, positions, None, (False, False, False), [2, 3])
+    # Internal padding for the shorter molecule is valid. A zero in the input is not.
+    energies, forces = evaluator.evaluate(*batch)
+    assert energies.shape == (1, 2) and forces.shape == (1, 5, 3)
+    for number in (6, 9, 0, -1):
+        numbers[-1] = number
+        with pytest.raises(ValueError, match=f"atomic numbers.*{number}"):
+            evaluator.evaluate(*batch)
 
 
 @pytest.mark.real_model
@@ -993,6 +1044,17 @@ def test_hippynn_energy_ntk_never_differentiates_coordinates(hippynn_ntk, graph,
         fitted = hippynn_ntk.EnergyNTK(graph, [atoms, stretched], **ENERGY_OPTIONS)
         fitted.candidate_rows(stretched.numbers, stretched.positions, stretched.pbc)
     assert requests and not any(request.needs_derivatives for request in requests)
+
+
+@pytest.mark.real_model
+def test_hippynn_ntk_basis_refuses_a_different_cutoff_with_identical_weights(hippynn_ntk, tmp_path):
+    graph = molecular_graph("Hipnn")
+    changed = molecular_graph("Hipnn", cutoff=2.7)
+    torch.testing.assert_close(graph.state_dict(), changed.state_dict(), rtol=0, atol=0)
+    path = tmp_path / "energy_ntk.npz"
+    hippynn_ntk.EnergyNTK(graph, [water()], **ENERGY_OPTIONS).save_basis(path)
+    with pytest.raises(ValueError, match="model snapshot"):
+        hippynn_ntk.EnergyNTK.from_basis(changed, path)
 
 
 @pytest.mark.real_model

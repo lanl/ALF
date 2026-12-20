@@ -1376,12 +1376,15 @@ def test_every_fine_tuner_reads_ntk_rows_the_same_way(tmp_path, name):
     assert default["rows"] == ["energy", "forces"] and default["force_scale"] == 0.1
     energy = _ntk_tuner(name, tmp_path, {"rows": ["energy"], "energy_scale": 0.02}).settings["ntk"]
     assert energy["rows"] == ["energy"] and energy["force_scale"] is None
+    assert _ntk_tuner(name, tmp_path, energy).settings["ntk"] == energy
     assert "rows" not in ntk_estimator_options(energy) and ntk_estimator_options(energy)["force_scale"] is None
     for ntk, message in (({"rows": ["energy", "forces", "hessian"]}, r'must be \["energy"\] or'),
                          ({"rows": ["energy"], "hessian_scale": 1.0}, "takes settings from"),
                          ({"rows": ["forces"]}, r'must be \["energy"\] or'),
                          ({"rows": "energy"}, "list of distinct row kinds"),
                          ({"rows": ["energy"], "force_scale": 0.1}, "applies only when"),
+                         ({"force_scale": None}, r"fine_tune\.ntk\.force_scale.*positive.*None"),
+                         ({"rows": ["energy", "forces"], "force_scale": None}, "force_scale must be a finite positive"),
                          ({"rows": ["energy", "forces"], "force_scale": 0}, "force_scale must be a finite positive number")):
         with pytest.raises(ValueError, match=message):
             _ntk_tuner(name, tmp_path, ntk)

@@ -391,6 +391,10 @@ observation scale, as the training frames were:
        is the ``fine_tune.ntk`` default. Adding force rows to each choice extends
        AdaptNTK, which uses energy rows only.
 
+For force rows, omit ``fine_tune.ntk.force_scale`` to use 0.1 eV/Å or supply a
+finite positive value in eV/Å. An explicit ``null`` is invalid with force rows.
+For an energy-only basis, set ``rows`` to ``["energy"]`` and omit ``force_scale``.
+
 The model can train on forces either way. An energy basis matches the published
 method. A basis with force rows matches what the model trained on and what each
 label adds, and its force scores reflect the force labels. Compare the two with

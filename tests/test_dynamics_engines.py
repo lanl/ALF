@@ -538,6 +538,7 @@ def test_batched_hippynn_members_share_the_pairs_within_their_cutoff(neighbor_en
         np.testing.assert_allclose(np.sort(found), np.sort(expected), atol=1e-5)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_batched_hippynn_electrostatics_members_share_their_pairs(tmp_path):
     pytest.importorskip("hippynn")
@@ -549,6 +550,7 @@ def test_batched_hippynn_electrostatics_members_share_their_pairs(tmp_path):
     assert len({cutoff for _, _, cutoff in batched._member_graphs(True)}) == 1, "one selection for both members"
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 @pytest.mark.parametrize("fixture, periodic", [
     ("trained_ensemble", False), ("trained_ensemble", True), ("trained_periodic_ensemble", True)])
@@ -661,13 +663,17 @@ def test_zero_skin_rebuilds_neighbors_even_for_identical_coordinates(trained_per
 @pytest.mark.slow
 def test_batched_hippynn_selects_the_requested_kernels(trained_ensemble):
     import hippynn
+    from alframework.ml_interfaces.hippynn.compat import plain_pytorch_kernels
 
-    previous = hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE
-    try:
+    kernels = hippynn.custom_kernels
+    with plain_pytorch_kernels():
+        env_setting = hippynn.settings.USE_ENV_KERNELS
+        load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, hippynn_kernel="sparse")
+        sparse = kernels.MessagePassingKernels.get_implementation("sparse")
+        assert all(getattr(kernels, name) is getattr(sparse, name) for name in ("envsum", "sensesum", "featsum"))
+        assert hippynn.settings.USE_ENV_KERNELS == env_setting
         load_hippynn_batched_ensemble(str(trained_ensemble), device=DEVICE, hippynn_kernel="pytorch")
-        assert hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE == "pytorch"
-    finally:
-        hippynn.custom_kernels.set_custom_kernels(previous or "pytorch")
+        assert kernels.CUSTOM_KERNELS_ACTIVE == "pytorch"
 
 
 @pytest.mark.slow
@@ -1217,6 +1223,7 @@ def lammps_library():
             libraries[-1].lammps_mpi_finalize()
 
 
+@pytest.mark.real_model
 @pytest.mark.science
 @pytest.mark.parametrize("fixture, periodic", [
     ("trained_ensemble", False), ("trained_periodic_ensemble", True),
@@ -1335,6 +1342,7 @@ def _close_worker(worker, lammps_library):
         lammps_library.append(worker.lmp.lib)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_lammps_loads_an_electrostatics_model(electrostatics_ensemble, lammps_library):
     worker = _initialized_worker(electrostatics_ensemble, lammps_library)
@@ -1347,6 +1355,7 @@ def test_lammps_loads_an_electrostatics_model(electrostatics_ensemble, lammps_li
         _close_worker(worker, lammps_library)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 @pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
 def test_lammps_writes_model_charges_into_q(electrostatics_ensemble, lammps_library, kokkos):
@@ -1439,6 +1448,7 @@ def mace_ensemble(tmp_path_factory):
     return _random_mace_ensemble(tmp_path_factory.mktemp("mace") / "ensemble", num_interactions=1)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_lammps_runs_a_mace_ensemble(mace_ensemble):
     from alframework.samplers.engines.lammps import LammpsEngine
@@ -1460,6 +1470,7 @@ def test_lammps_runs_a_mace_ensemble(mace_ensemble):
     assert np.isfinite(engine.atoms(0).positions).all()
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_lammps_runs_a_two_layer_mace_ensemble_with_kokkos_on_the_cpu(tmp_path):
     from alframework.samplers.engines.lammps import LammpsEngine
@@ -1606,6 +1617,7 @@ def _read_atom_output_dump(path):
     ]
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
 def test_lammps_dumps_atom_output_arrays_by_id(atom_output_members, lammps_library, tmp_path, kokkos):
     import torch
@@ -1675,6 +1687,7 @@ def test_lammps_dumps_atom_output_arrays_by_id(atom_output_members, lammps_libra
         _close_worker(worker, lammps_library)
 
 
+@pytest.mark.real_model
 def test_lammps_reports_atom_output_width_mismatches(atom_output_members, lammps_library):
     members, _ = atom_output_members
     from alframework.samplers.engines._lammps_worker import Worker
@@ -1744,6 +1757,7 @@ def trained_two_layer_ensemble(tmp_path_factory):
     return directory
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_lammps_splits_a_finite_molecule_across_mpi_ranks(trained_two_layer_ensemble, monkeypatch, tmp_path):
     """Ranks give a finite molecule ghost atoms too: four ranks follow the same trajectory as one process with members
@@ -1833,6 +1847,7 @@ def test_lammps_rank_without_atoms_joins_udd_and_keeps_atom_outputs(trained_peri
             np.testing.assert_allclose(frame[:, 3], frame[:, 2], atol=1e-6)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 @pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
 def test_lammps_ranks_without_local_atoms_keep_the_trajectory(trained_two_layer_ensemble, monkeypatch, tmp_path,
@@ -1851,7 +1866,7 @@ def test_lammps_ranks_without_local_atoms_keep_the_trajectory(trained_two_layer_
         from tests.helpers.mliap import hippynn_exchanges_without_local_atoms
 
         if not hippynn_exchanges_without_local_atoms():
-            pytest.skip("This HIPPYNN skips the feature exchange on KOKKOS ranks without local atoms (0.1.3 does), "
+            pytest.skip("This HIPPYNN skips the feature exchange on KOKKOS ranks without local atoms, "
                         "so the other ranks would wait forever.")
     water = Atoms("OH2", positions=[[1.0, 5.0, 5.0], [1.96, 5.0, 5.0], [0.76, 5.93, 5.0]], cell=[60, 10, 10], pbc=True)
     water.set_velocities(np.random.default_rng(0).normal(scale=0.02, size=(3, 3)))

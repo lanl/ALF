@@ -29,7 +29,7 @@ without ``UHF`` and labels a closed-shell singlet, so an open-shell molecule und
 
 import numpy as np
 
-from alframework.tools.molecules import MoleculesObject
+from alframework.tools.molecules import MoleculesObject, checked_state
 from alframework.tools.tasks import alf_task
 
 DEFAULT_PARAMETERS = {"method": "AM1", "scf_eps": 1.0e-8, "scf_converger": [2]}
@@ -120,11 +120,10 @@ def run_pyseqm(coordinates, species, parameters, device="cpu", charges=0, mult=1
 def _state_error(molecule, uhf):
     """Why PySEQM can't label ``molecule``'s charge and multiplicity, or ``None``."""
     metadata = molecule.get_metadata()
-    charge, mult = metadata.get("charge", 0), metadata.get("mult", 1)
-    electrons = int(molecule.get_atoms().get_atomic_numbers().sum()) - charge
-    if mult < 1 or electrons < mult - 1 or (electrons - (mult - 1)) % 2:
-        return (f"charge {charge} leaves {electrons} electrons, which can't have multiplicity {mult}; fix the "
-                "structure's charge or mult metadata")
+    try:
+        _, mult = checked_state(molecule.get_atoms().numbers, metadata.get("charge", 0), metadata.get("mult", 1))
+    except ValueError as error:
+        return str(error)
     if uhf is not None and not uhf and mult != 1:
         return (f"pyseqm_parameters sets UHF false, which labels a closed-shell singlet, but this structure's "
                 f"multiplicity is {mult}; set UHF true, or leave it out to run open-shell structures unrestricted")

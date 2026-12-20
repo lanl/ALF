@@ -10,8 +10,8 @@ needs no scheduler, GPU, or external QM executable.
 Install And Copy The Example
 ----------------------------
 
-Activate a Python environment and install the ``full`` extra from the
-development branch. It includes PySCF and HIPPYNN. If you already have a
+Activate a Python 3.14 environment and install the ``full`` extra from the
+development branch. It includes PySCF and the pinned HIPPYNN development revision. If you already have a
 development checkout, start with the install command from its root. Copy the
 example into a fresh run directory.
 

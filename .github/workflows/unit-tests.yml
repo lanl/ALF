@@ -9,13 +9,12 @@ on:
     branches:
       - main
       - development
-  # Pushes and pull requests test HIPPYNN's release, so a change in an upstream branch can't block unrelated work.
-  # Given a hippynn requirement, a run tests that HIPPYNN instead, in the jobs that use it; the nightly workflow on
-  # main tests lanl/hippynn development this way, and a maintainer can do the same by hand.
+  # ALF's full extra pins a tested HIPPYNN development commit. The nightly caller on main also checks
+  # the tip of development by passing its Git requirement to the same jobs.
   workflow_dispatch:
     inputs:
       hippynn:
-        description: A pip requirement for an upstream HIPPYNN to test in place of the release.
+        description: A HIPPYNN development Git requirement to test in place of ALF's pin.
         type: string
         default: ''
   workflow_call:
@@ -25,21 +24,22 @@ on:
         type: string
         default: ''
       hippynn:
-        description: A pip requirement for an upstream HIPPYNN to test in place of the release.
+        description: A HIPPYNN development Git requirement to test in place of ALF's pin.
         type: string
         default: ''
 
 env:
-  # HIPPYNN 0.1.3 and e3nn 0.4.4, which mace-torch requires, call torch.jit.script when imported, and torch 2.16
-  # doesn't provide it. Drop the bound once both have releases that import without it.
-  TORCH_REQUIREMENT: torch<2.16
+  # HIPPYNN development needs 2.15 or later. MACE's e3nn still uses torch.jit.script, removed in 2.16.
+  # UMA has a separate environment with the Torch version required by fairchem-core.
+  TORCH_REQUIREMENT: torch>=2.15,<2.16
+  # With an override, select PySCF alone so the requested Git URL doesn't conflict with ALF's pin.
+  ML_EXTRA: ${{ inputs.hippynn && 'pyscf' || 'full' }}
+  HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
 
 jobs:
   test:
     name: test (${{ matrix.dependencies }}, ${{ matrix.python }}${{ inputs.hippynn && ', upstream hippynn' || '' }})
     runs-on: ubuntu-latest
-    env:
-      HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -54,11 +54,9 @@ jobs:
         # Real CPP/PCM GPU qualification and its native-cuTENSOR guard live
         # in external alf_validation.
         dependencies: [base, hippynn, engines, mace, uma]
-        # Both supported Pythons; the LAMMPS jobs below use 3.14.
-        python: ['3.12', '3.14']
-        # An upstream HIPPYNN run keeps the jobs that install HIPPYNN, on Python 3.14, which HIPPYNN's development
-        # branch requires.
-        exclude: ${{ fromJSON(inputs.hippynn && '[{"dependencies":"base"},{"dependencies":"mace"},{"dependencies":"uma"},{"python":"3.12"}]' || '[]') }}
+        python: ['3.14']
+        # The nightly override adds only the jobs that check upstream HIPPYNN.
+        exclude: ${{ fromJSON(inputs.hippynn && '[{"dependencies":"base"},{"dependencies":"mace"},{"dependencies":"uma"}]' || '[]') }}
 
     steps:
       - name: Checkout code
@@ -94,12 +92,12 @@ jobs:
           case "${{ matrix.dependencies }}" in
             hippynn)
               python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
-              python -m pip install ".[tests,full]" "$HIPPYNN_REQUIREMENT"
+              python -m pip install ".[tests,$ML_EXTRA]"
               ;;
             engines)
               # ALCHEMI pulls in torchvision, whose PyPI build doesn't work with CPU-only torch.
               python -m pip install "$TORCH_REQUIREMENT" torchvision --index-url https://download.pytorch.org/whl/cpu
-              python -m pip install ".[tests,full,topology,torchsim,vesin,alchemi]" "$HIPPYNN_REQUIREMENT" \
+              python -m pip install ".[tests,$ML_EXTRA,topology,torchsim,vesin,alchemi]" \
                 "git+https://github.com/lanl/PYSEQM@52850b4"
               ;;
             mace)
@@ -110,12 +108,17 @@ jobs:
               # fairchem-core pins torch exactly; the extra index supplies the CPU build of that version.
               # It also pins lmdb to a release whose only Python 3.14 wheel has no compiled extension and needs
               # lmdb.h at import; the source build bundles LMDB and compiles the extension.
-              python -m pip install ".[tests,full,teacher-uma]" --no-binary lmdb \
+              python -m pip install ".[tests,pyscf,teacher-uma]" --no-binary lmdb \
                 --extra-index-url https://download.pytorch.org/whl/cpu
               ;;
             *)
               python -m pip install ".[tests]"
               ;;
+          esac
+          # Resolve HIPPYNN's optional dependencies after installing the pin. In one invocation pip
+          # tries to satisfy the bare hippynn[full] request from PyPI instead.
+          case "${{ matrix.dependencies }}" in
+            hippynn|engines) python -m pip install "$HIPPYNN_REQUIREMENT" ;;
           esac
           python -m pip check
 
@@ -139,8 +142,8 @@ jobs:
           EOF
 
       - name: Confirm HIPPYNN is usable
-        if: matrix.dependencies == 'hippynn' || matrix.dependencies == 'engines'
-        run: python -c "import hippynn; from alframework.ml_interfaces.hippynn import compat, interface"
+        if: matrix.dependencies == 'hippynn' || matrix.dependencies == 'engines' || matrix.dependencies == 'mace'
+        run: python -c "from alframework.ml_interfaces.hippynn.compat import checkpoints; checkpoints()"
 
       - name: Confirm MACE is usable
         if: matrix.dependencies == 'mace'
@@ -151,6 +154,8 @@ jobs:
         if: matrix.dependencies == 'uma'
         run: |
           python - <<'EOF'
+          from importlib.util import find_spec
+
           import lmdb.cpython  # fairchem reads LMDB files through it; see the install step.
           from fairchem.core.calculate.torchsim_interface import FairChemModel, _simstate_to_atomicdata_batch
           from fairchem.core.common.utils import setup_imports
@@ -160,27 +165,68 @@ jobs:
           from alframework.ml_interfaces.fine_tuning.uma import fairchem_main
           from alframework.ml_interfaces.ntk.uma import load_uma_ntk
 
+          assert find_spec("hippynn") is None, "UMA needs its own environment without HIPPYNN"
           assert callable(fairchem_main())
           EOF
 
-      # The engines job also has HIPPYNN, so it would repeat the hippynn job's HIPPYNN-only modules; it skips
-      # them. Remove a module from this list once it tests anything the engines extras provide.
       - name: Run pytest
         run: |
-          if [ "${{ matrix.dependencies }}" = engines ]; then
-            python -m pytest --ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py \
-              --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py \
-              --ignore=tests/test_ml_interfaces.py --ignore=tests/test_training_supervision.py
-          else
-            python -m pytest
+          args=(--durations=20 --junitxml=tests.xml)
+          # Keep mixed modules such as fine-tuning and NTK. Only HIPPYNN is needed for these six.
+          case "${{ github.event_name }}:${{ matrix.dependencies }}" in
+            *:engines|*:uma|pull_request:mace)
+              args+=(--ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py
+                     --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py
+                     --ignore=tests/test_ml_interfaces.py --ignore=tests/test_training_supervision.py)
+              ;;
+          esac
+          # Base runs the backend-independent modules once per PR. Keep broader runs on pushes and nightlies.
+          if [[ "${{ github.event_name }}" == pull_request && "${{ matrix.dependencies }}" != base ]]; then
+            args+=(--ignore=tests/test_coordinator_exit.py --ignore=tests/test_run_report.py
+                   --ignore=tests/test_plotting.py --ignore=tests/test_cohorts.py
+                   --ignore=tests/test_labels_by_reference.py)
+            if [[ "${{ matrix.dependencies }}" != hippynn ]]; then
+              # PySCF runs with HIPPYNN. The engines job still needs the real PySEQM batch check.
+              args+=(-m 'not hippynn_only and not real_qm(backend="pyscf")')
+            fi
           fi
+          python -m pytest "${args[@]}"
+
+      - name: Confirm required integrations ran
+        if: github.event_name == 'pull_request' && matrix.dependencies != 'base'
+        run: |
+          python - <<'EOF'
+          import xml.etree.ElementTree as ET
+
+          required = {
+              'hippynn': {
+                  'test_the_cpu_quickstart_labels_and_stores_its_first_structure',
+                  'test_task_labels_a_periodic_cell_with_its_stress',
+                  'test_task_labels_excited_states_and_gaps',
+                  'test_coupled_cluster_labels_a_molecule_through_the_generic_task',
+                  'test_trained_hippynn_checkpoints_reload_through_alf',
+                  'test_hippynn_round_fine_tunes_copies_that_alf_samplers_load',
+                  'test_benchmark_runs_on_cpu_and_writes_every_measurement[1]',
+                  'test_benchmark_runs_on_cpu_and_writes_every_measurement[2]',
+              },
+              'engines': {'test_batch_matches_individual_runs'},
+              'mace': {'test_mace_fine_tunes_a_small_model_on_stress'},
+              'uma': {'test_uma_fine_tunes_a_tiny_checkpoint_on_stress[full]',
+                      'test_uma_fine_tunes_a_tiny_checkpoint_on_stress[lora]'},
+          }
+          passed = {case.get('name') for case in ET.parse('tests.xml').iter('testcase')
+                    if not any(child.tag in ('skipped', 'failure', 'error') for child in case)}
+          missing = required['${{ matrix.dependencies }}'] - passed
+          if missing:
+              raise SystemExit(f'Required integrations did not pass: {sorted(missing)}')
+          EOF
 
   # The lammps dynamics engine with HIPPYNN and MACE members. conda-forge's Linux CPU builds of LAMMPS
   # include Python ML-IAP, so this job installs LAMMPS with micromamba: once without MPI, and once with MPICH and
   # mpi4py, for trajectories over several MPI ranks.
   #
   # Named per-atom outputs, such as charges, need an MLIAPInterface that takes atom_properties, which HIPPYNN's
-  # release and development branch don't have yet; their tests skip there. Until lanl/hippynn development has it,
+  # development branch doesn't have yet. Until lanl/hippynn development has it,
   # one more MPICH job tests a pinned HIPPYNN commit that does, and requires those tests to run. This pin is for CI
   # only; ALF's dependencies don't change. Remove the atom_properties entry once lanl/hippynn development
   # has the feature.
@@ -191,20 +237,19 @@ jobs:
       fail-fast: false
       matrix:
         mpi: [nompi, mpich]
-        hippynn: [release, atom_properties]
+        hippynn: [development, atom_properties]
         include:
           - mpi: nompi
             packages: ""
           - mpi: mpich
             packages: mpi4py
-        # Pushes and pull requests: nompi and mpich with the release, and mpich with the pinned commit. An upstream
-        # HIPPYNN run: nompi and mpich with that HIPPYNN.
+        # Run both MPI settings with the requested HIPPYNN. Only the default run also checks
+        # per-atom outputs with a separate development revision on MPICH.
         exclude: ${{ fromJSON(inputs.hippynn && '[{"hippynn":"atom_properties"}]' || '[{"mpi":"nompi","hippynn":"atom_properties"}]') }}
     env:
       # MPICH's UCX layer can abort in MPI_Init on a runner's network device (uct_iface_open on mana_0). Every rank
       # runs on one machine, so shared memory and TCP are all it needs.
       UCX_TLS: self,sm,tcp
-      HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
       # Temporary, for CI only: a HIPPYNN commit whose MLIAPInterface takes atom_properties.
       ATOM_PROPERTIES_HIPPYNN: hippynn[full] @ git+https://github.com/pjlohr-LANL/hippynn@d1ab7e97e9c1f80eb709254a079179222de7b333
     defaults:
@@ -252,9 +297,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
           if [ "${{ matrix.hippynn }}" = atom_properties ]; then
+            ML_EXTRA=pyscf
             HIPPYNN_REQUIREMENT=$ATOM_PROPERTIES_HIPPYNN
           fi
-          python -m pip install ".[tests,full,torchsim,teacher-mace]" "$HIPPYNN_REQUIREMENT"
+          python -m pip install ".[tests,$ML_EXTRA,torchsim,teacher-mace]"
+          python -m pip install "$HIPPYNN_REQUIREMENT"
           python -m pip check
 
       # The LAMMPS tests skip without LAMMPS, so without this check a broken install would look like a
@@ -267,6 +314,7 @@ jobs:
           # lammps.mliap imports without its loaders when this Python can't run LAMMPS's Python ML-IAP.
           assert hasattr(lammps.mliap, 'activate_mliappy'), 'LAMMPS Python ML-IAP is unusable here'
           from lammps import lammps
+          from hippynn.experiment import checkpoints
           from hippynn.interfaces.lammps_interface import MLIAPInterface
           from mace.calculators.lammps_mliap_mace import LAMMPS_MLIAP_MACE
 

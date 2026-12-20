@@ -328,7 +328,8 @@ The sampler accepts the following ``batched_calculator_options``.
    * - ``hippynn_kernel``
      - HIPPYNN's custom kernels, for the whole process. The default, ``"auto"``, is HIPPYNN's own
        choice of the fastest one installed. On AMD GPUs that is Triton, which also needs far less
-       memory for large batches than ``"pytorch"``.
+       memory for large batches than ``"pytorch"``. Set ``"sparse"`` to use PyTorch with sparse
+       message passing for ``envsum``, ``sensesum`` and ``featsum``.
    * - ``pair_skin``
      - Fully periodic systems only. All members share one neighbor list, which is kept until an atom
        has moved more than half of this distance (Angstrom, default ``1.0``) or the batch's atoms or

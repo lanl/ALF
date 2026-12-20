@@ -1,0 +1,73 @@
+ALF Changelog
+=============
+
+This log starts with the migration to Python 3.14.
+
+Unreleased
+----------
+
+Breaking Changes
+~~~~~~~~~~~~~~~~
+
+- **Python 3.14 or newer is required** on the coordinator and every worker.
+  If you use Python 3.12 or 3.13, create fresh environments and update the
+  Python paths in your launch scripts and Parsl configuration. Use the same
+  Python minor version and Parsl version throughout a run.
+- **HIPPYNN 0.1.3 is unsupported as a runtime.** The ``full`` extra uses Git
+  to install a pinned HIPPYNN development revision that requires PyTorch
+  2.15 or newer. If you call HIPPYNN directly, review the
+  `HIPPYNN API changes <https://github.com/lanl/hippynn/blob/8edb99ad204ca77da11b9f601db7b7e19b022c18/CHANGELOG.rst>`_.
+- **UMA workers need a separate environment.** FairChem 2.27 requires
+  PyTorch 2.13. Install ``teacher-uma`` in the environment that runs UMA
+  and keep ``full`` in the HIPPYNN environment.
+
+Upgrading Your Environment
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For HIPPYNN training and sampling, run these commands from the ALF checkout.
+Keep the old environment available until you have checked your models.
+
+.. code-block:: bash
+
+   python3.14 -m venv .venv-alf
+   .venv-alf/bin/python -m pip install ".[full]"
+
+If you also use UMA as a teacher, create a second environment. The polymer
+teacher example uses ``ALF_QM_PYTHON`` to select its worker interpreter and
+requires the ``topology`` extra on the coordinator.
+
+.. code-block:: bash
+
+   .venv-alf/bin/python -m pip install ".[topology]"
+   python3.14 -m venv .venv-uma
+   .venv-uma/bin/python -m pip install ".[teacher-uma]" --no-binary lmdb
+   export ALF_QM_PYTHON="$PWD/.venv-uma/bin/python"
+
+**Existing checkpoints.** ALF can load trusted HIPPYNN 0.1.3 checkpoints,
+including Coulomb and Wolf models, without converting the files. Before
+resuming a campaign, compare the energy and forces for a known structure
+in the old and new environments.
+
+**Sparse message passing.** Keep ``hippynn_kernel="sparse"`` in existing ALF
+configurations. ALF selects sparse message passing within HIPPYNN's PyTorch
+backend for training, sampling and benchmarks.
+
+Improvements
+~~~~~~~~~~~~
+
+- Use ``python -m pytest -m "not real_qm and not real_model"`` to check
+  ALF without solving a QM problem or running a neural network potential.
+  The full suite retains real solver, training and checkpoint tests.
+- Pull requests run shared checks once in the base job and HIPPYNN
+  benchmarks in the HIPPYNN job. Tests reuse trained models and render
+  training plots as PNG by default.
+
+Bug Fixes
+~~~~~~~~~
+
+- PySEQM checks each molecule's ``charge`` and ``mult`` before labeling.
+  Use an integer charge and a positive integer multiplicity consistent
+  with the electron count. Invalid metadata fails only that molecule,
+  so the rest of the batch can proceed.
+- On Apple Silicon, the ``pyscf`` and ``full`` extras exclude PySCF 2.15.1
+  because its source distribution lacks a file required for the build.

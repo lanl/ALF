@@ -23,8 +23,10 @@ own; the scaling settings carry over. The full walkthrough is in the
 
 ## Running
 
-Download the teacher checkpoint named in `qm_config.json`. Then describe the machine and start the
-coordinator on a login node, inside `tmux` or `screen`:
+Download the teacher checkpoint named in `qm_config.json`. Pack the HIPPYNN environment
+(`.[full,torchsim,lightning]`) for the sampler and ML workers separately from the UMA environment
+(`.[teacher-uma]` with `--no-binary lmdb`) for the QM workers. Use the same Python 3.14 and Parsl
+versions in both. Then describe the machine and start the coordinator on a login node.
 
 ```bash
 export ALF_PARTITION=<partition> ALF_ACCOUNT=<account>
@@ -33,7 +35,8 @@ export ALF_SAMPLER_NODES=16 ALF_QM_NODES=4 ALF_ML_NODES=8
 export ALF_SAMPLER_RESOURCE_OPTIONS='#SBATCH --gpus-per-node=4' ALF_QM_RESOURCE_OPTIONS='#SBATCH --gpus-per-node=4'
 export ALF_ML_RESOURCE_OPTIONS='#SBATCH --gpus-per-node=4'
 # The workers' node environment: a packed environment unpacked once per node, node-local caches, no huge pages.
-export ALF_ENV_TARBALL=/shared/envs/alf.tar.gz ALF_NODE_LOCAL_CACHES=1 ALF_THP_DISABLE=1
+export ALF_ENV_TARBALL=/shared/envs/hippynn.tar.gz ALF_QM_ENV_TARBALL=/shared/envs/uma.tar.gz
+export ALF_NODE_LOCAL_CACHES=1 ALF_THP_DISABLE=1
 python -m alframework --master master_config.json --check_config
 python -m alframework --master master_config.json --test_builder
 python -m alframework --master master_config.json

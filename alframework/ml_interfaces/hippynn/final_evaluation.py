@@ -12,7 +12,6 @@ from hippynn import settings
 from hippynn.graphs import GraphModule
 from hippynn.graphs.indextypes import IdxType
 from hippynn.graphs.nodes import indexers, loss
-# The algebra nodes are defined in base.algebra; newer HIPPYNN also re-exports them from base, released 0.1.3 doesn't.
 from hippynn.graphs.nodes.base import IndexNode, algebra
 from hippynn.plotting import Hist2D, PlotMaker, SensitivityPlot
 
@@ -21,14 +20,6 @@ ROW_NODES = (algebra.AtLeast2D, indexers.OneHotEncoder, indexers.PaddingIndexer,
 SCALAR_NODES = (algebra.ValueNode, algebra.AddNode, algebra.SubNode, algebra.MulNode, algebra.DivNode,
                 algebra.PowNode, algebra.NegNode)
 REDUCERS = (loss.MAELoss, loss.MSELoss, loss.Mean)
-
-
-def _index_state(node):
-    """A node's index state: ``index_state`` in newer HIPPYNN, ``_index_state`` in released 0.1.3."""
-    try:
-        return node.index_state
-    except (AttributeError, ValueError):  # HIPPYNN looks unknown attributes up among the node's inputs
-        return getattr(node, '_index_state', None)
 
 
 def _run(operations, values):
@@ -61,7 +52,7 @@ class FinalEvaluation:
         graph = evaluator.loss
         if type(graph) is not GraphModule or settings.DEBUG_LOSS_BROADCAST:
             return None
-        scalar = {node for node in graph.input_nodes if _index_state(node) is IdxType.Scalar}
+        scalar = {node for node in graph.input_nodes if node.index_state is IdxType.Scalar}
         rows = set(graph.input_nodes) - scalar
         row_ops, reductions, scalar_ops = [], [], []
         for node in graph.forward_output_list:
@@ -102,7 +93,7 @@ class FinalEvaluation:
     def __init__(self, evaluator, row_ops, reductions, scalar_ops, histograms):
         self.evaluator = evaluator
         self.input_nodes = evaluator.loss.input_nodes
-        self.scalar_columns = [i for i, node in enumerate(self.input_nodes) if _index_state(node) is IdxType.Scalar]
+        self.scalar_columns = [i for i, node in enumerate(self.input_nodes) if node.index_state is IdxType.Scalar]
         self.row_ops = row_ops
         self.reductions = reductions
         self.scalar_ops = scalar_ops
@@ -145,7 +136,6 @@ class FinalEvaluation:
 
         from matplotlib import pyplot as plt
 
-        # The directory HIPPYNN 0.1.3's PlotMaker.make_full_location made; its development branch removed it.
         location = Path(maker.save_dir, when, name)
         location.mkdir(parents=True, exist_ok=True)
         print(f'Making plots. Saved location: {location}')

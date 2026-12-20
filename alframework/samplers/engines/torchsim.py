@@ -37,7 +37,7 @@ def require_torchsim():
     try:
         from torch_sim.integrators.md import MDState, momentum_step, position_step
     except ImportError as exc:
-        raise ImportError("driver.engine 'torchsim' requires torch and torch-sim-atomistic (Python 3.12+) in the "
+        raise ImportError("driver.engine 'torchsim' requires torch and torch-sim-atomistic in the "
                           "sampler worker environment; install ALF's 'torchsim' extra.") from exc
     return MDState, momentum_step, position_step
 

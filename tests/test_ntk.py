@@ -389,7 +389,6 @@ def hippynn_ntk():
 
 def molecular_graph(kind, n_states=1):
     from hippynn.graphs import GraphModule, inputs, networks, targets
-    from alframework.ml_interfaces.hippynn.compat import system_energy
 
     with torch.random.fork_rng():
         torch.manual_seed(7)
@@ -398,13 +397,12 @@ def molecular_graph(kind, n_states=1):
         network = getattr(networks, kind)("hipnn", (species, positions), module_kwargs={
             "possible_species": [0, 1, 8], "dist_soft_min": 0.5, "dist_soft_max": 2.5, "dist_hard_max": 3.0,
             **NETWORK})
-        energies = [system_energy(targets.HEnergyNode(f"energy{i}", network)) for i in range(n_states)]
+        energies = [targets.HEnergyNode(f"energy{i}", network).system_energy for i in range(n_states)]
         return GraphModule((species, positions), tuple(energies)).double().eval()
 
 
 def periodic_graph():
     from hippynn.graphs import GraphModule, inputs, networks, targets
-    from alframework.ml_interfaces.hippynn.compat import system_energy
 
     with torch.random.fork_rng():
         torch.manual_seed(3)
@@ -412,16 +410,20 @@ def periodic_graph():
         network = networks.Hipnn("hipnn", (species, positions, cell), periodic=True, module_kwargs={
             "possible_species": [0, 14], "dist_soft_min": 1.0, "dist_soft_max": 3.5, "dist_hard_max": 4.0,
             **NETWORK})
-        energy = system_energy(targets.HEnergyNode("energy", network))
+        energy = targets.HEnergyNode("energy", network).system_energy
         return GraphModule((species, positions, cell), (energy,)).double().eval()
 
 
 # HipnnVec and HipnnQuad keep extra state (cusp_reg) in their state_dict, beside the tensors.
-@pytest.fixture(params=["Hipnn", "HipnnVec", "HipnnQuad", "HipHopnn"])
+MOLECULAR_GRAPHS = ("Hipnn", "HipnnVec", "HipnnQuad", "HipHopnn")
+
+
+@pytest.fixture(params=MOLECULAR_GRAPHS)
 def graph(request, hippynn_ntk):
     return molecular_graph(request.param)
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_digest_includes_extra_state(hippynn_ntk, graph):
     before = hippynn_ntk._graph_digest(graph)
     assert hippynn_ntk._graph_digest(copy.deepcopy(graph)) == before
@@ -487,17 +489,21 @@ def perturbed_predictions(estimator, graph, atoms, step, probe):
     return energy.detach(), -gradient.detach(), hvp
 
 
-def row_case(hippynn_ntk, graph, atoms, periodic):
-    if periodic:
+@pytest.fixture(params=(*MOLECULAR_GRAPHS, "periodic"))
+def row_case(request, hippynn_ntk):
+    """Each molecular architecture on water and one periodic Hipnn on silicon."""
+    if request.param == "periodic":
         graph, atoms = periodic_graph(), silicon()
+    else:
+        graph, atoms = molecular_graph(request.param), water()
     estimator = hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8, sketch_dim=16, seed=13)
     return graph, atoms, estimator
 
 
+@pytest.mark.real_model
 @pytest.mark.science
-@pytest.mark.parametrize("periodic", [False, True])
-def test_hippynn_ntk_rows_match_parameter_finite_differences(hippynn_ntk, graph, atoms, periodic):
-    graph, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
+def test_hippynn_ntk_rows_match_parameter_finite_differences(row_case):
+    graph, atoms, estimator = row_case
     (_, v), _, rows = all_rows(estimator, atoms, "forward")
     plus = perturbed_predictions(estimator, graph, atoms, 1e-5, v[0])
     minus = perturbed_predictions(estimator, graph, atoms, -1e-5, v[0])
@@ -507,9 +513,9 @@ def test_hippynn_ntk_rows_match_parameter_finite_differences(hippynn_ntk, graph,
     torch.testing.assert_close(rows["hvp"][0, 0, ..., 0], difference[2], atol=1e-5, rtol=1e-4)
 
 
-@pytest.mark.parametrize("periodic", [False, True])
-def test_hippynn_ntk_engines_give_the_same_rows(hippynn_ntk, graph, atoms, periodic):
-    _, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
+@pytest.mark.real_model
+def test_hippynn_ntk_engines_give_the_same_rows(row_case):
+    _, atoms, estimator = row_case
     _, values, rows = all_rows(estimator, atoms, "forward")
     _, reverse_values, reverse = all_rows(estimator, atoms, "reverse")
     for key in rows:
@@ -517,10 +523,10 @@ def test_hippynn_ntk_engines_give_the_same_rows(hippynn_ntk, graph, atoms, perio
         torch.testing.assert_close(reverse_values[key], values[key])
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
-@pytest.mark.parametrize("periodic", [False, True])
-def test_ntk_direction_batches_change_memory_not_rows(hippynn_ntk, graph, atoms, periodic):
-    graph, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
+def test_ntk_direction_batches_change_memory_not_rows(hippynn_ntk, row_case):
+    graph, atoms, estimator = row_case
     structure = estimator.structure_from_atoms(atoms)
     u = gaussian_probes(2, len(atoms), seed=1, device=estimator.device, dtype=estimator.dtype)
     request = RowRequest(energy=True, forces=True, hvp_probes=u)
@@ -542,14 +548,15 @@ def test_ntk_direction_batches_change_memory_not_rows(hippynn_ntk, graph, atoms,
             compute_rows(estimator.adapter, structure, request, estimator.sketch, direction_batch=bad)
 
 
-@pytest.mark.parametrize("periodic", [False, True])
-def test_hippynn_ntk_projection_rows_are_linear_in_the_probes(hippynn_ntk, graph, atoms, periodic):
-    _, atoms, estimator = row_case(hippynn_ntk, graph, atoms, periodic)
+@pytest.mark.real_model
+def test_hippynn_ntk_projection_rows_are_linear_in_the_probes(row_case):
+    _, atoms, estimator = row_case
     (u, _), _, rows = all_rows(estimator, atoms, "forward")
     torch.testing.assert_close(rows["force_projection"][0], torch.einsum("knc,ncp->kp", u, rows["forces"][0]))
     torch.testing.assert_close(rows["bilinear"][0], torch.einsum("knc,kncp->kp", u, rows["hvp"][0]))
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_bilinear_rows_are_symmetric(hippynn_ntk, graph, atoms):
     estimator = hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8, sketch_dim=16)
     structure = estimator.structure_from_atoms(atoms)
@@ -560,6 +567,7 @@ def test_hippynn_ntk_bilinear_rows_are_symmetric(hippynn_ntk, graph, atoms):
     torch.testing.assert_close(uv["bilinear"], vu["bilinear"], rtol=1e-9, atol=1e-11)
 
 
+@pytest.mark.real_model
 @pytest.mark.science
 def test_hippynn_ntk_streamed_scores_match_a_direct_solve(hippynn_ntk, graph, atoms):
     stretched = water(1.15)
@@ -588,6 +596,7 @@ def test_hippynn_ntk_streamed_scores_match_a_direct_solve(hippynn_ntk, graph, at
     assert dict(estimator.posterior.counts) == {"energy": 2, "force": 18}
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_scores_follow_atom_order(hippynn_ntk, graph, atoms):
     stretched = water(1.15)
     estimator = hippynn_ntk.EnergyForceNTK(graph, [atoms, stretched], energy_scale=0.2, force_scale=0.8,
@@ -599,6 +608,7 @@ def test_hippynn_ntk_scores_follow_atom_order(hippynn_ntk, graph, atoms):
         torch.testing.assert_close(reordered[key], result[key][permutation])
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_fits_the_same_under_inference_mode(hippynn_ntk, graph, atoms):
     result = hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8).predict_energy_forces(atoms)
     assert result["max_force_uncertainty_score"] > 0
@@ -610,6 +620,7 @@ def test_hippynn_ntk_fits_the_same_under_inference_mode(hippynn_ntk, graph, atom
             torch.testing.assert_close(observed[key], expected)
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_calculator_reports_atom_scores(hippynn_ntk, graph, atoms):
     estimator = hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8)
     calculator = NTKASECalculator(estimator)
@@ -618,6 +629,7 @@ def test_hippynn_ntk_calculator_reports_atom_scores(hippynn_ntk, graph, atoms):
                                estimator.predict_energy_forces(atoms)["force_uncertainty_score"])
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_molecular_graph_refuses_a_periodic_structure(hippynn_ntk, graph, atoms):
     calculator = NTKASECalculator(hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8))
     periodic = atoms.copy()
@@ -628,6 +640,7 @@ def test_hippynn_ntk_molecular_graph_refuses_a_periodic_structure(hippynn_ntk, g
     assert not calculator.results
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_periodic_graph_requires_full_periodicity(hippynn_ntk, atoms):
     with pytest.raises(ValueError, match="fully periodic"):
         hippynn_ntk.EnergyForceNTK(periodic_graph(), [atoms], energy_scale=0.2, force_scale=0.8)
@@ -638,6 +651,7 @@ def silicon_estimator(hippynn_ntk):
                                       sketch_dim=16)
 
 
+@pytest.mark.real_model
 @pytest.mark.science
 def test_hippynn_ntk_periodic_scores_are_translation_invariant(hippynn_ntk):
     """A wrapped translation or a permutation of the atoms leaves a periodic cell's scores unchanged."""
@@ -654,6 +668,7 @@ def test_hippynn_ntk_periodic_scores_are_translation_invariant(hippynn_ntk):
         torch.testing.assert_close(observed["force_uncertainty_score"][0], result["force_uncertainty_score"][0][order])
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_energy_rows_scale_with_supercell_size(hippynn_ntk):
     estimator = silicon_estimator(hippynn_ntk)
     query = silicon(3)
@@ -669,6 +684,7 @@ def test_hippynn_ntk_energy_rows_scale_with_supercell_size(hippynn_ntk):
     assert calculator.results["alf_uncertainty"]["ntk_energy_per_atom"] == pytest.approx(small)
 
 
+@pytest.mark.real_model
 @pytest.mark.science
 @pytest.mark.slow
 @pytest.mark.parametrize("device", DEVICES)
@@ -710,6 +726,7 @@ def hessian_fits(hippynn_ntk, graph, atoms):
             hippynn_ntk.EnergyForceNTK(graph, full, **scales, hessian_scale=0.5, hessian_fit_probes=3), probes)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_hippynn_ntk_hessian_labels_add_rows(hippynn_ntk, graph, atoms):
     plain, with_fixed, with_full, _ = hessian_fits(hippynn_ntk, graph, atoms)
@@ -718,6 +735,7 @@ def test_hippynn_ntk_hessian_labels_add_rows(hippynn_ntk, graph, atoms):
     assert "hessian" not in plain.posterior.counts
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_hippynn_ntk_hessian_labels_lower_hessian_variance(hippynn_ntk, graph, atoms):
     plain, with_fixed, with_full, probes = hessian_fits(hippynn_ntk, graph, atoms)
@@ -733,6 +751,7 @@ def test_hippynn_ntk_hessian_labels_lower_hessian_variance(hippynn_ntk, graph, a
 TWO_STATE_HESSIAN_SCALES = dict(energy_scale=0.2, force_scale=0.8, hessian_scale=0.1, sketch_dim=32, seed=5)
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_hessian_rows_come_only_from_supervised_states(hippynn_ntk, atoms):
     graph = molecular_graph("Hipnn", n_states=2)
     probes = gaussian_probes(2, 3, seed=9, device="cpu", dtype=torch.float64)
@@ -754,6 +773,7 @@ def test_hippynn_ntk_hessian_rows_come_only_from_supervised_states(hippynn_ntk, 
         assert own < fits[other].posterior.variance(rows["hvp"][state]).sum()
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_refuses_hessian_states_the_model_lacks(hippynn_ntk, atoms):
     frame = atoms.copy()
     frame.info.update(hessian_probes=gaussian_probes(2, 3, seed=9, device="cpu", dtype=torch.float64).numpy(),
@@ -762,6 +782,7 @@ def test_hippynn_ntk_refuses_hessian_states_the_model_lacks(hippynn_ntk, atoms):
         hippynn_ntk.EnergyForceNTK(molecular_graph("Hipnn", n_states=2), [frame], **TWO_STATE_HESSIAN_SCALES)
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_gap_score_is_the_difference_row(hippynn_ntk, atoms):
     estimator = hippynn_ntk.EnergyForceNTK(molecular_graph("Hipnn", n_states=2), [atoms], energy_scale=0.2,
                                            force_scale=0.8, sketch_dim=16)
@@ -772,6 +793,7 @@ def test_hippynn_ntk_gap_score_is_the_difference_row(hippynn_ntk, atoms):
                                estimator.posterior.variance(rows["energy"][1] - rows["energy"][0]).sqrt()[None])
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_calculator_reports_every_state(hippynn_ntk, atoms):
     estimator = hippynn_ntk.EnergyForceNTK(molecular_graph("Hipnn", n_states=2), [atoms], energy_scale=0.2,
                                            force_scale=0.8, sketch_dim=16)
@@ -783,6 +805,7 @@ def test_hippynn_ntk_calculator_reports_every_state(hippynn_ntk, atoms):
     assert calculator.results["energy"] == pytest.approx(float(estimator.predict(atoms, forces=False)["energy"][1]))
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("engine", ["ase", "torchsim", "alchemi"])
 def test_hippynn_ntk_gap_selects_frames_on_the_configured_state(hippynn_ntk, atoms, engine):
     from alframework.samplers.batched_mlmd import sample_trajectories
@@ -813,6 +836,7 @@ def test_hippynn_ntk_gap_selects_frames_on_the_configured_state(hippynn_ntk, ato
         assert "ntk_dE01" not in metadata
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("engine", ["ase", "torchsim", "alchemi"])
 def test_hippynn_ntk_drives_gap_seeking_without_an_ensemble(hippynn_ntk, atoms, engine):
     """Gap-seeking moves on the mean state energies, which one multi-state model supplies; no spread is needed."""
@@ -840,6 +864,7 @@ def test_hippynn_ntk_drives_gap_seeking_without_an_ensemble(hippynn_ntk, atoms, 
     assert metadata["gap_seeking_switched"] and metadata["gap_seeking_pair"] in ([0, 1], [1, 2])
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_refuses_unordered_gap_pairs(hippynn_ntk, atoms):
     estimator = hippynn_ntk.EnergyNTK(molecular_graph("Hipnn", n_states=3), [atoms], sketch_dim=16)
     with pytest.raises(ValueError, match="ordered states"):
@@ -872,6 +897,7 @@ def packed_engine(hippynn_ntk, graph, atoms, monkeypatch):
     return engine, estimator, evaluator, score_calls
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_packed_engine_scores_only_observed_frames(hippynn_ntk, graph, atoms, monkeypatch):
     engine, estimator, _, score_calls = packed_engine(hippynn_ntk, graph, atoms, monkeypatch)
     # Refresh ordinary forces and screen a frame without invoking NTK scoring.
@@ -891,6 +917,7 @@ def test_hippynn_ntk_packed_engine_scores_only_observed_frames(hippynn_ntk, grap
     engine.finish(1)
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_packed_scores_follow_the_remaining_atoms(hippynn_ntk, graph, atoms, monkeypatch):
     engine, estimator, evaluator, score_calls = packed_engine(hippynn_ntk, graph, atoms, monkeypatch)
     assert not engine.step([0, 1], 2)
@@ -907,6 +934,7 @@ def test_hippynn_ntk_packed_scores_follow_the_remaining_atoms(hippynn_ntk, graph
     engine.finish(1)
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_scoring_restores_the_kernel_selection(hippynn_ntk, graph, atoms):
     """Scoring leaves HIPPYNN's kernel selection and kernel settings as it found them, so packed MD keeps its own
     kernels."""
@@ -930,6 +958,7 @@ def test_hippynn_ntk_scoring_restores_the_kernel_selection(hippynn_ntk, graph, a
 ENERGY_OPTIONS = dict(sketch_dim=16, seed=13, ridge=0.2)
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("device", DEVICES)
 def test_hippynn_energy_ntk_basis_round_trips(hippynn_ntk, graph, atoms, device, tmp_path):
     stretched = water(1.13)
@@ -949,6 +978,7 @@ def test_hippynn_energy_ntk_basis_round_trips(hippynn_ntk, graph, atoms, device,
         initial_score({"ntk_rows": reference}), rel=3e-3, abs=5e-5)
 
 
+@pytest.mark.real_model
 def test_hippynn_energy_ntk_never_differentiates_coordinates(hippynn_ntk, graph, atoms, monkeypatch):
     requests = []
     compute = estimator_module.compute_rows
@@ -965,6 +995,7 @@ def test_hippynn_energy_ntk_never_differentiates_coordinates(hippynn_ntk, graph,
     assert requests and not any(request.needs_derivatives for request in requests)
 
 
+@pytest.mark.real_model
 def test_hippynn_energy_ntk_basis_refuses_a_changed_model(hippynn_ntk, graph, atoms, tmp_path):
     hippynn_ntk.EnergyNTK(graph, [atoms, water(1.13)], **ENERGY_OPTIONS).save_basis(tmp_path / "energy_ntk.npz")
     changed = copy.deepcopy(graph)
@@ -974,6 +1005,7 @@ def test_hippynn_energy_ntk_basis_refuses_a_changed_model(hippynn_ntk, graph, at
         hippynn_ntk.EnergyNTK.from_basis(changed, tmp_path / "energy_ntk.npz")
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_hippynn_ntk_force_basis_with_hessian_rows_round_trips(hippynn_ntk, graph, atoms, tmp_path):
     frame = atoms.copy()
@@ -988,6 +1020,7 @@ def test_hippynn_ntk_force_basis_with_hessian_rows_round_trips(hippynn_ntk, grap
         torch.testing.assert_close(restored.predict(atoms, hessian_probes=2)[key], value)
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_packed_energy_selection_reports_force_diagnostics(hippynn_ntk, graph, atoms):
     energy = hippynn_ntk.EnergyNTK(graph, [atoms], sketch_dim=16)
     forces = hippynn_ntk.EnergyForceNTK(graph, [atoms], energy_scale=0.2, force_scale=0.8, sketch_dim=16)
@@ -1010,6 +1043,7 @@ def _assert_same_observation(observed, reference):
             np.testing.assert_allclose(observed[field][name], value, rtol=1e-10, atol=1e-14)
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("force_score", ["projected", "exact", "selected"])
 def test_ground_state_ntk_pick_rows_come_from_the_force_scores_derivative_pass(hippynn_ntk, graph, atoms,
                                                                                force_score, monkeypatch):
@@ -1043,6 +1077,7 @@ def _pool(basis, frames, **options):
             for index, frame in enumerate(frames)]
 
 
+@pytest.mark.real_model
 def test_an_adaptive_energy_pick_adds_what_refitting_with_its_frame_adds(hippynn_ntk, graph, atoms):
     """With a fixed ridge, the second pick's score equals its score in a basis refit with the first frame."""
     adapter = hippynn_ntk.HippynnNTKAdapter(graph)
@@ -1056,6 +1091,7 @@ def test_an_adaptive_energy_pick_adds_what_refitting_with_its_frame_adds(hippynn
     assert second["adaptive_ntk"]["selection_score"] == pytest.approx(expected, rel=1e-8)
 
 
+@pytest.mark.real_model
 def test_force_pick_rows_estimate_what_refitting_with_the_frame_adds(hippynn_ntk, graph, atoms):
     """Many force projections, each scaled by force_scale·√k, recover the exact force rows' information."""
     adapter = hippynn_ntk.HippynnNTKAdapter(graph)
@@ -1075,6 +1111,7 @@ def test_force_pick_rows_estimate_what_refitting_with_the_frame_adds(hippynn_ntk
     assert abs(estimated - expected) < 0.05 * (before - expected)
 
 
+@pytest.mark.real_model
 def test_energy_only_selection_does_not_depend_on_the_energy_scale(hippynn_ntk, graph, atoms):
     """The ridge is relative to the training rows, and picks are scaled like them, so the scale cancels."""
     adapter = hippynn_ntk.HippynnNTKAdapter(graph)
@@ -1088,6 +1125,7 @@ def test_energy_only_selection_does_not_depend_on_the_energy_scale(hippynn_ntk, 
                                [row["adaptive_ntk"]["selection_score"] for row in picks[1]], rtol=1e-6)
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("score", ["energy", "information_gain"])
 def test_adaptive_cohort_with_a_force_basis_matches_offline_selection(hippynn_ntk, score):
     """Two TorchSim workers with a force-fitted basis retain energy and force pick rows; the coordinator selects
@@ -1132,6 +1170,7 @@ def test_adaptive_cohort_with_a_force_basis_matches_offline_selection(hippynn_nt
     assert record["pick_rows"] == {"energy": 1, "forces": 4} and record["score"] == score
 
 
+@pytest.mark.real_model
 def test_hippynn_ntk_engines_agree_through_lora(hippynn_ntk, graph):
     from alframework.ml_interfaces.hippynn.lora import apply_lora
 
@@ -1173,6 +1212,7 @@ def mace_case(model, periodic):
     return atoms, adapter, estimator
 
 
+@pytest.mark.real_model
 @pytest.mark.science
 @pytest.mark.parametrize("periodic", [False, True])
 def test_mace_ntk_rows_match_parameter_finite_differences(mace_model, periodic):
@@ -1195,6 +1235,7 @@ def test_mace_ntk_rows_match_parameter_finite_differences(mace_model, periodic):
         torch.testing.assert_close(row, (a - b) / 2e-5, atol=1e-6, rtol=1e-4)
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("periodic", [False, True])
 def test_mace_ntk_packed_evaluator_predicts_like_the_rows(mace_model, periodic):
     atoms, adapter, estimator = mace_case(mace_model, periodic)
@@ -1206,6 +1247,7 @@ def test_mace_ntk_packed_evaluator_predicts_like_the_rows(mace_model, periodic):
     torch.testing.assert_close(forces[0], values["forces"][0])
 
 
+@pytest.mark.real_model
 def test_mace_ntk_checkpoint_basis_round_trips(mace_model, tmp_path):
     from alframework.ml_interfaces.ntk.mace import MACENTKAdapter
 
@@ -1220,6 +1262,7 @@ def test_mace_ntk_checkpoint_basis_round_trips(mace_model, tmp_path):
                                estimator.predict(query, forces=False)["energy_uncertainty_score"])
 
 
+@pytest.mark.real_model
 def test_mace_ntk_refuses_species_the_model_lacks(mace_model):
     from alframework.ml_interfaces.ntk.mace import MACENTKAdapter
 
@@ -1251,6 +1294,7 @@ def mace_copy(directory, model, frames, *, parameters="readouts", freeze=None, r
     return directory
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("periodic", [False, True])
 def test_mace_ntk_copy_predicts_like_maces_calculator(mace_model, tmp_path, periodic):
     from mace.calculators import MACECalculator
@@ -1273,6 +1317,7 @@ def test_mace_ntk_copy_predicts_like_maces_calculator(mace_model, tmp_path, peri
     assert np.isfinite(observed["uncertainty"]["ntk_force_max"]) and observed["uncertainty"]["ntk_force_max"] > 0
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("rows", [["energy"], ["energy", "forces"]])
 def test_mace_ntk_loader_reports_pick_rows_of_its_basis_kinds(mace_model, tmp_path, rows):
     from alframework.ml_interfaces.ntk.mace import load_mace_ntk, prepare_mace_ntk
@@ -1294,6 +1339,7 @@ def test_mace_ntk_loader_reports_pick_rows_of_its_basis_kinds(mace_model, tmp_pa
         assert payload["forces"]["rows"].shape == (3, 8)
 
 
+@pytest.mark.real_model
 def test_mace_ntk_covers_the_readouts_or_what_freeze_left_trainable(mace_model, tmp_path):
     from alframework.ml_interfaces.ntk.mace import load_mace_ntk_estimator, prepare_mace_ntk
 
@@ -1310,6 +1356,7 @@ def test_mace_ntk_covers_the_readouts_or_what_freeze_left_trainable(mace_model, 
     assert load_mace_ntk_estimator(tmp_path / "trainable").basis_id == trainable.basis_id
 
 
+@pytest.mark.real_model
 def test_mace_ntk_refuses_trainable_when_the_copy_lost_its_frozen_layers(mace_model, tmp_path):
     from alframework.ml_interfaces.ntk.mace import prepare_mace_ntk
 
@@ -1318,6 +1365,7 @@ def test_mace_ntk_refuses_trainable_when_the_copy_lost_its_frozen_layers(mace_mo
         prepare_mace_ntk(member)
 
 
+@pytest.mark.real_model
 def test_mace_ntk_refuses_a_basis_for_a_changed_copy(mace_model, tmp_path):
     from alframework.ml_interfaces.ntk.mace import load_mace_ntk_estimator, prepare_mace_ntk
 
@@ -1421,6 +1469,7 @@ def uma_inputs(atoms):
             torch.tensor(np.asarray(atoms.cell), dtype=torch.float32)[None], torch.tensor(atoms.pbc), [len(atoms)])
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize('task', list(UMA_STRUCTURES))
 def test_uma_ntk_predicts_like_fairchem(uma_models, task):
     from fairchem.core.calculate.torchsim_interface import FairChemModel
@@ -1438,6 +1487,7 @@ def test_uma_ntk_predicts_like_fairchem(uma_models, task):
     torch.testing.assert_close(forces[0].double(), reference['forces'].double(), atol=1e-5, rtol=1e-4)
 
 
+@pytest.mark.real_model
 @pytest.mark.science
 @pytest.mark.parametrize('task', ['omol', 'oc25'])
 def test_uma_ntk_rows_match_parameter_finite_differences(uma_models, task):
@@ -1461,6 +1511,7 @@ def test_uma_ntk_rows_match_parameter_finite_differences(uma_models, task):
         torch.testing.assert_close(rows[key][0, ..., 0].double(), ((a - b) / 2e-2).double(), atol=5e-5, rtol=1e-2)
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize('task', ['omol', 'oc25'])
 def test_uma_ntk_energy_only_basis_reports_energy_pick_rows(tmp_path, task):
     """fine_tune.ntk.rows ["energy"] fits the AdaptNTK basis; the loader's picks then carry energy rows only."""
@@ -1480,6 +1531,7 @@ def test_uma_ntk_energy_only_basis_reports_energy_pick_rows(tmp_path, task):
     assert np.isfinite(observed['uncertainty']['ntk_force_rms'])
 
 
+@pytest.mark.real_model
 def test_uma_ntk_scores_selected_atoms_on_periodic_slabs(uma_models):
     from alframework.ml_interfaces.ntk.uma import load_uma_ntk
 
@@ -1498,6 +1550,7 @@ def test_uma_ntk_scores_selected_atoms_on_periodic_slabs(uma_models):
         assert scores.shape == (len(selection),) and np.all(np.isfinite(scores)) and np.all(scores > 0)
 
 
+@pytest.mark.real_model
 def test_uma_ntk_refuses_periodic_structures_for_omol(uma_models):
     from alframework.ml_interfaces.ntk.uma import load_uma_ntk
 
@@ -1519,6 +1572,7 @@ def test_a_posterior_copy_has_its_own_information_matrix(copy_of):
     torch.testing.assert_close(original.information, before)
 
 
+@pytest.mark.real_model
 def test_ground_state_ntk_reports_pick_rows_of_each_basis_kind(hippynn_ntk, graph, atoms):
     """A basis's picks add its own row kinds. A basis with Hessian rows has none: adaptive selection takes bases of
     energy rows, or energy and force rows."""

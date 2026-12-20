@@ -72,7 +72,7 @@ class Member:
     def compute_forces(self, data):
         if self.fails:
             raise RuntimeError("member evaluation failed")
-        if data.nlistatoms == 0:  # As HIPPYNN 0.1.3 does, without local atoms it writes nothing.
+        if data.nlistatoms == 0:  # This member writes nothing without local atoms.
             return
         self.saw_kokkos = "kokkos" in data.__class__.__module__.lower()
         if hasattr(data, "forward_exchange"):
@@ -226,10 +226,11 @@ def test_mliap_ensemble_keeps_no_atom_outputs_from_an_earlier_evaluation(second)
     assert ensemble.atom_property_values == {}
 
 
+@pytest.mark.real_model
 @pytest.mark.parametrize("ghosts", [False, True], ids=["no-atoms", "ghosts-only"])
 @pytest.mark.parametrize("data", [RankWithoutLocalAtoms, KokkosRankWithoutLocalAtoms], ids=["plain", "kokkos"])
 def test_mliap_ensemble_of_hippynn_members_on_a_rank_without_local_atoms(data, ghosts):
-    """Whether HIPPYNN writes nothing there (0.1.3) or a zero energy and, under KOKKOS, exchanges features and writes
+    """Whether HIPPYNN writes nothing there or a zero energy and, under KOKKOS, exchanges features and writes
     zero pair forces, the ensemble passes every exchange on, joins the UDD sum, and writes zero energy."""
     members = [hippynn_member(0), hippynn_member(1)]
     alone = data(ghosts)

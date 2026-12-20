@@ -158,7 +158,7 @@ The environment in the archive must still work after being moved:
   uv-managed Python into the directory you will archive, with ``UV_PYTHON_INSTALL_DIR``, install
   ALF's dependencies into that interpreter with ``uv pip install --python <it>``, and archive the
   directory. Set ``ALF_ENV_PYTHON`` to the interpreter's path inside the archive, such as
-  ``cpython-3.12.12-linux-x86_64-gnu/bin/python3``.
+  ``cpython-3.14.7-linux-x86_64-gnu/bin/python3``.
 
 Unpack the archive on the node, not onto shared storage, and check that its interpreter imports ALF's
 dependencies there before a long run.

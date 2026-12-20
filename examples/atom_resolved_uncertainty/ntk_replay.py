@@ -10,7 +10,6 @@ from hippynn import custom_kernels
 from hippynn.graphs import GraphModule, inputs, networks, targets
 
 from alframework.ml_interfaces.ensemble_inference import ASEEnsembleEvaluator, ensemble_statistics
-from alframework.ml_interfaces.hippynn.compat import system_energy
 from alframework.ml_interfaces.hippynn.ntk import EnergyForceNTK, NTKASECalculator, NTKPackedEvaluator
 from alframework.samplers.acquisition import acquisition_settings, assess_frame
 from alframework.samplers.batched_mlmd import sample_trajectories
@@ -32,7 +31,7 @@ def train_graph(energy_scale, force_scale):
         "dist_soft_min": 0.35, "dist_soft_max": 2.5, "dist_hard_max": 3.0,
         "n_interaction_layers": 1, "n_atom_layers": 1,
     })
-    graph = GraphModule((species, positions), (system_energy(targets.HEnergyNode("energy", network)),)).double()
+    graph = GraphModule((species, positions), (targets.HEnergyNode("energy", network).system_energy,)).double()
     distances = np.linspace(0.85, 1.45, 24)
     structures = [molecule(distance) for distance in distances]
     numbers = torch.from_numpy(np.stack([atoms.numbers for atoms in structures]))

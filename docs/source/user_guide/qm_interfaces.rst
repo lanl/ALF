@@ -1009,6 +1009,8 @@ must select ``"mode": "native"``:
 
 PySEQM reports energies in eV and forces in eV/Angstrom. It doesn't support
 periodic systems, and a molecule's ``charge`` and ``mult`` come from its metadata.
+Both must be integers, with ``mult`` at least 1. Missing values default to 0 for
+``charge`` and 1 for ``mult``.
 Open-shell molecules (``mult`` other than 1) run unrestricted, with PySEQM's ``UHF``,
 and singlets restricted, in separate solves, so a molecule's method doesn't depend on
 its batch. A ``UHF`` that ``pyseqm_parameters`` sets applies to every molecule; since

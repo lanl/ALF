@@ -167,6 +167,8 @@ def test_coupled_cluster_labels_molecules_only(stand_in, tmp_path):
     assert not cell.check_convergence() and "molecules only" in cell.metadata["qm_error"]
 
 
+@pytest.mark.slow
+@pytest.mark.real_qm(backend="pyscf")
 def test_coupled_cluster_labels_a_molecule_through_the_generic_task(tmp_path):
     settings = {"method": "ccsd(t)", "basis": "sto-3g", "restricted_check": {"enabled": False},
                 "corrections": [{"method": "ccsd", "basis": "6-31g", "from_basis": "sto-3g"},

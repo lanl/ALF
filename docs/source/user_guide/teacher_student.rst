@@ -28,9 +28,10 @@ foundation model on QM labels with :doc:`fine_tuning`.
 Setting It Up
 -------------
 
-Install the teacher's package in the QM workers' environment, with ALF's ``teacher-mace`` or
-``teacher-uma`` extra. Use a separate environment for each, because ``mace-torch`` and
-``fairchem-core`` have needed different versions of ``e3nn``.
+Install the teacher's package in the QM workers' environment with ALF's ``teacher-mace`` or
+``teacher-uma`` extra. Keep UMA separate from MACE and the HIPPYNN student. Their dependencies
+require different versions of e3nn or PyTorch. See :ref:`the installation guide <model-environments>`
+for commands and :doc:`../examples/polymer_clusters` for separate workers on one machine.
 
 Download the checkpoint once, and point the configuration at the local file (see `Getting A
 Checkpoint`_). Compute nodes often have no network, and ALF records the checkpoint's hash with every label.
@@ -185,8 +186,7 @@ the download does: compute nodes read the local file and never need a token.
    license. Access may need approval.
 2. Create a read token at `huggingface.co/settings/tokens <https://huggingface.co/settings/tokens>`__.
    A fine-grained token needs "Read access to contents of all public gated repos you can access".
-3. On a machine with network access, such as a login node, with ``fairchem-core`` installed, which
-   provides the ``hf`` command:
+3. Use the Hugging Face CLI (``hf``) on a machine with network access, such as a login node.
 
    .. code-block:: bash
 

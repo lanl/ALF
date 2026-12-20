@@ -1,5 +1,6 @@
 """Fixtures shared across the test suite."""
 
+import os
 import random
 import sys
 
@@ -9,6 +10,19 @@ from ase import Atoms
 
 from tests.helpers.engines import require_engine
 from tests.helpers.fakes import FixedCalculator
+
+
+# Set these before collection imports HIPPYNN and let training subprocesses inherit them.
+# Vector PDFs write every histogram bin separately. Explicit PDF export tests still request PDF.
+os.environ.setdefault("HIPPYNN_DEFAULT_PLOT_FILETYPE", ".png")
+os.environ.setdefault("MPLBACKEND", "Agg")
+
+
+def pytest_itemcollected(item):
+    """Mark consumers of the shared trained fixtures before pytest applies the -m selection."""
+    trained = {"trained_ensemble", "trained_periodic_ensemble", "neighbor_ensemble"}
+    if isinstance(item, pytest.Function) and trained.intersection(item.fixturenames):
+        item.add_marker(pytest.mark.real_model)
 
 
 @pytest.fixture(autouse=True)

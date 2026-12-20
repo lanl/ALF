@@ -24,6 +24,7 @@ def test_it_is_off_unless_the_master_config_sets_an_interval(tmp_path):
     assert not (tmp_path / 'm.csv').exists()
 
 
+@pytest.mark.slow
 def test_it_samples_a_process_and_its_children_until_the_process_exits(tmp_path):
     # A parent that starts one child, then both live for about a second.
     parent = subprocess.Popen([sys.executable, '-c',
@@ -43,6 +44,7 @@ def test_it_samples_a_process_and_its_children_until_the_process_exits(tmp_path)
     assert len({row['time'] for row in rows}) >= 2  # several samples
 
 
+@pytest.mark.slow
 def test_a_restarted_coordinator_appends_without_a_second_header(tmp_path):
     path = tmp_path / 'coordinator_memory.csv'
     for _ in range(2):
@@ -54,6 +56,7 @@ def test_a_restarted_coordinator_appends_without_a_second_header(tmp_path):
     assert sum(line.startswith('time,') for line in lines) == 1 and len(lines) > 2
 
 
+@pytest.mark.slow
 def test_a_process_that_has_already_exited_stops_the_sampler_at_once(tmp_path):
     gone = subprocess.Popen([sys.executable, '-c', 'pass'])
     gone.wait(timeout=30)

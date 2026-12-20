@@ -43,8 +43,8 @@ or `alframework.ml_interfaces.fine_tuning.uma.UmaFineTuner`.
 ## Common mistakes
 
 - `possible_species` missing an element that the labels contain.
-- MACE and UMA in one environment: they have needed different dependency versions. Use one environment each, and on
-  Python 3.14 install UMA's extra with `--no-binary lmdb`.
+- Installing UMA alongside HIPPYNN or MACE. Use Python 3.14 and a separate UMA worker environment with
+  `.[teacher-uma]` and `--no-binary lmdb`. The `full` extra installs the HIPPYNN development commit ALF tests.
 - Labels in units other than the pretrained model's (eV and eV/Å for ALF's samplers).
 - Requesting stress for a builder that makes molecules or slabs: those labels fail, since stress needs a cell
   periodic in all three directions.

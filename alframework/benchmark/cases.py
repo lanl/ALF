@@ -142,7 +142,8 @@ def sampling_case(case, atoms, torch):
         structures = _copies(atoms, case['trajectories'])
         if states == 1:
             # The packed-tensor call the batched dynamics engines make every step.
-            ensemble = ml.load_hippynn_batched_ensemble(directory + '/', device=device, energy_key='E0', force_key='F0')
+            ensemble = ml.load_hippynn_batched_ensemble(directory + '/', device=device, energy_key='E0', force_key='F0',
+                                                         hippynn_kernel=case.get('hippynn_kernel', 'auto'))
             numbers = torch.as_tensor(np.concatenate([a.numbers for a in structures]), device=device)
             positions = torch.as_tensor(np.concatenate([a.positions for a in structures]), dtype=torch.float32,
                                         device=device)
@@ -162,7 +163,8 @@ def run_case(case):
     import torch
     import hippynn
     from ase.io import read
-    hippynn.custom_kernels.set_custom_kernels(case.get('hippynn_kernel', 'auto'))
+    from alframework.ml_interfaces.hippynn.compat import select_kernels
+    select_kernels(case.get('hippynn_kernel', 'auto'))
     hippynn.settings.WARN_LOW_DISTANCES = False
     torch.manual_seed(0)
     torch.set_num_threads(int(os.environ.get('ALF_BENCHMARK_THREADS', '1')))

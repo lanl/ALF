@@ -119,17 +119,19 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
 
 ## Environments
 
-- Install with `python -m pip install -e ".[tests]"`, adding extras from `setup.py` as needed: `full`, `torchsim`,
-  `alchemi`, `vesin`, `lightning`, `topology`, `pyscf`, `gpu4pyscf`, `teacher-mace`, `teacher-uma`, `docs`.
-- `mace-torch` and `fairchem-core` have needed different dependency versions, so MACE and UMA work each get their
-  own environment. On Python 3.14, install `teacher-uma` with `--no-binary lmdb`.
-- CI tests Python 3.12 and 3.14 (`.github/workflows/unit-tests.yml`), in separate base, HIPPYNN, engines, MACE and
-  UMA jobs plus LAMMPS jobs. Mirror the job that matches your change.
-- HIPPYNN: ALF supports its pip release and its development branch. Features that need the development branch are
-  gated in `alframework/ml_interfaces/hippynn/compat.py`. Pushes and pull requests test the release. A nightly run
-  tests lanl/hippynn `development` in the HIPPYNN, engines and LAMMPS jobs; run the Unit Tests workflow by hand with
-  a `hippynn` requirement to do the same for any HIPPYNN. Until lanl/hippynn `development` has `MLIAPInterface`'s
-  `atom_properties`, one MPICH LAMMPS job tests a pinned HIPPYNN commit that does.
+- Use Python 3.14 or newer. Install with `python -m pip install -e ".[tests]"`, adding extras from `setup.py` as
+  needed. The `full` extra installs PySCF and the tested HIPPYNN development commit from Git.
+- Install UMA in its own environment with `python -m pip install -e ".[teacher-uma]" --no-binary lmdb`. Add
+  `tests,pyscf` for the UMA CI job. HIPPYNN and fairchem-core need different Torch versions, and MACE and UMA
+  have needed different e3nn versions. Keep `full` and `teacher-mace` out of the UMA worker environment.
+- CI tests Python 3.14 in separate base, HIPPYNN, engines, MACE, UMA and LAMMPS jobs. Mirror the job that
+  matches your change in `.github/workflows/unit-tests.yml`. Use `python -m pytest --durations=20` for timings.
+  Tests default to headless plotting and PNG for HIPPYNN's training plots. Explicit PDF exports still use PDF.
+- ALF supports HIPPYNN development. Load historical checkpoints through `alframework.ml_interfaces.hippynn.compat`
+  so that old electrostatic members can find their screening classes. When updating the pin, verify prediction
+  and continued training from older checkpoints. The nightly caller on main also checks the latest development
+  head in the HIPPYNN, engines and LAMMPS jobs. One additional MPICH job tests a development revision with
+  `MLIAPInterface.atom_properties` until upstream supports it.
 
 ## Choosing Tests
 
@@ -140,14 +142,15 @@ CI for optional backends missing locally. Use `python -m pytest --durations=20` 
 ### Broad Changes To Shared Code, Dependencies Or Test Selection
 
 ```bash
-python -m pytest -m "not slow and not integration"   # fast tier, for checks while you work
+python -m pytest -m "not slow and not integration and not real_qm and not real_model"
+python -m pytest -m "real_qm or real_model"           # backend checks in the current environment
 python -m pytest -m science                           # numerical and physical properties
 python -m pytest -m integration                       # real coordinator and Parsl runs
 python -m pytest                                      # full suite; optional packages that aren't installed skip
 ```
 
-The markers are defined in `pytest.ini`. Run the fast tier while you work, then the modules you changed and the
-full suite before a commit.
+The first command runs the fast tier. The markers are defined in `pytest.ini`. Run the fast tier while you
+work, then the modules you changed and the full suite before a commit.
 
 ## Documentation
 
@@ -211,6 +214,11 @@ Match the surrounding code. Keep unrelated renaming and reformatting in separate
   systems. Finite differences of a model's own outputs can check ALF's wrappers.
 - **Stand-ins copy the real API.** A stand-in for a package that isn't installed must match the real package's
   names and signatures.
+- **Keep solver and model calls explicit.** Use fixed outputs for bookkeeping, conversion and reporting checks.
+  Mark an actual QM solve `real_qm(backend="pyscf")` or use the relevant backend name. Mark tests that build,
+  train or evaluate an ML potential `real_model`, including tests of random weights. Shared trained ensembles
+  in `tests/conftest.py` mark their consumers. Use `hippynn_only` for expensive tests covered by that PR job
+  only when no other optional backend is needed. Keep cross-backend tests in their respective jobs.
 - **Names.** Test names are sentences that keep the tool or method under test, such as
   `test_a_misspelled_sampler_key_is_named_with_the_setting_it_resembles`. Test files stay generic
   (`tests/test_<topic>.py`) so new tools fit in existing files, and each starts with a docstring saying what it
@@ -240,6 +248,8 @@ Match the surrounding code. Keep unrelated renaming and reformatting in separate
 ## Contributing
 
 - Branch from `development` and open pull requests against it.
+- Record user-visible changes under `Unreleased` in `CHANGELOG.rst`. Put breaking changes first and explain
+  who is affected and how to migrate. At release, move those entries under the version and date.
 - **Commit messages.** One imperative subject that describes the user-visible effect, with no prefix and no
   trailing period. The body explains the cause and the change in prose, names config keys inline, uses bullets for
   multi-part changes, and ends with a "Docs: ..." line when docs changed.

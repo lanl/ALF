@@ -189,10 +189,19 @@ def test_teacher_water_configs_are_valid(name, tmp_path):
 
 
 def test_polymer_cluster_teacher_config_is_valid(tmp_path):
+    from parsl.executors import HighThroughputExecutor, ThreadPoolExecutor
+
     from alframework.qm_interfaces.teacher_interface import validate_teacher_config
 
     folder = ROOT / "examples" / "polymer_clusters"
     master = read(folder / "master_config_teacher.json")
+    # The UMA teacher needs its own Python environment, separate from the HIPPYNN student.
+    module, name = master["parsl_configuration"].rsplit(".", 1)
+    config = runpy.run_path(str(folder / f"{module}.py"))[name]
+    executors = {executor.label: executor for executor in config.executors}
+    qm = executors["alf_QM_executor"]
+    assert isinstance(qm, HighThroughputExecutor) and "$ALF_QM_PYTHON" in qm.launch_cmd
+    assert all(isinstance(executors[f"alf_{role}_executor"], ThreadPoolExecutor) for role in ("ML", "sampler"))
     qm_config = read(folder / master["QM_config_path"])
     checkpoint = tmp_path / qm_config["teacher"]["checkpoint"]
     checkpoint.parent.mkdir(parents=True)
@@ -229,6 +238,7 @@ def test_pyscf_example_configs_are_valid(master):
 
 @pytest.mark.integration
 @pytest.mark.slow
+@pytest.mark.real_qm(backend="pyscf")
 def test_the_cpu_quickstart_labels_and_stores_its_first_structure(tmp_path):
     """The quickstart's --test_builder and --test_qm, as shipped: one B3LYP/STO-3G water dimer, a few seconds.
 
@@ -363,7 +373,24 @@ def test_cpp_gpu4pyscf_configs_are_valid(name):
     validate_gpu4pyscf_config(read(ROOT / "examples/CPP_excited_gpu4pyscf" / name))
 
 
+def test_cpp_projections_count_partial_batches_and_ignore_failed_evaluations():
+    from examples.CPP_excited_gpu4pyscf.benchmark_training import projections
+
+    # Five training rows at batch size two take three steps. Only the first profile has evaluation data.
+    records = [dict(profile=profile, mode="train", batch=2, result="passed", median_step_s=20)
+               for profile in ("a", "b")]
+    records.extend([dict(profile="a", mode="eval", batch=2, result="passed", median_step_s=15),
+                    dict(profile="b", mode="eval", batch=2, result="oom")])
+    train_eval, train_only = projections(records, train_rows=5, eval_rows=3, walltime_hours=1)
+    assert train_eval["includes_eval"] and train_eval["epoch_minutes"] == 1.5
+    assert train_eval["epochs_per_allocation"] == 40
+    assert not train_only["includes_eval"] and train_only["epoch_minutes"] == 1
+    assert train_only["epochs_per_allocation"] == 60
+
+
 @pytest.mark.slow
+@pytest.mark.real_model
+@pytest.mark.hippynn_only
 def test_cpp_training_benchmark_runs_and_projects_an_epoch(monkeypatch, tmp_path):
     """The CPP training benchmark, run on CPU for one step of the smallest network."""
     pytest.importorskip("hippynn")
@@ -383,9 +410,10 @@ def test_cpp_training_benchmark_runs_and_projects_an_epoch(monkeypatch, tmp_path
     from alframework.ml_interfaces.hippynn import compat
     with compat.plain_pytorch_kernels():
         records = [benchmark.run_case("hipnn64", 1, mode, "cpu", warmup=0, steps=1, states=4,
-                                      hippynn_kernel=None if mode=='train' else 'pytorch') for mode in ("train", "eval")]
+                                      hippynn_kernel=None if mode=='train' else 'sparse') for mode in ("train", "eval")]
     assert [record["result"] for record in records] == ["passed", "passed"]
-    assert all(record['requested_hippynn_kernel']==record['hippynn_kernel']=='pytorch' for record in records)
+    assert [(r['requested_hippynn_kernel'], r['hippynn_kernel']) for r in records] == [
+        ('pytorch', 'pytorch'), ('sparse', 'sparse')]
     assert records[0]["parameters"] > 0 and records[0]["median_step_s"] > 0
     [row] = benchmark.projections(records, train_rows=100, eval_rows=10, walltime_hours=16)
     expected = (100 * records[0]["median_step_s"] + 10 * records[1]["median_step_s"]) / 60

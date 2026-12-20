@@ -5,6 +5,8 @@ that a member trained this way is written and reloaded like a single-device memb
 """
 
 import json
+import re
+import signal
 from types import SimpleNamespace
 
 import pytest
@@ -41,6 +43,7 @@ def _check_member(member, devices=2, batch_size=4):
     assert saved["controller"]["scheduler"], "a restart resumes the learning-rate and batch-size schedule"
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_excited_state_member_trains_on_two_devices(tmp_path):
     pytest.importorskip("hippynn")
@@ -50,17 +53,22 @@ def test_excited_state_member_trains_on_two_devices(tmp_path):
     config = dict(n_models=1, cell_key=None, train_forces=True, network_choice=0, valid_size=0.25, test_size=0.25,
                   device_string="cpu", exports={"pdf": False, "png": False, "csv": False}, max_epochs=3,
                   batch_size=4, eval_batch_size=4, termination_patience=10, torch_threads=1,
-                  fraction_train_eval=1.0, network_params=TINY_NETWORK, gpus_per_member=2)
-    ml.train_single_excited_state_model(model_id=0, model_dir=str(member), h5_train_dir=str(tmp_path / "data"),
-                                        properties_list=STATES, ML_config=config)
+                  fraction_train_eval=1.0, network_params=TINY_NETWORK, gpus_per_member=2, hippynn_kernel="sparse")
+    from alframework.ml_interfaces.hippynn.compat import plain_pytorch_kernels
+    with plain_pytorch_kernels():
+        ml.train_single_excited_state_model(model_id=0, model_dir=str(member), h5_train_dir=str(tmp_path / "data"),
+                                            properties_list=STATES, ML_config=config)
     _check_member(member)
     summary = json.loads((member / "training_summary.json").read_text())
     assert summary["gpus_per_member"] == 2 and summary["parameters_changed"]
+    assert summary["hippynn_kernel"] == "sparse"
+    assert json.loads((member / "lightning_training.json").read_text())["hippynn_kernel"] == "sparse"
     model = ml._load_member(member, "cpu")
     for key in ("E0", "F0", "E1", "F1"):
         ml._target(model, key)
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_ground_state_member_trains_on_two_devices_inside_a_slurm_step(tmp_path, monkeypatch):
     """Under Parsl's SrunLauncher each worker runs inside a Slurm step. Lightning must still see ALF's ranks,
@@ -107,6 +115,7 @@ def _check_training_summary(member, epochs, gpus_per_member):
     assert summary["split_counts"]["test"] > 0 and summary["metric"]["valid"]
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_a_single_device_ground_state_member_records_its_training(tmp_path):
     pytest.importorskip("hippynn")
@@ -170,6 +179,7 @@ def test_single_node_tasks_refuse_several_gpus_per_member():
 
 
 # The environment's own route is covered by test_training_options_come_from_ml_config_before_the_environment.
+@pytest.mark.real_model
 @pytest.mark.slow
 @pytest.mark.parametrize('stream, setting', [(False, 'environment'), (True, 'ML_config')])
 def test_the_split_final_test_reports_what_one_device_would(tmp_path, monkeypatch, stream, setting):
@@ -268,6 +278,7 @@ def _train_on_two_nodes(tmp_path, monkeypatch, launcher_options=()):
     return member
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_a_member_trains_across_two_nodes_on_shared_node_local_arrays(tmp_path, monkeypatch):
     """Two node processes, each starting its own two ranks, train one model as a world of four, and the member
@@ -301,6 +312,7 @@ def test_a_member_trains_across_two_nodes_on_shared_node_local_arrays(tmp_path, 
     ml.HIPNN_ASE_calculator(str(member), energy_key="energy", device="cpu")
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_a_failed_node_fails_the_member(tmp_path, monkeypatch):
     """When one node's process fails, the launcher stops the others, and the member reports the failure
@@ -312,6 +324,7 @@ def test_a_failed_node_fails_the_member(tmp_path, monkeypatch):
     assert not (tmp_path / "ensemble" / "model-00" / "lightning_rendezvous.json").exists()
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
 def test_a_non_finite_training_loss_stops_the_member_at_the_end_of_the_epoch(tmp_path, capfd):
     """A NaN force label makes a batch's loss NaN, and the gradient all-reduce then spreads it to every rank's
@@ -329,7 +342,7 @@ def test_a_non_finite_training_loss_stops_the_member_at_the_end_of_the_epoch(tmp
         handle["water/forces"][...] = forces
     member = tmp_path / "ensemble" / "model-00"
     member.mkdir(parents=True)
-    with pytest.raises(RuntimeError, match=r"Lightning training failed \(rank 0 exit code 1, rank 1 exit code 1\)"):
+    with pytest.raises(RuntimeError, match="Lightning training failed") as failed:
         ml.train_HIPNN_model(str(member), str(tmp_path / "data"), energy_key="energy", coordinates_key="coordinates",
                              species_key="species", force_key="forces", network_params=dict(TINY_NETWORK),
                              valid_size=0.25, test_size=0.25, plot_every=1000,
@@ -337,10 +350,14 @@ def test_a_non_finite_training_loss_stops_the_member_at_the_end_of_the_epoch(tmp
                                                      termination_patience=30),
                              scheduler_options=dict(max_batch_size=8, patience=5, factor=0.5),
                              device_string="cpu", gpus_per_member=2)
+    # After one rank fails, the supervisor terminates its peer if it is still shutting down.
+    codes = re.search(r"rank 0 exit code (-?\d+), rank 1 exit code (-?\d+)", str(failed.value))
+    assert codes is not None
+    assert sorted(map(int, codes.groups())) in ([1, 1], [-signal.SIGTERM, 1])
     output = capfd.readouterr()
     text = output.out + output.err + (member / "training_log.txt").read_text()
     assert "not finite in epoch 0" in text
-    assert "non-finite training loss first at batch" in text
+    assert "non-finite training loss first at batch 0 of epoch 0" in text
     assert text.count("Total epoch time") == 1, "the member stops after the epoch that went non-finite"
 
 
@@ -475,7 +492,6 @@ def test_a_node_started_elsewhere_reads_the_payload_it_was_given(tmp_path, monke
     monkeypatch.setattr("alframework.tools.memory.disable_transparent_huge_pages_if_requested", lambda: None)
     monkeypatch.chdir(tmp_path)
     payload = "/somewhere/member/lightning_setup.pt"
-    import signal
     handler = signal.getsignal(signal.SIGTERM)  # The node installs its own.
     try:
         lightning._node_main(["--payload", payload, "--nodes", "2", "--local-devices", "1", "--rendezvous", "r",

@@ -27,17 +27,23 @@ doc_requirements = [
     "sphinx_autodoc_typehints",
 ]
 
+# PySCF 2.15.1 falls back to a source distribution missing libxcfun.patch on Apple Silicon.
+pyscf_requirements = [
+    "pyscf",
+    "pyscf!=2.15.1; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
 # Extra dependencies
 full_requirements = [
-    "pyscf",
-    "hippynn",
+    *pyscf_requirements,
+    "hippynn @ git+https://github.com/lanl/hippynn@8edb99ad204ca77da11b9f601db7b7e19b022c18",
 ]
 
 test_requirements = [
     "pytest",
 ]
 
-# Batched MLMD with driver.engine "torchsim" (sampler worker environment; Python 3.12+).
+# Batched MLMD with driver.engine "torchsim" (sampler worker environment).
 # Install the CPU, CUDA, or ROCm torch build for the target hardware first.
 torchsim_requirements = [
     "torch-sim-atomistic>=0.6.2",
@@ -49,19 +55,19 @@ lightning_requirements = ["pytorch-lightning>=2.0"]
 # Vesin's CPU neighbor search, for neighbor_backend "vesin" in the sampler worker environment.
 vesin_requirements = ["vesin>=0.6"]
 
-# Qualified separately from TorchSim; sampler workers need Python 3.11+.
+# Qualified separately from TorchSim.
 alchemi_requirements = ["nvalchemi-toolkit==0.3.0"]
 
 # Foundation-model teachers label through TorchSim. Install one teacher package per environment,
 # since mace-torch and fairchem-core have needed different e3nn versions.
 mace_teacher_requirements = ["torch-sim-atomistic>=0.6.2", "mace-torch"]
+# Install teacher-uma without full. fairchem-core 2.27 and HIPPYNN require different Torch versions.
 # fairchem-core 2.27 reads one row of periodic flags per system, which TorchSim keeps from 0.7 on;
 # 2.26 and earlier read TorchSim 0.6's single row.
 uma_teacher_requirements = ["torch-sim-atomistic>=0.7", "fairchem-core>=2.27"]
 
 # DFT labels with pyscf_task on the CPU, and the GPU stack for backend "gpu" and gpu4pyscf_excited_state_task.
 # The GPU builds are for CUDA 12; install the gpu4pyscf and cupy builds matching the QM workers' CUDA if it differs.
-pyscf_requirements = ["pyscf"]
 gpu4pyscf_requirements = ["pyscf", "gpu4pyscf-cuda12x", "cupy-cuda12x"]
 
 setuptools.setup(
@@ -69,7 +75,7 @@ setuptools.setup(
     version=version,
     author="",
     author_email="",
-    python_requires=">3.9",
+    python_requires=">=3.14",
     install_requires=install_requirements,
     extras_require={"docs": doc_requirements, "full": full_requirements, "tests": test_requirements,
                     "torchsim": torchsim_requirements, "vesin": vesin_requirements, "alchemi": alchemi_requirements, "lightning": lightning_requirements, "topology": ["rdkit"],
@@ -80,6 +86,7 @@ setuptools.setup(
         "Development Status :: 3 - Alpha",
         "Intended Audience :: Science/Research",
         "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.14",
         "Topic :: Scientific/Engineering :: Physics",
         "Topic :: Scientific/Engineering :: Chemistry",
     ],

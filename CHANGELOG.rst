@@ -85,7 +85,10 @@ Bug Fixes
   accepts the weight in ``MLMD_calculator_options`` or at the top level.
 - ALF rejects invalid UDD settings and checks for at least two members
   when using ensemble disagreement for acquisition or a nonzero bias.
-  Single-trajectory ASE sampling now supports ``force_rms``.
+  A zero weight also disables the bias when using gap-seeking.
+- Single-trajectory ASE sampling now supports ``force_rms``. ASE computes
+  spreads and UDD in double precision to avoid spurious disagreement
+  between identical single-precision predictions.
 - HIPPYNN ensembles reject elements missing from a member's one-hot
   encoder. A zero-radius well now gives zero force at its origin.
 - LAMMPS retains the UDD energy below the bias force threshold and

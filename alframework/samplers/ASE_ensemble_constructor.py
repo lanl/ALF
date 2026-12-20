@@ -146,11 +146,16 @@ class MLMD_calculator(Calculator):
         run_properties = list(set.intersection(set(self.calculator_properties), set(add_properties)))
         self.results = self.mixer.get_properties(run_properties, atoms)
 
+        # Match packed dynamics and acquisition. A float32 mean can create apparent disagreement
+        # even for identical members, or distort a small spread on top of a large total energy.
         if 'energy_stdev' in properties or self.udd_bias_weight is not None:
-            self.results['energy_stdev'] = np.std(self.results['energy_contributions'][:self.N_models])
+            energies = np.asarray(self.results['energy_contributions'][:self.N_models], dtype=float)
+            self.results['energy_stdev'] = np.std(energies)
 
+        if need_force_spreads or self.udd_bias_weight is not None:
+            forces = np.asarray(self.results['forces_contributions'][:self.N_models], dtype=float)
         if need_force_spreads:
-            force_stdev = np.std(np.array(self.results['forces_contributions'][:self.N_models]), axis=0)
+            force_stdev = np.std(forces, axis=0)
             self.results.update(zip(_FORCE_SPREADS, force_spreads(force_stdev), strict=True))
 
         # Uncertainty the members report of their own (see ensemble_inference.member_uncertainty).
@@ -163,11 +168,9 @@ class MLMD_calculator(Calculator):
             self.results['alf_atomic_uncertainty'] = atomic
 
         if self.udd_bias_weight is not None:
-            self._apply_udd_bias()
+            self._apply_udd_bias(energies, forces)
 
-    def _apply_udd_bias(self):
-        energy_contributions = np.array(self.results['energy_contributions'][:self.N_models])
-        force_contributions = np.array(self.results['forces_contributions'][:self.N_models])
+    def _apply_udd_bias(self, energy_contributions, force_contributions):
         unbiased_energy = self.results['energy']
         unbiased_forces = self.results['forces'].copy()
 

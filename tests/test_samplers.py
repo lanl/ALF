@@ -255,6 +255,31 @@ def test_mlmd_calculator_applies_udd_bias(fixed_calculator_factory):
     np.testing.assert_allclose(calc.results["forces"], [[2.5, 0.0, 0.0], [0.0, 2.5, 0.0]])
 
 
+@pytest.mark.science
+def test_float32_members_resolve_a_one_step_energy_difference():
+    # The mean lies halfway between adjacent float32 numbers. Rounding it back to float32
+    # overstates the spread by sqrt(2) and weakens the bias force by the same factor.
+    energy = np.float32(10000.0)
+    step = np.spacing(energy)
+    models = [FixedCalculator(energy, [[1., 0., 0.]]), FixedCalculator(energy + step, [[-1., 0., 0.]])]
+    calc = MLMD_calculator(models, udd_bias_weight=-0.45)
+    calc.calculate(Atoms("H"), ["energy", "forces"])
+    assert calc.results["energy_stdev"] == float(step) / 2
+    assert calc.results["E_en_bias"] == pytest.approx(-0.45 * float(step) / 2)
+    assert calc.results["F_en_bias"][0, 0] == pytest.approx(0.45)
+
+
+def test_identical_float32_predictions_have_zero_spread_and_bias():
+    value = np.float32(-100000.015625)
+    models = [FixedCalculator(value, [[0., 0., 0.]]) for _ in range(3)]
+    for member in models:
+        member.forces = np.full((1, 3), value, dtype=np.float32)
+    calc = MLMD_calculator(models, udd_bias_weight=-0.45)
+    calc.calculate(Atoms("H"), ["energy_stdev", "forces_stdev_rms"])
+    assert calc.results["energy_stdev"] == calc.results["forces_stdev_rms"] == 0
+    assert calc.results["E_en_bias"] == 0
+
+
 def test_agreeing_models_get_no_udd_bias(fixed_calculator_factory):
     atoms = Atoms("H", positions=[[0.0, 0.0, 0.0]])
     model_a = fixed_calculator_factory(energy=1.5, forces=[[0.1, 0.2, 0.3]])

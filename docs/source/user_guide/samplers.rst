@@ -370,6 +370,10 @@ is the negative gradient of this term. At or below ``udd_bias_eps``
 term. Use a finite, dimensionless weight and a finite, nonnegative threshold.
 Omit the weight or set it to zero to run without a bias.
 
+ASE computes spreads and the bias in double precision even when members
+return single-precision predictions. This avoids rounding the ensemble
+mean back to single precision before subtracting it from large energies.
+
 Acquisition still uses the unbiased predictions at the sampled geometry.
 A force cutoff or a model's own uncertainty can select frames for QM, but
 the bias always uses the ensemble energy spread. A nonzero weight requires

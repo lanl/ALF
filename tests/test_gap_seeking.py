@@ -57,6 +57,7 @@ def test_gap_seeking_settings_accept_the_fork_block():
         (excited(candidate_pairs="all"), "candidate_pairs"),
         ({"gap_seeking": BLOCK}, "excited_state"),
         ({**excited(), "MLMD_calculator_options": {"udd_bias_weight": 0.1}}, "udd_bias_weight"),
+        ({**excited(), "MLMD_calculator_options": {"udd_bias_weight": -0.1}}, "udd_bias_weight"),
         (excited(sigma=0.0), "sigma"),
         (excited(alpha_eV=float("nan")), "alpha_eV"),
         (excited(trigger_gap_threshold_eV=True), "trigger_gap_threshold_eV"),
@@ -71,6 +72,7 @@ def test_gap_seeking_settings_accept_the_fork_block():
         "unsupported_pairs",
         "ground_state",
         "with_udd",
+        "with_negative_udd",
         "zero_sigma",
         "nan_alpha",
         "boolean_threshold",
@@ -343,6 +345,13 @@ def test_gap_seeking_switch_changes_the_trajectory(engine_kind):
     plain = sample(engine_kind, [NEAR_FIRST_PAIR], gap_seeking=None)[0]
     switched = sample(engine_kind, [NEAR_FIRST_PAIR])[0]
     assert not np.allclose(plain.get_metadata()["positions"], switched.get_metadata()["positions"])
+
+
+def test_zero_udd_weight_leaves_gap_seeking_unchanged(engine_kind):
+    original = sample(engine_kind, [NEAR_FIRST_PAIR])[0].get_metadata()
+    zero = sample(engine_kind, [NEAR_FIRST_PAIR], MLMD_calculator_options={"udd_bias_weight": 0.0})[0].get_metadata()
+    assert zero["gap_seeking_switched"] is True
+    np.testing.assert_allclose(zero["positions"], original["positions"], atol=1e-12)
 
 
 def test_gap_seeking_disabled_block_leaves_the_trajectory_unchanged(engine_kind):

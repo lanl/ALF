@@ -220,8 +220,8 @@ Match the surrounding code. Keep unrelated renaming and reformatting in separate
 - **Keep solver and model calls explicit.** Use fixed outputs for bookkeeping, conversion and reporting checks.
   Mark an actual QM solve `real_qm(backend="pyscf")` or use the relevant backend name. Mark tests that build,
   train or evaluate an ML potential `real_model`, including tests of random weights. Shared trained ensembles
-  in `tests/conftest.py` mark their consumers. Use `hippynn_only` for expensive tests covered by that PR job
-  only when no other optional backend is needed. Keep cross-backend tests in their respective jobs.
+  in `tests/conftest.py` mark their consumers. On PRs and development pushes, use `hippynn_only` for expensive
+  tests the HIPPYNN job covers alone. Keep mixed-backend tests in a job with all required dependencies.
 - **Names.** Test names are sentences that keep the tool or method under test, such as
   `test_a_misspelled_sampler_key_is_named_with_the_setting_it_resembles`. Test files stay generic
   (`tests/test_<topic>.py`) so new tools fit in existing files, and each starts with a docstring saying what it

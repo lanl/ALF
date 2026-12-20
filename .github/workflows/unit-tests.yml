@@ -29,6 +29,10 @@ on:
         default: ''
 
 env:
+  # Share coverage on PRs and development pushes. Keep broad runs for main, manual runs and upstream checks.
+  SPLIT_TESTS_BY_JOB: >-
+    ${{ !inputs.hippynn && (github.event_name == 'pull_request' ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/development')) }}
   # HIPPYNN development needs 2.15 or later. MACE's e3nn still uses torch.jit.script, removed in 2.16.
   # UMA has a separate environment with the Torch version required by fairchem-core.
   TORCH_REQUIREMENT: torch>=2.15,<2.16
@@ -173,33 +177,48 @@ jobs:
         run: |
           args=(--durations=20 --junitxml=tests.xml)
           # Keep mixed modules such as fine-tuning and NTK. Only HIPPYNN is needed for these six.
-          case "${{ github.event_name }}:${{ matrix.dependencies }}" in
-            *:engines|*:uma|pull_request:mace)
+          case "$SPLIT_TESTS_BY_JOB:${{ matrix.dependencies }}" in
+            *:engines|*:uma|true:mace)
               args+=(--ignore=tests/test_hippynn_interface.py --ignore=tests/test_hippynn_lightning.py
                      --ignore=tests/test_hippynn_compat.py --ignore=tests/test_ensemble_training.py
                      --ignore=tests/test_ml_interfaces.py --ignore=tests/test_training_supervision.py)
               ;;
           esac
-          # Base runs the backend-independent modules once per PR. Keep broader runs on pushes and nightlies.
-          if [[ "${{ github.event_name }}" == pull_request && "${{ matrix.dependencies }}" != base ]]; then
+          if [[ "$SPLIT_TESTS_BY_JOB" == true && "${{ matrix.dependencies }}" != base ]]; then
+            # Base covers the shared modules. The partial-shard test also exercises HIPPYNN's reader.
             args+=(--ignore=tests/test_coordinator_exit.py --ignore=tests/test_run_report.py
                    --ignore=tests/test_plotting.py --ignore=tests/test_cohorts.py
-                   --ignore=tests/test_labels_by_reference.py)
+                   --ignore=tests/test_labels_by_reference.py --ignore=tests/test_capacity.py
+                   --ignore=tests/test_labeling_coordinator.py --ignore=tests/test_retraining.py
+                   --ignore=tests/test_builder_outputs.py
+                   -k 'not test_restarts.py or test_readers_ignore_a_partial_shard')
             if [[ "${{ matrix.dependencies }}" != hippynn ]]; then
               # PySCF runs with HIPPYNN. The engines job still needs the real PySEQM batch check.
               args+=(-m 'not hippynn_only and not real_qm(backend="pyscf")')
             fi
           fi
+          # Both fine-tuning cases need HIPPYNN and TorchSim, which the engines job provides.
+          if [[ "$SPLIT_TESTS_BY_JOB" == true && "${{ matrix.dependencies }}" != engines ]]; then
+            args+=(--deselect=tests/test_fine_tuning.py::test_hippynn_fine_tune_prepares_single_member_ntk)
+          fi
           python -m pytest "${args[@]}"
 
       - name: Confirm required integrations ran
-        if: github.event_name == 'pull_request' && matrix.dependencies != 'base'
+        if: env.SPLIT_TESTS_BY_JOB == 'true'
         run: |
           python - <<'EOF'
           import xml.etree.ElementTree as ET
 
           required = {
+              'base': {
+                  'test_the_coordinator_prints_the_report_at_startup',
+                  'test_coordinator_stops_after_maximum_stored_labels',
+                  'test_rejections_alone_never_retrain_and_their_count_survives_a_restart',
+                  'test_test_builder_refuses_a_builder_that_returns_no_structures',
+                  'test_restart_never_reuses_a_molecule_id',
+              },
               'hippynn': {
+                  'test_readers_ignore_a_partial_shard',
                   'test_the_cpu_quickstart_labels_and_stores_its_first_structure',
                   'test_task_labels_a_periodic_cell_with_its_stress',
                   'test_task_labels_excited_states_and_gaps',
@@ -209,7 +228,11 @@ jobs:
                   'test_benchmark_runs_on_cpu_and_writes_every_measurement[1]',
                   'test_benchmark_runs_on_cpu_and_writes_every_measurement[2]',
               },
-              'engines': {'test_batch_matches_individual_runs'},
+              'engines': {
+                  'test_batch_matches_individual_runs',
+                  'test_hippynn_fine_tune_prepares_single_member_ntk[cpu-energy_forces]',
+                  'test_hippynn_fine_tune_prepares_single_member_ntk[cpu-energy]',
+              },
               'mace': {'test_mace_fine_tunes_a_small_model_on_stress'},
               'uma': {'test_uma_fine_tunes_a_tiny_checkpoint_on_stress[full]',
                       'test_uma_fine_tunes_a_tiny_checkpoint_on_stress[lora]'},
@@ -334,28 +357,44 @@ jobs:
 
       - name: Run pytest
         # -rs lists why each skipped test skipped.
-        run: python -m pytest -k "lammps or mliap" -rs --junitxml=lammps-tests.xml
+        run: |
+          args=(-k "lammps or mliap" -rs --durations=20 --junitxml=lammps-tests.xml)
+          if [[ "$SPLIT_TESTS_BY_JOB" == true && "${{ matrix.hippynn }}" == atom_properties ]]; then
+            # Standard MPICH covers these trajectories. Keep the per-atom and KOKKOS cases on this pin.
+            args+=(--deselect=tests/test_dynamics_engines.py::test_lammps_runs_one_trajectory_across_mpi_ranks
+                   --deselect=tests/test_dynamics_engines.py::test_lammps_splits_a_finite_molecule_across_mpi_ranks
+                   '--deselect=tests/test_dynamics_engines.py::test_lammps_ranks_without_local_atoms_keep_the_trajectory[plain]')
+          fi
+          python -m pytest "${args[@]}"
 
       # A skip would otherwise pass for coverage. conda-forge's CPU LAMMPS has no KOKKOS, so the kokkos-cpu variants
       # of these tests skip here; they run wherever LAMMPS has KOKKOS.
-      - name: Confirm the per-atom output tests ran
-        if: matrix.hippynn == 'atom_properties'
+      - name: Confirm the required MPICH tests ran
+        if: matrix.hippynn == 'atom_properties' || (matrix.mpi == 'mpich' && env.SPLIT_TESTS_BY_JOB == 'true')
         run: |
           python - <<'EOF'
           import xml.etree.ElementTree as ElementTree
 
-          required = {
-              'test_lammps_writes_model_charges_into_q[plain]',
-              'test_lammps_dumps_atom_output_arrays_by_id[plain]',
-              'test_lammps_reports_atom_output_width_mismatches',
-              'test_lammps_rank_without_atoms_joins_udd_and_keeps_atom_outputs',
-          }
+          required = {'test_lammps_rank_without_atoms_joins_udd_and_keeps_atom_outputs'}
+          if '${{ matrix.hippynn }}' == 'atom_properties':
+              required.update({
+                  'test_lammps_writes_model_charges_into_q[plain]',
+                  'test_lammps_dumps_atom_output_arrays_by_id[plain]',
+                  'test_lammps_reports_atom_output_width_mismatches',
+              })
+          else:
+              required.update({
+                  'test_lammps_runs_one_trajectory_across_mpi_ranks[mean]',
+                  'test_lammps_runs_one_trajectory_across_mpi_ranks[udd-and-well]',
+                  'test_lammps_splits_a_finite_molecule_across_mpi_ranks',
+                  'test_lammps_ranks_without_local_atoms_keep_the_trajectory[plain]',
+              })
           outcomes = {}
           for case in ElementTree.parse('lammps-tests.xml').iter('testcase'):
               if case.get('name') in required:
                   results = [child.tag for child in case if child.tag in ('skipped', 'failure', 'error')]
                   outcomes[case.get('name')] = results[0] if results else 'passed'
           problems = {name: outcomes.get(name, 'missing') for name in required if outcomes.get(name) != 'passed'}
-          assert not problems, f'Required per-atom output tests did not pass: {problems}'
+          assert not problems, f'Required MPICH tests did not pass: {problems}'
           print('Ran and passed:', ', '.join(sorted(required)))
           EOF

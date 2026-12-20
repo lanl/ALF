@@ -599,10 +599,11 @@ class GroundStateNTKPackedEvaluator(NTKPackedEvaluator):
                  pick_force_probes=8, ntk_batch_size=1):
         super().__init__(estimator)
         self.ntk_batch_size = integer(ntk_batch_size, "ntk_batch_size", minimum=1)
-        packed = getattr(estimator.adapter, "packed_energies", None)
-        if self.ntk_batch_size > 1 and (self.n_states != 1 or not callable(packed)):
-            raise ValueError("ntk_batch_size > 1 needs a single-state adapter with differentiable packed energies. "
-                             "Set ntk_batch_size to 1 for this model.")
+        if self.ntk_batch_size > 1:
+            adapter = getattr(estimator, "adapter", None)
+            if self.n_states != 1 or not callable(getattr(adapter, "packed_energies", None)):
+                raise ValueError("ntk_batch_size > 1 needs a single-state adapter with differentiable packed energies. "
+                                 "Set ntk_batch_size to 1 for this model.")
         if "forces" in estimator.pick_kinds:
             integer(pick_force_probes, "pick_force_probes", minimum=0)
             if not pick_force_probes:

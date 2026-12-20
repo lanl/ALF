@@ -1096,7 +1096,13 @@ def test_hippynn_failure_reports_the_end_of_its_training_log(tmp_path, monkeypat
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("module", ["fine_tuning", "fine_tuning.hippynn", "fine_tuning.mace", "fine_tuning.uma"])
+@pytest.mark.parametrize("module", [
+    "fine_tuning",
+    # Base also imports each adapter first in a fresh interpreter.
+    pytest.param("fine_tuning.hippynn", marks=pytest.mark.base_only),
+    pytest.param("fine_tuning.mace", marks=pytest.mark.base_only),
+    pytest.param("fine_tuning.uma", marks=pytest.mark.base_only),
+])
 def test_fine_tuning_modules_import_without_their_model_packages(module):
     """A coordinator imports these to check its configuration, and needs no model package for that."""
     import subprocess
@@ -1110,6 +1116,7 @@ def guarded_import(name, *args, **kwargs):
     return original_import(name, *args, **kwargs)
 builtins.__import__ = guarded_import
 import alframework.ml_interfaces.{module}
+from alframework.ml_interfaces.fine_tuning import hippynn, mace, uma
 """], check=True, capture_output=True)
 
 
@@ -1718,23 +1725,53 @@ def test_hippynn_lora_trains_only_low_rank_factors_and_heads_and_loads_everywher
     torch.testing.assert_close(graph(*arguments)[0], before)
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("rows", [None, ["energy"]], ids=["energy_forces", "energy"])
-@pytest.mark.parametrize("device", list(dict.fromkeys(("cpu", os.environ.get("ALF_TEST_NTK_DEVICE", "cpu")))))
-def test_hippynn_fine_tune_prepares_single_member_ntk(tmp_path, pretrained, device, rows):
-    torch = pytest.importorskip("torch")
+@pytest.fixture(scope="module")
+def ntk_training(tmp_path_factory, device):
+    """The NTK rows only affect the basis fit. Share the filtered training data and checkpoint per device."""
+    import subprocess
+    from types import SimpleNamespace
+
     h5py = pytest.importorskip("h5py")
     require_engine("torchsim")
+    from alframework.ml_interfaces.hippynn.ntk_basis import CHECKPOINT_FILES, MANIFEST_FILE
+
+    directory = tmp_path_factory.mktemp("ntk-training")
+    labels = water_labels(directory / "h5") / "data-0000.h5"
+    with h5py.File(labels, "r+") as handle:
+        handle["water/forces"][0] = 1000.0
+    checkpoint = directory / "checkpoint"
+
+    def train_once(command, cwd, **kwargs):
+        if checkpoint.exists():
+            shutil.copytree(checkpoint, cwd, dirs_exist_ok=True)
+            return subprocess.CompletedProcess(command, 0)
+        result = subprocess.run(command, cwd=cwd, **kwargs)
+        if result.returncode == 0:
+            checkpoint.mkdir()
+            for name in (*CHECKPOINT_FILES, MANIFEST_FILE, "training_log.txt"):
+                shutil.copy(Path(cwd) / name, checkpoint)
+        return result
+
+    return labels, SimpleNamespace(run=train_once, STDOUT=subprocess.STDOUT)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("rows", [None, ["energy"]], ids=["energy_forces", "energy"])
+@pytest.mark.parametrize("device", list(dict.fromkeys(("cpu", os.environ.get("ALF_TEST_NTK_DEVICE", "cpu")))),
+                         scope="module")
+def test_hippynn_fine_tune_prepares_single_member_ntk(tmp_path, pretrained, device, rows, ntk_training, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from alframework.ml_interfaces.fine_tuning import hippynn
     from alframework.ml_interfaces.hippynn.ntk_basis import BASIS_FILE, MANIFEST_FILE, load_hippynn_ground_state_ntk
     from alframework.samplers.batched_mlmd import sample_trajectories
 
-    labels = water_labels(tmp_path / "h5") / "data-0000.h5"
-    with h5py.File(labels, "r+") as handle:
-        handle["water/forces"][0] = 1000.0
+    labels, training = ntk_training
     ntk = {"sketch_dim": 8} if rows is None else {"sketch_dim": 8, "rows": rows}
     tuner = hippynn_tuner(pretrained, lora=True, lora_rank=2, ntk=ntk, remove_high_forces_cut=100.0)
     root = tmp_path / "fitted"
     member = root / "model-00"
+    # Only the training child is shared. run_ntk_fit launches a real basis fit for each case.
+    monkeypatch.setattr(hippynn, "subprocess", training)
     assert fine_tuning.fine_tune_member(tuner.settings, [str(labels)], member, 0, device)
     manifest = json.loads((member / MANIFEST_FILE).read_text())
     # 15 labels survive the force cut; 10% of them, rounded, is 2 each for validation and testing.

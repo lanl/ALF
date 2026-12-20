@@ -75,23 +75,12 @@ def test_ground_state_member_trains_on_two_devices_inside_a_slurm_step(tmp_path,
     not SLURM_PROCID 0 in every rank, which made all of them bind the same port (seen on an HPC system). ALF names
     Lightning's environment whether or not Slurm is there, so this one training covers both cases. It shares the
     split arrays as files the ranks map (shared_training_data), as a one-node member does without node-local
-    copies."""
-    pytest.importorskip("hippynn")
-    pytest.importorskip("pytorch_lightning")
+    copies. Reuse this member for the whole-split comparison with one-device evaluation."""
     for key, value in dict(SLURM_NTASKS="1", SLURM_PROCID="0", SLURM_LOCALID="0", SLURM_NODEID="0",
                            SLURM_JOB_NAME="alf_ml_executor", SLURM_JOB_ID="1").items():
         monkeypatch.setenv(key, value)
-    write_water_shard(tmp_path / "data")
-    member = tmp_path / "ensemble" / "model-00"
-    member.mkdir(parents=True)
-    ml.train_HIPNN_model(str(member), str(tmp_path / "data"), energy_key="energy", coordinates_key="coordinates",
-                         species_key="species", force_key="forces", network_params=dict(TINY_NETWORK),
-                         valid_size=0.25, test_size=0.25, plot_every=1000,
-                         controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=3,
-                                                 termination_patience=10),
-                         scheduler_options=dict(max_batch_size=8, patience=5, factor=0.5),
-                         device_string="cpu", gpus_per_member=2, shared_training_data=True,
-                         record_ntk_training_split=True)
+    member = _train_and_check_final_metrics(tmp_path, monkeypatch, epochs=3, shared_training_data=True,
+                                            record_ntk_training_split=True)
     _check_member(member)
     assert "and shared arrays" in (member / "training_log.txt").read_text()
     assert not (member / "lightning_data").exists(), "the shared arrays are removed after training"
@@ -178,14 +167,14 @@ def test_single_node_tasks_refuse_several_gpus_per_member():
         ensemble_training.single_gpu_members({"gpus_per_member": 4})
 
 
-# The environment's own route is covered by test_training_options_come_from_ml_config_before_the_environment.
 @pytest.mark.real_model
 @pytest.mark.slow
-@pytest.mark.parametrize('stream, setting', [(False, 'environment'), (True, 'ML_config')])
-def test_the_split_final_test_reports_what_one_device_would(tmp_path, monkeypatch, stream, setting):
-    """The ranks predict every n-th evaluation batch and the parent computes hippynn's metrics over all of them:
-    the same numbers as hippynn's test_model on one device, for every split, after a real two-device training.
-    Streaming is chosen by ``ALF_LIGHTNING_STREAM_FINAL``, or by ``stream_final_evaluation``, which wins."""
+def test_the_streamed_final_test_reports_what_one_device_would(tmp_path, monkeypatch):
+    _train_and_check_final_metrics(tmp_path, monkeypatch, epochs=2, stream_final_evaluation=True)
+
+
+def _train_and_check_final_metrics(tmp_path, monkeypatch, *, epochs, **options):
+    """Compare every split after real two-device training with HIPPYNN's test_model on one device."""
     pytest.importorskip("hippynn")
     pytest.importorskip("pytorch_lightning")
     from hippynn.experiment import test_model
@@ -194,27 +183,28 @@ def test_the_split_final_test_reports_what_one_device_would(tmp_path, monkeypatc
     seen = {}
     train = hl._train_ranks_and_finish
 
-    def recording(modules, database, controller, tracker, settings, local_devices, launcher, plan, **options):
+    def recording(modules, database, controller, tracker, settings, local_devices, launcher, plan, **kwargs):
         seen.update(evaluator=modules.evaluator, database=database, n_devices=settings['n_devices'])
-        assert (plan is not None) == stream
-        result = train(modules, database, controller, tracker, settings, local_devices, launcher, plan, **options)
+        assert (plan is not None) == options.get('stream_final_evaluation', False)
+        result = train(modules, database, controller, tracker, settings, local_devices, launcher, plan, **kwargs)
         seen['split'] = result.other_metric_values['FinalTraining']
         return result
 
-    by_config = {} if setting == 'environment' else {'stream_final_evaluation': stream}
-    monkeypatch.setenv('ALF_LIGHTNING_STREAM_FINAL', '1' if stream and not by_config else '0')
+    # The streamed case must override the environment through ML_config.
+    monkeypatch.setenv('ALF_LIGHTNING_STREAM_FINAL', '0')
     monkeypatch.setattr(hl, '_train_ranks_and_finish', recording)
     write_water_shard(tmp_path / "data", frames=25)
-    member = tmp_path / "model-00"
-    member.mkdir()
+    member = tmp_path / "ensemble" / "model-00"
+    member.mkdir(parents=True)
     ml.train_HIPNN_model(str(member), str(tmp_path / "data"), energy_key="energy", coordinates_key="coordinates",
                          species_key="species", force_key="forces", network_params=dict(TINY_NETWORK),
                          valid_size=0.25, test_size=0.25, plot_every=1000,
-                         controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=2,
+                         controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=epochs,
                                                  termination_patience=10),
                          scheduler_options=dict(max_batch_size=8, patience=5, factor=0.5),
-                         device_string="cpu", gpus_per_member=2, **by_config)
+                         device_string="cpu", gpus_per_member=2, **options)
     assert seen["n_devices"] == 2
+    assert len(seen["database"].splits["train"]["indices"]) % 2 == 1, "the last evaluation batch must be short"
     evaluator = seen["evaluator"]
     evaluator.plot_maker = None
     reference = {}
@@ -226,6 +216,7 @@ def test_the_split_final_test_reports_what_one_device_would(tmp_path, monkeypatc
         for key, value in reference[name].items():
             assert seen["split"][name][key] == pytest.approx(value, rel=1e-5, abs=1e-8), (name, key)
     assert not list(member.glob('final-evaluation-*'))
+    return member
 
 
 def test_streamed_histogram_has_the_whole_split_edges_and_counts(tmp_path):

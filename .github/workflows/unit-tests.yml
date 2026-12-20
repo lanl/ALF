@@ -90,7 +90,20 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
+      # Only cache locally built wheels. Base builds only ALF, and upstream runs must resolve their own pin.
+      - name: Cache built wheels
+        if: matrix.dependencies != 'base' && !inputs.hippynn
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip/wheels
+          key: >-
+            wheels-${{ runner.os }}-${{ runner.arch }}-${{ matrix.python }}-${{ matrix.dependencies }}-${{
+            hashFiles('setup.py', '.github/workflows/unit-tests.yml') }}
+
       - name: Install package and test dependencies
+        env:
+          # Let the first import compile just the modules we use. Later workers reuse their bytecode.
+          PIP_COMPILE: '0'
         run: |
           python -m pip install --upgrade pip
           case "${{ matrix.dependencies }}" in
@@ -102,7 +115,7 @@ jobs:
               # ALCHEMI pulls in torchvision, whose PyPI build doesn't work with CPU-only torch.
               python -m pip install "$TORCH_REQUIREMENT" torchvision --index-url https://download.pytorch.org/whl/cpu
               python -m pip install ".[tests,$ML_EXTRA,topology,torchsim,vesin,alchemi]" \
-                "git+https://github.com/lanl/PYSEQM@52850b4"
+                "PYSEQM @ git+https://github.com/lanl/PYSEQM@52850b4581799a3a0fa51a442d2b27e25beea5cb"
               ;;
             mace)
               python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
@@ -192,10 +205,12 @@ jobs:
                    --ignore=tests/test_labeling_coordinator.py --ignore=tests/test_retraining.py
                    --ignore=tests/test_builder_outputs.py
                    -k 'not test_restarts.py or test_readers_ignore_a_partial_shard')
+            markers='not base_only'
             if [[ "${{ matrix.dependencies }}" != hippynn ]]; then
               # PySCF runs with HIPPYNN. The engines job still needs the real PySEQM batch check.
-              args+=(-m 'not hippynn_only and not real_qm(backend="pyscf")')
+              markers+=' and not hippynn_only and not real_qm(backend="pyscf")'
             fi
+            args+=(-m "$markers")
           fi
           # Both fine-tuning cases need HIPPYNN and TorchSim, which the engines job provides.
           if [[ "$SPLIT_TESTS_BY_JOB" == true && "${{ matrix.dependencies }}" != engines ]]; then
@@ -211,6 +226,16 @@ jobs:
 
           required = {
               'base': {
+                  'test_lammps_writes_frames_at_the_trajectory_interval',
+                  'test_lammps_reports_a_dead_worker_as_a_failed_trajectory',
+                  'test_lammps_passes_scoring_and_force_atoms_to_its_child',
+                  'test_lammps_launches_its_child_under_parsl_mpi_prefix',
+                  'test_lammps_workers_can_connect_concurrently_from_the_same_directory',
+                  'test_lammps_scales_the_cell_for_the_density_schedule',
+                  'test_fine_tuning_modules_import_without_their_model_packages[fine_tuning]',
+                  'test_fine_tuning_modules_import_without_their_model_packages[fine_tuning.hippynn]',
+                  'test_fine_tuning_modules_import_without_their_model_packages[fine_tuning.mace]',
+                  'test_fine_tuning_modules_import_without_their_model_packages[fine_tuning.uma]',
                   'test_the_coordinator_prints_the_report_at_startup',
                   'test_coordinator_stops_after_maximum_stored_labels',
                   'test_rejections_alone_never_retrain_and_their_count_survives_a_restart',
@@ -218,6 +243,8 @@ jobs:
                   'test_restart_never_reuses_a_molecule_id',
               },
               'hippynn': {
+                  'test_ground_state_member_trains_on_two_devices_inside_a_slurm_step',
+                  'test_the_streamed_final_test_reports_what_one_device_would',
                   'test_readers_ignore_a_partial_shard',
                   'test_the_cpu_quickstart_labels_and_stores_its_first_structure',
                   'test_task_labels_a_periodic_cell_with_its_stress',
@@ -315,7 +342,18 @@ jobs:
               - conda-forge
             channel_priority: strict
 
+      - name: Cache built wheels
+        if: ${{ !inputs.hippynn }}
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip/wheels
+          key: >-
+            wheels-${{ runner.os }}-${{ runner.arch }}-3.14-lammps-${{ matrix.mpi }}-${{ matrix.hippynn }}-${{
+            hashFiles('setup.py', '.github/workflows/unit-tests.yml') }}
+
       - name: Install package and test dependencies
+        env:
+          PIP_COMPILE: '0'
         run: |
           python -m pip install --upgrade pip
           python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
@@ -359,6 +397,10 @@ jobs:
         # -rs lists why each skipped test skipped.
         run: |
           args=(-k "lammps or mliap" -rs --durations=20 --junitxml=lammps-tests.xml)
+          if [[ "$SPLIT_TESTS_BY_JOB" == true ]]; then
+            # Base runs the stand-in workers. Keep every real LAMMPS build in the matrix.
+            args+=(-m 'not base_only')
+          fi
           if [[ "$SPLIT_TESTS_BY_JOB" == true && "${{ matrix.hippynn }}" == atom_properties ]]; then
             # Standard MPICH covers these trajectories. Keep the per-atom and KOKKOS cases on this pin.
             args+=(--deselect=tests/test_dynamics_engines.py::test_lammps_runs_one_trajectory_across_mpi_ranks

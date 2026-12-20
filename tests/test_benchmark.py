@@ -103,21 +103,40 @@ def test_benchmark_projects_measured_times_and_keeps_failed_batches(tmp_path, mo
     assert "Training (one GPU)" in printed and "Suggestions" in printed
 
 
+@pytest.fixture(scope="module")
+def cpu_measurement():
+    """Keep one real CLI launch. A private worker contains the other cases' Torch and HIPPYNN settings."""
+    pytest.importorskip("hippynn")
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    from alframework.benchmark.__main__ import run_in_process
+    from alframework.benchmark.cases import run_case
+
+    with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as worker:
+        def measure(case):
+            if case["states"] == 1 and case["kind"] == "training":
+                return run_in_process(case)
+            # run_case sets the seed, thread count and kernels anew for each measurement.
+            return worker.submit(run_case, case).result()
+
+        yield measure
+
+
 @pytest.mark.real_model
 @pytest.mark.hippynn_only
 @pytest.mark.slow
 @pytest.mark.parametrize("states", [1, 2])
-def test_benchmark_runs_on_cpu_and_writes_every_measurement(tmp_path, states):
-    pytest.importorskip("hippynn")
-    from alframework.benchmark.__main__ import main
+def test_benchmark_runs_on_cpu_and_writes_every_measurement(tmp_path, states, cpu_measurement, monkeypatch):
+    from alframework.benchmark import __main__ as benchmark
 
+    monkeypatch.setattr(benchmark, "run_in_process", cpu_measurement)
     output = tmp_path / "sizing.json"
-    # One size of each: every measurement runs in its own process, which imports PyTorch and HIPPYNN afresh.
-    main(["--device", "cpu", "--atoms", "6", "--profiles", "hipnn64", "--states", str(states), "--members", "2",
-          "--train-batches", "2", "--sample-batches", "2", "--steps", "1", "--warmup", "0",
-          "--output", str(output)])
+    benchmark.main(["--device", "cpu", "--atoms", "6", "--profiles", "hipnn64", "--states", str(states),
+                    "--members", "2", "--train-batches", "2", "--sample-batches", "2", "--steps", "1",
+                    "--warmup", "0", "--output", str(output)])
     result = json.loads(output.read_text())
     assert [r["result"] for r in result["records"]] == ["passed"] * 2, result["records"]
+    assert [(r["kind"], r["states"]) for r in result["records"]] == [("training", states), ("sampling", states)]
     assert result["training"]["hipnn64"]["batch_size"] == 2
     assert result["sampling"]["hipnn64"]["trajectories_per_gpu"] == 2
 

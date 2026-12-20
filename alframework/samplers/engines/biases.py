@@ -17,13 +17,13 @@ CALCULATOR_OPTIONS = ('well_params', 'udd_bias_weight', 'udd_bias_eps', 'debug_p
 WELL_PARAMS = ('r_start', 'force', 'origin', 'zero_properties', 'mass_weighted')
 
 
-def udd_settings(weight, eps=1e-12, *, n_models=None):
+def udd_settings(weight, eps=1e-12, *, n_models=None, prefix=''):
     """Check the signed ensemble bias and its force threshold before dynamics."""
     if weight is not None:
-        weight = finite_float(weight, 'udd_bias_weight')
-    eps = finite_float(eps, 'udd_bias_eps', minimum=0, unit='in eV')
+        weight = finite_float(weight, prefix + 'udd_bias_weight')
+    eps = finite_float(eps, prefix + 'udd_bias_eps', minimum=0, unit='in eV')
     if weight and n_models is not None and n_models < 2:
-        raise ValueError(f'udd_bias_weight={weight} needs at least two ensemble members to measure energy '
+        raise ValueError(f'{prefix}udd_bias_weight={weight} needs at least two ensemble members to measure energy '
                          f'disagreement. Received {n_models}. Supply an ensemble or disable the bias.')
     return weight, eps
 
@@ -33,16 +33,26 @@ def configured_udd(options, *, legacy_weight=None, n_models=None):
     if options is None:
         options = {}
     if not isinstance(options, dict):
-        raise ValueError('MLMD_calculator_options must be a dictionary.')
+        raise ValueError(f'MLMD_calculator_options must be a dictionary or null. Received {options!r}.')
     weight = options.get('udd_bias_weight')
     if legacy_weight is not None:
         legacy_weight = finite_float(legacy_weight, 'udd_bias_weight')
         if weight is None:
             weight = legacy_weight
         elif weight != legacy_weight:
-            raise ValueError(f'Conflicting udd_bias_weight values {legacy_weight} and {weight}. '
-                             'Set it once in MLMD_calculator_options.')
-    return udd_settings(weight, options.get('udd_bias_eps', 1e-12), n_models=n_models)
+            raise ValueError(f'Top-level udd_bias_weight={legacy_weight} conflicts with '
+                             f'MLMD_calculator_options.udd_bias_weight={weight!r}. Keep only the nested setting.')
+    return udd_settings(weight, options.get('udd_bias_eps', 1e-12), n_models=n_models,
+                        prefix='MLMD_calculator_options.')
+
+
+def sampler_udd(config, *, allow_legacy=False, n_models=None):
+    """Check weight placement before loading models, then check the ensemble size when known."""
+    legacy = config.get('udd_bias_weight')
+    if legacy is not None and not allow_legacy:
+        raise ValueError(f'This sampler does not read top-level udd_bias_weight={legacy!r}. '
+                         'Set MLMD_calculator_options.udd_bias_weight instead.')
+    return configured_udd(config.get('MLMD_calculator_options'), legacy_weight=legacy, n_models=n_models)
 
 
 def calculator_options(options, engine_name, *, n_models=None):

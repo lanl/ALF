@@ -64,7 +64,7 @@ import hashlib
 
 import numpy as np
 
-from alframework.samplers.engines.biases import configured_udd
+from alframework.samplers.engines.biases import sampler_udd
 from alframework.tools.config import finite_float, integer
 
 STRATEGIES = ("uncertainty", "summed", "largest", "random")
@@ -214,7 +214,7 @@ def member_count(models):
 def require_members(models, sampler_config, what='The sampler\'s model'):
     """Check the loaded member count for both dynamics and acquisition."""
     count = member_count(models)
-    configured_udd(sampler_config.get('MLMD_calculator_options'), n_models=count)
+    sampler_udd(sampler_config, n_models=count)
     if count == 1 and uses_spread(sampler_config):
         raise ValueError(SINGLE_MEMBER.format(what=what))
 

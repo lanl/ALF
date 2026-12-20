@@ -24,6 +24,17 @@ Breaking Changes
   cutoffs that were missing from saved model identities. For prepared bases,
   choose a new ``--basis-file`` and pass that filename as ``basis_file`` when loading.
   The original model checkpoint can be reused.
+- **Check NTK force scores when using probes.** A positive ``force_probes``
+  count alone selects projected RMS in ``score``, ``predict``, ``NTKASECalculator``
+  and the generic ``NTKPackedEvaluator``. Pass ``forces=True`` for the previous
+  exact RMS, maximum and per-atom scores. Recheck cutoffs calibrated on exact
+  scores if you switch to projections. The prepared ground-state loader uses
+  ``force_score="exact"`` for exact scores.
+- **Check the location of ``udd_bias_weight``.** The single-structure and
+  multi-trajectory MLMD tasks reject a top-level weight that they previously
+  ignored. Remove it to reproduce an unbiased run or put it under
+  ``MLMD_calculator_options`` to apply the bias. The dedicated
+  ``simple_udd_sampling_task`` still accepts the top-level setting.
 
 Upgrading Your Environment
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -80,9 +91,12 @@ Bug Fixes
 - HIPPYNN NTK rejects unrecognized elements before they can be treated as
   padding. Prepared bases verify both checkpoint files on load, and models
   trained without force labels can supply forces for packed dynamics.
-- NTK replay with a positive ``force_probes`` count now returns projected RMS
-  as requested. Use ``forces=True`` for the previous exact result, including
-  maximum and per-atom scores. The default without probes stays exact.
+- A single-state energy-only ``NTKPackedEvaluator`` honors explicit force
+  requests and preserves the adaptive energy row. Without a request or
+  separate force diagnostics it continues to score energy only.
+- Prepared packed HIPPYNN inference checks atomic numbers and periodicity
+  together once per evaluation. The single-structure MLMD sampler accepts
+  missing or null calculator options as an empty dictionary.
 - PySEQM checks each molecule's ``charge`` and ``mult`` before labeling.
   Use an integer charge and a positive integer multiplicity consistent
   with the electron count. Invalid metadata fails only that molecule,

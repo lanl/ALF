@@ -7,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from alframework.samplers.acquisition import SINGLE_MEMBER, uses_spread
-from alframework.samplers.engines.biases import configured_udd
 from alframework.tools import config, config_keys, label_settings, memory
 from alframework.tools.bootstrap import bootstrap_spare_count
 from alframework.tools.builder_outputs import builder_width, builds_batches
@@ -26,7 +25,7 @@ from alframework.tools.restarts import (
 )
 from alframework.tools.retraining import retraining_settings
 from alframework.tools.sampled_frames import data_by_reference_settings
-from alframework.tools.sampler_coordinator import SamplerCoordinator
+from alframework.tools.sampler_coordinator import SamplerCoordinator, check_sampler_udd
 from alframework.tools.scaling import apply_scaling, describe as describe_scaling, large_run_warning
 from alframework.tools.serialization import data_serializer
 from alframework.tools.sizing import apply_sizing, derive_sizing, describe as describe_sizing, sizing_block
@@ -215,10 +214,7 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
     members = ml_config.get('n_models') if 'n_models' in ml_config else (ml_config.get('fine_tune') or {}).get('n_models')
     if members == 1:
         # A later window can enable UDD even when selection uses only the model's own scores.
-        base = sampler_config.get('MLMD_calculator_options')
-        for window in sampler_config.get('sampling_windows') or [{}]:
-            configured_udd(window.get('MLMD_calculator_options', base), n_models=members,
-                           legacy_weight=sampler_config.get('udd_bias_weight'))
+        check_sampler_udd(sampler, sampler_config, n_models=members)
         try:
             reads_spread = uses_spread(sampler_config)
         except ValueError:

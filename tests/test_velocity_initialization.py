@@ -151,15 +151,18 @@ def test_a_bad_thermostat_temperature_is_rejected_when_drawing(temperature):
         thermal(gas(), molecule_id='bad', temperature=temperature)
 
 
-@pytest.mark.parametrize('task', [scalar_mlmd.simple_mlmd_sampling_task, simple_udd_sampling_task],
-                         ids=['scalar', 'udd'])
+@pytest.mark.science
+@pytest.mark.parametrize('task,options', [
+    pytest.param(scalar_mlmd.simple_mlmd_sampling_task, {}, id='scalar'),
+    pytest.param(scalar_mlmd.simple_mlmd_sampling_task, {'MLMD_calculator_options': None}, id='null-options'),
+    pytest.param(simple_udd_sampling_task, {'udd_bias_weight': 0.5}, id='udd'),
+])
 @pytest.mark.parametrize('initial_temperature', [None, 600.0])
-def test_scalar_tasks_start_hot_and_record_the_draw(task, initial_temperature, monkeypatch):
+def test_scalar_tasks_start_hot_and_record_the_draw(task, options, initial_temperature, monkeypatch):
     atoms = gas(512)
     monkeypatch.setattr(scalar_mlmd, 'load_module_from_config',
                         lambda *_: lambda path, device: ensemble(len(atoms)))
-    config = dict(CONFIG, device='cpu', ase_calculator='unused', MLMD_calculator_options={},
-                  velocity_initialization=THERMAL, udd_bias_weight=0.5)
+    config = dict(CONFIG, device='cpu', ase_calculator='unused', velocity_initialization=THERMAL, **options)
     if initial_temperature is not None:
         config['initial_velocity_temperature_K'] = initial_temperature
     result = task.func(MoleculesObject(atoms, 'scalar'), config, 'model-{:04d}', 0, 1)

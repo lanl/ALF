@@ -65,13 +65,34 @@ def species_mask(*members):
     return mask
 
 
-def validate_species(numbers, mask):
-    """Check only caller-supplied atoms, before the evaluator inserts its own padding."""
+def validate_species(numbers, mask, pbc=None, *, required_periodic=None):
+    """Check real atoms before padding and return the batch periodicity when supplied.
+
+    A prepared energy graph fixes the periodicity. Ordinary packed inference can
+    build either kind of graph but cannot mix periodic and open axes.
+    """
+    import torch
+
     valid = numbers > 0 if mask is None else mask[numbers.clamp(0, len(mask) - 1)]
-    if not valid.all():
+    if pbc is None and required_periodic is None:
+        supported, periodic = bool(valid.all()), None
+    else:
+        # Transfer just the validation result and boundary flags, with one synchronization.
+        flags = torch.as_tensor(pbc, dtype=torch.bool).reshape(-1)
+        if flags.numel() == 0:
+            raise ValueError("Supply the periodic boundary flags for the HIPPYNN batch.")
+        supported, *axes = torch.cat((valid.all().reshape(1), flags.to(numbers.device, non_blocking=True))).tolist()
+        periodic = all(axes)
+        if required_periodic is not None and any(axis != required_periodic for axis in axes):
+            expected = "fully periodic" if required_periodic else "nonperiodic"
+            raise ValueError(f"This HIPPYNN graph needs {expected} structures.")
+        if any(axes) != periodic:
+            raise ValueError("Batched HIPPYNN inference supports fully periodic or nonperiodic systems only.")
+    if not supported:
         missing = sorted(set(numbers[~valid].tolist()))
         raise ValueError(f"A HIPPYNN member does not support atomic numbers {missing}. "
                          "Supply only real atoms recognized by every member.")
+    return periodic
 
 
 def __getattr__(name):

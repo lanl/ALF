@@ -27,6 +27,14 @@ def read_basis_metadata(path):
         return json.loads(saved["metadata"].item())
 
 
+def _force_probe_count(forces, force_probes, *, default_exact):
+    """Return None to skip force scores, zero for exact rows or a positive count for projected RMS."""
+    count = integer(force_probes, "force_probes", minimum=0)
+    if forces or (forces is None and default_exact and not count):
+        return 0
+    return count or None
+
+
 def _gap_pairs(pairs, n_states):
     if not isinstance(pairs, (list, tuple)) or not pairs:
         raise ValueError("gap_pairs must be a nonempty list of lower and upper state pairs.")
@@ -300,17 +308,16 @@ class NTKEstimator:
         n = structure.n_atoms
         if gap_pairs is not None:
             gap_pairs = _gap_pairs(gap_pairs, len(self.state_names))
-        k_f, k_h, k_v = (integer(value, name, minimum=0) for name, value in
-                         (("force_probes", force_probes), ("hessian_probes", hessian_probes),
-                          ("hvp_probes", hvp_probes)))
+        k_f = _force_probe_count(forces, force_probes, default_exact=True)
+        k_h = integer(hessian_probes, "hessian_probes", minimum=0)
+        k_v = integer(hvp_probes, "hvp_probes", minimum=0)
 
         def probes(kind, count):
             return self._probes(kind, count, n)
 
         variance = self.posterior.variance
         bilinear = (probes(_BILINEAR_U, k_h), probes(_BILINEAR_V, k_h)) if k_h else None
-        exact = (k_f == 0) if forces is None else bool(forces)
-        request = RowRequest(energy=True, forces=exact, force_probes=probes(_FORCE_PROBES, 0 if exact else k_f),
+        request = RowRequest(energy=True, forces=k_f == 0, force_probes=probes(_FORCE_PROBES, k_f),
                              hvp_probes=probes(_HVP_PROBES, k_v), bilinear_probes=bilinear, force_values=True)
         values, rows = compute_rows(self.adapter, structure, request, self.sketch, engine=self.engine,
                                direction_batch=self.direction_batch)
@@ -326,7 +333,7 @@ class NTKEstimator:
                 result.update(gap_pairs=pairs, gap=values["energy"][upper] - values["energy"][lower])
                 gap_rows = rows["energy"][upper] - rows["energy"][lower]
             result["gap_uncertainty_score"] = variance(gap_rows).sqrt()
-        if exact or k_f:
+        if k_f is not None:
             result.update(self._force_uncertainty(rows, n))
         if k_h:
             # E_{u,v}[(uᵀ δH v)²] = ‖δH‖_F², so this is the RMS uncertainty of one Hessian element.
@@ -456,9 +463,10 @@ class NTKASECalculator(Calculator):
 class NTKPackedEvaluator:
     """One fitted snapshot for packed MD forces, with NTK scores only at acquisition checks.
 
-    An energy-only (AdaptNTK) estimator reports the ``ntk_rows`` payload for adaptive cohort selection.
-    ``force_diagnostics`` can add the per-atom force scores of a second estimator on the same model,
-    device, and precision. Any other estimator reports the scores selected by ``scores``.
+    A one-state energy-only estimator reports energy uncertainty and ``ntk_rows`` for adaptive selection.
+    Request force scores with ``forces=True`` or ``force_probes``. With ``force_diagnostics``, a second
+    force-fitted estimator supplies those scores (exact by default) on the same model, device and precision.
+    Other estimators report the scores selected by ``scores``.
     """
 
     n_models = 1
@@ -470,6 +478,8 @@ class NTKPackedEvaluator:
             raise ValueError("Selected state is absent from the NTK model.")
         self.selected_state, self.scores = selected_state, scores
         self.crossing_gap_eV = crossing_gap_eV
+        self._diagnostic_probes = _force_probe_count(scores.get("forces"), scores.get("force_probes", 0),
+                                                     default_exact=force_diagnostics is not None)
         if force_diagnostics is not None:
             if (not estimator.energy_only or force_diagnostics.force_scale is None
                     or estimator.device != force_diagnostics.device or estimator.dtype != force_diagnostics.dtype
@@ -523,16 +533,25 @@ class NTKPackedEvaluator:
         estimator = self.estimator
         periodic = bool(torch.as_tensor(pbc).any())
         if self.reports_ntk_rows:
-            payload = estimator.candidate_rows(numbers, positions, pbc, cell if periodic else None,
-                                               state=self.selected_state)
+            # Force scores never change which rows an energy-only pick adds. Reuse the
+            # derivative pass when the same estimator supplies both the scores and the row.
+            scores = {}
+            if self._diagnostic_probes is not None:
+                model = self.force_diagnostics if self.force_diagnostics is not None else estimator
+                structure = model.adapter.structure(numbers, positions, cell if periodic else None, pbc)
+                scores = model.score_forces(structure, force_probes=self._diagnostic_probes,
+                                            pick_force_probes=0 if model is estimator else None)
+            payload = scores.get("ntk_rows")
+            if payload is None:
+                payload = estimator.candidate_rows(numbers, positions, pbc, cell if periodic else None,
+                                                   state=self.selected_state)
             row = payload["energy"]["rows"][0]
-            report = {"ntk_rows": payload, "uncertainty": {"ntk_energy": math.sqrt(payload["ridge"] * float(row @ row))}}
-            if self.force_diagnostics is not None:
-                model = self.force_diagnostics
-                result = model.score(model.adapter.structure(numbers, positions, cell if periodic else None, pbc))
-                scalar, report["atomic_uncertainty"] = reported_uncertainty(
-                    result, model.state_names, len(numbers), periodic)
-                report["uncertainty"].update({k: v for k, v in scalar.items() if k.startswith("ntk_force")})
+            scores["energy_uncertainty_score"] = [math.sqrt(payload["ridge"] * float(row @ row))]
+            # The adaptive report uses total energy, including for periodic structures.
+            scalar, atomic = reported_uncertainty(scores, estimator.state_names, len(numbers))
+            report = {"ntk_rows": payload, "uncertainty": scalar}
+            if atomic:
+                report["atomic_uncertainty"] = atomic
             return report
         structure = estimator.adapter.structure(numbers, positions, cell if periodic else None, pbc)
         result = estimator.score(structure, **self.scores)

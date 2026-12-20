@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
 
 import h5py
 import numpy as np
@@ -172,6 +173,10 @@ def test_packed_hippynn_requires_every_member_to_recognize_each_real_atom(tmp_pa
     batch = (numbers, torch.tensor(atoms.positions), torch.zeros(2, 3, 3), torch.zeros(3, dtype=torch.bool), [2, 3])
     energies, forces = ensemble.evaluate(*batch)
     assert energies.shape == (2, 2) and forces.shape == (2, 5, 3)
+    with pytest.raises(ValueError, match="periodic boundary flags"):
+        ensemble.evaluate(*batch[:3], None, batch[-1])
+    with pytest.raises(ValueError, match="fully periodic or nonperiodic"):
+        ensemble.evaluate(*batch[:3], [True, True, False], batch[-1])
     # The shorter molecule needs padding inside the graph. The caller supplies only real atoms.
     for number in (6, 7, 9, 0, -1):
         numbers[-1] = number
@@ -1027,7 +1032,9 @@ def test_evaluator_rejects_members_with_different_compositions(two_state_ensembl
 @pytest.mark.slow
 def test_excited_state_composition_must_match_the_member_encoders(two_state_ensemble, tmp_path):
     copy = _copied_ensemble(two_state_ensemble, tmp_path)
-    for entry in copy.directory.glob("model-*/member_composition.json"):
+    compositions = list(copy.directory.glob("model-*/member_composition.json"))
+    assert len(compositions) == 2
+    for entry in compositions:
         entry.write_text(json.dumps({"atomic_numbers": [6, 1, 1]}))
     with pytest.raises(ValueError, match="atomic numbers.*6"):
         _load_evaluator(copy)
@@ -2179,7 +2186,16 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
     assert not requests
     state = engine.state
     tensors = (state.atomic_numbers, state.positions, state.cell.transpose(-1, -2), state.pbc, [2, 3])
-    for actual, baseline in zip(projected.evaluate(*tensors), reference.evaluate(*tensors), strict=True):
+    # The prepared evaluator uses the same checkpoint for scoring and dynamics.
+    # The physical prediction must check the packed atoms only once.
+    adapter = projected.estimator.adapter
+    with (
+        patch.object(adapter, "validate_inputs", wraps=adapter.validate_inputs) as validate_adapter,
+        patch.object(ml.compat, "validate_species", wraps=ml.compat.validate_species) as validate_member,
+    ):
+        prediction = projected.evaluate(*tensors)
+        assert validate_adapter.call_count + validate_member.call_count == 1
+    for actual, baseline in zip(prediction, reference.evaluate(*tensors), strict=True):
         torch.testing.assert_close(actual, baseline[:1])
     unsupported = tensors[0].clone()
     unsupported[-1] = 6
@@ -2187,10 +2203,15 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
         projected.evaluate(unsupported, *tensors[1:])
     if periodic:
         assert projected.inference.pairs.builds == 1
-    else:
-        # Ordinary inference can add periodic neighbors, but this NTK graph has no cell input.
-        with pytest.raises(ValueError, match="nonperiodic"):
-            projected.evaluate(*tensors[:2], 8.0 * torch.eye(3).repeat(2, 1, 1), ~state.pbc, [2, 3])
+    # Ordinary inference can change periodicity, but a prepared graph cannot.
+    wrong_pbc = (*tensors[:2], 8.0 * torch.eye(3).repeat(2, 1, 1), ~state.pbc, [2, 3])
+    expected_pbc = "fully periodic" if periodic else "nonperiodic"
+    with pytest.raises(ValueError, match=expected_pbc):
+        projected.evaluate(*wrong_pbc)
+    # A separately supplied evaluator must still pass the adapter's checks.
+    external = estimator_module.GroundStateNTKPackedEvaluator(offline, reference)
+    with pytest.raises(ValueError, match=expected_pbc):
+        external.evaluate(*wrong_pbc)
     for i, expected in enumerate(expected_scores):
         prediction = engine.observe(i)["prediction"]
         assert prediction["uncertainty"][0] == {"ntk_force_rms": pytest.approx(expected)}

@@ -131,6 +131,7 @@ def test_ntk_scores_equal_bayesian_linear_regression(engine):
                                expected(g.reshape(-1, 5) @ S.T).reshape(3, 3).sqrt())
 
 
+@pytest.mark.science
 def test_ntk_force_probes_replay_the_projected_sampler_score():
     estimator = linear_pair_estimator(sketch_dim=8)
     atoms = molecule(4)
@@ -149,6 +150,66 @@ def test_ntk_force_probes_replay_the_projected_sampler_score():
     torch.testing.assert_close(explicit, exact)
     torch.testing.assert_close(estimator.predict(atoms, forces=False, force_probes=8), projected)
     assert "force_rms_uncertainty" not in estimator.predict(atoms, forces=False)
+    for options, reference in [({"force_probes": 8}, projected), ({"forces": True, "force_probes": 8}, exact)]:
+        calculator = NTKASECalculator(estimator, **options)
+        calculator.calculate(atoms)
+        packed = NTKPackedEvaluator(estimator, **options)
+        report = packed.observe_uncertainty(atoms.numbers, atoms.positions, None, atoms.pbc)
+        for scores in (calculator.results["alf_uncertainty"], report["uncertainty"]):
+            assert scores["ntk_force_rms"] == pytest.approx(reference["force_rms_uncertainty"].item())
+            assert ("ntk_force_max" in scores) == ("max_force_uncertainty_score" in reference)
+
+
+@pytest.mark.science
+@pytest.mark.parametrize("options", [
+    {}, {"forces": False}, {"forces": True}, {"force_probes": 8},
+    {"forces": False, "force_probes": 8}, {"forces": True, "force_probes": 8},
+], ids=["default", "off", "exact", "projected", "probes_only", "exact_with_probes"])
+def test_packed_energy_only_ntk_keeps_the_pick_row_when_requesting_force_scores(options, monkeypatch):
+    basis = linear_pair_estimator(force_scale=None, sketch_dim=8)
+    atoms = molecule(4)
+    inputs = (atoms.numbers, atoms.positions, atoms.cell.array, atoms.pbc)
+    reference = basis.candidate_rows(atoms.numbers, atoms.positions, atoms.pbc)
+    calls, compute = [], estimator_module.compute_rows
+    monkeypatch.setattr(estimator_module, "compute_rows", lambda *a, **k: calls.append(a[2]) or compute(*a, **k))
+    observed = NTKPackedEvaluator(basis, **options).observe_uncertainty(*inputs)
+    assert len(calls) == 1
+    payload, scores = observed["ntk_rows"], observed["uncertainty"]
+    assert payload["basis_id"] == basis.basis_id and "forces" not in payload
+    np.testing.assert_allclose(payload["energy"]["rows"], reference["energy"]["rows"], rtol=1e-10, atol=1e-14)
+    assert scores["ntk_energy"] ** 2 == pytest.approx(initial_score(observed))
+    if not options.get("force_probes") and not options.get("forces"):
+        assert set(observed) == {"ntk_rows", "uncertainty"} and set(scores) == {"ntk_energy"}
+        assert not calls[0].forces and calls[0].force_probes is None
+        return
+    replay = basis.predict(atoms, **options)
+    assert scores["ntk_force_rms"] == pytest.approx(replay["force_rms_uncertainty"].item())
+    if options.get("forces"):
+        assert scores["ntk_force_max"] == pytest.approx(replay["max_force_uncertainty_score"].item())
+        np.testing.assert_allclose(observed["atomic_uncertainty"]["ntk_force"], replay["force_uncertainty_score"][0])
+    else:
+        assert "ntk_force_max" not in scores and not observed.get("atomic_uncertainty")
+
+
+@pytest.mark.science
+def test_packed_ntk_force_probes_use_the_diagnostic_basis_without_changing_energy_selection():
+    energy = linear_pair_estimator(force_scale=None, sketch_dim=8)
+    diagnostics = linear_pair_estimator(sketch_dim=8)
+    atoms = molecule(4)
+    packed = NTKPackedEvaluator(energy, force_diagnostics=diagnostics, force_probes=8)
+    observed = packed.observe_uncertainty(atoms.numbers, atoms.positions, None, atoms.pbc)
+    reference = diagnostics.predict(atoms, force_probes=8)
+    assert observed["ntk_rows"]["basis_id"] == energy.basis_id
+    assert observed["uncertainty"]["ntk_energy"] ** 2 == pytest.approx(initial_score(observed))
+    assert observed["uncertainty"]["ntk_force_rms"] == pytest.approx(reference["force_rms_uncertainty"].item())
+    assert "ntk_force_max" not in observed["uncertainty"] and not observed.get("atomic_uncertainty")
+
+
+@pytest.mark.parametrize("invalid", [-1, True, 0.5])
+def test_packed_energy_only_ntk_rejects_an_invalid_force_probe_count_at_setup(invalid):
+    basis = linear_pair_estimator(force_scale=None, sketch_dim=8)
+    with pytest.raises(ValueError, match="force_probes"):
+        NTKPackedEvaluator(basis, force_probes=invalid)
 
 
 @pytest.mark.parametrize("engine", ["forward", "reverse"])

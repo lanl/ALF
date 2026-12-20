@@ -146,6 +146,61 @@ def test_trained_hippynn_checkpoints_reload_through_alf(trained_ensemble):
 
 @pytest.mark.real_model
 @pytest.mark.slow
+def test_packed_hippynn_requires_every_member_to_recognize_each_real_atom(tmp_path):
+    """A gap in one member's species map must not turn a real atom into padding."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("hippynn")
+    from hippynn.experiment.assembly import TrainingModules
+    from hippynn.graphs import GraphModule, inputs, networks, targets
+    from tests.helpers.hippynn import TINY_NETWORK
+
+    for index, elements in enumerate(([0, 1, 6, 8], [0, 1, 7, 8])):
+        member = tmp_path / f"model-{index:02d}"
+        member.mkdir()
+        species, positions = inputs.SpeciesNode("Z"), inputs.PositionsNode("R")
+        network = networks.Hipnn("hipnn", (species, positions),
+                                 module_kwargs=dict(TINY_NETWORK, possible_species=elements))
+        energy = targets.HEnergyNode("henergy", network).system_energy
+        energy.db_name = "energy"
+        graph = GraphModule([species, positions], [energy])
+        torch.save(dict(training_modules=TrainingModules(graph, None, None)), member / "experiment_structure.pt")
+        torch.save(graph.state_dict(), member / "best_model.pt")
+
+    ensemble = ml.load_hippynn_batched_ensemble(tmp_path, device="cpu")
+    atoms = WATER[:2] + WATER
+    numbers = torch.tensor(atoms.numbers)
+    batch = (numbers, torch.tensor(atoms.positions), torch.zeros(2, 3, 3), torch.zeros(3, dtype=torch.bool), [2, 3])
+    energies, forces = ensemble.evaluate(*batch)
+    assert energies.shape == (2, 2) and forces.shape == (2, 5, 3)
+    # The shorter molecule needs padding inside the graph. The caller supplies only real atoms.
+    for number in (6, 7, 9, 0, -1):
+        numbers[-1] = number
+        with pytest.raises(ValueError, match=f"atomic numbers.*{number}"):
+            ensemble.evaluate(*batch)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("use_ensemble", [False, True], ids=["member", "ensemble"])
+def test_hippynn_ase_rejects_unsupported_atoms_even_after_a_valid_prediction(trained_ensemble, use_ensemble):
+    from alframework.samplers.ASE_ensemble_constructor import MLMD_calculator
+
+    atoms = WATER.copy()
+    members = HIPNN_ASE_load_ensemble(str(trained_ensemble), device="cpu")
+    atoms.calc = MLMD_calculator(members) if use_ensemble else members[0]
+    assert np.isfinite(atoms.get_potential_energy())
+    for number in (6, 9, 0, -1):
+        atoms.numbers[-1] = number
+        with pytest.raises(ValueError, match=f"atomic numbers.*{number}"):
+            atoms.calc.calculate(atoms, ["energy", "forces"])
+        # A retry through ASE must not reuse results from the valid structure.
+        with pytest.raises(ValueError, match=f"atomic numbers.*{number}"):
+            atoms.get_potential_energy()
+        with pytest.raises(ValueError, match=f"atomic numbers.*{number}"):
+            atoms.get_forces()
+
+
+@pytest.mark.real_model
+@pytest.mark.slow
 @pytest.mark.parametrize("hipnn_order", ["scalar", "vector", "hiphop"])
 def test_ground_state_training_builds_each_hipnn_order(tmp_path, hipnn_order):
     pytest.importorskip("hippynn")
@@ -553,11 +608,9 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
 
     serialization = ModuleType("hippynn.experiment.checkpoints")
     serialization.load_checkpoint = load
-    interface = ModuleType("hippynn.interfaces.ase_interface")
-    interface.HippynnCalculator = Calculator
     from alframework.ml_interfaces.hippynn import compat
     monkeypatch.setattr(compat, "checkpoints", lambda: serialization)
-    monkeypatch.setitem(sys.modules, interface.__name__, interface)
+    monkeypatch.setitem(vars(compat), "HippynnCalculator", Calculator)
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(float32="float32", device=lambda x: x))
 
     def forbidden(*args):
@@ -968,6 +1021,15 @@ def test_evaluator_rejects_members_with_different_compositions(two_state_ensembl
     else:
         (member / file_name).write_text(json.dumps({"atomic_numbers": [6, 1, 1]}))
     with pytest.raises(ValueError, match="disagree on molecular composition"):
+        _load_evaluator(copy)
+
+
+@pytest.mark.slow
+def test_excited_state_composition_must_match_the_member_encoders(two_state_ensemble, tmp_path):
+    copy = _copied_ensemble(two_state_ensemble, tmp_path)
+    for entry in copy.directory.glob("model-*/member_composition.json"):
+        entry.write_text(json.dumps({"atomic_numbers": [6, 1, 1]}))
+    with pytest.raises(ValueError, match="atomic numbers.*6"):
         _load_evaluator(copy)
 
 

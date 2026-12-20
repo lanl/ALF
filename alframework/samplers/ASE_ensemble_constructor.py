@@ -1,8 +1,8 @@
 """The ASE calculators that the single-structure sampler, the reactive sampler and the ASE engine run dynamics with.
 
 :class:`MLMD_calculator` averages an ensemble of ASE calculators and reports their spread (``energy_stdev``,
-``forces_stdev_mean``, ``forces_stdev_max``) as the uncertainty signals. It can add a well potential that keeps a
-cluster together (``well_params``) and an uncertainty-driven dynamics bias (``udd_bias_weight``), using the formulas
+``forces_stdev_mean``, ``forces_stdev_max``, ``forces_stdev_rms``). It can add a well that keeps a cluster
+together (``well_params``) and an uncertainty-driven dynamics bias (``udd_bias_weight``), using the formulas
 the packed engines share in :mod:`alframework.samplers.engines.biases`. :class:`Well_Potential` is the restoring
 force on its own.
 """
@@ -13,7 +13,11 @@ import sys
 from ase.calculators.calculator import Calculator, all_changes
 from ase.calculators.mixing import Mixer
 
-from alframework.samplers.engines.biases import udd_coefficients, well_atom_energies_forces
+from alframework.ml_interfaces.ensemble_inference import force_spreads, member_atomic_uncertainty, member_uncertainty
+from alframework.samplers.engines.biases import udd_coefficients, udd_settings, well_atom_energies_forces
+
+_FORCE_SPREADS = ('forces_stdev_mean', 'forces_stdev_max', 'forces_stdev_rms')
+
 
 class Well_Potential(Calculator):
     """ This calculator applies a restoring force to constrain a series of particles.
@@ -80,17 +84,17 @@ class MLMD_calculator(Calculator):
             models (list): A list of ASE calculators that are joined to perform MD.
             well_params (dict): Inputs for the well potential which enables constrained MD simulations.
             debug_print (bool): Print debug information if true.
-            udd_bias_weight (float): Optional weight for uncertainty-driven dynamics energy bias.
+            udd_bias_weight (float): Signed weight on the energy spread. Negative favors exploration.
             udd_bias_eps (float): Minimum energy standard deviation used before the UDD force bias is zeroed.
 
         """
         Calculator.__init__(self)
         self.debug_print = debug_print
         self.N_models = len(models)
-        self.models = models
+        # Adding a well must not turn it into a member when the caller reuses this ensemble.
+        self.models = list(models)
         self.weights = [1/self.N_models for _ in range(self.N_models)]
-        self.udd_bias_weight = udd_bias_weight
-        self.udd_bias_eps = udd_bias_eps
+        self.udd_bias_weight, self.udd_bias_eps = udd_settings(udd_bias_weight, udd_bias_eps, n_models=self.N_models)
         self.calculator_properties = list(set.intersection(*(set(calc.implemented_properties) for calc in self.models)))
         if debug_print:
             print("calculator properties:" + str(self.calculator_properties))
@@ -98,11 +102,8 @@ class MLMD_calculator(Calculator):
         #self.implemented_properties = self.calculator_properties.copy()
         
         if well_params is not None:
-            if 'zero_properties' in well_params:
-                well_params['zero_properties'] = list(set.union(set(well_params['zero_properties']), set(self.calculator_properties)))
-            else: 
-                well_params['zero_properties'] = self.calculator_properties.copy()
-            self.models.append(Well_Potential(**well_params))
+            zero = set(well_params.get('zero_properties', ())).union(self.calculator_properties)
+            self.models.append(Well_Potential(**dict(well_params, zero_properties=list(zero))))
             self.weights.append(1.0)
         
         self.mixer = Mixer(self.models, np.array(self.weights))
@@ -111,8 +112,7 @@ class MLMD_calculator(Calculator):
         if 'energy' in self.implemented_properties:
             self.implemented_properties.append('energy_stdev')
         if 'forces' in self.implemented_properties:
-            self.implemented_properties.append('forces_stdev_mean')
-            self.implemented_properties.append('forces_stdev_max')
+            self.implemented_properties.extend(_FORCE_SPREADS)
         if self.udd_bias_weight is not None:
             self.implemented_properties.extend(['E_en_bias', 'F_en_bias', 'unbiased_energy', 'unbiased_forces'])
 
@@ -129,32 +129,36 @@ class MLMD_calculator(Calculator):
 
         """
         Calculator.calculate(self, atoms, properties, system_changes)
+        # ASE now caches the new atoms. A rejected structure must not inherit the previous results.
+        self.results = {}
         add_properties = properties.copy()
 
         if 'energy_stdev' in add_properties:
             add_properties.append("energy")
 
-        if 'forces_stdev_max' in add_properties or 'forces_stdev_mean' in add_properties:
+        need_force_spreads = any(name in properties for name in _FORCE_SPREADS)
+        if need_force_spreads:
             add_properties.append("forces")
 
         if self.udd_bias_weight is not None:
             add_properties.extend(["energy", "forces"])
 
         run_properties = list(set.intersection(set(self.calculator_properties), set(add_properties)))
-        # Not good practice, all attributes should be initialized inside __init__, even if as None or {}.
-        self.atoms = atoms.copy()
         self.results = self.mixer.get_properties(run_properties, atoms)
 
+        # Match packed dynamics and acquisition. A float32 mean can create apparent disagreement
+        # even for identical members, or distort a small spread on top of a large total energy.
         if 'energy_stdev' in properties or self.udd_bias_weight is not None:
-            self.results['energy_stdev'] = np.std(self.results['energy_contributions'][:self.N_models])
+            energies = np.asarray(self.results['energy_contributions'][:self.N_models], dtype=float)
+            self.results['energy_stdev'] = np.std(energies)
 
-        if 'forces_stdev_mean' in properties or 'forces_stdev_max' in properties:
-            force_stdev = np.std(np.array(self.results['forces_contributions'][:self.N_models]), axis=0)
-            self.results['forces_stdev_mean'] = np.mean(np.abs(force_stdev))
-            self.results['forces_stdev_max'] = np.max(np.abs(force_stdev))
+        if need_force_spreads or self.udd_bias_weight is not None:
+            forces = np.asarray(self.results['forces_contributions'][:self.N_models], dtype=float)
+        if need_force_spreads:
+            force_stdev = np.std(forces, axis=0)
+            self.results.update(zip(_FORCE_SPREADS, force_spreads(force_stdev), strict=True))
 
         # Uncertainty the members report of their own (see ensemble_inference.member_uncertainty).
-        from alframework.ml_interfaces.ensemble_inference import member_uncertainty, member_atomic_uncertainty
         member_results = [getattr(model, 'results', {}) for model in self.models[:self.N_models]]
         own = member_uncertainty(member_results)
         if own:
@@ -164,11 +168,9 @@ class MLMD_calculator(Calculator):
             self.results['alf_atomic_uncertainty'] = atomic
 
         if self.udd_bias_weight is not None:
-            self._apply_udd_bias()
+            self._apply_udd_bias(energies, forces)
 
-    def _apply_udd_bias(self):
-        energy_contributions = np.array(self.results['energy_contributions'][:self.N_models])
-        force_contributions = np.array(self.results['forces_contributions'][:self.N_models])
+    def _apply_udd_bias(self, energy_contributions, force_contributions):
         unbiased_energy = self.results['energy']
         unbiased_forces = self.results['forces'].copy()
 

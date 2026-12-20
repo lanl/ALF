@@ -10,6 +10,7 @@ The formulas work on tensors and on NumPy arrays alike, so this module needs no 
 
 import math
 
+from alframework.samplers.engines.biases import configured_udd
 from alframework.tools.config import finite_float
 
 FIXED_OPTIONS = {
@@ -41,9 +42,10 @@ def gap_seeking_settings(config):
             raise ValueError(f"gap_seeking.{key} must be '{supported}'.")
     if config.get("model_mode", "ground_state") != "excited_state":
         raise ValueError("gap_seeking requires model_mode excited_state.")
-    if (config.get("MLMD_calculator_options") or {}).get("udd_bias_weight") is not None:
+    weight, _ = configured_udd(config.get("MLMD_calculator_options"))
+    if weight:
         # UDD's bias comes from the selected state's spread, which doesn't describe a gap-seeking replica.
-        raise ValueError("gap_seeking can't be combined with udd_bias_weight.")
+        raise ValueError("gap_seeking can't be combined with a nonzero udd_bias_weight.")
     settings = {}
     for name in PARAMETERS:
         if name not in raw:

@@ -79,3 +79,17 @@ Bug Fixes
   so the rest of the batch can proceed.
 - On Apple Silicon, the ``pyscf`` and ``full`` extras exclude PySCF 2.15.1
   because its source distribution lacks a file required for the build.
+- Ensemble UDD keeps its signed weight convention. Use a negative
+  ``udd_bias_weight`` for exploration. Earlier examples used a positive
+  weight, which favors agreement. The single-trajectory UDD task now
+  accepts the weight in ``MLMD_calculator_options`` or at the top level.
+- ALF rejects invalid UDD settings and checks for at least two members
+  when using ensemble disagreement for acquisition or a nonzero bias.
+  A zero weight also disables the bias when using gap-seeking.
+- Single-trajectory ASE sampling now supports ``force_rms``. ASE computes
+  spreads and UDD in double precision to avoid spurious disagreement
+  between identical single-precision predictions.
+- HIPPYNN ensembles reject elements missing from a member's one-hot
+  encoder. A zero-radius well now gives zero force at its origin.
+- LAMMPS retains the UDD energy below the bias force threshold and
+  rejects nonfinite values in its initial model consistency check.

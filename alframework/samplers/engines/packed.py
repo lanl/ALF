@@ -105,7 +105,7 @@ class PackedMLMDEngine:
         for atoms, enabled in zip(self._atoms, remove_com):
             if enabled:
                 atoms.set_constraint(FixCom())
-        self._options = biases.calculator_options(calculator_options, self.engine_name)
+        self._options = biases.calculator_options(calculator_options, self.engine_name, n_models=self.n_models)
         self._rngs = list(rngs)
         self._temperatures = [float(value) for value in temperatures_K]
         self._dt = float(dt) * units.fs

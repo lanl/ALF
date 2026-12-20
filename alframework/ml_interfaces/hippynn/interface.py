@@ -1282,9 +1282,8 @@ def load_hippynn_checkpoint_model(member_directory):
 
 def hippynn_ase_calculator(energy_node, device):
     """HIPPYNN's ASE calculator for ``energy_node``, in eV and float32, on ``device``."""
-    from hippynn.interfaces.ase_interface import HippynnCalculator
     import torch
-    calc = HippynnCalculator(energy_node, en_unit=units.eV)
+    calc = compat.HippynnCalculator(energy_node, en_unit=units.eV)
     calc.to(torch.float32)
     calc.to(torch.device(device))
     return calc
@@ -1657,6 +1656,7 @@ class HippynnBatchedEnsemble:
         else:
             self._members = [_member.to(self.device)]
         self.n_models = len(self._members)
+        self._species_mask = compat.species_mask(*self._members)
         self._graphs = {}
 
     def _member_graphs(self, periodic):
@@ -1694,16 +1694,19 @@ class HippynnBatchedEnsemble:
 
     def evaluate(self, numbers, positions, cells, pbc, counts):
         import torch
-        pbc = [bool(value) for value in pbc]
+        # Read the three flags together to avoid a separate device synchronization per axis.
+        pbc = torch.as_tensor(pbc, dtype=torch.bool).tolist()
         if any(pbc) and not all(pbc):
             raise ValueError("Batched HIPPYNN inference supports fully periodic or nonperiodic systems only.")
+        numbers = numbers.to(self.device, torch.long)
+        compat.validate_species(numbers, self._species_mask)
         counts_tensor = torch.as_tensor(counts, device=self.device)
         n_systems, max_atoms = len(counts), int(max(counts))
         mask = torch.arange(max_atoms, device=self.device).unsqueeze(0) < counts_tensor.unsqueeze(1)
         species = torch.zeros((n_systems, max_atoms), dtype=torch.long, device=self.device)
         coordinates = torch.zeros((n_systems, max_atoms, 3), dtype=torch.float32, device=self.device)
         single_positions = positions.detach().to(self.device, torch.float32)
-        species[mask] = numbers.to(self.device, torch.long)
+        species[mask] = numbers
         coordinates[mask] = single_positions
         values = {"species": species, "cell": cells.detach().to(self.device, torch.float32)}
         with compat.kernel_lock:
@@ -1711,7 +1714,7 @@ class HippynnBatchedEnsemble:
         pairs = {None: ()}  # by cutoff
         cutoffs = {cutoff for _, _, cutoff in graphs} - {None}
         if cutoffs:
-            listed = self.pairs.get(numbers.to(self.device), positions.detach().to(self.device),
+            listed = self.pairs.get(numbers, positions.detach().to(self.device),
                                     cells.detach().to(self.device), counts)
             pairs.update({cutoff: _pairs_within(cutoff, single_positions, *listed) for cutoff in cutoffs})
         energies, forces = [], []
@@ -1800,6 +1803,9 @@ class HippynnExcitedStateEnsemble:
             graph.eval()
             self._graphs.append((graph, kinds))
         self.n_models = len(self._graphs)
+        # Runtime inputs must already match this composition. Check it against the graphs once.
+        compat.validate_species(torch.as_tensor(self._composition, device=self.device, dtype=torch.long),
+                                compat.species_mask(*(graph for graph, _ in self._graphs)))
 
     def evaluate_states(self, numbers, positions, cells, pbc, counts):
         """Return tensors E[M,K,S], F[M,K,atoms,3], without changing input order."""

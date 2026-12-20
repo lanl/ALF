@@ -210,15 +210,40 @@ def test_batching_does_not_change_candidates(engine_name, strategy):
     assert max(len(r.get_metadata()["acquisition_candidates"]) for r in single.values()) > 1
 
 
+def test_packed_udd_refuses_one_member_even_with_a_well():
+    from alframework.samplers.engines.packed import PackedMLMDEngine
+
+    options = {"well_params": {"r_start": 0.5, "force": 0.1}, "udd_bias_weight": -0.45}
+    with pytest.raises(ValueError, match="udd_bias_weight"):
+        PackedMLMDEngine([WATER.copy()], spring_ensemble()[:1], 0.5, [0.0], [np.random.default_rng(0)], options)
+
+
 @pytest.mark.science
-def test_well_udd_forces_match_mlmd_calculator(engine_name):
-    options = {"well_params": {"r_start": 0.5, "force": 0.1}, "udd_bias_weight": 0.3}
+@pytest.mark.parametrize("weight", [-0.45, 0.45])
+def test_udd_weight_sets_the_direction_of_the_bias(weight):
+    # At r > 1.2 the disagreement of E_i = k_i (r - 1.2)^2 increases with separation.
+    atoms = Atoms("H2", positions=[[0., 0., 0.], [1.5, 0., 0.]])
+    calculator = MLMD_calculator(spring_ensemble(), udd_bias_weight=weight)
+    calculator.calculate(atoms, ["energy", "forces"])
+    spread_k = np.sqrt(1.25)  # Population standard deviation of k = 2, 3, 4, 5.
+    assert calculator.results["E_en_bias"] == pytest.approx(weight * spread_k * 0.3**2)
+    assert calculator.results["F_en_bias"][1, 0] == pytest.approx(-weight * spread_k * 2 * 0.3)
+
+
+@pytest.mark.science
+@pytest.mark.parametrize("r_start", [0.0, 0.5])
+def test_well_udd_forces_match_mlmd_calculator(engine_name, r_start):
+    options = {"well_params": {"r_start": r_start, "force": 0.1}, "udd_bias_weight": 0.3}
     atoms = Atoms("OH2CH", positions=np.random.default_rng(0).normal(size=(5, 3)) * 1.6)
+    if r_start == 0:
+        atoms.positions[0] = 0  # A well with zero radius must give finite, zero force here.
     engine = engine_class(engine_name)(
         [atoms.copy()], spring_ensemble(), 0.5, [0.0], [np.random.RandomState(0)], calculator_options=options
     )
     calculator = MLMD_calculator(spring_ensemble(), **copy.deepcopy(options))
     calculator.calculate(atoms, properties=["energy", "forces"])
+    assert np.isfinite(calculator.results["forces"]).all()
+    assert np.isfinite(engine.state.forces.cpu().numpy()).all()
     np.testing.assert_allclose(engine.state.forces.cpu().numpy(), without_net_force(atoms, calculator.results["forces"]),
                                atol=1e-12)
     assert float(engine.state.energy[0]) == pytest.approx(calculator.results["energy"])

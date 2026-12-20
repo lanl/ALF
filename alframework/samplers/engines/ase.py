@@ -45,7 +45,7 @@ class _StateMeanCalculator(Calculator):
     def __init__(self, evaluator, calculator_options=None):
         super().__init__()
         self.evaluator = evaluator
-        options = copy.deepcopy(calculator_options or {})
+        options = calculator_options or {}
         self.bias = None
         self.gap_seeking = None
         if options.get('well_params') is not None or options.get('udd_bias_weight') is not None:
@@ -105,9 +105,8 @@ class ASEEngine:
         self._writers = {}
         self.steps = [0] * len(self._atoms)
         for atoms, temperature, rng in zip(self._atoms, temperatures_K, rngs):
-            # MLMD_calculator appends its well potential to the list and edits its options.
             atoms.calc = _StateMeanCalculator(models, calculator_options) if self._states else \
-                MLMD_calculator(list(models), **copy.deepcopy(calculator_options or {}))
+                MLMD_calculator(models, **(calculator_options or {}))
             self._dynamics.append(Langevin(atoms, dt * units.fs, friction=friction,
                                            temperature_K=temperature, rng=rng, fixcm=False))
 

@@ -20,7 +20,8 @@ They apply to ``alframework.samplers.batched_mlmd.mlmd_trajectories_task``; see
 ``simple_mlmd_sampling_task`` and ``simple_udd_sampling_task`` run one trajectory per
 task and return its first eligible frame. They make the same eligibility decision,
 from ``eligibility`` and ``terms`` below, and stop at startup if given
-``acquisition.selection``.
+``acquisition.selection``. Both can use ``force_rms`` with an ASE ensemble.
+The NeuroChem path reports only mean and maximum force spreads.
 
 Eligibility
 -----------
@@ -109,10 +110,11 @@ The terms mix freely with the built-in ones, such as
 ``"eligibility": ["energy", "force_mean", "dropout"]``. ``Escut`` and ``Fscut`` are
 needed only when a built-in term is used, as it is by default.
 
-**One model.** A run that uses only terms of its own doesn't need an ensemble:
-``n_models`` (or ``fine_tune.n_models``) can be ``1``. A single member's spread is 0,
-so a run whose eligibility or ranking reads the spread stops at startup with one
-member, and its sampler tasks refuse a one-member model as well.
+**One model.** Set ``n_models`` (or ``fine_tune.n_models``) to ``1`` when
+eligibility and ranking use only the model's own uncertainty and ensemble
+UDD is off. A single member's spread is zero. Giving a spread signal such
+as ``Es`` or ``Fsrms`` a custom term name still requires an ensemble.
+ALF checks both the configured member count and the loaded model.
 
 **Records.** Each trajectory records the largest value each of these reached during
 the trajectory, as ``max_uncertainty`` in its metadata and ``max_uncertainty_<name>``

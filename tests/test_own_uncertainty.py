@@ -70,6 +70,26 @@ def test_uses_spread_says_whether_a_run_needs_two_members(config, spread):
     require_members([PairSpringCalculator(3.5)] * 2, config)
 
 
+@pytest.mark.parametrize("signal", ["Es", "Fs", "Fsmax", "Fsrms", "gap_std"])
+def test_an_alias_for_a_spread_still_needs_an_ensemble(signal):
+    terms = {**OWN["terms"], "alias": {"uncertainty": signal, "cutoff": 0.1}}
+    own = dict(OWN, terms=terms)
+    require_members([object()], {"acquisition": own})  # An unused term does not require extra members.
+    for block in (dict(own, eligibility=["alias"]), dict(own, strategy="summed", weights={"alias": 1.0})):
+        with pytest.raises(ValueError, match="one member"):
+            require_members([object()], {"acquisition": block})
+        require_members([object(), object()], {"acquisition": block})
+
+
+def test_udd_needs_ensemble_energies_even_when_acquisition_uses_only_model_scores():
+    config = {"acquisition": OWN, "MLMD_calculator_options": {"udd_bias_weight": -0.45}}
+    with pytest.raises(ValueError, match="udd_bias_weight"):
+        require_members([object()], config)
+    require_members([object(), object()], config)
+    config["MLMD_calculator_options"]["udd_bias_weight"] = 0
+    require_members([object()], config)
+
+
 def test_a_frame_is_chosen_and_ranked_by_the_models_own_uncertainty():
     config = {"acquisition": OWN, "distcut": 0.5}
     settings = acquisition_settings(config)
@@ -334,6 +354,21 @@ def test_the_coordinator_refuses_one_member_when_the_run_reads_the_spread(tmp_pa
     with pytest.raises(ValueError, match=r"The ML configuration \(n_models 1\) has one member"):
         run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, []), **LOOP,
                        sampler_config={"Escut": 1.0, "Fscut": 1.0}, ml_config={"n_models": 1})
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_one_member_cannot_enable_udd_in_a_later_window(tmp_path, monkeypatch):
+    from alframework.samplers.batched_mlmd import mlmd_trajectories_task
+    from tests.helpers.driver import LOOP, restart_tasks, run_alf_driver
+
+    tasks = restart_tasks(tmp_path, [])
+    tasks["sampler"] = mlmd_trajectories_task
+    config = {"acquisition": OWN, "sampling_windows": [
+        {"until_stored_labels": 10}, {"MLMD_calculator_options": {"udd_bias_weight": -0.45}}]}
+    with pytest.raises(ValueError, match="udd_bias_weight"):
+        run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, sampler_config=config,
+                       ml_config={"n_models": 1}, arguments=("--check_config",))
 
 
 @pytest.mark.integration

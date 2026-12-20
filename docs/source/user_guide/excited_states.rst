@@ -522,7 +522,8 @@ How it runs:
 * **What changes:** only the forces that move the trajectory. Screening, ``Es``, ``Fs``,
   and the rest of acquisition still read unbiased predictions on the selected state.
 * **Wells:** ``well_params`` adds on top of the surface. ALF stops at startup if
-  ``udd_bias_weight`` is also set, because UDD's bias describes the selected state.
+  ``udd_bias_weight`` is nonzero because UDD's bias describes the selected state.
+  Omit the weight or set it to zero when using gap-seeking.
 * **Starting later:** to begin with ordinary sampling and turn this on after enough
   labels are stored, see :ref:`samplers-sampling-windows`.
 * **Records:** each molecule's metadata has ``gap_seeking_current_mode`` and

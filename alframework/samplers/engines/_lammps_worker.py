@@ -127,8 +127,12 @@ def check_consistency(lammps_energy, lammps_forces, prediction, comm=None, bias=
             energy += float(energy_bias)
             forces = forces + np.tensordot(coefficients, member_forces - forces, axes=1)
         gap = float(np.abs(lammps_forces - forces).max())
-        if (abs(lammps_energy - energy) > ENERGY_TOLERANCE + ENERGY_RELATIVE_TOLERANCE * abs(energy)
-                or gap > FORCE_TOLERANCE):
+        if not np.isfinite((lammps_energy, energy, gap)).all():
+            message = (f'Nonfinite energy or force on the starting structure. LAMMPS energy {lammps_energy} eV, '
+                       f'observation energy {energy} eV, maximum force difference {gap} eV/Angstrom. '
+                       f'Check the starting geometry and both model evaluations.')
+        elif (abs(lammps_energy - energy) > ENERGY_TOLERANCE + ENERGY_RELATIVE_TOLERANCE * abs(energy)
+              or gap > FORCE_TOLERANCE):
             message = (f'LAMMPS and the observation evaluator disagree on the starting structure: energy '
                        f'{lammps_energy} eV against {energy} eV, forces up to {gap} eV/Angstrom apart. Check that '
                        f'lammps.mliap_member and the sampler\'s ase_calculator or batched_calculator load the same '

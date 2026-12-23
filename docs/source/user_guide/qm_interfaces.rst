@@ -385,7 +385,7 @@ Charge, spin and units
    **Changing a legacy ORCA run's task to this one also changes its units.** The legacy task's Hartree and
    Hartree/Bohr multipliers would convert ASE's results a second time: set them to ``1.0``, drop properties
    ASE doesn't read, and start in new output directories. For quadrupoles and Hirshfeld charges, keep the
-   legacy task. ``examples/simple_water`` labels with this configuration.
+   legacy task.
 
 PySCF and GPU4PySCF
    ``pyscf_task`` and ``gpu4pyscf_excited_state_task`` call their calculators directly, with their own state
@@ -458,8 +458,8 @@ stage may request a subset via ``properties``. The final stage supplies the full
 
    These are 1e-3 Hartree and 1e-4 Hartree/Bohr, the legacy ORCA double calculation's ``Ediff`` and
    ``Fdiff``. Every energy difference, and every force component's, must be below its tolerance, and the
-   repeats' labels must have the same shapes. This catches a calculation that doesn't reproduce; it can't
-   tell whether the electronic state is the right one. The ionic-liquid example uses it.
+   repeats' labels must have the same shapes. Agreement checks reproducibility. Two calculations can
+   still agree on the wrong electronic state.
 
 A failed stage stops the workflow and leaves the molecule unconverged. ``qm_failed_stage`` names the stage and
 step, such as ``target:calculation``, and ``qm_workflow`` records each stage that ran: its name, calculator,
@@ -580,11 +580,10 @@ VASP calculator behavior. The deprecated legacy VASP helper is the exception
 with ALF compatibility defaults documented further below.
 
 With smearing, VASP's forces are derivatives of the free energy (``TOTEN``),
-which ASE reports as ``free_energy``; ASE's ``energy`` is the σ→0
-extrapolation, which the forces don't match. Train on the free energy: map
+which ASE reports as ``free_energy``. ASE's ``energy`` is the σ→0
+extrapolation. To keep training energies consistent with the forces, map
 ``free_energy`` to the ``energy`` dataset and keep ASE's ``energy`` as
-``energyNonDiff`` for reference, as the UO2, molten-salt and staged VASP
-examples do:
+``energyNonDiff`` for reference.
 
 .. code-block:: json
 

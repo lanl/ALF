@@ -1,7 +1,8 @@
 """Legacy Slurm profiles kept for import compatibility.
 
-Set ``ALF_ACCOUNT`` if the scheduler requires an account. For new runs, start
-with an example's ``parsl_configs.py`` and adapt it for your system.
+Set ``ALF_ACCOUNT`` if the scheduler requires an account. For new runs, define
+the executors in a local ``parsl_configs.py`` that matches the available resources.
+The command timeout allows for delays in the scheduler's response.
 """
 import os
 
@@ -38,13 +39,9 @@ config_atdm_ml = Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SimpleLauncher(),
                 walltime='10:00:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         ),
@@ -70,13 +67,9 @@ config_atdm_ml = Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SimpleLauncher(),
                 walltime='10:00:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         ),
@@ -103,13 +96,9 @@ config_atdm_ml = Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SingleNodeLauncher(),
                 walltime='10:00:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         ),
@@ -135,13 +124,9 @@ config_atdm_ml = Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SingleNodeLauncher(),
                 walltime='10:00:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         )
@@ -173,13 +158,9 @@ config_atdm_ml_short = Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SimpleLauncher(),
                 walltime='00:02:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         ),
@@ -206,13 +187,9 @@ config_atdm_ml_short = Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SimpleLauncher(),
                 walltime='00:02:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         ),
@@ -238,13 +215,9 @@ config_atdm_ml_short = Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SingleNodeLauncher(),
                 walltime='00:02:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         ),
@@ -269,13 +242,9 @@ config_atdm_ml_short = Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SingleNodeLauncher(),
                 walltime='00:02:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         )
@@ -286,10 +255,6 @@ shared_1node= Config(
     executors=[
         HighThroughputExecutor(
             label='alf_QM_executor',
-            #This executor is kinda strange. We manually increase the node count so that 
-            #our parallel qm job gets multiple nodes, but leave nodes_per_block=1 so 
-            #that parsl  doesn't assign multiple tasks
-
             max_workers_per_node=36,
             #cpu_affinity='alternating',
 
@@ -310,13 +275,9 @@ shared_1node= Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SimpleLauncher(),
                 walltime='6:00:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         ),
@@ -345,13 +306,9 @@ shared_1node= Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SingleNodeLauncher(),
                 walltime='16:00:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         ),
@@ -377,13 +334,9 @@ shared_1node= Config(
                 # Command to be run before starting a worker
                 #worker_init=
 
-                # We request all hyperthreads on a node.
-                #launcher=SrunLauncher(overrides='-c 64'),
                 launcher=SingleNodeLauncher(),
                 walltime='4:00:00',
 
-                # Slurm scheduler on Cori can be slow at times,
-                # increase the command timeouts
                 cmd_timeout=120,
             ),
         )

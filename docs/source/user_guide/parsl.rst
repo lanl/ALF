@@ -360,12 +360,11 @@ worker to one GPU. ``gpus_per_node`` has no effect on this:
        provider=provider,
    )
 
-A number names GPUs from 0 upward, which can be wrong when the scheduler gave you
-only some of a node's GPUs. In that case, start workers with
-``examples/CPP_excited_gpu4pyscf/qm_worker_pool.py``, which looks up the allocated GPUs
-and binds one to each worker; see :doc:`../examples/cpp_excited_gpu4pyscf`. It matches GPUs by their
-PCI addresses with ``nvidia-smi``, so it works on NVIDIA GPUs only, and ``nvidia-smi`` must be on the
-QM workers' ``PATH``.
+A count selects GPUs starting at 0. If the scheduler allocates only part of a node, those
+indices may include GPUs outside the allocation. Bind each worker to one of the allocated
+devices. The :doc:`GPU worker example <../examples/cpp_excited_gpu4pyscf>` includes a
+``qm_worker_pool.py`` launcher that matches NVIDIA GPUs by PCI address. It requires
+``nvidia-smi`` on the QM workers' ``PATH``.
 
 .. _parsl-sampler-cores:
 
@@ -435,11 +434,9 @@ SDK must be installed in the Python environment that runs ALF to use this patter
 Generic CPU/GPU Template Pattern
 --------------------------------
 
-The simple-water example includes a generic Slurm template in
-``examples/simple_water/parsl_configs.py``. The pattern below mirrors that file:
-CPU resources are used for QM labeling, GPU resources are used for ML training
-and sampling, and a smaller debug configuration is available for staged test
-commands.
+The :doc:`Slurm template <../examples/simple_water>` in ``parsl_configs.py`` uses CPU
+workers for QM labeling and GPU workers for ML training and sampling. A smaller debug
+configuration supports staged test commands.
 
 This is still a template. Replace partition names, accounts, QoS values,
 ``#SBATCH`` resource lines, module loads, launchers, and walltimes with values

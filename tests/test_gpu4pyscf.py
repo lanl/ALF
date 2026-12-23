@@ -1193,7 +1193,7 @@ def test_nac_pairs_are_ordered_combinations():
     assert excited_excited_nac_pairs(1) == ()
     assert excited_excited_nac_pairs(2) == ((1, 2),)
     assert excited_excited_nac_pairs(3) == ((1, 2), (1, 3), (2, 3))
-    # nroots=5 is the production keto/indigo setting: 10 pairs.
+    # n excited states give n(n - 1)/2 distinct pairs.
     assert len(excited_excited_nac_pairs(5)) == 10
     assert len(excited_excited_nac_pairs(6)) == 15
 

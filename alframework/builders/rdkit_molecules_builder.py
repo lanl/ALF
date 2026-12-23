@@ -115,7 +115,10 @@ def ladder_quotas(total, n_strata):
 
 
 def stratum_seed(seed, level, round_index):
-    """Keep the benchmark's method ID 4 and KDG mode ID 2 unchanged."""
+    """Derive a reproducible seed for each distortion level and embedding round.
+
+    Keep method ID 4 and KDG mode ID 2 in their original positions to reproduce existing seed sequences.
+    """
     entropy = [int(seed), 4, int(level), 2, int(round_index)]
     return int(np.random.SeedSequence(entropy).generate_state(1, dtype=np.uint32)[0] % np.iinfo(np.int32).max)
 
@@ -207,7 +210,10 @@ def widened_bounds_matrix(molecule, centers, settings, level):
 
 
 def geometry_failure(positions, context, screen):
-    """First seed-screen failure, in the original benchmark's priority order."""
+    """Return the first failed geometry check, or ``None`` if the conformer passes.
+
+    Check coordinates, bond lengths, extra bonds, nonbonded contacts and minimum distance in that order.
+    """
     numbers = context['numbers']
     positions = np.asarray(positions)
     if positions.shape != (len(numbers), 3) or not np.isfinite(positions).all():
@@ -351,7 +357,7 @@ def prepare_rdkit_seed(config, output_dir, *, config_directory=None, molecule_id
     coordinates, strata, embedding = generate_pool(settings, context)
     selected, ranks, selection = select_seeds(coordinates, context['numbers'], strata,
                                               settings['seed_size'], len(settings['bond_scales']))
-    # Preserve reference identities while following upstream's atomic-number sort.
+    # Preserve reference atom identities when sorting by atomic number.
     order = np.argsort(context['numbers'], kind='stable')
     coordinates, numbers = coordinates[:, order], context['numbers'][order]
     ids = context['native_to_reference'][order]

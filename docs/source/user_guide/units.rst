@@ -133,8 +133,8 @@ family. See :ref:`qm-stress-labels`.
 trained for ALF's samplers. Shards must hold the same units as the pretrained model, whatever the QM
 engine; see :doc:`fine_tuning`.
 
-**ANI models use Hartree.** The UO2 example trains ANI, so its factor of
-``0.0367`` converts VASP's eV *to* Hartree.
+**ANI models use Hartree.** If the QM task returns energies in eV, set the energy
+multiplier in ``properties_list`` to ``0.03674932247495664`` to convert them to Hartree.
 
 **Samplers** use ASE units: Ångström, eV, and time through ``ase.units.fs``.
 ``Escut`` and ``Fscut`` are compared with the model's predictions, so they are

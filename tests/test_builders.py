@@ -521,7 +521,7 @@ def test_rdkit_builder_opens_the_seed_twice_per_task(prepared_seed, monkeypatch,
 
 @pytest.fixture
 def ring_pool(tmp_path):
-    """A hand-made CPP ring preparation, as the CPP example's prepare.py writes it."""
+    """A three-frame seed pool with the manifest and reference file the ring builder expects."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(

@@ -55,7 +55,7 @@ _TERMINATION_DEFAULTS = {'element': 'H', 'bond_A': 1.09}
 
 
 def honeycomb_sheet(elements, bond_A):
-    """A two-atom honeycomb sheet, such as graphene (["C", "C"]) or an h-BN layer (["B", "N"])."""
+    """Build a two-atom honeycomb cell with the same or different elements on its two sublattices."""
     if not isinstance(elements, (list, tuple)) or len(elements) != 2 or any(
             element not in chemical_symbols[1:] for element in elements):
         raise ValueError('honeycomb elements must list two element symbols.')

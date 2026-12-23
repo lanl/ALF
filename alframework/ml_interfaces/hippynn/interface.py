@@ -490,7 +490,8 @@ def train_HIPNN_model(model_dir,
         charges_key (str): Per-atom charges key. If None, partial charges are not trained to.
         dipole_key (str): Molecular dipole key. If None, dipoles are not trained to.
         quadrupole_key (str): Molecular quadrupole key. If None, quadrupoles are not trained to.
-        network_params (dict): Defines the model. See the examples for details.
+        network_params (dict): HIPPYNN network settings, including ``possible_species``, distance cutoffs,
+            and ``n_interaction_layers``.
         aca_params (dict): Defines parameters for charge training.
         electrostatics_flag (bool): Whether electrostatics are trained with the energy and forces.
             If True, at least one of ``charges_key``, ``dipole_key``, or ``quadrupole_key`` must be set.
@@ -2144,7 +2145,7 @@ def _property_outlier_mask(
     *,
     standardized: bool,
 ) -> np.ndarray:
-    """Apply production HIPPYNN's centered componentwise outlier formula."""
+    """Apply the HIPPYNN trainer's centered componentwise outlier formula."""
 
     failures = np.zeros(active.shape, dtype=bool)
     if threshold is None or not np.any(active):
@@ -2202,8 +2203,8 @@ def filter_excited_state_training_arrays(
     """Filter fixed-composition multi-state arrays before data splitting.
 
     Multi-state masks are computed from a common survivor pool and unioned,
-    making the result independent of state order. The one-state path preserves
-    production's force-then-energy cut/std sequence exactly.
+    making the result independent of state order. The one-state path follows
+    the ground-state trainer's filtering order, first forces and then energies.
     """
 
     coordinates = np.asarray(arrays[coordinates_key], dtype=np.float64)
@@ -2247,8 +2248,8 @@ def filter_excited_state_training_arrays(
         return failures
 
     if len(state_table) == 1:
-        # Production ground-state HIPPYNN filters force cut/std first, then
-        # energy cut/std, recomputing statistics after every removal.
+        # Match the ground-state trainer by applying the absolute cutoff before the
+        # standard deviation cutoff for each property, recomputing statistics after each removal.
         for name, threshold, standardized in (
             (force_names[0], remove_high_forces_cut, False),
             (force_names[0], remove_high_forces_std, True),
@@ -2363,7 +2364,7 @@ def compose_excited_state_loss(
     gap_weight: float = 1.0,
     l2_weight: float,
 ) -> Any:
-    """Compose the fork-compatible multi-state E/F/gap/L2 objective."""
+    """Combine multi-state energy, force and gap losses with L2 regularization."""
 
     if not energy_error_terms:
         raise ValueError("At least one state-energy loss term is required.")

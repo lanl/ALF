@@ -9,10 +9,10 @@ import numpy as np
 
 from alframework.tools.ensemble_training import member_directory
 
-# The CPP example's profiles (examples/CPP_excited_gpu4pyscf/prepare.py): (network_choice, n_features).
+# Each profile selects a network architecture and width (network_choice, n_features).
 PROFILES = {'hipnn64': (0, 64), 'hipnn100': (0, 100), 'hiphop64': (1, 64), 'hiphop100': (1, 100),
             'hiphop145': (1, 145)}
-# ALF's CPP defaults, used when no run directory gives a network.
+# Base parameters for profiles when the run directory supplies no network settings.
 DEFAULT_NETWORK = dict(n_features=64, n_sensitivities=20, n_interaction_layers=2, n_atom_layers=3,
                        dist_soft_min=0.85, dist_soft_max=5.5, dist_hard_max=8.0)
 

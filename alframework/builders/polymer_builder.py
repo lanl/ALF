@@ -19,9 +19,9 @@ periodic images, so ``density_g_cm3`` sets how tightly they are drawn together, 
 cell with ``vacuum_A`` of vacuum between it and its images, for codes that need a cell. A single chain is simply
 centered.
 
-With ``cluster``, the builder cuts a finite cluster out of the periodic box, as OPoly26 cuts its clusters from
-polymer cells (see :func:`cut_cluster`): whole repeat units around a drawn one, up to an atom budget, with each cut
-bond capped with hydrogen.
+With ``cluster``, the builder cuts a finite cluster from the periodic box around a randomly chosen repeat
+unit. It keeps whole repeat units and counts the hydrogens that cap cut bonds toward the atom budget
+(see :func:`cut_cluster`).
 """
 
 import numpy as np
@@ -41,7 +41,7 @@ _KEYS = {'polymers', 'chains', 'density_g_cm3', 'min_dist_A', 'relax', 'seed', '
 _POLYMER_KEYS = {'repeat_unit', 'units', 'sequence', 'fractions', 'repeats', 'caps', 'weight', 'name'}
 _SEQUENCES = ('random', 'alternating', 'block')
 _CLUSTER_KEYS = {'atoms'}
-# OPoly26's cluster sizes, caps included.
+# Default atom budgets for a cluster, including hydrogen caps.
 _DEFAULT_CLUSTER_ATOMS = (150, 200, 300)
 # An RDKit atom property: the atom's repeat unit along its chain.
 _UNIT = 'alf_unit'
@@ -278,7 +278,9 @@ def pack(chains, density, min_dist, rng, sweeps=200, periodic=True, vacuum_A=10.
 
 
 def cut_cluster(box, units, links, budget, rng, vacuum_A=10.0):
-    """Cut a finite cluster of whole repeat units out of a periodic ``box``, as OPoly26 cuts its clusters.
+    """Cut a finite cluster of whole repeat units from a periodic ``box``.
+
+    The procedure follows `Levine et al. <https://arxiv.org/abs/2512.23117>`__.
 
     ``units`` gives each atom's repeat unit, numbered across the box, and ``links`` the ``(atom, atom)`` bonds joining
     two units. A seed unit is drawn with ``rng``; units join in order of their centers' distance from it while the

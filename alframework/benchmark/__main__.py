@@ -30,7 +30,7 @@ def _run_tasks(master, run_dir):
                 relabel_executors(configured)
                 executors = {executor.label: executor for executor in configured}
             except Exception as error:
-                # Say why, or a sizing note that follows blames the run's settings for what is this machine.
+                # Report the import failure so users can distinguish it from an invalid sizing setting.
                 print(f"Note: the Parsl configuration {name} doesn't load here, so the run's executors are unknown "
                       f"({type(error).__name__}: {error}).", flush=True)
         tasks = []

@@ -130,6 +130,19 @@ def _offset(QM_config, sampler_config):
     return _energy_offset(dict(QM_config or {}), dict(sampler_config or {}))
 
 
+def _label_atoms(molecule_object):
+    """Apply ALF's state overrides to a copy. Each missing field keeps its ASE value or calculator default."""
+    atoms = molecule_object.get_atoms()
+    if atoms is None or len(atoms) == 0:
+        raise ValueError("PySCF cannot label a structure without atoms.")
+    atoms = atoms.copy()
+    metadata = molecule_object.get_metadata()
+    for key in ("charge", "mult"):
+        if key in metadata:
+            atoms.info[key] = metadata[key]
+    return atoms
+
+
 def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_config=None, gpus_per_node=None):
     """Label one structure, or mark it unconverged with the reason."""
     from alframework.qm_interfaces.pyscf.gpu4pyscf import select_gpu4pyscf_device
@@ -146,11 +159,7 @@ def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_co
         options = validate_pyscf_config(QM_config, {"properties_list": properties_list})
         states, gaps, want_stress = validate_pyscf_properties(properties_list, nroots=options["nroots"])
         offset, offset_source = _offset(QM_config, sampler_config)
-        atoms = molecule_object.get_atoms().copy()
-        metadata = molecule_object.get_metadata()
-        for key in ("charge", "mult"):
-            if key in metadata:
-                atoms.info[key] = metadata[key]
+        atoms = _label_atoms(molecule_object)
         if options["backend"] == "gpu":
             device = select_gpu4pyscf_device(gpus_per_node)
         calculator = PySCFCalculator(**options)

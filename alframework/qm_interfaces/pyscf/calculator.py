@@ -162,6 +162,17 @@ def _molecule_state(atoms, options):
                          atoms.info.get("mult", options["multiplicity"]), "multiplicity")
 
 
+class _ElectronicStateCalculator(Calculator):
+    """Include charge and multiplicity in ASE's cache check because ASE ignores ``atoms.info``."""
+
+    def check_state(self, atoms, tol=1e-15):
+        changes = super().check_state(atoms, tol=tol)
+        if (not changes and self.results
+                and _molecule_state(atoms, self.options) != _molecule_state(self.atoms, self.options)):
+            changes.append("electronic_state")
+        return changes
+
+
 def _system_kind(atoms):
     pbc = np.asarray(atoms.get_pbc(), dtype=bool)
     if not pbc.any():
@@ -171,7 +182,7 @@ def _system_kind(atoms):
     raise ValueError(f"PySCFCalculator needs all or none of the directions periodic, not pbc={pbc.tolist()}.")
 
 
-class PySCFCalculator(Calculator):
+class PySCFCalculator(_ElectronicStateCalculator):
     """ASE calculator for PySCF and GPU4PySCF DFT. See the module docstring."""
 
     # With no smearing, free_energy equals energy; ASE's optimizers and finite-difference helpers ask for it.
@@ -179,11 +190,11 @@ class PySCFCalculator(Calculator):
 
     def __init__(self, restart=None, label=None, atoms=None, directory=".", **settings):
         self.options = validate_pyscf_settings(settings)
-        Calculator.__init__(self, restart=restart, label=label, atoms=atoms, directory=directory)
+        super().__init__(restart=restart, label=label, atoms=atoms, directory=directory)
         self.metadata: dict[str, Any] = {}
 
     def calculate(self, atoms=None, properties=("energy",), system_changes=all_changes):
-        Calculator.calculate(self, atoms, properties, system_changes)
+        super().calculate(atoms, properties, system_changes)
         kind = _system_kind(self.atoms)
         if kind == "periodic" and self.options["nroots"] > 0:
             raise ValueError("Excited states (nroots > 0) are available for molecules only.")
@@ -307,7 +318,11 @@ class PySCFCalculator(Calculator):
                     self.results["state_forces"] = forces[None]
                 if want_stress:
                     sigma = np.asarray(_to_numpy(gradients.get_stress(), cupy), dtype=float)
+                    if sigma.shape != (3, 3):
+                        raise GPU4PySCFOutputError(f"PySCF stress must have shape (3, 3), received {sigma.shape}.")
                     sigma = 0.5 * (sigma + sigma.T) * float(nist.HARTREE2EV) / float(nist.BOHR) ** 3
+                    if not np.isfinite(sigma).all():
+                        raise GPU4PySCFOutputError("PySCF returned non-finite stress.")
                     self.results["stress"] = sigma[[0, 1, 2, 1, 0, 0], [0, 1, 2, 2, 2, 1]]
             except GPU4PySCFError:
                 raise

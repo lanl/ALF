@@ -31,7 +31,7 @@ from alframework.tools.excited_state_schema import (
     derive_state_property_table,
 )
 from alframework.tools.config import finite_float, integer
-from alframework.tools.molecules import MoleculesObject, checked_state
+from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
 
@@ -440,6 +440,14 @@ def _to_numpy(value: Any, cupy_module: Any | None = None) -> np.ndarray:
     return np.asarray(value)
 
 
+def _state_gradient(value, atom_count, cupy=None):
+    """Check each gradient before assignment so NumPy cannot repeat a single row across atoms."""
+    gradient = np.asarray(_to_numpy(value, cupy), dtype=np.float64)
+    if gradient.shape != (atom_count, 3):
+        raise ValueError(f"Expected a gradient of shape {(atom_count, 3)}, received {gradient.shape}.")
+    return gradient
+
+
 def _require_scf_convergence(mf: Any, cupy_module: Any | None = None) -> None:
     raw_flag = getattr(mf, "converged", None)
     if raw_flag is None:
@@ -608,8 +616,6 @@ def _validated_nac_outputs(
     return nacr_array, pair_array
 
 
-
-
 def _validated_optical_outputs(dipoles, strengths, *, nroots):
     dipoles = np.asarray(dipoles, dtype=np.float64)
     strengths = np.asarray(strengths, dtype=np.float64)
@@ -629,10 +635,10 @@ def nuclear_charge_center(mol):
 
 
 def transition_dipoles_staged(td, cupy):
-    """Two-stage AO->occupied->virtual contraction used by the CPP benchmark.
+    """Compute length-gauge transition dipoles in atomic units while retaining the solver's phase.
 
-    Avoid the large intermediate in a single three-operand contraction.
-    Length-gauge moments are in atomic units; retain the solver's phase.
+    Contract the atomic-orbital integrals with occupied and then virtual orbitals to avoid
+    the large intermediate of a single three-operand contraction.
     """
     mol = td.mol
     with mol.with_common_orig(nuclear_charge_center(mol)):
@@ -765,7 +771,7 @@ def _run_states_on_cpu(atoms, options):
     try:
         ground_gradient = mf.nuc_grad_method()
         ground_gradient.grid_response = options.get("ground_state_grid_response", False)
-        gradients[0] = np.asarray(ground_gradient.kernel(), dtype=np.float64)
+        gradients[0] = _state_gradient(ground_gradient.kernel(), len(atoms))
     except Exception as exc:
         raise GPU4PySCFGradientError(f"PySCF ground-state gradient failed: {type(exc).__name__}: {exc}",
                                      failed_states=(0,)) from exc
@@ -778,7 +784,7 @@ def _run_states_on_cpu(atoms, options):
                                          f"{type(exc).__name__}: {exc}", failed_states=root_states) from exc
         for state in root_states:
             try:
-                gradients[state] = np.asarray(excited_gradient.kernel(state=state), dtype=np.float64)
+                gradients[state] = _state_gradient(excited_gradient.kernel(state=state), len(atoms))
             except Exception as exc:
                 raise GPU4PySCFGradientError(f"PySCF gradient failed for state S{state}: {type(exc).__name__}: {exc}",
                                              failed_states=(state,)) from exc
@@ -826,6 +832,8 @@ def run_gpu4pyscf_states(
         gpu4pyscf, gpu_dft = _single_device_backend(pyscf)
         cupy = importlib.import_module("cupy")
         nist = importlib.import_module("pyscf.data.nist")
+    except GPU4PySCFError:
+        raise
     except Exception as exc:
         raise GPU4PySCFDependencyError(
             "GPU4PySCF excited-state labeling requires compatible PySCF, "
@@ -946,9 +954,7 @@ def run_gpu4pyscf_states(
     try:
         ground_gradient = mf.nuc_grad_method()
         ground_gradient.grid_response = options.get("ground_state_grid_response", False)
-        gradients[0] = _to_numpy(
-            ground_gradient.kernel(), cupy
-        ).astype(np.float64, copy=False)
+        gradients[0] = _state_gradient(ground_gradient.kernel(), atom_count, cupy)
     except Exception as exc:
         raise GPU4PySCFGradientError(
             f"GPU4PySCF ground-state gradient failed: "
@@ -981,9 +987,7 @@ def run_gpu4pyscf_states(
             ) from exc
         nac_elapsed = time.time() - nac_start
         try:
-            gradients[1] = np.asarray(
-                _to_numpy(nac_solver.grad_result, cupy), dtype=np.float64
-            )
+            gradients[1] = _state_gradient(nac_solver.grad_result, atom_count, cupy)
         except Exception as exc:
             raise GPU4PySCFNACError(
                 "GPU4PySCF NAC solver did not return a usable S1 gradient: "
@@ -1045,9 +1049,7 @@ def run_gpu4pyscf_states(
         ) from exc
     for state in range(first_direct_state, nroots + 1):
         try:
-            gradients[state] = _to_numpy(
-                excited_gradient.kernel(state=state), cupy
-            ).astype(np.float64, copy=False)
+            gradients[state] = _state_gradient(excited_gradient.kernel(state=state), atom_count, cupy)
         except Exception as exc:
             raise GPU4PySCFGradientError(
                 f"GPU4PySCF gradient failed for state S{state}: "
@@ -1164,6 +1166,8 @@ def label_gpu4pyscf_excited_state_molecule(
     gpus_per_node: int | None = None,
 ) -> MoleculesObject:
     """Label one molecule with GPU4PySCF state energies and forces."""
+    from alframework.qm_interfaces.pyscf import _label_atoms, pyscf_label_source
+    from alframework.qm_interfaces.pyscf.calculator import _molecule_state
 
     if not isinstance(molecule_object, MoleculesObject):
         raise TypeError("molecule_object must be a MoleculesObject instance.")
@@ -1174,10 +1178,6 @@ def label_gpu4pyscf_excited_state_molecule(
     options: dict[str, Any] = {}
     device: dict[str, Any] = {}
     try:
-        metadata = molecule_object.get_metadata()
-        if 'charge' in metadata:
-            # A structure's own charge takes precedence over the configured one, as in ALF's other labelers.
-            qm_options['charge'] = metadata['charge']
         options = validate_gpu4pyscf_config(qm_options)
         state_table, gap_table = validate_gpu4pyscf_properties(
             properties_list,
@@ -1188,11 +1188,7 @@ def label_gpu4pyscf_excited_state_molecule(
             {"transition_dipoles", "oscillator_strengths"}.intersection(properties_list))
         options['_compute_vertical'] = bool(VERTICAL_PROPERTIES.intersection(properties_list))
         options['_compute_vertical_optical'] = bool({'vertical_transition_dipoles', 'vertical_oscillator_strengths'}.intersection(properties_list))
-        atoms = molecule_object.get_atoms()
-        if atoms is None or len(atoms) < 1:
-            raise ValueError(
-                "GPU4PySCF cannot label a molecule without atoms."
-            )
+        atoms = _label_atoms(molecule_object)
         if bool(np.any(atoms.get_pbc())):
             raise NotImplementedError(
                 "GPU4PySCF excited-state labeling currently supports only "
@@ -1202,9 +1198,10 @@ def label_gpu4pyscf_excited_state_molecule(
         atomic_numbers = np.asarray(
             atoms.get_atomic_numbers(), dtype=np.int64
         )
-        _, mult = checked_state(atomic_numbers, options['charge'], metadata.get('mult', 1))
+        options["charge"], mult = _molecule_state(atoms, options)
         if mult != 1:
-            raise ValueError('GPU4PySCF excited-state labeling requires an even-electron singlet')
+            raise ValueError("GPU4PySCF excited-state labeling requires an even-electron singlet. "
+                             f"Received multiplicity {mult}.")
         if coordinates.shape != (len(atoms), 3) or not np.all(
             np.isfinite(coordinates)
         ):
@@ -1344,7 +1341,6 @@ def label_gpu4pyscf_excited_state_molecule(
             }
         )
     molecule_object.store_results(results)
-    from alframework.qm_interfaces.pyscf import pyscf_label_source
     from alframework.tools.label_sources import LABEL_SOURCE
     source = pyscf_label_source(
         "gpu4pyscf_excited_state_task", options, basis=str(options["basis"]), offset=offset,
@@ -1366,8 +1362,9 @@ def label_gpu4pyscf_excited_state_molecule(
             "qm_tda_converged": True if int(options["nroots"]) > 0 else None,
             "xc": str(options["xc"]),
             "basis": str(options["basis"]),
-            "charge": int(options["charge"]),
-            "multiplicity": int(options["multiplicity"]),
+            "charge": options["charge"],
+            "mult": mult,
+            "multiplicity": mult,
             "density_fit": bool(options["density_fit"]),
             "auxbasis": options["auxbasis"],
             "grids_level": int(options["grids_level"]),

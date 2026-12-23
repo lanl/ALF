@@ -9,6 +9,12 @@ Unreleased
 Breaking Changes
 ~~~~~~~~~~~~~~~~
 
+- **Check GPU4PySCF inputs that carry an ASE charge or spin.** For each of
+  ``charge`` and ``mult``, ``gpu4pyscf_excited_state_task`` now reads ALF
+  metadata first, then ``atoms.info``, then the QM configuration. Earlier
+  runs ignored ``atoms.info``. To reproduce them, put the previous charge
+  and multiplicity in the ALF molecule metadata. If the resolved state
+  changes, start a separate label directory.
 - **Python 3.14 or newer is required** on the coordinator and every worker.
   If you use Python 3.12 or 3.13, create fresh environments and update the
   Python paths in your launch scripts and Parsl configuration. Use the same
@@ -97,6 +103,12 @@ Improvements
 Bug Fixes
 ~~~~~~~~~
 
+- When reusing a PySCF or coupled-cluster ASE calculator at fixed geometry,
+  changing the charge or spin multiplicity triggers a fresh calculation.
+  Check labels from earlier runs that changed only the electronic state
+  while reusing a calculator. The PySCF tasks reject malformed gradients
+  and stress tensors. GPU4PySCF reports a preloaded multi-GPU backend as
+  a device configuration error.
 - HIPPYNN NTK rejects unrecognized elements before they can be treated as
   padding. Prepared bases verify both checkpoint files on load, and models
   trained without force labels can supply forces for packed dynamics.

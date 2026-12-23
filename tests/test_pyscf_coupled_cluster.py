@@ -161,6 +161,15 @@ def test_coupled_cluster_restricted_check_skips_unbroken_singlets_and_open_shell
     assert [call["restricted"] for call in stand_in["calls"]] == [False]
 
 
+def test_coupled_cluster_recalculates_when_the_electronic_state_changes(stand_in):
+    atoms = water()
+    atoms.calc = CoupledClusterCalculator(**COMPOSITE)
+    atoms.get_forces()
+    atoms.info.update(charge=1, mult=2)
+    atoms.get_forces()
+    assert [(call["charge"], call["mult"]) for call in stand_in["calls"]] == [(0, 1), (1, 2)]
+
+
 def test_coupled_cluster_labels_molecules_only(stand_in, tmp_path):
     cell = MoleculesObject(Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[5] * 3, pbc=True), "cell")
     label_with_ase(cell, {"ASE_calculator": CALCULATOR, "input": COMPOSITE}, str(tmp_path), PROPERTIES)

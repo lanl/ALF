@@ -296,6 +296,8 @@ METHOD_CHANGES = {
                     {**PYSCF, "basis": "def2-tzvp"}, "pyscf_method"),
     "gpu4pyscf": ("alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task", {}, {"num_threads": 2},
                   {"xc": "b3lyp"}, "gpu4pyscf_method"),
+    "gpu4pyscf_charge": ("alframework.qm_interfaces.pyscf.gpu4pyscf.gpu4pyscf_excited_state_task",
+                         {}, {"charge": 0, "multiplicity": 1}, {"charge": 2}, "gpu4pyscf_method"),
     "pyseqm": ("alframework.qm_interfaces.pyseqm_interface.pyseqm_task", {"method": "AM1"},
                {"method": "AM1", "device": "cuda", "scf_eps": 1e-6}, {"method": "PM3"}, "pyseqm_method"),
     "lj_depth": (ASE, LJ, {**LJ, "remove_scratch_on_success": True},

@@ -36,10 +36,10 @@ import time
 from typing import Any
 
 import numpy as np
-from ase.calculators.calculator import Calculator, all_changes
+from ase.calculators.calculator import all_changes
 from ase.data import chemical_symbols
 
-from alframework.tools.molecules import checked_state
+from alframework.qm_interfaces.pyscf.calculator import _ElectronicStateCalculator, _molecule_state
 from alframework.tools.config import finite_float, integer
 
 METHODS = ("mp2", "ccsd", "ccsd(t)")
@@ -334,14 +334,14 @@ def composite(terms, options, want_forces):
     return energy, forces, corrections
 
 
-class CoupledClusterCalculator(Calculator):
+class CoupledClusterCalculator(_ElectronicStateCalculator):
     """ASE calculator for PySCF's coupled cluster and MP2 composites, for molecules. See the module docstring."""
 
     implemented_properties = list(PROPERTIES)
 
     def __init__(self, restart=None, label=None, atoms=None, directory=".", **settings):
         self.options = validate_coupled_cluster_settings(settings)
-        Calculator.__init__(self, restart=restart, label=label, atoms=atoms, directory=directory)
+        super().__init__(restart=restart, label=label, atoms=atoms, directory=directory)
         self.metadata: dict[str, Any] = {}
 
     @classmethod
@@ -356,13 +356,11 @@ class CoupledClusterCalculator(Calculator):
                              f"{sorted(set(properties) - set(PROPERTIES))}.")
 
     def calculate(self, atoms=None, properties=("energy",), system_changes=all_changes):
-        Calculator.calculate(self, atoms, properties, system_changes)
+        super().calculate(atoms, properties, system_changes)
         if np.asarray(self.atoms.get_pbc()).any():
             raise ValueError("CoupledClusterCalculator labels molecules only, with no periodic direction.")
         options = self.options
-        # The structure's own charge and multiplicity, if it records them, otherwise the settings'.
-        charge, mult = checked_state(self.atoms.get_atomic_numbers(), self.atoms.info.get("charge", options["charge"]),
-                                     self.atoms.info.get("mult", options["multiplicity"]), "multiplicity")
+        charge, mult = _molecule_state(self.atoms, options)
         restricted = options["reference"] == "restricted"
         if restricted and mult != 1:
             raise ValueError(f"A restricted reference needs a singlet, not multiplicity {mult}.")

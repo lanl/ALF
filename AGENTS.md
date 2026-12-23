@@ -191,6 +191,10 @@ Match the surrounding code. Keep unrelated renaming and reformatting in separate
   NumPy-style sections, which the docs build renders through `sphinx.ext.napoleon`; match the module's existing
   style. Type hints are sparse; don't add them wholesale. Document constants with `#:` comments. Match the quoting
   and layout of the file you edit.
+- **Comments and docstrings.** Describe the behavior, scientific convention or reason for a choice. Use
+  neutral inputs in snippets. Keep the details of particular examples, datasets, benchmark runs and machines
+  in their own documentation. Retain names needed to identify an interface or credit a method. Check for
+  case-specific references when reviewing comments and docstrings in shared code, tests and workflows.
 - **Moving a module.** Register the old path in `alframework/_moved_modules.py`, so configs and pickles that name
   it keep working with a `FutureWarning`.
 - **Plug-ins.** Builders, labelers, evaluators, engines and fine-tuners follow the contracts in

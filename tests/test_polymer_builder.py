@@ -1,5 +1,5 @@
-"""The polymer builder: oligomers assembled from repeat-unit SMILES and packed into periodic boxes or finite
-clusters, or cut into clusters of whole repeat units, as OPoly26 cuts its clusters from polymer cells."""
+"""Test oligomer assembly from repeat-unit SMILES, packing into periodic boxes or finite clusters,
+and cutting clusters of whole repeat units from periodic boxes."""
 import numpy as np
 import pytest
 

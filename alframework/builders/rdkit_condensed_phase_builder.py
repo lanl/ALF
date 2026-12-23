@@ -47,7 +47,7 @@ def _rotation(source, target):
 def regularize_hypervalent(molecule, positions):
     """Put the neighbors of every atom with five or six neighbors on an ideal trigonal bipyramid or octahedron.
 
-    RDKit's embedding has no geometry for these centers (PF6-, SF6, PF5), so it leaves neighbors about 1 Å apart.
+    RDKit can place neighbors too close together when embedding these centers.
     The ideal polyhedron is oriented by the embedded first two bonds and keeps the embedded bond lengths; each
     neighbor's side group turns with it. A center in a ring is left as embedded, for the geometry check to judge.
     """

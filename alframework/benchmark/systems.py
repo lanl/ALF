@@ -1,4 +1,4 @@
-"""Structures to benchmark on: a water cluster of any size, a bundled CPP reference, or any file."""
+"""Generate clusters or load reference structures for GPU sizing."""
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +22,7 @@ def water_cluster(n_atoms):
 
 
 def load_system(name, n_atoms=96):
-    """``water``, ``cppN`` (from a clone), or a structure file ASE can read."""
+    """Load a generated cluster, a named reference from a source checkout, or a file ASE can read."""
     from ase.io import read
     if name == 'water':
         return water_cluster(n_atoms)

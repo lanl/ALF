@@ -1,6 +1,6 @@
-"""Every tracked example in examples/ loads with the current validators and names tasks that exist.
+"""Check that bundled configurations load, refer to installed tasks and work with the current validators.
 
-Submits no jobs and needs no QM programs. NeuroChem examples are imported against a fake backend.
+NeuroChem imports use a stand-in. The CPU integration test runs the builder and a real PySCF calculation.
 """
 
 import copy
@@ -54,13 +54,12 @@ def read(path):
 
 @pytest.mark.parametrize("path", MASTERS, ids=lambda p: str(p.relative_to(ROOT / "examples")))
 def test_example_config(path, monkeypatch):
-    """An example's master and the four configurations it names load as the coordinator loads them: every task
-    imports, no key goes unread, no setting is invalid, and no path names a moved module."""
+    """Check that the coordinator can import each task and recognizes every configured setting."""
     from alframework import builders, ml_interfaces, qm_interfaces, tools
     from alframework.tools.bootstrap import bootstrap_spare_count
 
     master = read(path)
-    # Moved modules still import from their old paths, with a FutureWarning; examples use the new ones.
+    # Check paths explicitly because compatibility aliases still allow imports from the old locations.
     moved = tuple(f"{package.__name__}.{name}." for package in (builders, ml_interfaces, qm_interfaces, tools)
                   for name in package.MOVED_MODULES)
     for field, value in master.items():
@@ -70,7 +69,8 @@ def test_example_config(path, monkeypatch):
     bootstrap_spare_count(master)
 
     monkeypatch.syspath_prepend(str(path.parent))
-    monkeypatch.delitem(sys.modules, "custom_modules", raising=False)  # Several examples have their own.
+    # Each run directory can define its own module under the same name.
+    monkeypatch.delitem(sys.modules, "custom_modules", raising=False)
     tasks = []
     for field in TASKS:
         module, name = master[field].rsplit(".", 1)
@@ -179,7 +179,7 @@ def test_teacher_water_configs_are_valid(name, tmp_path):
     from alframework.qm_interfaces.teacher_interface import validate_teacher_config
 
     qm_config = read(ROOT / "examples/simple_water" / name)
-    # The example names a checkpoint you download; stand in a file so the rest can be checked.
+    # Validation checks the checkpoint path without loading model weights.
     checkpoint = tmp_path / qm_config["teacher"]["checkpoint"]
     checkpoint.parent.mkdir(parents=True)
     checkpoint.write_bytes(b"weights")
@@ -240,10 +240,7 @@ def test_pyscf_example_configs_are_valid(master):
 @pytest.mark.slow
 @pytest.mark.real_qm(backend="pyscf")
 def test_the_cpu_quickstart_labels_and_stores_its_first_structure(tmp_path):
-    """The quickstart's --test_builder and --test_qm, as shipped: one B3LYP/STO-3G water dimer, a few seconds.
-
-    It's the one real-QM run of the quickstart's path, so a labeler that rejects the shipped settings at labeling
-    time, after the configuration check passed, is caught."""
+    """Run --test_builder and --test_qm to catch settings that pass validation but fail during labeling."""
     import shutil
     import subprocess
 
@@ -392,15 +389,14 @@ def test_cpp_projections_count_partial_batches_and_ignore_failed_evaluations():
 @pytest.mark.real_model
 @pytest.mark.hippynn_only
 def test_cpp_training_benchmark_runs_and_projects_an_epoch(monkeypatch, tmp_path):
-    """The CPP training benchmark, run on CPU for one step of the smallest network."""
+    """Project an epoch from one CPU training step and one evaluation step on the smallest network."""
     pytest.importorskip("hippynn")
     folder = ROOT / "examples" / "CPP_excited_gpu4pyscf"
     monkeypatch.syspath_prepend(str(folder))
     for name in ("benchmark_training", "prepare"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     benchmark = importlib.import_module("benchmark_training")
-    # A CPU-compatible test config must be honored even if a different kernel was
-    # previously active. The production example deliberately requires Triton/GPU.
+    # The requested CPU kernel must take precedence over the previously active kernel.
     config = read(folder/'hippynn_config.json')
     config['hippynn_kernel']='pytorch'
     (tmp_path/'hippynn_config.json').write_text(json.dumps(config))
@@ -445,7 +441,7 @@ def test_cpp_prepare_keeps_solvent_and_vertical_schema_consistent(tmp_path, monk
     monkeypatch.syspath_prepend(str(folder))
     monkeypatch.delitem(sys.modules, 'prepare', raising=False)
     prepare = importlib.import_module('prepare').prepare
-    # Exercise the new DCM default as well as switching that template back to gas.
+    # Omitting the solvent option exercises the default. Gas phase requires an explicit override.
     options = {} if solvent=='dcm' else dict(solvent='gas')
     run = prepare(tmp_path/solvent, count=2, **options)
     assert read(run/'QM_config.json')['solvent']['enabled'] == (solvent=='dcm')
@@ -474,7 +470,7 @@ def test_cpp_references_cover_six_through_twelve():
 
 @pytest.mark.parametrize("record_path", CPP_REFERENCES, ids=lambda p: p.stem)
 def test_cpp_bundled_reference_is_consistent(record_path, monkeypatch):
-    """Each bundled S0 reference matches its hash, ring size, offset, and the example's theory."""
+    """Check each bundled S0 reference against its hash, ring size, offset and configured method."""
     import hashlib
 
     from ase.io import read as read_atoms
@@ -495,8 +491,7 @@ def test_cpp_bundled_reference_is_consistent(record_path, monkeypatch):
     topology = sampling.infer_topology(atoms, sampling.DEFAULT_SETTINGS["screening"])
     assert topology["nring"] == ring
     assert sampling.screen_geometry(atoms.positions, topology, sampling.DEFAULT_SETTINGS["screening"]) is None
-    # CAM-B3LYP/6-31G S0 energies grow by about 230.88 Ha per phenylene; a wrong
-    # offset copied from another size or theory would break this.
+    # Energy per repeat unit exposes an offset copied from a different ring size or level of theory.
     assert record["ground_energy_hartree"] / ring == pytest.approx(-230.8, abs=0.3)
 
 
@@ -779,7 +774,7 @@ def test_the_molten_salt_builder_uses_the_charges_of_the_ions():
 def test_periodic_water_pins_each_gpu4pyscf_worker_to_one_gpu(monkeypatch):
     import importlib
     monkeypatch.syspath_prepend(str(ROOT / "examples" / "periodic_water"))
-    # Another example's parsl_configs must not answer this import, nor this one stay for the next test.
+    # Isolate the local Parsl configuration from imports in other tests.
     previous = sys.modules.pop("parsl_configs", None)
     try:
         configs = importlib.import_module("parsl_configs")

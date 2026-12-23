@@ -585,12 +585,12 @@ COMPACT_DROPPED = ('positions', 'chemical_symbols', 'temps', 'denss', 'system_co
 
 
 def returned_metadata(sampler_config):
-    """``"full"`` (default) or ``"compact"``: what metadata each returned molecule carries, checked.
+    """Validate the metadata mode for returned molecules, either ``"full"`` (default) or ``"compact"``.
 
-    The coordinator holds every returned molecule until its labels are stored. ``"compact"`` leaves out
-    ``COMPACT_DROPPED`` (the final positions and symbols again, the per-check temperature and density series,
-    the composition), about two thirds of a trajectory's metadata in memory. The metadata file keeps the full
-    record, so compact needs one: ``metadata_files`` "per_trajectory" or "per_task", and a ``meta_dir``.
+    The coordinator holds each returned molecule until its labels are stored. To reduce memory use,
+    ``"compact"`` omits the fields in ``COMPACT_DROPPED``, including duplicate final positions and symbols,
+    the per-check temperature and density series, and the composition. The full record stays on disk, so
+    this mode requires ``meta_dir`` and ``metadata_files`` set to ``"per_trajectory"`` or ``"per_task"``.
     """
     mode = sampler_config.get('returned_metadata', 'full')
     if mode not in RETURNED_METADATA:
@@ -605,11 +605,11 @@ def returned_metadata(sampler_config):
 
 
 def returned_momenta(sampler_config):
-    """Whether each returned structure keeps its MD momenta (default True), checked.
+    """Check whether returned structures keep their MD momenta (default ``True``).
 
-    Labeling and storage don't read them, and for 201-atom structures they are about 40% of what each
-    returned structure costs the coordinator, and Parsl's interchange, until its labels are stored.
-    False returns the final positions and cell without them; the engine's own atoms keep theirs.
+    Labeling and storage do not use momenta. Setting ``returned_momenta`` to ``False`` reduces the data
+    Parsl transfers and the memory the coordinator holds until labels are stored. The returned structure
+    keeps its final positions and cell. The engine's own atoms retain their momenta.
     """
     keep = sampler_config.get('returned_momenta', True)
     if not isinstance(keep, bool):
@@ -618,12 +618,12 @@ def returned_momenta(sampler_config):
 
 
 def task_meta_dir(sampler_config, molecule_objects):
-    """The directory this task writes its per-trajectory files (metadata, trajectories) to.
+    """Resolve the directory for this task's metadata and trajectory files.
 
-    With ``meta_dir_layout`` "per_task", a subdirectory ``task-<first molecule id>`` of ``meta_dir``, so that the
-    tasks of a large run don't all create files in one directory at once, which a parallel filesystem
-    serializes (on Lustre at 8 nodes, a task waited about 7 minutes to write its files). It is made only when
-    the task may write such files.
+    With ``meta_dir_layout`` set to ``"per_task"``, each task writes its per-trajectory files to a
+    ``task-<first molecule id>`` subdirectory of ``meta_dir``. Separate directories reduce contention when
+    many tasks create files at once on a parallel filesystem. A task creates its directory only when it
+    may write files there.
     """
     meta_dir = sampler_config.get('meta_dir')
     files, layout = metadata_settings(sampler_config)

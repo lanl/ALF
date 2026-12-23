@@ -129,12 +129,12 @@ queue limits from what each task holds and how many labels a round adds (see :re
 run prints its capacity against its Parsl executors at startup (see :ref:`the capacity report <batching-capacity>`). Settings that describe the nodes themselves stay in the workers' environment, set in the
 Parsl configuration's ``worker_init`` (for example with ``alframework.tools.worker_setup.worker_setup``):
 the node-local environment and caches below, ``ALF_THP_DISABLE``, and ``ALF_TASK_TIMELINE_DIR``.
-``examples/large_scale`` puts all of these together.
+See the :doc:`multi-node example <../examples/large_scale>` for a complete configuration.
 
-When many nodes start at once, every worker importing PyTorch, CuPy, and their libraries from shared
-storage opens thousands of small files, which slows each start and loads the filesystem's metadata
-servers. Package caches that default to your home directory are written by every node at once. The
-CPP and AcAc Parsl templates, and ``examples/large_scale``, can avoid both.
+When many nodes start at once, each worker importing libraries from shared storage opens thousands of
+small files. Nodes also compete to write package caches in the same home directory. To reduce both
+sources of contention, configure a node-local environment and caches. The Parsl helper
+``alframework.tools.worker_setup.setup_from_environment`` reads the settings below.
 
 Node-Local Environment
 ----------------------
@@ -309,12 +309,12 @@ places, each off unless set:
 
 - **The coordinator:** ``"disable_transparent_huge_pages": true`` in the master configuration. The
   coordinator opts out when it starts, before Parsl does, so Parsl's interchanges inherit it.
-- **The workers:** ``ALF_THP_DISABLE=1`` in their environment (``true`` and ``yes`` also turn it on;
-  ``0``, ``false`` and ``no`` leave it off), for example with
-  ``worker_setup(disable_huge_pages=True)`` in the Parsl configuration's ``worker_init``, or
-  ``ALF_THP_DISABLE=1`` where the CPP and AcAc templates read their settings. Every ALF builder, sampler, QM
-  and ML task then opts out its worker when it starts, and everything the task starts inherits it, including
-  ensemble members and their ranks; each node process of a member on several nodes opts out as well.
+- **Workers** read ``ALF_THP_DISABLE`` when an ALF task starts. Set it to ``1``, ``true`` or ``yes`` to
+  disable huge pages. Values of ``0``, ``false`` and ``no`` leave the system setting in effect. If the
+  Parsl configuration calls ``setup_from_environment``, set the variable before starting the coordinator.
+  Alternatively, use the initialization lines from ``worker_setup(disable_huge_pages=True)`` in
+  ``worker_init``. Child processes inherit the setting, including ensemble members and their ranks.
+  For multi-node training, each member's process on each node also opts out when requested.
 
 ``grep THP_enabled /proc/<pid>/status`` shows ``0`` for a process once it applies. Training members allocate
 the same way as the coordinator: reading the database pads every group into arrays of the full dataset, then

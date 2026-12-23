@@ -76,7 +76,7 @@ def test_chalcogenide_example_mesh_is_two_by_three_on_every_slab():
 
     config = json.loads((Path(__file__).parents[1] / 'examples' / 'surface_training'
                          / 'vasp_chalcogenide.json').read_text())
-    # The (110) cells of CdSe, CdTe, HgTe and HgSe, and the CdTe cell 3% larger after relaxation.
+    # Four (110) slab cells and a 3% expansion of the second cell after relaxation.
     for a, b in ((17.11, 12.10), (18.33, 12.96), (18.27, 12.92), (17.23, 12.18), (18.88, 13.35)):
         slab = Atoms('Cu', positions=[[0, 0, 0]], cell=[a, b, 48.0], pbc=True)
         inputs = vasp_input_for_structure(slab, config, {'vacuum_axes': ['c']})

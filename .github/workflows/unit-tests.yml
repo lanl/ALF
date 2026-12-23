@@ -53,10 +53,8 @@ jobs:
         # mace-torch and fairchem-core have needed different e3nn versions.
         # uma: fairchem-core for UMA fine-tuning, NTK and teaching. ALF imports some of its
         # private names, so this job catches a fairchem release that moves them.
-        # GPU4PySCF tests use fakes in every CPU job; no additional CUDA,
-        # GPU4PySCF, CuPy or cuTENSOR install is needed for those tests.
-        # Real CPP/PCM GPU qualification and its native-cuTENSOR guard live
-        # in external alf_validation.
+        # CPU jobs check the GPU4PySCF adapter with stand-ins. Verifying numerical
+        # agreement and native GPU kernels requires a separate CUDA run.
         dependencies: [base, hippynn, engines, mace, uma]
         python: ['3.14']
         # The nightly override adds only the jobs that check upstream HIPPYNN.

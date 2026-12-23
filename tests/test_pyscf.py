@@ -2,8 +2,7 @@
 
 The coordinator, storage and conversion tests use known SCF results. Tests marked ``needs_pyscf`` use
 the installed package, often just to inspect a method before solving. Only ``real_qm`` cases run a
-solver. The quickstart in test_examples.py covers the molecular ground state, and this module covers
-periodic stress and excited-state gradients.
+solver. The real calculations here cover periodic stress and excited-state gradients.
 """
 
 import types

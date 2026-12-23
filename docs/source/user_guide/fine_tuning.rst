@@ -167,8 +167,8 @@ never disagree until they are fine-tuned apart.
 **From a pretrained ensemble in model slot 0.** Put the ensemble's members in
 ``models/model-0000/model-00``, ``model-01``, and so on, and point ``foundation_model`` at
 ``models/model-0000``. ALF finds that model at startup, skips the bootstrap, and samples with the
-ensemble straight away, so its disagreement chooses the first labels. This is how
-``examples/fine_tuning`` starts, with HIPPYNN.
+ensemble straight away, so its disagreement chooses the first labels.
+See the :doc:`pretrained ensemble example <../examples/fine_tuning>` for the directory layout.
 
 Either way, labels already in ``h5_dir`` are used from the first round.
 

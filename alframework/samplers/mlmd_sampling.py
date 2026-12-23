@@ -50,10 +50,8 @@ from alframework.tools.tasks import alf_task
 from alframework.tools.velocities import initialize_velocities, kinetic_temperature, velocity_initialization_settings
     
 
-#For now I will take a dictionary with all sample parameters.
-#We may want to make this explicit. Ying Wai, what do you think? 
-# Everything after maxt is keyword-only: main took Escut and Fscut fifth and sixth, so an old positional call
-# would otherwise bind its values to the wrong settings without an error.
+# Keep arguments after maxt keyword-only. Older positional calls passed Escut and Fscut fifth and sixth,
+# which would silently bind them to the wrong settings.
 def mlmd_sampling(molecule_object, ase_calculator, dt, maxt, *, Ncheck, Tamp, Tper, Tsrt, Tend, Ramp, Rper,
                   Rend, meta_dir=None, use_potential_specific_code=None, trajectory_interval=None, distcut=1.2, min_time=0,
                   velocity_initialization='preserve', random_seed=None, initial_velocity_temperature_K=None,

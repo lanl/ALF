@@ -43,12 +43,11 @@ Supported Builder Tasks
    * - ``alframework.builders.builders.simple_cfg_loader_task``
      - Loads a random ``.cfg`` structure from a configured library and applies
        a small coordinate perturbation.
-     - Reusing pre-generated atomic configurations, such as the UO2 example.
+     - Sampling small distortions around existing configurations.
    * - ``alframework.builders.builders.simple_condensed_phase_builder_task``
      - Places fragment-library molecules into a simulation cell with density,
        minimum-distance, and placement controls.
-     - Standard molecular or condensed-phase workflows, including simple water
-       and ionic-liquid examples.
+     - Building a liquid or mixture one structure at a time.
    * - ``alframework.builders.builders.simple_multi_condensed_phase_builder_task``
      - Batched condensed-phase builder that returns multiple
        ``MoleculesObject`` instances from one builder task.
@@ -60,7 +59,7 @@ Supported Builder Tasks
      - Molten salts or other ionic atomic systems.
    * - ``alframework.builders.builders.TiAl_builder_task``
      - Creates a specialized binary Ti/Al random atomic system.
-     - Ti/Al alloy-style test or demonstration systems. No example uses it.
+     - Sampling a range of Ti/Al compositions at a fixed atom count.
    * - ``alframework.builders.reactive_builder.load_reactive_task``
      - Loads reactant, transition-state, and product structures and stores the
        reaction set in metadata.
@@ -108,8 +107,7 @@ Choosing A Builder
 ------------------
 
 Use ``simple_condensed_phase_builder_task`` for most workflows that start from
-fragment files such as ``.xyz`` or other ASE-readable molecule files. This is
-the standard choice for molecular liquid, solvent, and mixture examples.
+fragment files such as ``.xyz`` or other ASE-readable molecule files.
 
 Use ``simple_multi_condensed_phase_builder_task`` when builder submission
 overhead is significant or when one builder task should produce several
@@ -166,9 +164,8 @@ with optional vacancies and ligands. Use ``nanotube_builder_task`` for tubes rol
 from a 2D sheet, with optional substitutions, vacancies and ligands, and ``polymer_builder_task`` for amorphous boxes or finite clusters of oligomer
 chains, or for clusters of whole repeat units cut from a box.
 
-To combine a built-in builder with a small change of your own, wrap it in a task
-of your own. The surface training example's ``custom_modules.py`` calls
-``surface_builder_task`` and then rattles the atoms.
+To add a step to a built-in builder, wrap it in a custom task. For instance,
+call ``surface_builder_task`` and then perturb the atom positions before sampling.
 
 Checking Builder Output
 -----------------------
@@ -437,8 +434,7 @@ CFG Loader
 shake from the molecule ID and ``seed``.
 Its optional ``periodic`` setting overrides the file's periodicity: leave it out to keep
 the file's, or set it to ``false`` to label the structure as a molecule, as ORCA and
-Q-Chem do. The cell is kept either way. The ORCA examples that start from CFG seeds set
-``false``.
+Q-Chem do. The cell is kept either way.
 
 Batched Builders
 ----------------
@@ -834,7 +830,7 @@ binary compound and binds one to four methylamines atop the cation ``X``:
 Cutting A Dot
 ~~~~~~~~~~~~~
 
-``bulk_file`` names an ordered periodic binary compound (for example, CdSe).
+``bulk_file`` names an ordered periodic binary compound.
 The builder tries different cut centers and keeps the largest complete shell
 of atoms within ``radius_A`` that gives a connected, stoichiometric dot whose
 atoms each have at least ``min_coordination`` neighbors (default 2).
@@ -1000,8 +996,8 @@ overwrite an existing directory.
 .. code-block:: json
 
    {
-     "smiles": "CC(=O)CC(C)=O",
-     "reference_geometry": "keto.xyz",
+     "smiles": "CCO",
+     "reference_geometry": "reference.xyz",
      "reference_charge": 0,
      "pool_size": 50000,
      "seed_size": 5000
@@ -1372,9 +1368,8 @@ structure draws one (default ``[150, 200, 300]``). A cluster stops growing befor
 past half the box, where it would meet units it already holds at a nearer image, so a box too small for the
 budget gives smaller clusters. For clusters of the full budget, give the box enough chains and repeats that
 it is wider than the largest cluster across; more chains need more ``sweeps`` to pack.
-``examples/structure_builders/polymer_cluster_builder.json`` packs boxes wide enough for 300-atom clusters, and
-``examples/polymer_clusters`` boxes for 500-atom clusters. Units must join by single bonds, so that one
-hydrogen restores each cut atom's valence. The metadata records the cut under ``polymer_builder.cluster``: the
+Units must join by single bonds, so that one hydrogen restores each cut atom's valence.
+The metadata records the cut under ``polymer_builder.cluster``: the
 drawn unit, the units and caps kept, the budget, the box it came from, and ``stopped_by``, which is ``budget``
 or ``box``.
 

@@ -1,4 +1,4 @@
-"""Verify the shared periodic data and fixed-cell dynamics in the training example."""
+"""Check slab construction, periodic training labels and fixed-cell dynamics."""
 
 import json
 from pathlib import Path

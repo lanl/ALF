@@ -1128,7 +1128,7 @@ def test_hippynn_example_configuration_is_valid(tmp_path, pretrained):
     master = json.loads((example / "master_config.json").read_text())
     assert master["ML_task"] == "alframework.ml_interfaces.fine_tuning.fine_tune_ensemble_task"
     config = json.loads((example / "hippynn_config.json").read_text())
-    # The example fine-tunes the ensemble it first samples with, which you provide.
+    # The initial sampling ensemble also supplies the weights for the first fine-tuning round.
     assert config["fine_tune"]["foundation_model"] == master["model_path"].format(0)
     # The startup check reads each member's structure, so the members are real.
     for member in ("model-00", "model-01"):

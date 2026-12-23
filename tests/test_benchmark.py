@@ -153,14 +153,15 @@ def test_benchmark_names_why_a_runs_parsl_configuration_did_not_load(tmp_path, c
 
 
 def test_benchmark_reads_a_sized_run_as_its_coordinator_would(tmp_path, monkeypatch):
-    """The large-scale example sizes its run with a sizing block and names its Parsl module beside it."""
+    """Resolve the sizing block and local Parsl module from the run directory even when launched elsewhere."""
     from pathlib import Path
     from alframework.benchmark.__main__ import read_run
     example = Path(__file__).resolve().parents[1] / "examples" / "large_scale"
-    monkeypatch.chdir(tmp_path)  # not the run directory, which "master_directory": "pwd" would otherwise mean
-    # The template finds the coordinator's address on import, which needs this machine's host name to resolve.
+    # A separate working directory exposes accidental reliance on "master_directory": "pwd".
+    monkeypatch.chdir(tmp_path)
+    # Avoid a host name lookup when the Parsl module resolves the coordinator's address on import.
     monkeypatch.setattr("parsl.addresses.address_by_hostname", lambda: "127.0.0.1")
-    # Another example's parsl_configs, imported by an earlier test, would otherwise answer the run's import.
+    # A cached module from an earlier test would shadow the run's own parsl_configs.
     monkeypatch.delitem(sys.modules, "parsl_configs", raising=False)
     run = read_run(example)
     assert (run["sampler_batch"], run["parallel_samplers"]) == (256, 16 * 256)

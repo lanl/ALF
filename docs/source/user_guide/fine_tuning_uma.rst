@@ -66,9 +66,9 @@ copies' input and output tensor precision; selecting ``float64`` does not increa
    * - ``E0s``
      - ``average`` or ``foundation``. See below.
    * - ``epochs``, ``steps``
-     - How long each copy trains. Set exactly one; the other is ``null``. The default, 1 epoch, is
-       fairchem's. An early ALF round has few labels, so 1 epoch is only a few steps;
-       ``examples/uma_fine_tuning`` raises it to 10.
+     - How long each copy trains. Set exactly one and leave the other ``null``. The default is
+       1 epoch. Early rounds may have so few labels that an epoch takes only a few steps.
+       Set ``steps`` for a fixed number of updates per round.
    * - ``batch_size``, ``lr``, ``weight_decay``, ``max_neighbors``
      - Defaults, from fairchem's template: 2, 4e-4, 1e-3, and 300. fairchem suggests the largest batch
        that fits, as long as a round still takes many steps, and notes that ``max_neighbors`` 100 is
@@ -159,8 +159,8 @@ learns on top.
   labels with nonzero forces are stored, or use ``foundation``.
 * ``foundation`` keeps the checkpoint's own references for the task, and its energy scale. Use it
   when your labels share the task's level of theory, or when they cover too few compositions for a
-  refit to separate the elements; with only water, for example, hydrogen and oxygen always appear
-  together.
+  refit to separate the elements. If two elements always occur in a fixed ratio, the labels
+  determine only their combined contribution.
 
 Charge And Spin
 ---------------

@@ -31,7 +31,7 @@ from alframework.tools.excited_state_schema import (
     derive_state_property_table,
 )
 from alframework.tools.config import finite_float, integer
-from alframework.tools.molecules import MoleculesObject, checked_state
+from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
 
 
@@ -1166,6 +1166,8 @@ def label_gpu4pyscf_excited_state_molecule(
     gpus_per_node: int | None = None,
 ) -> MoleculesObject:
     """Label one molecule with GPU4PySCF state energies and forces."""
+    from alframework.qm_interfaces.pyscf import _label_atoms, pyscf_label_source
+    from alframework.qm_interfaces.pyscf.calculator import _molecule_state
 
     if not isinstance(molecule_object, MoleculesObject):
         raise TypeError("molecule_object must be a MoleculesObject instance.")
@@ -1176,10 +1178,6 @@ def label_gpu4pyscf_excited_state_molecule(
     options: dict[str, Any] = {}
     device: dict[str, Any] = {}
     try:
-        metadata = molecule_object.get_metadata()
-        if 'charge' in metadata:
-            # A structure's own charge takes precedence over the configured one, as in ALF's other labelers.
-            qm_options['charge'] = metadata['charge']
         options = validate_gpu4pyscf_config(qm_options)
         state_table, gap_table = validate_gpu4pyscf_properties(
             properties_list,
@@ -1190,11 +1188,7 @@ def label_gpu4pyscf_excited_state_molecule(
             {"transition_dipoles", "oscillator_strengths"}.intersection(properties_list))
         options['_compute_vertical'] = bool(VERTICAL_PROPERTIES.intersection(properties_list))
         options['_compute_vertical_optical'] = bool({'vertical_transition_dipoles', 'vertical_oscillator_strengths'}.intersection(properties_list))
-        atoms = molecule_object.get_atoms()
-        if atoms is None or len(atoms) < 1:
-            raise ValueError(
-                "GPU4PySCF cannot label a molecule without atoms."
-            )
+        atoms = _label_atoms(molecule_object)
         if bool(np.any(atoms.get_pbc())):
             raise NotImplementedError(
                 "GPU4PySCF excited-state labeling currently supports only "
@@ -1204,9 +1198,10 @@ def label_gpu4pyscf_excited_state_molecule(
         atomic_numbers = np.asarray(
             atoms.get_atomic_numbers(), dtype=np.int64
         )
-        _, mult = checked_state(atomic_numbers, options['charge'], metadata.get('mult', 1))
+        options["charge"], mult = _molecule_state(atoms, options)
         if mult != 1:
-            raise ValueError('GPU4PySCF excited-state labeling requires an even-electron singlet')
+            raise ValueError("GPU4PySCF excited-state labeling requires an even-electron singlet. "
+                             f"Received multiplicity {mult}.")
         if coordinates.shape != (len(atoms), 3) or not np.all(
             np.isfinite(coordinates)
         ):
@@ -1346,7 +1341,6 @@ def label_gpu4pyscf_excited_state_molecule(
             }
         )
     molecule_object.store_results(results)
-    from alframework.qm_interfaces.pyscf import pyscf_label_source
     from alframework.tools.label_sources import LABEL_SOURCE
     source = pyscf_label_source(
         "gpu4pyscf_excited_state_task", options, basis=str(options["basis"]), offset=offset,
@@ -1368,8 +1362,9 @@ def label_gpu4pyscf_excited_state_molecule(
             "qm_tda_converged": True if int(options["nroots"]) > 0 else None,
             "xc": str(options["xc"]),
             "basis": str(options["basis"]),
-            "charge": int(options["charge"]),
-            "multiplicity": int(options["multiplicity"]),
+            "charge": options["charge"],
+            "mult": mult,
+            "multiplicity": mult,
             "density_fit": bool(options["density_fit"]),
             "auxbasis": options["auxbasis"],
             "grids_level": int(options["grids_level"]),

@@ -741,6 +741,20 @@ For ground-state labels:
 
    "properties_list": {"E0": ["energy", "system", 1.0], "F0": ["forces", "atomic", 1.0]}
 
+.. _pyscf-electronic-state:
+
+**Charge and spin.** Both ``pyscf_task`` and ``gpu4pyscf_excited_state_task`` resolve charge and
+spin multiplicity independently. For each field, the first source that supplies it wins.
+
+1. ALF molecule metadata (``charge``, ``mult``).
+2. ASE ``atoms.info`` (``charge``, ``mult``).
+3. QM configuration (``charge``, ``multiplicity``, defaulting to 0 and 1).
+
+For example, if ALF supplies only ``mult`` and ASE supplies ``charge: 0``, the calculation uses
+ALF's multiplicity and a neutral molecule even if the configured charge is nonzero. Invalid
+values fail the label. ALF stores the resolved values in ``total_charge`` and ``spin_multiplicity``
+for each structure.
+
 **Settings,** in the QM configuration:
 
 .. list-table::
@@ -758,8 +772,8 @@ For ground-state labels:
      - Functional and, for molecules, basis set.
    * - ``charge``, ``multiplicity``
      - ``0``, ``1``
-     - Used when a structure's metadata has no ``charge`` or ``mult``. Open shells use UKS. Periodic cells
-       must be neutral.
+     - Fallbacks for :ref:`charge and spin <pyscf-electronic-state>`. Open shells use UKS.
+       Periodic cells must be neutral.
    * - ``density_fit``, ``auxbasis``
      - ``true``, ``null``
      - Density fitting for molecules.

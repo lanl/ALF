@@ -1067,6 +1067,49 @@ def test_malformed_output_marks_frame_failed(fake_backend):
     assert failed.get_metadata()["qm_tda_converged"] is True
 
 
+@pytest.mark.parametrize("backend", ["pyscf", "gpu4pyscf"])
+@pytest.mark.parametrize("metadata, info, expected_charge", [
+    ({}, {}, 2),
+    ({}, {"charge": 0}, 0),
+    ({"mult": 1}, {"charge": -2, "mult": 3}, -2),
+    ({"charge": 0}, {"charge": -2, "mult": 1}, 0),
+], ids=["configured", "ase_neutral", "alf_spin_ase_charge", "alf_neutral"])
+def test_pyscf_tasks_resolve_each_state_field_before_labeling(fake_gpu_stack, monkeypatch, metadata, info,
+                                                             expected_charge, backend):
+    from alframework.qm_interfaces.pyscf import label_pyscf_molecule
+
+    monkeypatch.setattr(gpu4pyscf_module, "select_gpu4pyscf_device", lambda count: _device())
+    molecule = _molecule()
+    molecule.get_atoms().info.update(info)
+    molecule.update_metadata(metadata)
+    label = label_pyscf_molecule if backend == "pyscf" else label_gpu4pyscf_excited_state_molecule
+    config = {"nroots": 2, "charge": 2, "density_fit": False}
+    labeled = label(molecule, QM_config=config, properties_list=_properties(2))
+    assert labeled.check_convergence(), labeled.get_metadata().get("qm_error")
+    inputs = fake_gpu_stack["molecule"]
+    assert (inputs["charge"], inputs["spin"]) == (expected_charge, 0)
+    state = labeled.get_metadata()
+    assert (state["charge"], state["mult"]) == (expected_charge, 1)
+    if backend == "gpu4pyscf":
+        assert state["multiplicity"] == 1  # Preserve the GPU task's original metadata key.
+    assert molecule.get_atoms().info == info and config["charge"] == 2
+
+
+@pytest.mark.parametrize("metadata, info, message", [
+    ({"charge": 0}, {"mult": 3}, "even-electron singlet"),
+    ({}, {"charge": 1}, "impossible"),
+    ({"mult": 1}, {"charge": None}, "charge"),
+], ids=["ase_triplet", "odd_electron_singlet", "invalid_ase_charge"])
+def test_gpu4pyscf_checks_the_resolved_state_before_device_selection(monkeypatch, metadata, info, message):
+    monkeypatch.setattr(gpu4pyscf_module, "select_gpu4pyscf_device", lambda count: pytest.fail("Selected a GPU"))
+    molecule = _molecule()
+    molecule.get_atoms().info.update(info)
+    molecule.update_metadata(metadata)
+    failed = label_gpu4pyscf_excited_state_molecule(molecule, QM_config={"nroots": 1}, properties_list=_properties())
+    assert not failed.check_convergence() and not failed.get_results()
+    assert message in failed.get_metadata()["qm_error"]
+
+
 def test_invalid_molecules_never_reach_the_gpu(monkeypatch):
     selected = []
     monkeypatch.setattr(
@@ -1451,14 +1494,18 @@ def test_ground_state_run_needs_exactly_one_state():
         validate_gpu4pyscf_properties(_properties(1), nroots=0)
 
 
-def test_ground_state_labels_are_stored_as_energy_and_forces(fake_gpu_stack, monkeypatch, tmp_path):
+@pytest.mark.parametrize("info, charge", [({}, 0), ({"charge": 2}, 2)], ids=["default", "ase_charge"])
+def test_ground_state_labels_are_stored_as_energy_and_forces(fake_gpu_stack, monkeypatch, tmp_path, info, charge):
     """E0 and F0 can be stored under the names ground-state trainers and fine-tuning read."""
     from alframework.ml_interfaces.fine_tuning import shard_atoms
 
     monkeypatch.setattr(gpu4pyscf_module, "select_gpu4pyscf_device", lambda count: _device())
+    molecule = _molecule("mol-0000-0000000000")
+    molecule.get_atoms().info.update(info)
     labeled = label_gpu4pyscf_excited_state_molecule(
-        _molecule("mol-0000-0000000000"), QM_config={"nroots": 0}, properties_list=GROUND_STATE_PROPERTIES)
+        molecule, QM_config={"nroots": 0}, properties_list=GROUND_STATE_PROPERTIES)
     assert labeled.check_convergence()
+    assert fake_gpu_stack["molecule"]["charge"] == charge
     assert set(labeled.get_results()) == {"E0", "F0"}
     metadata = labeled.get_metadata()
     assert metadata["nroots"] == 0 and metadata["n_states"] == 1 and metadata["qm_tda_converged"] is None
@@ -1467,17 +1514,17 @@ def test_ground_state_labels_are_stored_as_energy_and_forces(fake_gpu_stack, mon
     store_current_data(str(path), [labeled], GROUND_STATE_PROPERTIES)
     with h5py.File(path, "r") as handle:
         group = handle["H02_O01"]
-        # The configured charge is recorded per structure, so the shard carries the state datasets too.
+        # The shard records the state used for each structure.
         assert set(group) == {"_id", "coordinates", "energy", "forces", "species", "total_charge",
                               "spin_multiplicity"}
         assert group["energy"][0] == pytest.approx(-4.0)
-        assert (group["total_charge"][0], group["spin_multiplicity"][0]) == (0, 1)
+        assert (group["total_charge"][0], group["spin_multiplicity"][0]) == (charge, 1)
     (frame,) = shard_atoms([path])
     assert frame.info["REF_energy"] == pytest.approx(-4.0)
     # The shard sorts atoms by atomic number (H, H, O), and the forces move with them.
     np.testing.assert_allclose(frame.numbers, [1, 1, 8])
     np.testing.assert_allclose(frame.arrays["REF_forces"], -4 * GRADIENT[[1, 2, 0]])
-    assert (frame.info["charge"], frame.info["spin"]) == (0, 1)
+    assert (frame.info["charge"], frame.info["spin"]) == (charge, 1)
 
 
 def test_hippynn_ground_state_reader_reads_a_ground_state_shard(fake_backend, tmp_path):

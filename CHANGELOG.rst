@@ -9,6 +9,12 @@ Unreleased
 Breaking Changes
 ~~~~~~~~~~~~~~~~
 
+- **Check GPU4PySCF inputs that carry an ASE charge or spin.** For each of
+  ``charge`` and ``mult``, ``gpu4pyscf_excited_state_task`` now reads ALF
+  metadata first, then ``atoms.info``, then the QM configuration. Earlier
+  runs ignored ``atoms.info``. To reproduce them, put the previous charge
+  and multiplicity in the ALF molecule metadata. If the resolved state
+  changes, start a separate label directory.
 - **Python 3.14 or newer is required** on the coordinator and every worker.
   If you use Python 3.12 or 3.13, create fresh environments and update the
   Python paths in your launch scripts and Parsl configuration. Use the same

@@ -136,9 +136,9 @@ ground-state model or fine-tune on these labels, store them under the names thos
      - Functional and basis set.
    * - ``charge``, ``multiplicity``
      - ``0``, ``1``
-     - The molecule's ALF ``charge`` metadata overrides the configured charge. Only singlets
-       are supported. Set ``mult`` to ``1`` if supplied in the metadata. This task does not
-       read charge or multiplicity from ASE's ``atoms.info``.
+     - Each field uses ALF metadata first, then ASE ``atoms.info``, then the QM setting.
+       Only even-electron singlets are supported, including when ``nroots`` is zero.
+       See :ref:`charge and spin <pyscf-electronic-state>`.
    * - ``nroots``
      - ``5``
      - Number of excited states. ``0`` gives a ground-state calculation.

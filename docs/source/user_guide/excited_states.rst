@@ -136,7 +136,9 @@ ground-state model or fine-tune on these labels, store them under the names thos
      - Functional and basis set.
    * - ``charge``, ``multiplicity``
      - ``0``, ``1``
-     - Molecular charge. Multiplicity must be ``1``.
+     - The molecule's ALF ``charge`` metadata overrides the configured charge. Only singlets
+       are supported. Set ``mult`` to ``1`` if supplied in the metadata. This task does not
+       read charge or multiplicity from ASE's ``atoms.info``.
    * - ``nroots``
      - ``5``
      - Number of excited states. ``0`` gives a ground-state calculation.

@@ -74,6 +74,23 @@ def test_calculator_works_with_ase_dynamics(monkeypatch):
     assert atoms.calc.metadata["qm_backend"] == "pyscf" and atoms.calc.metadata["qm_system"] == "molecule"
 
 
+@pytest.mark.parametrize("state", [{"charge": 2}, {"mult": 3}])
+def test_pyscf_recalculates_when_the_electronic_state_changes(monkeypatch, state):
+    scf = FakeSCF(e_tot=-2.0)
+    with_fake_scf(monkeypatch, scf)
+    atoms = WATER.copy()
+    atoms.calc = PySCFCalculator(**MOLECULE)
+    assert atoms.get_potential_energy() == -54.0
+    scf.e_tot = -3.0
+    atoms.info.update(charge=0, mult=1)
+    assert atoms.get_potential_energy() == -54.0  # Same effective state.
+    atoms.info.update(state)
+    assert atoms.get_potential_energy() == -81.0
+    scf.e_tot = -2.0
+    atoms.info.clear()
+    assert atoms.get_potential_energy() == -54.0
+
+
 @needs_pyscf
 def test_a_closed_shell_molecule_is_set_up_as_restricted_dft():
     assert type(built(WATER, **MOLECULE)).__name__.endswith("RKS")  # DFRKS with density fitting
@@ -113,6 +130,16 @@ def test_stress_is_symmetrized_converted_and_in_voigt_order(monkeypatch):
     symmetric = 0.5 * (sigma + sigma.T) * 27.0 / 0.5 ** 3
     xx, yy, zz, yz, xz, xy = (symmetric[i, j] for i, j in [(0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1)])
     np.testing.assert_allclose(atoms.get_stress(), [xx, yy, zz, yz, xz, xy])
+
+
+@pytest.mark.parametrize("stress", [np.ones((1, 3)), np.full((3, 3), np.nan)], ids=["one_row", "nonfinite"])
+def test_pyscf_rejects_invalid_stress_before_storing_a_label(monkeypatch, stress):
+    with_fake_scf(monkeypatch, FakeSCF(gradient=np.zeros((2, 3)), stress=stress))
+    properties = dict(GROUND, stress=["stress", "system", 1.0])
+    labeled = pi.label_pyscf_molecule(molecule(hydrogen_cell()), STRESS, properties)
+    assert not labeled.check_convergence() and not labeled.get_results()
+    assert labeled.get_metadata()["qm_failed_stage"] == "output"
+    assert "stress" in labeled.get_metadata()["qm_error"]
 
 
 def test_smeared_energy_reported_is_the_free_energy(monkeypatch):

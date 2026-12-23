@@ -834,8 +834,10 @@ What each backend gives. The GPU column follows GPU4PySCF 1.9's release notes:
 For nonadiabatic couplings, optical properties, or implicit solvent, use ``gpu4pyscf_excited_state_task``;
 see :doc:`excited_states`.
 
-A structure whose SCF or gradient fails is marked unconverged, with ``qm_error`` and ``qm_failed_stage`` in
-its metadata, and isn't stored. Randomly packed structures with close contacts can have small gaps and fail
+Each state gradient must contain one three-component vector per atom. Periodic stress must be a finite
+3 × 3 tensor before conversion to ASE's six components. If the calculation fails or these checks fail,
+ALF marks the structure unconverged, records ``qm_error`` and ``qm_failed_stage`` in its metadata, and skips
+the label. Randomly packed structures with close contacts can have small gaps and fail
 to converge. Prefer builder settings that keep atoms apart, such as a larger ``min_dist`` and a smaller
 ``shake``, to smearing.
 
@@ -861,6 +863,11 @@ Besides ``energy``, ``forces``, and ``stress``, it gives ``state_energies`` and 
 excited states, through ``calc.get_property``. ``calc.metadata`` records the method, timings, and
 versions. PySCF's own ASE calculator, ``pyscf.pbc.tools.pyscf_ase.PySCF``, needs a ready-made PySCF
 method instead, and scales stress by one factor of the Bohr radius where three are needed.
+
+When using ``PySCFCalculator`` or ``CoupledClusterCalculator`` directly with ASE, set a structure's
+charge and spin multiplicity through ``atoms.info["charge"]`` and ``atoms.info["mult"]``.
+Each takes precedence over the corresponding calculator setting. Changing either value triggers a
+fresh calculation even at fixed geometry.
 
 .. _qm-coupled-cluster:
 

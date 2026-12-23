@@ -450,6 +450,7 @@ def fake_gpu_stack(monkeypatch):
     """Stand-ins for CuPy, PySCF and GPU4PySCF that record what the backend asks of them."""
     calls = {
         "gradient_states": [],
+        "gradients": {0: GRADIENT.copy(), 1: GRADIENT + 1, 2: GRADIENT + 2, "nac": np.ones((3, 3))},
         "threads": [],
         "device": [],
     }
@@ -469,9 +470,9 @@ def fake_gpu_stack(monkeypatch):
             if self.ground:
                 assert state is None
                 calls.setdefault("ground_grid_response", []).append(self.grid_response)
-                return GRADIENT.copy()
+                return calls["gradients"][0]
             calls["gradient_states"].append(state)
-            return GRADIENT + state
+            return calls["gradients"][state]
 
     class FakeTD:
         def __init__(self, equilibrium=True):
@@ -495,7 +496,7 @@ def fake_gpu_stack(monkeypatch):
             def kernel():
                 return {(1, 2): {"de_etf_scaled": np.full((3, 3), 0.125)}}
 
-            return SimpleNamespace(kernel=kernel, grad_result=np.full((3, 3), 1.0))
+            return SimpleNamespace(kernel=kernel, grad_result=calls["gradients"]["nac"])
 
         def kernel(self):
             calls["tda_kernel"] = True
@@ -552,6 +553,7 @@ def fake_gpu_stack(monkeypatch):
     fake_nist = SimpleNamespace(HARTREE2EV=2.0, BOHR=0.5)
     modules = {
         "pyscf": fake_pyscf,
+        "pyscf.dft": fake_dft,
         "gpu4pyscf": fake_gpu4pyscf,
         "gpu4pyscf.dft": fake_dft,
         "cupy": fake_cupy,
@@ -903,6 +905,16 @@ def test_backend_runs_rks_tda_for_every_state(fake_gpu_stack):
     }
     assert nacr.shape == (0, 3, 3)
     assert nac_pairs.shape == (0, 2)
+
+
+@pytest.mark.parametrize("backend, source", [("cpu", 0), ("cpu", 2), ("gpu", 0), ("gpu", 2), ("gpu", "nac")])
+def test_a_single_gradient_row_cannot_broadcast_to_every_atom(fake_gpu_stack, backend, source):
+    fake_gpu_stack["gradients"][source] = GRADIENT[:1]
+    nac = source == "nac"
+    options = validate_gpu4pyscf_config({"nroots": 2, "compute_nacr": nac, "density_fit": False})
+    with pytest.raises(GPU4PySCFNACError if nac else GPU4PySCFGradientError, match=r"\(1, 3\)") as error:
+        run_gpu4pyscf_states(_molecule().atoms, options, device_index=0, backend=backend)
+    assert error.value.failed_states == ((1,) if nac else (source,))
 
 
 def test_labeling_stores_every_state(fake_backend):
@@ -1342,10 +1354,10 @@ def test_single_gpu_setting_applies_only_during_import(monkeypatch):
     assert config.num_devices == 4
 
 
-def test_multi_gpu_backend_already_loaded_is_rejected(monkeypatch):
+def test_multi_gpu_backend_already_loaded_is_rejected(monkeypatch, fake_gpu_stack):
     monkeypatch.setitem(sys.modules, "gpu4pyscf.__config__", SimpleNamespace(num_devices=4))
     with pytest.raises(GPU4PySCFDeviceError, match="multi-GPU"):
-        gpu4pyscf_module._single_device_backend(SimpleNamespace())
+        run_gpu4pyscf_states(_molecule().get_atoms(), validate_gpu4pyscf_config({}), device_index=0)
 
 
 def test_tight_tda_tolerance_keeps_small_corrections():
@@ -1407,10 +1419,7 @@ def test_ground_grid_response_is_opt_in(fake_gpu_stack):
 
 @pytest.mark.parametrize("response", [False, True])
 @pytest.mark.parametrize("nroots", [0, 2])
-def test_cpu_ground_grid_response_uses_the_same_option(fake_gpu_stack, monkeypatch, response, nroots):
-    original_import = gpu4pyscf_module.importlib.import_module
-    monkeypatch.setattr(gpu4pyscf_module.importlib, "import_module",
-                        lambda name: original_import("gpu4pyscf.dft" if name == "pyscf.dft" else name))
+def test_cpu_ground_grid_response_uses_the_same_option(fake_gpu_stack, response, nroots):
     options = validate_gpu4pyscf_config({"nroots": nroots, "ground_state_grid_response": response})
     *_, versions = run_gpu4pyscf_states(_molecule().atoms, options, device_index=0, backend="cpu")
     assert fake_gpu_stack["ground_grid_response"] == [response]

@@ -367,10 +367,10 @@ MPI ranks split the box, also for a finite molecule.
 
 * With KOKKOS, on the GPU or the CPU, LAMMPS exchanges those features between layers.
 * Without KOKKOS, LAMMPS finds neighbors of ghost atoms through every interaction layer, so that the model computes
-  the ghost features itself. This needs members that report how far that reaches (HIPPYNN's
-  do). The forces of pairs between ghost atoms count too: LAMMPS releases from late 2023 apply them, while
-  22Jul2025 update 5 and later, and 30Sep2026, skip them, so ALF checks which at the first force evaluation and
-  applies them only if LAMMPS didn't.
+  the ghost features itself. Each member must report the required distance as ``ghost_neighbor_cutoff`` in Å,
+  as ALF's HIPPYNN loader does. A local atom's energy can then depend on pairs centered on ghost atoms.
+  ALF computes the ensemble mean or applies the uncertainty-driven dynamics (UDD) weights to all pair forces.
+  Some LAMMPS versions skip pairs centered on ghosts. ALF detects this and adds the missing forces once.
 * MACE models with more than one interaction layer only support the exchange, so they need KOKKOS, also on the CPU
   (``lammps.kokkos: true``).
 
@@ -392,6 +392,10 @@ one member's ML-IAP model. ALF provides two:
 For another model, write a function that builds its package's ML-IAP model. Members other than HIPPYNN's need the
 sampler's ``ase_calculator`` or ``batched_calculator`` for the same models, since the default evaluator loads
 HIPPYNN members.
+
+Report all pair forces, including those centered on ghost atoms, through ``data.update_pair_forces`` or its
+KOKKOS equivalent. ALF isolates each member's writes to ``data.f``, so a member that also adds a ghost correction
+there cannot apply it a second time. Forces written only to ``data.f`` do not enter the ensemble.
 
 Troubleshooting
 ---------------

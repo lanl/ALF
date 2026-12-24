@@ -40,6 +40,7 @@ class KokkosData:
     def __init__(self):
         self.ntotal = self.nlocal = self.nlistatoms = 2
         self.npairs = 2
+        self.f = torch.zeros((2, 3), dtype=torch.float64)
         self.eatoms = torch.zeros(2, dtype=torch.float64)
         self.energy = None
         self.exchanged = 0
@@ -87,9 +88,9 @@ class Member:
             data.update_pair_forces(self.pair_forces)
 
 
-def members():
-    return [Member([1.0, 2.0], [[1.0, 0, 0], [0, 1.0, 0]], charges=[0.5, -0.5]),
-            Member([3.0, 6.0], [[3.0, 0, 0], [0, 3.0, 0]], charges=[0.7, -0.7])]
+def members(kind=Member):
+    return [kind([1.0, 2.0], [[1.0, 0, 0], [0, 1.0, 0]], charges=[0.5, -0.5]),
+            kind([3.0, 6.0], [[3.0, 0, 0], [0, 3.0, 0]], charges=[0.7, -0.7])]
 
 
 @pytest.mark.parametrize("data", [CPUData, KokkosData], ids=["cpu", "kokkos"])
@@ -136,16 +137,48 @@ class GhostNeighborData(CPUData):
                 self.f[j] -= force
 
 
+class GhostCorrectingMember(Member):
+    """Add ghost forces through a tensor view and report the complete pair list, as a standalone model can."""
+
+    def compute_forces(self, data):
+        forces = torch.as_tensor(data.f)
+        ghosts = data.pair_i >= data.nlocal
+        fij = torch.as_tensor(self.pair_forces[ghosts])
+        forces.index_add_(0, torch.as_tensor(data.pair_i[ghosts]), fij)
+        forces.index_add_(0, torch.as_tensor(data.pair_j[ghosts]), -fij)
+        super().compute_forces(data)
+
+
 @pytest.mark.parametrize("applies_ghost_pairs", [False, True], ids=["lammps-skips", "lammps-applies"])
-def test_mliap_ensemble_applies_pairs_centered_on_ghost_atoms_once(applies_ghost_pairs):
+@pytest.mark.parametrize("kind, weight, expected", [
+    (Member, None, 2.0), (GhostCorrectingMember, None, 2.0), (GhostCorrectingMember, -0.5, 1.5),
+], ids=["pairs", "direct-and-pairs", "direct-and-pairs-udd"])
+def test_mliap_ensemble_applies_pairs_centered_on_ghost_atoms_once(applies_ghost_pairs, kind, weight, expected):
     data = GhostNeighborData(applies_ghost_pairs)
-    ensemble = MLIAPEnsemble(members())
+    ensemble = MLIAPEnsemble(members(kind), udd_bias_weight=weight)
+    # Member energies are 3 and 9. A bias of -0.5 times their spread gives weights 0.75 and 0.25.
+    pairs = [[expected, 0, 0], [0, expected, 0]]
+    forces = np.array([[expected, -expected, 0], [-expected, 0, 0], [0, expected, 0]])
     for step in (1, 2):  # The first call detects LAMMPS's behaviour; the second relies on it.
         ensemble.compute_forces(data)
-        np.testing.assert_allclose(data.written["pair_forces"], [[2.0, 0, 0], [0, 2.0, 0]])
-        # Pair (0, 1) gives +2x on 0 and -2x on 1; pair (2, 0) gives +2y on ghost 2 and -2y on 0, each once.
-        np.testing.assert_allclose(data.f, step * np.array([[2.0, -2.0, 0], [-2.0, 0, 0], [0, 2.0, 0]]))
+        np.testing.assert_allclose(data.written["pair_forces"], pairs)
+        np.testing.assert_allclose(data.f, step * forces)
     assert ensemble._applies_ghost_pairs is applies_ghost_pairs
+
+
+@pytest.mark.parametrize("data", [CPUData, KokkosData], ids=["cpu", "kokkos"])
+def test_mliap_failed_member_leaves_existing_lammps_forces_untouched(data):
+    class FailingMember(Member):
+        def compute_forces(self, data):
+            data.f += 1.0
+            raise RuntimeError("member evaluation failed")
+
+    data = data()
+    data.f[0, 1] = 7.0
+    before = np.asarray(data.f).copy()
+    with pytest.raises(RuntimeError, match="member evaluation failed"):
+        MLIAPEnsemble(members(FailingMember)).compute_forces(data)
+    np.testing.assert_array_equal(data.f, before)
 
 
 @pytest.mark.parametrize("change, message", [("element_types", "element_types"), ("rcutfac", "cutoffs")])

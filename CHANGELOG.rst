@@ -103,6 +103,12 @@ Improvements
 Bug Fixes
 ~~~~~~~~~
 
+- LAMMPS ensembles count forces from pairs centered on ghost atoms once,
+  including during uncertainty-driven dynamics. HIPPYNN versions that add
+  these forces directly to ``data.f`` could cause a startup force mismatch
+  or incorrect dynamics on CPUs without KOKKOS. Rerun affected periodic
+  or multi-rank trajectories with the updated ALF. The HIPPYNN revision
+  pinned by ``full`` (``8edb99ad``) is unaffected.
 - When reusing a PySCF or coupled-cluster ASE calculator at fixed geometry,
   changing the charge or spin multiplicity triggers a fresh calculation.
   Check labels from earlier runs that changed only the electronic state

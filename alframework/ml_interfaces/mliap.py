@@ -5,8 +5,9 @@ pairs from LAMMPS's ``MLIAPData`` and writes back atom energies, the total energ
 provide such objects, for example HIPPYNN's ``MLIAPInterface`` and MACE's ``LAMMPS_MLIAP_MACE``.
 
 :class:`MLIAPEnsemble` is an ``MLIAPUnified`` object over several of them. Each member computes on a stand-in for the
-LAMMPS data that passes on what it reads, including KOKKOS ghost exchanges, and keeps what it writes. The ensemble
-then writes the member mean to LAMMPS, so LAMMPS propagates the ensemble's mean energy and forces. It also keeps
+LAMMPS data that forwards inputs and KOKKOS ghost exchanges and isolates writes. Members report all pair forces
+through the ML-IAP pair-force methods. Some also add ghost forces directly to ``data.f`` for standalone use.
+Only the combined pair forces reach LAMMPS, so each contribution is applied once. The ensemble also keeps
 per-atom outputs: ``atom_energy_std``, the spread of the members' atom energies, for any members, and the mean and
 spread (``<name>_std``) of any per-atom values the members report in their ``atom_property_values``. Each spread is
 the population standard deviation over the members, as in ALF's other ensembles. A step without local atoms, or one
@@ -41,13 +42,22 @@ def uses_kokkos(data):
 
 
 class _MemberWrites:
-    """A stand-in for LAMMPS's ``MLIAPData``: reads go to the real data, writes are kept."""
+    """Collect one member's outputs without modifying the live LAMMPS force array."""
 
     def __init__(self, data):
         object.__setattr__(self, '_data', data)
         object.__setattr__(self, 'written', {})
 
     def __getattr__(self, name):
+        if name == 'f':
+            # A member may add ghost forces in place before reporting the same pairs. Give it a private
+            # buffer on first access. Only the pair-force writer supplies forces to the ensemble.
+            if uses_kokkos(self._data):
+                import torch
+                self.f = torch.zeros_like(torch.as_tensor(self._data.f))
+            else:
+                self.f = np.zeros_like(self._data.f)
+            return self.f
         if name == 'eatoms':
             # The KOKKOS couplings write atom energies through a tensor view of eatoms.
             import torch
@@ -57,7 +67,9 @@ class _MemberWrites:
         return getattr(self._data, name)
 
     def __setattr__(self, name, value):
-        if name in ('eatoms', 'energy'):
+        if name == 'f':
+            object.__setattr__(self, name, value)
+        elif name in ('eatoms', 'energy'):
             self.written[name] = value
         else:
             setattr(self._data, name, value)

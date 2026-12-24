@@ -721,6 +721,12 @@ def test_compiled_hippynn_networks_match_ase_and_compile_once(neighbor_ensemble,
 
     monkeypatch.setattr(torch.nn.Module, "compile", compile_module)
     monkeypatch.setattr(hippynn.settings, "WARN_LOW_DISTANCES", True)
+    # HIPPYNN can time two orders of summation for each batch size. Use one for the 33 atoms in the first batch below
+    # and the other for the 66 in the second.
+    sums = hippynn.custom_kernels.interaction_sums
+    monkeypatch.setattr(sums, "_schedule_cache", {})
+    monkeypatch.setattr(sums, "_time_schedules",
+                        lambda args, device: sums.premix if len(args[1]) < 40 else sums.postmix)
     batched = load_hippynn_batched_ensemble(str(neighbor_ensemble), device=DEVICE, compile_networks=True,
                                            warn_low_distances=False)
     # Both members have the same architecture. An evaluator-local warning override must
@@ -746,10 +752,10 @@ def test_compiled_hippynn_networks_match_ase_and_compile_once(neighbor_ensemble,
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("schedule", ["legacy", "placeholder", "per_pair"])
+@pytest.mark.parametrize("schedule", ["by_pair_count", "by_layer_shape"])
 def test_compiled_hippynn_restores_kernels_even_when_a_member_fails(trained_ensemble, monkeypatch, schedule):
-    """Inspect the functions before any test teardown or another loader can reset them. HIPPYNN versions that choose
-    the order of ``interaction_sum`` by ``_pair_costs`` keep it in the compiled networks."""
+    """Inspect the functions before any test teardown or another loader can reset them. ``interaction_sum`` stays in
+    the compiled networks unless HIPPYNN has ``_select_schedule``, which chooses its order by the number of pairs."""
     from types import SimpleNamespace
     import hippynn
     import torch
@@ -758,11 +764,7 @@ def test_compiled_hippynn_restores_kernels_even_when_a_member_fails(trained_ense
     kernels.set_custom_kernels("auto")
     # The newer scalar interaction function is not reset by set_custom_kernels.
     monkeypatch.setattr(kernels, "interaction_sum", lambda *args: None, raising=False)
-    sums = SimpleNamespace()
-    if schedule == "per_pair":
-        sums._pair_costs = lambda weights, angular: (1, 2)
-    elif schedule == "placeholder":
-        sums._pair_costs = None
+    sums = SimpleNamespace(_select_schedule=lambda *args: None) if schedule == "by_pair_count" else SimpleNamespace()
     monkeypatch.setattr(kernels, "interaction_sums", sums, raising=False)
     saved = {name: getattr(kernels, name) for name in ("envsum", "sensesum", "featsum", "interaction_sum")}
     monkeypatch.setattr(hippynn.settings, "WARN_LOW_DISTANCES", True)
@@ -774,7 +776,7 @@ def test_compiled_hippynn_restores_kernels_even_when_a_member_fails(trained_ense
     def member(positions):
         assert hippynn.settings.WARN_LOW_DISTANCES is True
         left_out = {key for key, fn in saved.items() if getattr(kernels, key) is not fn}
-        assert left_out == saved.keys() - ({"interaction_sum"} if schedule == "per_pair" else set())
+        assert left_out == saved.keys() - ({"interaction_sum"} if schedule == "by_layer_shape" else set())
         calls.append(kernels.envsum)
         if len(calls) == 2:
             raise RuntimeError("member failed")

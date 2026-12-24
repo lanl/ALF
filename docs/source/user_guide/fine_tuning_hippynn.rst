@@ -113,7 +113,7 @@ parameters:
 
 .. code-block:: python
 
-   from hippynn.experiment.serialization import load_checkpoint
+   from alframework.ml_interfaces.hippynn.compat import load_checkpoint
 
    model = load_checkpoint("model-00/experiment_structure.pt", "model-00/best_checkpoint.pt",
                            restart_db=False, map_location="cpu")["training_modules"].model

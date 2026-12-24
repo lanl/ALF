@@ -130,11 +130,11 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
 - CI tests Python 3.14 in separate base, HIPPYNN, engines, MACE, UMA and LAMMPS jobs. Mirror the job that
   matches your change in `.github/workflows/unit-tests.yml`. Use `python -m pytest --durations=20` for timings.
   Tests default to headless plotting and PNG for HIPPYNN's training plots. Explicit PDF exports still use PDF.
-- ALF supports HIPPYNN development. Load historical checkpoints through `alframework.ml_interfaces.hippynn.compat`
-  so that old electrostatic members can find their screening classes. When updating the pin, verify prediction
-  and continued training from older checkpoints. The nightly caller on main also checks the latest development
-  head in the HIPPYNN, engines and LAMMPS jobs. One additional MPICH job tests a development revision with
-  `MLIAPInterface.atom_properties` until upstream supports it.
+- ALF supports HIPPYNN development. Load historical checkpoints with `load_checkpoint` or `load_saved_tensors` from
+  `alframework.ml_interfaces.hippynn.compat`, which update old electrostatic members to the installed version.
+  When updating the pin, verify prediction and continued training from older checkpoints. The nightly caller on
+  main also checks the latest development head in the HIPPYNN, engines and LAMMPS jobs. One additional MPICH job
+  tests a development revision with `MLIAPInterface.atom_properties` until upstream supports it.
 
 ## Choosing Tests
 

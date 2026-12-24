@@ -17,7 +17,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import h5py
@@ -611,10 +611,8 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
         def to(self, target):
             self.conversions.append(target)
 
-    serialization = ModuleType("hippynn.experiment.checkpoints")
-    serialization.load_checkpoint = load
     from alframework.ml_interfaces.hippynn import compat
-    monkeypatch.setattr(compat, "checkpoints", lambda: serialization)
+    monkeypatch.setattr(compat, "load_checkpoint", load)
     monkeypatch.setitem(vars(compat), "HippynnCalculator", Calculator)
     monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(float32="float32", device=lambda x: x))
 
@@ -641,7 +639,7 @@ def test_members_load_concurrently_without_changing_directory(tmp_path, monkeypa
     def missing(structure, state, **kwargs):
         Path(structure).read_bytes()
 
-    serialization.load_checkpoint = missing
+    monkeypatch.setattr(compat, "load_checkpoint", missing)
     with pytest.raises(FileNotFoundError):
         HIPNN_ASE_calculator(tmp_path / "missing", device="cpu")
     assert Path.cwd() == directory

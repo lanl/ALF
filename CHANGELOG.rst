@@ -146,3 +146,7 @@ Bug Fixes
   encoder. A zero-radius well now gives zero force at its origin.
 - LAMMPS retains the UDD energy below the bias force threshold and
   rejects nonfinite values in its initial model consistency check.
+- With ``compile_networks``, a new batch size no longer compiles HIPPYNN
+  networks again. HIPPYNN can time two orders of summation for each batch
+  size, and switching between them could trigger another compilation.
+  Predictions are unaffected.

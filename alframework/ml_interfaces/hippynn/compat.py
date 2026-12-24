@@ -149,29 +149,29 @@ def _saved_kernels(names):
 
 
 @lru_cache(maxsize=32)
-def _uncompiled(kernel):
+def _uncompiled(kernel, copy=False):
     # Reuse the same callable across MD steps so that compiler guards on its identity still hold.
     import torch
-    return torch.compiler.disable(kernel)
+    return torch.compiler.disable((lambda *args: kernel(*args).clone()) if copy else kernel)
 
 
 @contextmanager
 def keep_kernels_uncompiled():
     """Keep selected HIPPYNN kernels outside the compiled graph and restore them on exit.
 
-    The message-passing kernels can compare tensors when caching sorted pairs. Automatic scheduling
-    of ``interaction_sum`` can also trigger recompilation when the number of pairs changes. HIPPYNN
-    versions with a callable ``_pair_costs`` choose the order from the layer shape while tracing, so
-    the sum can stay in the graph. The fused ``tensor_envsum`` also stays in the graph.
+    The message-passing kernels can compare tensors when caching sorted pairs. HIPPYNN chooses the
+    order of ``interaction_sum`` from the layer shape while tracing, so the sum stays in the graph.
+    Versions with ``_select_schedule`` time both orders for each new batch size, so there the sum
+    stays outside. Only some orders return a view of a larger tensor, which the graph would recompile
+    for, so it gets a copy. The fused ``tensor_envsum`` also stays in the graph.
     """
     from hippynn import custom_kernels
     names = ('envsum', 'sensesum', 'featsum')
-    sums = getattr(custom_kernels, 'interaction_sums', None)
-    if not callable(getattr(sums, '_pair_costs', None)):
+    if hasattr(getattr(custom_kernels, 'interaction_sums', None), '_select_schedule'):
         names += ('interaction_sum',)
     with _saved_kernels(names) as saved:
         for name, kernel in saved.items():
-            setattr(custom_kernels, name, _uncompiled(kernel))
+            setattr(custom_kernels, name, _uncompiled(kernel, copy=name == 'interaction_sum'))
         yield
 
 

@@ -133,8 +133,7 @@ class HippynnFineTuner:
             check_external_test_set(master_config['h5_dir'], test_dir)
         # Whether a source trained on stress decides fine_tune.stress_key; read each one, as a copy will, before any
         # copy starts. (load_checkpoint would also reset this process's random state.)
-        from alframework.ml_interfaces.hippynn.compat import checkpoints
-        load_saved_tensors = checkpoints().load_saved_tensors
+        from alframework.ml_interfaces.hippynn.compat import load_saved_tensors
         for member in self.sources():
             files = [member / self.settings[key] for key in ('structure_file', 'checkpoint_file')]
             try:
@@ -356,8 +355,7 @@ def fine_tune_hippynn_member(arguments):
     from alframework.tools.label_arrays import print_arrays
     from hippynn.experiment import SetupParams, setup_and_train
     from hippynn.experiment.controllers import PatienceController, RaiseBatchSizeOnPlateau
-    from alframework.ml_interfaces.hippynn.compat import checkpoints
-    load_checkpoint = checkpoints().load_checkpoint
+    from alframework.ml_interfaces.hippynn.compat import load_checkpoint
     from hippynn.graphs import find_unique_relative
     from hippynn.graphs.nodes.inputs import CellNode
     from hippynn.graphs.nodes.targets import HEnergyNode

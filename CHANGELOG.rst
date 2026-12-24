@@ -103,6 +103,14 @@ Improvements
 Bug Fixes
 ~~~~~~~~~
 
+- ALF loads HIPPYNN models that predict charges, including those trained with
+  ``electrostatics_flag``, when a newer HIPPYNN than the one that saved them
+  is installed. HIPPYNN's charge layer has since gained inputs, and it can't
+  run the older models by itself. ALF adds the inputs on loading and keeps
+  the weights and predictions. The revision pinned by ``full``
+  (``8edb99ad``) is unaffected. With a newer revision, refit prepared NTK
+  bases for these models. To load a checkpoint in your own scripts, use
+  ``load_checkpoint`` from ``alframework.ml_interfaces.hippynn.compat``.
 - LAMMPS ensembles count forces from pairs centered on ghost atoms once,
   including during uncertainty-driven dynamics. HIPPYNN versions that add
   these forces directly to ``data.f`` could cause a startup force mismatch

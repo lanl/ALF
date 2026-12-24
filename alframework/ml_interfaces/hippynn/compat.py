@@ -30,6 +30,59 @@ def checkpoints():
     return checkpoints
 
 
+def load_checkpoint(*args, **kwargs):
+    """HIPPYNN's ``load_checkpoint``, for checkpoints of any supported version."""
+    structure = checkpoints().load_checkpoint(*args, **kwargs)
+    update_charge_nodes(structure["training_modules"].model)
+    return structure
+
+
+def load_saved_tensors(*args, **kwargs):
+    """HIPPYNN's ``load_saved_tensors``, for checkpoints of any supported version."""
+    structure, state = checkpoints().load_saved_tensors(*args, **kwargs)
+    update_charge_nodes(structure["training_modules"].model)
+    return structure, state
+
+
+def update_charge_nodes(model):
+    """Connect charge nodes saved with only the features as input to the system indices, where HIPPYNN needs them.
+
+    HIPPYNN's charge layer once computed hierarchicality per atom only. The layer that also computes it per system and
+    per batch takes each atom's system and the number of systems. Its weights and first three outputs are the same.
+    Nodes already in ``model`` keep their module names, so state dictionaries saved with it still load.
+    """
+    from hippynn.graphs import compute_evaluation_order, find_unique_relative, get_subgraph
+    from hippynn.graphs.nodes.base import IndexNode
+    from hippynn.graphs.nodes.tags import AtomIndexer
+    from hippynn.graphs.nodes.targets import HChargeNode
+    from hippynn.layers.indexers import MolSummer
+
+    outdated = [node for node in model.forward_output_list
+                if isinstance(node, HChargeNode) and len(node.parents) < len(node.input_names)]
+    if not outdated:
+        return
+    for node in outdated:
+        indexer = find_unique_relative(node, AtomIndexer)
+        node.parents += (indexer.system_index, indexer.n_systems)
+        for parent in node.parents[1:]:
+            parent.children += (node,)
+        node.torch_module.summer = MolSummer()
+        # HIPPYNN finds an output by its position among the children, ahead of the nodes that use this one.
+        node.children, users = node.children[:3], node.children[3:]
+        for index in range(3, len(node.output_names)):
+            IndexNode(f"{node.name}.{node.output_names[index]}", (node,), index=index,
+                      index_state=node.output_index_states[index])
+        node.children += users
+
+    # The system indices may come later than the charges in the saved order.
+    model.forward_output_list = compute_evaluation_order(get_subgraph(model.nodes_to_compute))
+    for node in model.forward_output_list:
+        if node not in model.names_dict:
+            name = f"node{len(model.names_dict)}"
+            model.names_dict[node] = name
+            model.moddict[name] = node.torch_module
+
+
 def select_kernels(request):
     """Select the HIPPYNN kernels and return the effective ALF setting.
 

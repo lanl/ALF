@@ -639,7 +639,6 @@ def train_HIPNN_model(model_dir,
                     atom_charges.db_name = charges_key
             
                 system_charges = physics.AtomToMolSummer("node_sysCharges", atom_charges)
-                q_hierarchicality = hcharge.charge_hierarchality
 
                 if not(dipole_key is None): 
                     dipole = physics.DipoleNode("node_dipole", (hcharge, positions), db_name=dipole_key)
@@ -1273,11 +1272,9 @@ def warn_without_reference_energy(model, member_directory):
 
 def load_hippynn_checkpoint_model(member_directory):
     """The trained graph of one ``model-*`` member, from its ``best_checkpoint.pt``, on the CPU."""
-    from alframework.ml_interfaces.hippynn.compat import checkpoints
-    load_checkpoint = checkpoints().load_checkpoint
     member_directory = os.path.abspath(member_directory)
-    bundle = load_checkpoint(os.path.join(member_directory, 'experiment_structure.pt'),
-                             os.path.join(member_directory, 'best_checkpoint.pt'), map_location="cpu")
+    bundle = compat.load_checkpoint(os.path.join(member_directory, 'experiment_structure.pt'),
+                                    os.path.join(member_directory, 'best_checkpoint.pt'), map_location="cpu")
     return bundle["training_modules"].model
 
 
@@ -1370,10 +1367,8 @@ load_hippynn_batched_ensemble.validate_settings = _validate_batched_options
 
 def _load_member(member_directory, device):
     # Absolute paths: no process-wide chdir, so concurrent loads in one process are safe.
-    from alframework.ml_interfaces.hippynn.compat import checkpoints
-    load_saved_tensors = checkpoints().load_saved_tensors
-    structure, state = load_saved_tensors(os.path.join(member_directory, "experiment_structure.pt"),
-                                          os.path.join(member_directory, "best_model.pt"), map_location=device)
+    structure, state = compat.load_saved_tensors(os.path.join(member_directory, "experiment_structure.pt"),
+                                                 os.path.join(member_directory, "best_model.pt"), map_location=device)
     model = structure["training_modules"].model
     model.load_state_dict(state)
     return _without_strain(model)

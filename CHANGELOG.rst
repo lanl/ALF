@@ -108,7 +108,9 @@ Bug Fixes
   these forces directly to ``data.f`` could cause a startup force mismatch
   or incorrect dynamics on CPUs without KOKKOS. Rerun affected periodic
   or multi-rank trajectories with the updated ALF. The HIPPYNN revision
-  pinned by ``full`` (``8edb99ad``) is unaffected.
+  pinned by ``full`` (``8edb99ad``) is unaffected. LAMMPS's per-atom
+  stress leaves these pairs out with every LAMMPS release; the global
+  pressure includes them.
 - When reusing a PySCF or coupled-cluster ASE calculator at fixed geometry,
   changing the charge or spin multiplicity triggers a fresh calculation.
   Check labels from earlier runs that changed only the electronic state

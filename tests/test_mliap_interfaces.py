@@ -21,6 +21,7 @@ class CPUData:
     def __init__(self):
         self.ntotal = self.nlocal = self.nlistatoms = 2
         self.npairs = 2
+        self.pair_i, self.pair_j = np.array([0, 1], dtype=np.int32), np.array([1, 0], dtype=np.int32)
         self.f = np.zeros((2, 3))
         self.written = {}
 
@@ -70,6 +71,9 @@ class Member:
         self.saw_kokkos = None
         self.fails = False
 
+    def reported_pair_forces(self, data):
+        return self.pair_forces
+
     def compute_forces(self, data):
         if self.fails:
             raise RuntimeError("member evaluation failed")
@@ -81,11 +85,11 @@ class Member:
         if self.saw_kokkos:
             torch.as_tensor(data.eatoms).copy_(torch.tensor(self.atom_energies))
             data.energy = float(self.atom_energies.sum())
-            data.update_pair_forces_cpu(torch.tensor(self.pair_forces))
+            data.update_pair_forces_cpu(torch.tensor(self.reported_pair_forces(data)))
         else:
             data.eatoms = self.atom_energies
             data.energy = float(self.atom_energies.sum())
-            data.update_pair_forces(self.pair_forces)
+            data.update_pair_forces(self.reported_pair_forces(data))
 
 
 def members(kind=Member):
@@ -117,8 +121,8 @@ def test_mliap_ensemble_gives_lammps_the_member_mean(data):
 class GhostNeighborData(CPUData):
     """CPU data with ghost neighbors: atom 2 is a ghost, and the second pair is centered on it.
 
-    ``update_pair_forces`` applies pairs as LAMMPS releases do: all of them (November 2023 to early 2026), or only
-    those centered on local atoms (22Jul2025 update 5 and 30Sep2026 onward).
+    ``update_pair_forces`` applies pairs as LAMMPS releases do: all of them (stable 29Aug2024 to 22Jul2025 update 4),
+    or only those centered on local atoms (22Jul2025 update 5 and 30Sep2026 onward).
     """
 
     def __init__(self, applies_ghost_pairs):
@@ -138,7 +142,7 @@ class GhostNeighborData(CPUData):
 
 
 class GhostCorrectingMember(Member):
-    """Add ghost forces through a tensor view and report the complete pair list, as a standalone model can."""
+    """Adds the forces of ghost-centered pairs to ``data.f`` itself, through a tensor view, and also reports them."""
 
     def compute_forces(self, data):
         forces = torch.as_tensor(data.f)
@@ -149,21 +153,28 @@ class GhostCorrectingMember(Member):
         super().compute_forces(data)
 
 
+class GhostApplyingMember(GhostCorrectingMember):
+    """Adds those forces to ``data.f`` itself and reports zero for their pairs."""
+
+    def reported_pair_forces(self, data):
+        return np.where((data.pair_i >= data.nlocal)[:, None], 0.0, self.pair_forces)
+
+
 @pytest.mark.parametrize("applies_ghost_pairs", [False, True], ids=["lammps-skips", "lammps-applies"])
-@pytest.mark.parametrize("kind, weight, expected", [
-    (Member, None, 2.0), (GhostCorrectingMember, None, 2.0), (GhostCorrectingMember, -0.5, 1.5),
-], ids=["pairs", "direct-and-pairs", "direct-and-pairs-udd"])
-def test_mliap_ensemble_applies_pairs_centered_on_ghost_atoms_once(applies_ghost_pairs, kind, weight, expected):
+@pytest.mark.parametrize("weight, expected", [(None, 2.0), (-0.5, 1.5)], ids=["mean", "udd"])
+@pytest.mark.parametrize("kinds", [
+    (Member, Member), (GhostCorrectingMember, GhostCorrectingMember), (GhostApplyingMember, GhostApplyingMember),
+    (Member, GhostApplyingMember),
+], ids=["reported", "applied-and-reported", "applied", "mixed"])
+def test_mliap_ensemble_applies_pairs_centered_on_ghost_atoms_once(applies_ghost_pairs, weight, expected, kinds):
     data = GhostNeighborData(applies_ghost_pairs)
-    ensemble = MLIAPEnsemble(members(kind), udd_bias_weight=weight)
     # Member energies are 3 and 9. A bias of -0.5 times their spread gives weights 0.75 and 0.25.
-    pairs = [[expected, 0, 0], [0, expected, 0]]
-    forces = np.array([[expected, -expected, 0], [-expected, 0, 0], [0, expected, 0]])
-    for step in (1, 2):  # The first call detects LAMMPS's behaviour; the second relies on it.
+    ensemble = MLIAPEnsemble([members(kind)[k] for k, kind in enumerate(kinds)], udd_bias_weight=weight)
+    for step in (1, 2):
         ensemble.compute_forces(data)
-        np.testing.assert_allclose(data.written["pair_forces"], pairs)
-        np.testing.assert_allclose(data.f, step * forces)
-    assert ensemble._applies_ghost_pairs is applies_ghost_pairs
+        # Pair (0, 1) gives +x on 0 and -x on 1; pair (2, 0) gives +y on ghost 2 and -y on 0, each once.
+        np.testing.assert_allclose(
+            data.f, step * np.array([[expected, -expected, 0], [-expected, 0, 0], [0, expected, 0]]))
 
 
 @pytest.mark.parametrize("data", [CPUData, KokkosData], ids=["cpu", "kokkos"])

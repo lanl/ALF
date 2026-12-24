@@ -16,7 +16,7 @@ class RankWithoutLocalAtoms:
 
     def __init__(self, ghosts):
         self.nlistatoms = self.nlocal = 0
-        self.ntotal = 3 if ghosts else 0
+        self.ntotal = self.natomneigh = 3 if ghosts else 0
         pairs = [(i, j) for i in range(self.ntotal) for j in range(self.ntotal) if i != j]
         self.npairs = len(pairs)
         self.pair_i = np.array([i for i, _ in pairs], dtype=np.int32)

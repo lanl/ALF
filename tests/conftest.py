@@ -20,7 +20,7 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 def pytest_itemcollected(item):
     """Mark consumers of the shared trained fixtures before pytest applies the -m selection."""
-    trained = {"trained_ensemble", "trained_periodic_ensemble", "neighbor_ensemble"}
+    trained = {"trained_ensemble", "trained_periodic_ensemble", "trained_charge_ensemble", "neighbor_ensemble"}
     if isinstance(item, pytest.Function) and trained.intersection(item.fixturenames):
         item.add_marker(pytest.mark.real_model)
 
@@ -90,6 +90,21 @@ def trained_periodic_ensemble(tmp_path_factory):
 
     directory = tmp_path_factory.mktemp("trained-periodic") / "ensemble"
     train_cpu_ensemble(directory, periodic=True, interaction_layers=2)
+    return directory
+
+
+@pytest.fixture(scope="session")
+def trained_charge_ensemble(tmp_path_factory):
+    """One HIPPYNN water member from ALF's trainer that also predicts charges, with a network for the charges, another
+    for the short-range energy, and the charges' Coulomb energy. It records its NTK training split."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    torch.manual_seed(17)
+    np.random.seed(17)
+    directory = tmp_path_factory.mktemp("trained-charges") / "ensemble"
+    train_tiny_member(directory, electrostatics=True, epochs=1, record_ntk_training_split=True)
     return directory
 
 

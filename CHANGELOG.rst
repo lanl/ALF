@@ -158,3 +158,11 @@ Bug Fixes
   networks again. HIPPYNN can time two orders of summation for each batch
   size, and switching between them could trigger another compilation.
   Predictions are unaffected.
+- Fine-tuning a HIPPYNN model trained with ``electrostatics_flag`` accepts
+  ``"E0s": "average"``, which previously stopped with a ``KeyError``. The
+  fit compares the labels with the model's total energy, including its
+  Coulomb energy.
+- Prepared NTK bases for these models load reliably. ALF could refuse a
+  matching basis because the order of the model's two networks varied
+  between loads. If ALF still refuses one, prepare it again with a new
+  ``--basis-file``. Scores from bases that loaded are unaffected.

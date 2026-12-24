@@ -254,20 +254,34 @@ class EnergyNTK(NTKEstimator):
 NTK_BASIS_FILE = "ntk_basis.npz"
 
 
+def _energy_graph(model, keys):
+    """The graph of a loaded checkpoint's energy outputs ``keys``, with its modules in the same order on every load.
+
+    A basis stores its parameters in that order, and the digest checks it. HIPPYNN sorts the nodes by name and leaves
+    those that share one, such as the two ``HIPNN`` networks of a model with charges, in the order of their memory
+    addresses. Here they keep the order they were saved in, which ``names_dict`` records.
+    """
+    from hippynn.graphs import GraphModule, compute_evaluation_order, get_subgraph
+
+    from alframework.ml_interfaces.hippynn.interface import _target
+
+    outputs = [_target(model, key) for key in keys]
+    saved = {node: index for index, node in enumerate([*model.input_nodes, *model.names_dict])}
+    order = compute_evaluation_order(sorted(get_subgraph(outputs), key=saved.__getitem__))
+    return GraphModule.from_evaluation_order(model.input_nodes, outputs, order)
+
+
 def excited_state_ntk_adapter(member_directory, properties_list, *, device="cpu", dtype=None, parameters="trainable"):
     """An NTK adapter for one member of an ALF excited-state HIPPYNN ensemble.
 
     The graph keeps the member's state energy outputs (``E0``, ``E1``, … in ``properties_list``), and the
     adapter converts them to eV with the properties' conversion factors.
     """
-    from hippynn.graphs import GraphModule
-
-    from alframework.ml_interfaces.hippynn.interface import (_load_member, _target,
-                                                             validate_excited_state_training_properties)
+    from alframework.ml_interfaces.hippynn.interface import _load_member, validate_excited_state_training_properties
 
     table = validate_excited_state_training_properties(properties_list)
     model = _load_member(str(Path(member_directory).resolve()), "cpu")
-    graph = GraphModule(model.input_nodes, [_target(model, row["energy_db_name"]) for row in table])
+    graph = _energy_graph(model, [row["energy_db_name"] for row in table])
     scales = []
     for row in table:
         energy, force = (float(properties_list[row[key]][2]) if len(properties_list[row[key]]) > 2 else 1.0

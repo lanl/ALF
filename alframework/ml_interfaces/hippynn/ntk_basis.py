@@ -122,13 +122,9 @@ def _training_geometries(manifest, paths):
 
 
 def _adapter(model, manifest, device, dtype=None):
-    from hippynn.graphs import GraphModule
+    from alframework.ml_interfaces.hippynn.ntk import HippynnNTKAdapter, _energy_graph
 
-    from alframework.ml_interfaces.hippynn.interface import _target
-    from alframework.ml_interfaces.hippynn.ntk import HippynnNTKAdapter
-
-    graph = GraphModule(model.input_nodes, [_target(model, manifest["keys"]["energy"])])
-    return HippynnNTKAdapter(graph, device=device, dtype=dtype)
+    return HippynnNTKAdapter(_energy_graph(model, [manifest["keys"]["energy"]]), device=device, dtype=dtype)
 
 
 def prepare_hippynn_ground_state_ntk(model_directory, *, energy_scale, force_scale=None, device="cpu", member=0,

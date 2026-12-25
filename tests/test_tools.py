@@ -268,20 +268,22 @@ def test_shards_without_charge_or_spin_metadata_are_unchanged(tmp_path):
         assert sorted(handle["H02_O01"]) == ["_id", "coordinates", "energy", "forces", "species"]
 
 
-def test_hippynn_reads_shards_with_and_without_charge_and_spin(tmp_path):
+def test_hippynn_reads_shards_that_differ_in_charge_spin_and_topology_columns(tmp_path):
     pytest.importorskip("hippynn")
     from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
     from alframework.tools.data_shards import store_current_data
 
     store_current_data(str(tmp_path / "data-0000.h5"), [charged(f"w{i}", WATER_MOLECULE) for i in range(3)],
                        STATE_PROPERTIES)
-    store_current_data(str(tmp_path / "data-0001.h5"), [charged(f"c{i}", WATER_MOLECULE, charge=0, mult=1)
-                                                         for i in range(3)], STATE_PROPERTIES)
+    described = [charged(f"c{i}", WATER_MOLECULE, charge=0, mult=1) for i in range(3)]
+    for molecule in described:
+        molecule.get_atoms().set_array("topology_atom_ids", np.arange(3))
+    store_current_data(str(tmp_path / "data-0001.h5"), described, STATE_PROPERTIES)
     schema = dict(species_key="species", coordinates_key="coordinates", atom_keys=("coordinates", "forces"))
     database = ALFPyAniDirectoryDB(directory=str(tmp_path), allow_unfound=True, quiet=True, seed=0, inputs=None,
                                    targets=None, **schema)
     assert len(database.arr_dict["energy"]) == 6
-    assert "total_charge" not in database.arr_dict, "structure state isn't a training target"
+    assert not {"total_charge", "topology_atom_ids"} & set(database.arr_dict), "they aren't training targets"
 
 
 def git_checkout(path):

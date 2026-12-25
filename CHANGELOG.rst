@@ -246,6 +246,12 @@ Bug Fixes
   molecules. ALF had no way to set one, so basis sets made for a potential,
   such as def2 from Rb on, ran without it. Check earlier labels of molecules
   with these elements. Runs that leave ``ecp`` out are unchanged.
+- Runs with ``label_storage_batch_size`` or ``data_by_reference: "labels"``
+  store labels when only some carry a ``molecule_id``. Publishing the shard
+  failed, also after a restart. A label without one reads as empty text, as
+  it does in a shard stored at once.
+- Ground-state HIPPYNN training reads shards where only some groups have
+  ``topology_atom_ids``.
 - A run stopped by Ctrl-C, ``SIGTERM`` or an error keeps the labels and the
   training that finished since its last poll. They were lost, and with
   ``poll_interval`` at its default of 60 seconds that could be a minute of

@@ -333,7 +333,8 @@ def test_a_real_parsl_worker_writes_the_part_and_returns_its_receipt(tmp_path, m
 
 
 def _mixed(count):
-    """Labels of three formulas, one with a charge, so a snapshot has several groups and state columns."""
+    """Labels of three formulas, one with a charge and one naming its molecule, so a snapshot has several groups and
+    columns that only some labels have."""
     labels = []
     for index in range(count):
         formula = ('H2O', 'NH3', 'CH4')[index % 3]
@@ -343,24 +344,26 @@ def _mixed(count):
         molecule.set_converged_flag(True)
         if index == 4:
             molecule.update_metadata({'charge': -1})
+        if index == 3:
+            molecule.update_metadata({'molecule_id': 'water'})
         labels.append(molecule)
     return labels
 
 
-def _virtual_layout_columns(group, segments, write_state):
+def _virtual_layout_columns(group, segments, optional):
     """The virtual columns as h5py's VirtualLayout writes them, for comparison with the low-level writer."""
-    from alframework.tools.label_parts import STATE_DEFAULTS
-    keys = set(segments[0][2]) - STATE_DEFAULTS.keys()
+    from alframework.tools.label_parts import OPTIONAL_DEFAULTS, STATE_DEFAULTS
+    keys = set(segments[0][2]) - OPTIONAL_DEFAULTS.keys()
     frames = sum(size for _, size, _ in segments)
-    if write_state:
-        keys.update(STATE_DEFAULTS)
+    keys.update(optional)
     for name in sorted(keys):
         shape = next(iter({columns[name][1][1:] for _, _, columns in segments if name in columns}), ())
         dtypes = [columns[name][0] for _, _, columns in segments if name in columns]
-        dtype = np.result_type(*dtypes) if dtypes else np.int64
         if not dtypes:
-            group.create_dataset(name, shape=(frames,), dtype=dtype, fillvalue=STATE_DEFAULTS[name])
+            fill = np.array(OPTIONAL_DEFAULTS[name])
+            group.create_dataset(name, shape=(frames,), dtype=fill.dtype, fillvalue=fill[()])
             continue
+        dtype = np.result_type(*dtypes)
         layout = h5py.VirtualLayout(shape=(frames, *shape), dtype=dtype)
         offset = 0
         for source, size, columns in segments:

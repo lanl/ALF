@@ -160,6 +160,18 @@ def test_periodic_cell_is_set_up_with_multigrid():
     assert "multigrid" in type(built(hydrogen_cell(), **PERIODIC)._numint).__module__
 
 
+@needs_pyscf
+@pytest.mark.science
+def test_pyscf_gets_a_skewed_cell_with_the_structure_s_lattice_vectors_and_positions():
+    from pyscf.data import nist
+
+    atoms = hydrogen_cell()
+    atoms.set_cell([[3.5, 0.0, 0.0], [0.9, 3.6, 0.0], [0.4, 1.1, 3.7]])
+    cell = built(atoms, **PERIODIC).cell
+    np.testing.assert_allclose(cell.lattice_vectors() * nist.BOHR, atoms.cell.array)  # One lattice vector per row.
+    np.testing.assert_allclose(cell.atom_coords() * nist.BOHR, atoms.positions)
+
+
 @pytest.mark.science
 def test_energy_and_forces_are_converted_to_ev_and_ev_per_angstrom(monkeypatch):
     gradient = np.arange(9.0).reshape(3, 3) - 4.0

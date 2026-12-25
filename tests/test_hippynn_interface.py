@@ -2071,6 +2071,8 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
     from alframework.samplers.engines.packed import PackedMLMDEngine
     from tests.helpers.hippynn import TINY_NETWORK, write_water_shard
 
+    # Smaller than twice the 3 Angstrom cutoff, so the rows depend on the periodic images and on the cell's skew.
+    skewed = np.array([[3.6, 0.0, 0.0], [1.2, 3.7, 0.0], [0.4, 0.9, 3.8]])
     data = tmp_path / "train"
     write_water_shard(data)
     shard = data / "data.h5"
@@ -2089,13 +2091,13 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
         hydrogen["forces"] = -2 * coords
         if periodic:
             for group in (water, hydrogen):
-                group["cell"] = np.tile(np.eye(3) * 8.0, (len(group["coordinates"]), 1, 1))
+                group["cell"] = np.tile(skewed, (len(group["coordinates"]), 1, 1))
     heldout = None
     if periodic:
         heldout = tmp_path / "heldout"
         write_water_shard(heldout, frames=6)
         with h5py.File(heldout / "data.h5", "a") as handle:
-            handle["water"]["cell"] = np.tile(np.eye(3) * 8.0, (6, 1, 1))
+            handle["water"]["cell"] = np.tile(skewed, (6, 1, 1))
 
     member = tmp_path / "ensemble" / "model-00"
     member.mkdir(parents=True)

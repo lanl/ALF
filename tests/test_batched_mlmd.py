@@ -107,8 +107,9 @@ def test_selected_ensemble_forces_follow_trajectory_masks_and_cohort_frame(engin
 
 
 @pytest.mark.parametrize("mode", ["first_trigger", "cohort_top_k"])
-def test_a_selected_frame_keeps_its_magnetic_moments_and_constraints(mode):
-    """The same frame reaches QM with the same per-atom data and constraints, whichever selection picks it."""
+def test_a_selected_frame_keeps_its_state_magnetic_moments_and_constraints(mode):
+    """The same frame reaches QM with the same charge, spin, per-atom data and constraints, whichever selection
+    picks it."""
     from ase.constraints import FixCartesian
 
     selection = {"mode": mode} if mode == "first_trigger" else {"mode": mode, "cohort_size": 1, "k": 1}
@@ -120,6 +121,7 @@ def test_a_selected_frame_keeps_its_magnetic_moments_and_constraints(mode):
     atoms = Atoms("Fe2", positions=[[0, 0, 0], [2.4, 0, 0]], cell=[8.0] * 3, pbc=True)
     atoms.set_initial_magnetic_moments([2.0, -2.0])
     atoms.set_constraint(FixCartesian(0, mask=(True, False, False)))
+    atoms.info.update(charge=2, mult=9)
     molecule = MoleculesObject(atoms, "fe2")
     pool = CohortPool(selection) if mode == "cohort_top_k" else None
     if pool is not None:
@@ -133,6 +135,7 @@ def test_a_selected_frame_keeps_its_magnetic_moments_and_constraints(mode):
         pool.record(result)
         [frame] = pool.ready()
     labeled = frame.get_atoms()
+    assert (labeled.info["charge"], labeled.info["mult"]) == (2, 9)
     np.testing.assert_allclose(labeled.get_initial_magnetic_moments(), [2.0, -2.0])
     [constraint] = labeled.constraints
     assert isinstance(constraint, FixCartesian)

@@ -96,6 +96,9 @@ class _Rounds:
 def _reactive_molecule():
     reactant = Atoms("H2", positions=[[0, 0, 0], [0.74, 0, 0]], cell=[8.0] * 3)
     product = Atoms("H2", positions=[[0, 0, 0], [1.5, 0, 0]], cell=[8.0] * 3)
+    for atoms in (reactant, product):
+        atoms.info.update(charge=0, mult=3)
+        atoms.set_initial_magnetic_moments([1.0, 1.0])
     molecule = MoleculesObject(reactant.copy(), "reaction")
     molecule.update_metadata({"reactant": reactant, "product": product, "ts": product.copy()})
     return molecule
@@ -124,6 +127,9 @@ def test_reactive_sampler_checks_every_optimization_and_continues_its_path(monke
         reactive_sampling_method=method, Escut=1.0, Fscut=100.0)
     # Three rounds, three optimizations, and the third, the only one over the cutoff, gives the frame.
     assert rounds.optimizations == 3 and result.get_atoms() is not None
+    # The frame is labeled in the reaction's own charge and spin state.
+    assert result.get_atoms().info == {"charge": 0, "mult": 3}
+    np.testing.assert_array_equal(result.get_atoms().get_initial_magnetic_moments(), [1.0, 1.0])
     if method == "neb":
         # Every round's band, the first and those it continues, uses the same NEB method whatever ASE's default.
         assert methods == ["improvedtangent"] * 3

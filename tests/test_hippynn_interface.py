@@ -2595,16 +2595,28 @@ def test_excited_state_ntk_refits_on_split_or_fit_changes(two_state_ensemble, tm
 
 @pytest.mark.slow
 def test_gap_stratified_split_is_used_recorded_and_restored(two_state_ensemble, tmp_path):
-    # Only the split matters here: one epoch, no plots.
+    # Only the split matters here: one epoch, no plots. This seed alone would hold out the only frame with fluorine.
+    data = tmp_path / "data"
+    shutil.copytree(two_state_ensemble.data, data)
+    with h5py.File(data / "data.h5", "a") as handle:
+        rare = handle.create_group("rare")
+        for key, dataset in handle["water"].items():
+            rare[key] = dataset[()] if key in ("species", "nac_pairs") else dataset[:1]
+        rare["species"][...] = np.array(["F", "H", "H"], dtype="S")
+        for name, group in handle.items():
+            group["molecule_id"] = np.full(len(group["_id"]), name, dtype="S")
     config = dict(two_state_ensemble.config, split={"method": "gap_stratified", "bins": 2, "pairs": [[0, 1]]},
                   valid_size=0.2, test_size=0.2, max_epochs=1, exports={"pdf": False, "png": False, "csv": False})
+    config.update(mixed_molecules=True, random_seed=0,
+                  network_params=dict(config["network_params"], possible_species=[0, 1, 8, 9]))
     member = tmp_path / "model-00"
-    ml.train_single_excited_state_model(model_id=0, model_dir=str(member), h5_train_dir=str(two_state_ensemble.data),
+    ml.train_single_excited_state_model(model_id=0, model_dir=str(member), h5_train_dir=str(data),
                                         properties_list=_properties(with_gap=True), ML_config=config)
     manifest = json.loads((member / "training_input_manifest.json").read_text())
     assert manifest["split_method"]["method"] == "gap_stratified"
     assert sorted(sum(manifest["splits"].values(), [])) == manifest["retained_indices"]
     assert all(len(manifest["splits"][name]) >= 1 for name in ("train", "valid", "test"))
+    assert [frame["group"] for frame in manifest["frames"]].index("rare") in manifest["splits"]["train"]
     from alframework.ml_interfaces.hippynn.compat import checkpoints
     restored = checkpoints().load_checkpoint(str(member / "experiment_structure.pt"),
                                              str(member / "best_checkpoint.pt"), map_location="cpu",

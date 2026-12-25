@@ -1,10 +1,13 @@
 """Split sizes are fractions of the whole dataset, and gap-stratified splits keep the near-degenerate share of
 every set equal."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
-from alframework.tools.splits import frame_gaps, gap_stratified_split, random_split, split_counts, split_settings
+from alframework.tools.splits import (frame_gaps, gap_stratified_split, keep_elements_in_training, random_split,
+                                      split_counts, split_settings)
 
 
 @pytest.mark.parametrize("count, valid, test, sizes", [
@@ -38,6 +41,54 @@ def test_random_split_is_reproducible_disjoint_and_complete():
     assert all(np.array_equal(a, b) for a, b in zip(random_split(50, test_size=0.1, valid_size=0.2, seed=3),
                                                      (train, valid, test), strict=True))
     assert not np.array_equal(random_split(50, test_size=0.1, valid_size=0.2, seed=4)[1], valid)
+
+
+@pytest.mark.parametrize("parts, expected", [
+    (([0, 1, 2, 3, 5], [4, 6], [7]), ([0, 1, 2, 3, 4, 5], [6], [7])),
+    (([0, 1, 2, 3, 4], [5, 6], [7]), ([0, 1, 2, 3, 4], [5, 6], [7])),  # Training has chlorine.
+    (([0, 1, 2, 3], [5, 6, 7], [4]), ([1, 2, 3, 4], [5, 6, 7], [0])),  # The test set keeps one frame.
+], ids=["held_out", "in_training", "only_test_frame"])
+def test_an_element_only_in_held_out_frames_moves_to_training(parts, expected):
+    numbers = np.array([[8, 1, 1]] * 4 + [[17, 1, 0]] + [[8, 1, 1]] * 3)
+    for frames in (numbers, [row[row > 0] for row in numbers]):
+        kept = keep_elements_in_training(tuple(np.array(part) for part in parts), frames)
+        assert [part.tolist() for part in kept] == list(expected)
+
+
+def test_too_few_frames_to_train_on_every_element_warn():
+    parts = np.array([0]), np.array([1]), np.array([], dtype=int)
+    with pytest.warns(UserWarning, match="atomic number 17.*Label more structures"):
+        kept = keep_elements_in_training(parts, np.array([[8, 1], [17, 1]]))
+    assert [part.tolist() for part in kept] == [[0], [1], []]
+
+
+@pytest.mark.parametrize("trainer", ["fine_tuning", "hippynn"])
+def test_each_trainers_split_trains_on_a_rare_element_wherever_its_frame_is(trainer):
+    count, seed = 20, 5
+    held_out = 0
+    for rare in range(count):
+        numbers = np.array([[8, 1, 1]] * count)
+        numbers[rare, 0] = 17
+        if trainer == "fine_tuning":
+            from ase import Atoms
+            from alframework.ml_interfaces.fine_tuning import split_frames
+            train, valid = split_frames([Atoms(row) for row in numbers], 0.2, seed)
+            train, valid = ([atoms.numbers for atoms in part] for part in (train, valid))
+        else:
+            torch = pytest.importorskip("torch")
+            pytest.importorskip("hippynn")
+            from alframework.ml_interfaces.hippynn.interface import make_held_out_splits
+            splits = {}
+            # Database indices needn't be positions, as after a filter.
+            database = SimpleNamespace(species_key="Z", make_explicit_split=splits.__setitem__,
+                                       arr_dict={"indices": torch.arange(count) + 100, "Z": torch.as_tensor(numbers)})
+            make_held_out_splits(database, valid_size=0.2, test_size=0.1, seed=seed)
+            valid = numbers[torch.cat(list(splits.values())).numpy() - 100]
+            train = np.delete(numbers, torch.cat(list(splits.values())).numpy() - 100, axis=0)
+        assert len(train) + len(valid) == count
+        assert any(17 in row for row in train) and not any(17 in row for row in valid)
+        held_out += len(valid) < (4 if trainer == "fine_tuning" else 6)
+    assert held_out == (4 if trainer == "fine_tuning" else 6), "each held-out position gave up its frame"
 
 
 def near_degenerate_fraction(gaps, positions, cutoff):

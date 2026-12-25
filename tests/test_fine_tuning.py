@@ -1782,16 +1782,19 @@ def test_uma_fine_tunes_a_tiny_checkpoint_on_stress(tmp_path, lora):
         torch.testing.assert_close(checkpoint.ema_state_dict[f"module.{name}"], trained)
 
 
-def test_uma_splits_differ_by_seed_and_keep_one_structure_aside(tmp_path):
-    from alframework.ml_interfaces.fine_tuning.uma import split
+def test_uma_splits_differ_by_seed_and_keep_one_structure_aside():
+    from alframework.ml_interfaces.fine_tuning import uma
 
-    frames = list(range(10))
-    train, valid = split(frames, 0.1, seed=0)
-    assert len(valid) == 1 and sorted(train + valid) == frames
-    assert split(frames, 0.3, seed=0)[1] != split(frames, 0.3, seed=1)[1]
-    assert split([1, 2], 0.1, seed=0)[1] and split([1, 2], 0.9, seed=0)[0], "two labels still train"
+    def split(count, fraction, seed):
+        parts = uma.split([Atoms("H", info={"frame": index}) for index in range(count)], fraction, seed=seed)
+        return [[atoms.info["frame"] for atoms in part] for part in parts]
+
+    train, valid = split(10, 0.1, seed=0)
+    assert len(valid) == 1 and sorted(train + valid) == list(range(10))
+    assert split(10, 0.3, seed=0)[1] != split(10, 0.3, seed=1)[1]
+    assert split(2, 0.1, seed=0)[1] and split(2, 0.9, seed=0)[0], "two labels still train"
     with pytest.raises(ValueError, match="at least 2"):
-        split([1], 0.1, seed=0)
+        split(1, 0.1, seed=0)
 
 
 def test_uma_refit_references_are_least_squares_per_element():

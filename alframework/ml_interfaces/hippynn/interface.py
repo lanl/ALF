@@ -27,7 +27,6 @@ import numpy as np
 import glob
 import os
 from ase import units
-from ase.data import chemical_symbols
 import json
 import math
 import traceback
@@ -547,8 +546,8 @@ def train_HIPNN_model(model_dir,
         stream_final_evaluation (bool): With ``gpus_per_member`` above 1, the final test accumulates errors and
             histograms on each rank instead of gathering every prediction. ``None`` uses
             ``ALF_LIGHTNING_STREAM_FINAL``.
-        build_lammps_pickle (bool): Whether to build a pickle file for loading the network into LAMMPS
-            MLIAP. Requires the LAMMPS Python interface.
+        build_lammps_pickle (bool): Save the trained member as ``lammps_model.pt`` in its directory, for LAMMPS's
+            ``pair_style mliap unified``. Needs LAMMPS's Python ML-IAP package where the member trains.
         remove_high_energy_cut (float): Remove structures whose energy is farther than this from the mean.
             If None, this step is skipped.
         remove_high_energy_std (float): Remove structures whose energy is this many standard deviations
@@ -586,8 +585,16 @@ def train_HIPNN_model(model_dir,
     from hippynn.experiment.controllers import RaiseBatchSizeOnPlateau, PatienceController
     from hippynn.experiment import SetupParams, setup_and_train
     from alframework.tools.label_arrays import print_arrays
-    
-    
+    if build_lammps_pickle:
+        from alframework.ml_interfaces.hippynn.mliap import hippynn_mliap_member
+        try:
+            import hippynn.interfaces.lammps_interface  # noqa: F401
+        except (ImportError, OSError) as error:
+            raise ImportError("build_lammps_pickle saves each member for LAMMPS, which needs LAMMPS's Python ML-IAP "
+                              f"package where the member trains, but it can't be imported ({error}). Install it there, "
+                              "or set it to false.") from error
+
+
     from alframework.tools.files import logged_output, working_directory
     with working_directory(model_dir):
         with logged_output("training_log.txt", "wt"):
@@ -1001,13 +1008,11 @@ def train_HIPNN_model(model_dir,
             }, allow_nan=False)
 
             if build_lammps_pickle:
-                from hippynn.interfaces.lammps_interface import MLIAPInterface
-                from hippynn.tools import device_fallback
-                possible_symbols = [chemical_symbols[num] for num in network_params['possible_species']]
-                possible_symbols.remove('X')
-                unified = MLIAPInterface(henergy, possible_symbols, model_device=device_fallback)
-                torch.save(unified,"lammps_model.pt")
-                
+                # The saved best checkpoint, with the energy it was trained on, as ALF's LAMMPS engine loads it. LAMMPS
+                # runs the file on a GPU if it was trained on one; without a GPU, HIPPYNN falls back to the CPU.
+                torch.save(hippynn_mliap_member('.', device='cpu' if device_cuda == 'cpu' else 'cuda'),
+                           "lammps_model.pt")
+
             
 def _ensemble_member_device(device_string, n_gpus):
     """Return the Torch device for this training process.

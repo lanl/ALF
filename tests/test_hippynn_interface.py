@@ -248,6 +248,16 @@ def test_a_ground_state_member_with_nonfinite_parameters_fails_though_hippynn_re
     assert "Training complete" in (tmp_path / "model-00" / "training_log.txt").read_text()
 
 
+def test_a_missing_lammps_stops_training_that_should_write_a_lammps_model_before_it_starts(tmp_path, monkeypatch):
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import train_tiny_member
+
+    monkeypatch.setitem(sys.modules, "hippynn.interfaces.lammps_interface", None)
+    with pytest.raises(ImportError, match="build_lammps_pickle .*LAMMPS's Python ML-IAP package.*set it to false"):
+        train_tiny_member(tmp_path, build_lammps_pickle=True)
+    assert not (tmp_path / "model-00" / "training_log.txt").exists()
+
+
 @pytest.fixture(scope="module")
 def first_is_interacting_members(tmp_path_factory):
     """Two tiny members trained with ``first_is_interacting``, on the same data shifted by 0 and -1000 eV."""

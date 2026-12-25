@@ -498,6 +498,15 @@ with ``miller_indices``, is equally likely, then one of its valid cuts is select
 and skipped. If no family survives, or any explicitly listed facet has
 no valid cut, the builder raises an error.
 
+A polar crystal has two different faces on some planes, such as the metal and
+anion faces of a binary compound. The sign of an entry in ``miller_indices``
+chooses between them: ``[0, 0, 1]`` puts the (0 0 1) face on top, and
+``[0, 0, -1]`` the (0 0 -1) face. Listing both makes them equally likely. Where
+the crystal's symmetry makes the two faces equivalent, both signs name the same
+facet. ``max_miller`` counts opposite faces as one facet, named by the index
+whose first nonzero number is positive. Set ``face: "both"`` to sample both of
+its faces.
+
 ``min_slab_thickness_A`` sets the minimum thickness of the substrate
 (default 10 Å). ``min_a_A`` and ``min_b_A`` default individually to
 ``min_in_plane_A`` (default 8 Å). Optional ``max_a_A`` and ``max_b_A``
@@ -517,7 +526,7 @@ Starting From A Slab File
 
 Use ``slab_file`` in place of ``bulk_file`` to build an adslab from a prepared slab.
 Supply one explicit Miller index and a right-handed periodic cell with
-``c`` along +z. The file provides the lateral dimensions and termination,
+``c`` along +z. The index is recorded as given. The file provides the lateral dimensions and termination,
 so the builder refuses the in-plane size options with it.
 For a slab that crosses the periodic ``c`` boundary, the builder uses a
 distinct vacuum gap to recover contiguous coordinates before measuring

@@ -100,6 +100,14 @@ Breaking Changes
   trajectories shows their temperature, and their labels remain valid. To
   reproduce them, set ``friction_per_fs`` to 0 and add ``fix langevin`` with
   ``zero yes`` to ``lammps.commands``.
+- **Check polar surfaces built from a negative Miller index.** The surface
+  builder dropped the overall sign of each ``miller_indices`` entry, so
+  ``[0, 0, -1]`` built the (0 0 1) face. The sign now chooses the exposed
+  face where the crystal's two faces differ. This affects entries whose first
+  nonzero number is negative, on crystals such as wurtzite and zincblende
+  compounds. To rebuild the earlier slabs, reverse the signs. Labels already
+  computed are valid for the face that was built, which the metadata names
+  correctly.
 - **Set ``cell_key`` to train HIPPYNN on periodic data.** Without it,
   ground-state training and fine-tuning stop at the first periodic frame.
   They used to fit the labels of a periodic structure to an isolated cluster

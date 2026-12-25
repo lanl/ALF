@@ -168,6 +168,11 @@ Bug Fixes
   Use an integer charge and a positive integer multiplicity consistent
   with the electron count. Invalid metadata fails only that molecule,
   so the rest of the batch can proceed.
+- ``pyseqm_task`` labels open-shell molecules with its default settings.
+  ALF asked for Pulay DIIS, which PySEQM refuses for unrestricted solves, so
+  every such label failed. ALF leaves the converger of these solves to
+  PySEQM unless the configuration sets ``scf_converger``. Singlets are
+  unchanged.
 - On Apple Silicon, the ``pyscf`` and ``full`` extras exclude PySCF 2.15.1
   because its source distribution lacks a file required for the build.
 - Ensemble UDD keeps its signed weight convention. Use a negative

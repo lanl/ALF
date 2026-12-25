@@ -32,6 +32,8 @@ import numpy as np
 from alframework.tools.molecules import MoleculesObject, checked_state
 from alframework.tools.tasks import alf_task
 
+#: ``scf_converger`` ``[2]`` is Pulay DIIS, for restricted solves. PySEQM has no unrestricted DIIS, so ALF leaves the
+#: converger of those to PySEQM's own default unless the configuration sets one.
 DEFAULT_PARAMETERS = {"method": "AM1", "scf_eps": 1.0e-8, "scf_converger": [2]}
 
 
@@ -45,6 +47,10 @@ def pyseqm_parameters(QM_config):
     if parameters.get("excited_states"):
         raise ValueError("pyseqm_interface labels ground states only; remove 'excited_states'.")
     return parameters
+
+
+def _configures(QM_config, key):
+    return key in QM_config or key in QM_config.get("pyseqm_parameters", {})
 
 
 def pack_molecules(molecule_objects):
@@ -165,6 +171,8 @@ def _label_group(molecule_objects, QM_config, runner, open_shell):
         parameters = pyseqm_parameters(QM_config)
         if open_shell:
             parameters.setdefault("UHF", True)  # PySEQM ignores mult without it.
+            if not _configures(QM_config, "scf_converger"):
+                del parameters["scf_converger"]  # PySEQM refuses ALF's default here, so its own applies.
         energies, forces, converged = runner(coordinates, species, parameters,
                                              device=QM_config.get("device", "cpu"), charges=charges, mult=mult)
     except Exception as exc:

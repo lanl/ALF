@@ -193,6 +193,11 @@ signal is divided by its cutoff.
    * - ``"largest"``
      - The largest of the run's ``eligibility`` terms, which suits a run whose
        terms are its own.
+   * - ``"random"``
+     - A reproducible pseudorandom number from ``random_seed``, the trajectory ID
+       and the step. Every frame that passes ``min_time`` and ``distcut`` is
+       eligible, whatever its uncertainty, so it takes no ``eligibility`` terms.
+       Use it as a baseline for the other strategies.
 
 .. code-block:: json
 
@@ -213,6 +218,9 @@ affects ranking but doesn't trigger labeling.
 
 Equal scores are ordered by trajectory ID and then step, so results don't depend
 on the order in which tasks finish.
+
+A trajectory whose predicted energies, forces or positions become infinite or NaN
+fails at its next check, and that frame isn't labeled.
 
 Selection
 ---------

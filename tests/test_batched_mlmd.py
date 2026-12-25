@@ -478,6 +478,31 @@ def test_one_failed_trajectory_spares_the_others():
         assert failed[index].get_metadata()["Es"] == clean[name].get_metadata()["Es"]
 
 
+class BrokenAfterSteps(PairSpringCalculator):
+    """A model whose forces become NaN, as when a trajectory leaves the region it was trained on."""
+
+    def calculate(self, *args, **kwargs):
+        super().calculate(*args, **kwargs)
+        self.evaluations = getattr(self, "evaluations", 0) + 1
+        if self.evaluations > 4:
+            self.results["forces"] = self.results["forces"] * np.nan
+
+
+@pytest.mark.parametrize("strategy", ["uncertainty", "random"])
+@pytest.mark.parametrize("sampler", ["batched", "single"])
+def test_a_trajectory_with_nonfinite_forces_is_never_labeled(sampler, strategy):
+    config = dict(BASE, Escut=1e6, Fscut=1e6, min_time=0.02, acquisition={"strategy": strategy})
+    models = [BrokenAfterSteps(k) for k in (1.0, 1.2)]
+    if sampler == "single":
+        with pytest.raises((FloatingPointError, ValueError), match="(?i)not finite|nonfinite"):
+            mlmd_sampling(MoleculesObject(SPRING_WATER.copy(), "mol-0"), MLMD_calculator(models), **config, **SCHEDULE)
+        return
+    [result], _ = run_new([SPRING_WATER], config, [SCHEDULE], [np.random.RandomState(1)], models)
+    metadata = result.get_metadata()
+    assert metadata["trajectory_outcome"] == "failed" and result.get_atoms() is None
+    assert "finite" in metadata["sampling_error"]
+
+
 def test_udd_bias_does_not_affect_screening():
 
     def run(options):

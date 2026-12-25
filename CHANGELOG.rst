@@ -21,6 +21,15 @@ Breaking Changes
   with too few unpaired electrons, or failed. ``mult`` is one cell's
   multiplicity at any ``periodic.kpts``. Closed-shell cells, Γ-point cells
   and molecules are unaffected. Start a separate label directory.
+- **Check forces from the legacy Q-Chem task.** Q-Chem rotates molecules to
+  its standard orientation by default and prints forces, dipoles and
+  quadrupoles in that frame. ``qchem_dft_calculator_task`` stored them beside
+  the original coordinates. Labels are right if ``rem`` had
+  ``NO_REORIENT TRUE``, ``SYM_IGNORE TRUE`` or
+  ``POINT_GROUP_SYMMETRY FALSE``. Otherwise, compare the "Standard Nuclear
+  Orientation" in the stored ``qchem.out`` files with your structures, and
+  relabel those that differ in a separate label directory. Such labels are
+  unconverged, also through ASE's Q-Chem calculator. Energies are unaffected.
 - **Python 3.14 or newer is required** on the coordinator and every worker.
   If you use Python 3.12 or 3.13, create fresh environments and update the
   Python paths in your launch scripts and Parsl configuration. Use the same

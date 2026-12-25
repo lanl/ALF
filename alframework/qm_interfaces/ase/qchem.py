@@ -2,11 +2,14 @@
 
 ALF labels single points, so only Q-Chem's single-point and force jobs are accepted. ASE writes the input and
 reads the output: the SCF energy and the SCF gradient, so only methods whose energy is the SCF energy are accepted
-(:func:`non_scf_method`).
+(:func:`non_scf_method`). Q-Chem can rotate a molecule before it calculates, and prints forces in the frame it used, so
+its output must be for the orientation ALF sent (:func:`require_input_frame`).
 """
 from copy import deepcopy
+from pathlib import Path
 import re
 
+import numpy as np
 from ase.calculators.qchem import QChem
 
 from alframework.tools.config import integer
@@ -38,6 +41,39 @@ def non_scf_method(options):
         return ('Q-Chem cis_state_deriv asks for an excited state\'s gradient, but ALF reads the SCF energy and '
                 'gradient; leave it out.')
     return None
+
+
+#: How far, in Å, a printed coordinate may be from the one sent. ASE writes six decimals.
+FRAME_TOLERANCE = 1e-4
+
+
+def require_input_frame(text, positions, same_origin=False):
+    """Raise ``ValueError`` if Q-Chem output ``text`` is for another orientation than ``positions`` (Å).
+
+    By default Q-Chem rotates a molecule to its standard nuclear orientation and moves it to the origin. It prints the
+    coordinates it used, and its gradient and multipole moments are in that frame. Moving the molecule changes no
+    force, so only ``same_origin``, for moments that depend on the origin, refuses that. Output without the
+    coordinates is accepted, since it doesn't tell.
+    """
+    *_, printed = text.split('Standard Nuclear Orientation (Angstroms)')
+    if printed == text:
+        return
+    table = ''.join(re.split(r'^ *-{10,} *$', printed, maxsplit=2, flags=re.MULTILINE)[1:2])  # Between two rules.
+    rows = re.findall(r'^ *\d+ +[A-Za-z]+((?: +-?\d+\.\d+){3}) *$', table, re.MULTILINE)
+    if len(rows) != len(positions):
+        raise ValueError(f'Q-Chem printed the orientation of {len(rows)} atoms, not {len(positions)}.')
+    shift = np.array([row.split() for row in rows], dtype=float) - positions
+    rotated = np.abs(shift - shift.mean(axis=0)).max() > FRAME_TOLERANCE
+    if rotated or (same_origin and np.abs(shift).max() > FRAME_TOLERANCE):
+        raise ValueError(f'Q-Chem {"rotated" if rotated else "moved"} the molecule, so its forces and moments are not '
+                         'for the structure ALF sent. Add NO_REORIENT TRUE to the $rem settings. Where your Q-Chem '
+                         'version lacks it, use SYM_IGNORE TRUE (Q-Chem 5 and 6.0) or POINT_GROUP_SYMMETRY FALSE.')
+
+
+def check_completed(calc, atoms):
+    """Require forces for the orientation ALF sent. ASE writes only ``SYM_IGNORE``, which newer versions replace."""
+    if 'forces' in calc.results:
+        require_input_frame(Path(calc.directory, f'{calc.prefix}.out').read_text(), atoms.positions)
 
 
 #: Options that set how Q-Chem runs, not what it computes.

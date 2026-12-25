@@ -53,11 +53,18 @@ def distinct_gradient(natoms):
     return np.array([[(-1) ** atom * 0.01 * (3 * atom + axis + 1) for axis in range(3)] for atom in range(natoms)])
 
 
-def qchem_output(natoms=2):
+def qchem_output(natoms=2, positions=None):
     """Q-Chem output with an energy of -2.5 Hartree and :func:`distinct_gradient`, printed as Q-Chem prints it:
-    one block of up to six atoms at a time, with a row per Cartesian component."""
+    one block of up to six atoms at a time, with a row per Cartesian component. ``positions`` (Å) are the hydrogen
+    atoms in the frame Q-Chem reports it used."""
     values = distinct_gradient(natoms)
-    lines = [" Total energy in the final basis set = -2.5000000000", " Gradient of SCF Energy"]
+    rule = " " + "-" * 64
+    lines = [] if positions is None else [
+        rule, "             Standard Nuclear Orientation (Angstroms)",
+        "    I     Atom           X                Y                Z", rule,
+        *(f"{index:5d}      H " + "".join(f"{value:17.10f}" for value in atom)
+          for index, atom in enumerate(positions, start=1)), rule]
+    lines += [" Total energy in the final basis set = -2.5000000000", " Gradient of SCF Energy"]
     for offset in range(0, natoms, 6):
         count = min(6, natoms - offset)
         lines.append("    " + "".join(f"{atom + 1:12d}" for atom in range(offset, offset + count)))

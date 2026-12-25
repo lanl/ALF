@@ -26,6 +26,12 @@ Breaking Changes
 - **UMA workers need a separate environment.** FairChem 2.27 requires
   PyTorch 2.13. Install ``teacher-uma`` in the environment that runs UMA
   and keep ``full`` in the HIPPYNN environment.
+- **Retrain UMA copies fine-tuned for fewer than about 5,000 steps.** The
+  sampler loads a running average of each copy's weights. fairchem's fixed
+  decay, 0.999, left much of the model after the first step in it, whose
+  output head is new and nearly random: 96% after 45 steps, 41% after 900
+  and 1% after 4,500. ``fine_tune.ema_decay`` defaults to a decay set from
+  the number of steps. Set it to ``0.999`` to reproduce earlier copies.
 - **Refit older HIPPYNN NTK bases.** The model check now includes distance
   cutoffs that were missing from saved model identities. For prepared bases,
   choose a new ``--basis-file`` and pass that filename as ``basis_file`` when loading.

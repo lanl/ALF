@@ -1498,12 +1498,14 @@ def stress_ensemble(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def electrostatics_ensemble(tmp_path_factory):
-    """One member trained by ALF's trainer with electrostatics: predicted charges and their screened Coulomb energy."""
+    """One member trained by ALF's trainer with electrostatics: predicted charges and their screened Coulomb energy,
+    and the member's ``lammps_model.pt``."""
     require_lammps()  # Only LAMMPS tests use it; skip before training.
     pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_tiny_member
 
-    return train_tiny_member(tmp_path_factory.mktemp("electrostatics") / "ensemble", electrostatics=True).parent
+    return train_tiny_member(tmp_path_factory.mktemp("electrostatics") / "ensemble", electrostatics=True,
+                             build_lammps_pickle=True).parent
 
 
 # Plain LAMMPS and KOKKOS with a CPU back end, which multi-layer MACE members need on CPUs.
@@ -1548,6 +1550,33 @@ def test_lammps_loads_an_electrostatics_model(electrostatics_ensemble, lammps_li
         np.testing.assert_allclose(worker._gather("f"), reference["forces"][0].mean(axis=0), atol=1e-4)
     finally:
         _close_worker(worker, lammps_library)
+
+
+@pytest.mark.real_model
+@pytest.mark.slow
+def test_lammps_runs_the_model_file_hippynn_training_writes(electrostatics_ensemble, lammps_library):
+    """``build_lammps_pickle`` saves the member for ``pair_style mliap unified`` in a LAMMPS input of the user's own,
+    with the energy it was trained on, the Coulomb energy of its charges included."""
+    import lammps
+    import lammps.mliap
+
+    water = _lammps_water(False)
+    instance = lammps.lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
+    try:
+        lammps.mliap.activate_mliappy(instance)
+        instance.commands_list(["units metal", "atom_style atomic", "atom_modify map array", "boundary f f f",
+                                "region box block -10 10 -10 10 -10 10", "create_box 2 box",
+                                "mass 1 1.008", "mass 2 15.999"])
+        instance.create_atoms(3, [1, 2, 3], [2, 1, 1], water.positions.reshape(-1).tolist())
+        instance.commands_list([f"pair_style mliap unified {electrostatics_ensemble / 'model-00' / 'lammps_model.pt'} 0",
+                                "pair_coeff * * H O", "run 0"])
+        [water.calc] = HIPNN_ASE_load_ensemble(str(electrostatics_ensemble), device="cpu")
+        assert instance.get_thermo("pe") == pytest.approx(water.get_potential_energy(), abs=1e-4)
+        forces = np.array(instance.gather_atoms("f", 1, 3)).reshape(-1, 3)
+        np.testing.assert_allclose(forces, water.get_forces(), atol=1e-4)
+    finally:
+        instance.close()
+        lammps_library.append(instance.lib)
 
 
 @pytest.mark.real_model

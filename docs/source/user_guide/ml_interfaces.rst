@@ -295,6 +295,16 @@ Important HIPPYNN configuration fields include:
    * - ``remove_high_energy_*``, ``remove_high_forces_*``
      - Optional filters for removing high-energy or high-force structures from
        the training set.
+   * - ``build_lammps_pickle``
+     - Optional. ``true`` saves each member as ``lammps_model.pt`` in its directory, for your own LAMMPS inputs:
+       ``pair_style mliap unified lammps_model.pt 0`` with ``units metal`` and
+       ``pair_coeff * *`` followed by the element of each atom type. LAMMPS's Python ML-IAP package must be installed
+       where the members train. In a periodic cell or on several MPI ranks, a model with more than one interaction
+       layer needs ``1`` instead of ``0``, a ``comm_modify cutoff`` of the number of layers times ``dist_hard_max``
+       plus the neighbor skin, and a HIPPYNN that includes
+       `pull request 216 <https://github.com/lanl/hippynn/pull/216>`__: with earlier ones, such as the revision the
+       ``full`` extra installs, some LAMMPS versions leave part of its forces out. ALF's own LAMMPS sampler doesn't
+       need the file and applies those forces itself; see :doc:`samplers_lammps`.
    * - ``record_ntk_training_split``
      - Optional. ``true`` records each member's training rows, so that an NTK basis
        can be prepared after training; see :ref:`prepared-ground-state-hippynn-force-ntk`.

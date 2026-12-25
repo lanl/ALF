@@ -223,6 +223,13 @@ Bug Fixes
   States in ALF's metadata, where its own builders put them, were kept.
 - LAMMPS retains the UDD energy below the bias force threshold and
   rejects nonfinite values in its initial model consistency check.
+- LAMMPS can load the ``lammps_model.pt`` that ``build_lammps_pickle``
+  saves. Every load failed, and for models trained with
+  ``electrostatics_flag`` the file left out the Coulomb energy. Rebuild the
+  file for a trained member with ``hippynn_mliap_member`` from
+  ``alframework.ml_interfaces.hippynn.mliap`` and ``torch.save``; the
+  members themselves are unaffected. If LAMMPS's Python ML-IAP package is
+  missing, training stops at the start rather than at the end.
 - HIPPYNN members trained with ``gpus_per_member`` above 1 train until
   ``max_epochs`` or until they stop improving, as on one GPU. They stopped
   after ``termination_patience`` + 1 epochs even while still improving, or

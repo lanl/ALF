@@ -209,6 +209,45 @@ def test_molecule_dipole_correction_centers_a_molecule_in_its_box(h2_atoms, tmp_
     assert molecule.get_metadata()['label_source']['molecule_dipole_correction'] is True
 
 
+CUBE, TALL, SHEARED = [10, 10, 10], [10, 10, 12], [[10, 0, 0], [2, 9.8, 0], [0, 0, 10]]
+
+
+@pytest.mark.parametrize('cell, metadata, config, refused', [
+    (TALL, {'charge': 1, 'mult': 2}, {}, True), (SHEARED, {'charge': -1, 'mult': 2}, {}, True),
+    (TALL, {}, {'input': {'charge': 1}}, True),
+    (TALL, {'charge': 1}, {'input': {'ldipol': True, 'idipol': 4}}, True),
+    (CUBE, {'charge': 1}, {}, False), (TALL, {'charge': 0}, {}, False), (TALL, {}, {}, False),
+    (TALL, {'charge': 1}, {'molecule_dipole_correction': False}, False),
+    (TALL, {'charge': 0}, {'input': {'charge': 1}}, False),  # A structure's own charge takes precedence.
+], ids=['tall', 'sheared', 'configured_charge', 'own_tags', 'cube', 'neutral', 'no_charge', 'uncorrected',
+        'own_neutral'])
+def test_a_charged_molecule_in_a_box_vasp_cannot_correct_is_refused_before_launching(
+        h2_atoms, tmp_path, monkeypatch, cell, metadata, config, refused):
+    """VASP stops on LDIPOL for a charged cell that isn't cubic."""
+    seen = {}
+    _fake_vasp(monkeypatch, seen)
+    h2_atoms.set_cell(cell)
+    if refused:
+        with pytest.raises(ValueError, match='charge of [+-]1 .*cubic.*molecule_dipole_correction'):
+            _label(tmp_path, h2_atoms.copy(), metadata, **config)
+        assert 'atoms' not in seen
+    else:
+        assert _label(tmp_path, h2_atoms.copy(), metadata, **config).check_convergence()
+
+
+def test_the_slab_dipole_correction_refuses_a_slab_with_its_own_charge():
+    from ase import Atoms
+
+    from alframework.qm_interfaces.ase.vasp import vasp_input_for_structure
+
+    slab = Atoms('Cu', positions=[[0, 0, 5]], cell=[3, 3, 30], pbc=True)
+    config = {'slab_dipole_correction': True, 'input': {}}
+    metadata = {'surface_builder': {}, 'vacuum_axes': ['c']}
+    assert vasp_input_for_structure(slab, config, {**metadata, 'charge': 0})['idipol'] == 3
+    with pytest.raises(ValueError, match='slab_dipole_correction requires neutral slabs, but this one has charge -1'):
+        vasp_input_for_structure(slab, config, {**metadata, 'charge': -1})
+
+
 @pytest.mark.parametrize('options, refused', [
     ({'nsw': 20, 'ibrion': 2}, True), ({'nsw': 5}, True), ({'nsw': 10, 'ibrion': 5}, True),
     ({'nsw': 0}, False), ({'nsw': 0, 'ibrion': 0}, False), ({'nsw': 10, 'ibrion': -1}, False), ({}, False),

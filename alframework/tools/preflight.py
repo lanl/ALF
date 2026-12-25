@@ -27,7 +27,7 @@ from alframework.tools.restarts import (
 )
 from alframework.tools.retraining import retraining_settings
 from alframework.tools.sampled_frames import data_by_reference_settings
-from alframework.tools.sampler_coordinator import SamplerCoordinator, check_sampler_udd
+from alframework.tools.sampler_coordinator import SamplerCoordinator, check_sampler_udd, check_trained_models
 from alframework.tools.scaling import apply_scaling, describe as describe_scaling, large_run_warning
 from alframework.tools.serialization import data_serializer
 from alframework.tools.sizing import apply_sizing, derive_sizing, describe as describe_sizing, sizing_block
@@ -269,6 +269,8 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
             require(ml, master['ML_task'], key)
             check(ml_config[key])
     validate_task_config(ml, ml_config, master)
+    if sampling.multi_trajectory:
+        check_trained_models(sampler_config, ml_config)
 
     members = ml_config.get('n_models') if 'n_models' in ml_config else (ml_config.get('fine_tune') or {}).get('n_models')
     if members == 1:

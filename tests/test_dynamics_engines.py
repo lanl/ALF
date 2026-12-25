@@ -1553,6 +1553,67 @@ def test_lammps_loads_an_electrostatics_model(electrostatics_ensemble, lammps_li
         _close_worker(worker, lammps_library)
 
 
+@pytest.fixture(scope="module")
+def periodic_electrostatics_ensemble(tmp_path_factory):
+    """The same in a periodic cell, from a fixed seed: its charges depend on each atom's neighbors, which changes the
+    Coulomb forces between waters by far more than LAMMPS's start check allows."""
+    require_lammps()  # Only LAMMPS tests use it; skip before training.
+    pytest.importorskip("hippynn")
+    import torch
+
+    from tests.helpers.hippynn import train_tiny_member
+
+    torch.manual_seed(3)
+    np.random.seed(3)
+    return train_tiny_member(tmp_path_factory.mktemp("periodic_charges") / "ensemble", electrostatics=True, cell=9.0,
+                             epochs=1).parent
+
+
+def _periodic_waters_for_charges():
+    # Waters 3.1 angstroms apart, so ghosts within the Coulomb cutoff have neighbors beyond it.
+    positions = np.array([[0, 0, 0], [0.96, 0, 0], [-0.24, 0.93, 0]])
+    corners = 3.1 * np.array(list(np.ndindex(3, 3, 3)))
+    positions = (positions + corners[:, None]).reshape(-1, 3) + np.random.default_rng(0).normal(0, 0.05, (81, 3))
+    return Atoms("OH2" * 27, positions=positions, cell=[9.3] * 3, pbc=True)
+
+
+@pytest.mark.real_model
+@pytest.mark.science
+@pytest.mark.slow
+def test_lammps_gives_ghost_atoms_the_neighbors_their_charges_need(periodic_electrostatics_ensemble, lammps_library):
+    """An atom's Coulomb energy depends on neighbors of the atoms within r_coulomb_cut, periodic images included."""
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    waters = _periodic_waters_for_charges()
+    reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(periodic_electrostatics_ensemble),
+                                                             device="cpu")).predict([waters])
+    worker = Worker()
+    try:
+        worker.initialize(waters, LammpsEnsemble.from_directory(periodic_electrostatics_ensemble).members,
+                          _worker_settings(gpu=False, kokkos=False))
+        np.testing.assert_allclose(worker._gather("f"), reference["forces"][0].mean(axis=0), atol=1e-4)
+        assert worker.lmp.get_thermo("pe") == pytest.approx(reference["energies"].mean(), abs=1e-3)
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+@pytest.mark.real_model
+@pytest.mark.slow
+def test_lammps_refuses_a_periodic_charge_model_with_kokkos(periodic_electrostatics_ensemble, lammps_library):
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    worker = Worker()
+    try:
+        with pytest.raises(ValueError, match="predicts charges.*its cell is periodic.*'torchsim' or 'alchemi'"):
+            worker.initialize(_lammps_water(True),
+                              LammpsEnsemble.from_directory(periodic_electrostatics_ensemble).members,
+                              _worker_settings(gpu=False, kokkos=True))
+    finally:
+        _close_worker(worker, lammps_library)
+
+
 @pytest.mark.real_model
 @pytest.mark.slow
 def test_lammps_runs_the_model_file_hippynn_training_writes(electrostatics_ensemble, lammps_library):

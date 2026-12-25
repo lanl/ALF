@@ -182,7 +182,9 @@ What It Supports
 Supported:
 
 * Ground-state models, including HIPPYNN models trained with electrostatics. LAMMPS finds their Coulomb pairs
-  within ``r_coulomb_cut``, including periodic images, as ALF's training does for periodic data.
+  within ``r_coulomb_cut``, including periodic images, as ALF's training does for periodic data. With KOKKOS, which
+  every GPU uses, these models run only for a finite molecule on one MPI rank; see
+  `KOKKOS, GPUs And Multi-Layer Models`_.
 * Finite molecules (in a shrink-wrapped box) and cells periodic along all three axes, of any shape, such as the
   slabs with vacuum that the surface builder makes.
 * ``FixAtoms``, as in the TorchSim and ALCHEMI engines: the fixed atoms stay in place, and the constraint stays on
@@ -382,6 +384,12 @@ MPI ranks split the box, also for a finite molecule.
   global pressure includes them, and LAMMPS's per-atom stress doesn't.
 * MACE models with more than one interaction layer only support the exchange, so they need KOKKOS, also on the CPU
   (``lammps.kokkos: true``).
+* HIPPYNN models trained with electrostatics need the charges of ghost atoms too, and those depend on neighbors that
+  the exchange doesn't cover. Without KOKKOS, ALF keeps ghost atoms out to ``r_coulomb_cut`` plus the network's cutoff
+  times its number of layers. With KOKKOS, ALF refuses such a model in a periodic cell or on several MPI ranks, at
+  startup if the ML configuration sets ``electrostatics_flag`` and ``cell_key`` and the sampler asks for KOKKOS or a
+  GPU, and otherwise at the start of each trajectory. Use the TorchSim or ALCHEMI engine on a GPU, or LAMMPS on the
+  CPU without KOKKOS.
 
 ALF checks the LAMMPS build when it starts: KOKKOS on the CPU needs a CPU back end, more than one thread set by
 ``driver.threads`` needs its OpenMP back end, and ``q`` or ``d_<name>`` targets under KOKKOS need double

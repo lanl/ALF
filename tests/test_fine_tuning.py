@@ -487,7 +487,7 @@ def stressed_crystals(directory, symbol, lattice, count=6):
 
 @pytest.mark.real_model
 @pytest.mark.slow
-def test_mace_fine_tunes_a_small_model_on_stress_in_two_stages(tmp_path):
+def test_mace_fine_tunes_a_small_model_on_stress(tmp_path):
     """One small real MACE run: MACE reads REF_stress with ALF's stress_key and loss, as the shard's stress in ASE's
     Voigt order, and reports its stress error. With swa, ALF samples the second stage's model, the last one trained."""
     torch = pytest.importorskip("torch")

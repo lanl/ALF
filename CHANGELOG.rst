@@ -166,6 +166,12 @@ Improvements
 Bug Fixes
 ~~~~~~~~~
 
+- The polymer builder keeps stereocenters and double-bond geometries written
+  next to an attachment point. It inverted some of these stereocenters, so a
+  cellulose repeat unit built amylose, and a double bond written there, as in
+  ``[*]/C=C/[*]``, ended the builder process without a message. Labels of
+  such chains are right for the structures that were built. Units without
+  this stereochemistry build the same boxes.
 - ALF loads HIPPYNN models that predict charges, including those trained with
   ``electrostatics_flag``, when a newer HIPPYNN than the one that saved them
   is installed. HIPPYNN's charge layer has since gained inputs, and it can't

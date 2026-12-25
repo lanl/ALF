@@ -1302,8 +1302,9 @@ A repeat unit is SMILES with two attachment points, ``[*]``: the first is the he
 tail. A chain of N repeats joins each unit's tail atom to the next unit's head atom. ``caps`` gives the head
 and tail caps as SMILES with one ``[*]``; ``null``, the default, caps with hydrogen. ALF labels each box as
 neutral and closed-shell, so the builder refuses chains with a net formal charge or unpaired electrons;
-zwitterionic units are fine. Stereocenters that the
-SMILES leaves unspecified come out random, so chains are atactic unless the SMILES says otherwise.
+zwitterionic units are fine. Chains keep the stereocenters and
+double-bond geometries that the SMILES gives, also next to an attachment point. Stereocenters that the SMILES
+leaves unspecified come out random, so chains are atactic unless the SMILES says otherwise.
 
 A copolymer lists its repeat units under ``units`` instead of ``repeat_unit``, and ``repeats`` counts all the
 units in a chain. ``sequence`` arranges them:

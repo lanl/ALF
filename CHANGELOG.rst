@@ -91,6 +91,11 @@ Breaking Changes
   HIPPYNN the nine components of the quadrupole where it expects six in its
   own order, so most were compared with the wrong one. ALF now passes them in
   that order, without the trace, which HIPPYNN's quadrupole doesn't have.
+- **Check runs that started from the UO2 example.** Its sampler drove the
+  density toward 0.9 to 1.1 g/cm³, a tenth of the crystal's 11.3 g/cm³, so
+  trajectories expanded the solid. ``end_dens`` in
+  ``examples/UO2/mlmd_config.json`` is ``[10.0, 11.5]``. If you copied the
+  file, set the range for your material and check the structures sampled.
 - **Check the location of ``udd_bias_weight``.** The single-structure and
   multi-trajectory MLMD tasks reject a top-level weight that they previously
   ignored. Remove it to reproduce an unbiased run or put it under

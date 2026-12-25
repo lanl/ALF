@@ -676,13 +676,15 @@ def test_a_run_stopped_right_after_publishing_a_shard_keeps_the_labels_that_fini
 
     from alframework.tools import data_shards, label_parts
 
-    finished = []
+    finished, kept = [], set()
 
     def stop_after_publishing(publish):
         def published(path, *args, **kwargs):
             result = publish(path, *args, **kwargs)
             if Path(path).name == "data-0001.h5":
                 time.sleep(0.5)  # Labels still running finish.
+                kept.update(finished)
+                time.sleep(0.05)  # The last of them reach the queue. Labels that finish later may be lost.
                 raise SystemExit(143)
             return result
         return published
@@ -701,7 +703,6 @@ def test_a_run_stopped_right_after_publishing_a_shard_keeps_the_labels_that_fini
         with pytest.raises(SystemExit):
             run_alf_driver(tmp_path, monkeypatch, **tasks, **loop, killed=False)
     assert json.loads((tmp_path / "status.json").read_text())["current_h5_id"] == 2, "the shard is counted"
-    kept = set(finished)
     assert kept - set(stored_ids(tmp_path / "h5")), "labels finished after the shard was published"
 
     run_alf_driver(tmp_path, monkeypatch, **tasks, **loop, stop_when=lambda status: status["current_h5_id"] >= 3)

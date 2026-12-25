@@ -464,6 +464,10 @@ class HDF5HeldLabels(HeldLabels):
         self._ids = None  # The merged parts now hold what the receipts described.
         return len(jobs)
 
+    def discard_all(self):
+        super().discard_all()
+        self.manifest().unlink(missing_ok=True)  # Worker parts it named are orphans, which the next start removes.
+
     def commit(self, snapshot, properties, attributes):
         if json.dumps(properties, sort_keys=True) != self.schema:
             raise ValueError('Label properties and units must stay fixed while a generation is being written.')

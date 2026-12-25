@@ -487,6 +487,9 @@ editing.
   bootstrap IDs it doesn't hold, so the bootstrap holds the same structures as a
   run that never stopped. The ASE calculator task moves an old scratch directory
   for such an ID to ``<directory>.previous-N`` instead of reusing it.
+* **A bootstrap that failed is labeled again.** If none of its labels converge, ALF
+  stops with an error and stores nothing. Fix the cause, and the restart discards
+  those results and labels the bootstrap again.
 * **Nothing is half-written.** ALF writes the status file, each shard, and each
   held label to a temporary file, such as ``status.txt.tmp`` or
   ``data-0003.h5.partial``, and renames it when it's complete. Readers ignore a

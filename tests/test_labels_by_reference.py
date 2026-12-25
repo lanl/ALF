@@ -115,6 +115,24 @@ def test_a_restart_counts_adopted_receipts_once_before_and_after_the_merge(tmp_p
     assert again.commit(snapshot, PROPERTIES, {}) == 3
 
 
+def test_discarding_every_held_result_forgets_adopted_receipts_too(tmp_path):
+    """A restart discards a bootstrap's results if none converged; the next ones start from nothing."""
+    snapshot = tmp_path / 'h5' / 'data-0000.h5'
+    held = HDF5HeldLabels(snapshot, PROPERTIES, batch_size=2)
+    failed = [labeled(f'mol-failed-{i}') for i in range(3)]
+    for molecule in failed:
+        molecule.set_converged_flag(False)
+    held.adopt([_write(failed[:2], snapshot)])
+    held.hold(failed[2:])
+    assert (held.successful(), held.converged()) == (3, 0)
+    held.discard_all()
+    for labels in (held, HDF5HeldLabels(snapshot, PROPERTIES, batch_size=2)):  # This process and the next.
+        assert (labels.successful(), labels.converged(), labels.molecule_ids()) == (0, 0, set())
+    held.adopt([_write(_labels(2), snapshot)])
+    held.hold(_labels(1, 'more'))
+    assert held.commit(snapshot, PROPERTIES, {}) == 3
+
+
 def test_a_crash_partway_through_a_merge_stores_every_label_once_after_the_restart(tmp_path, monkeypatch):
     from alframework.tools import label_parts
     snapshot = tmp_path / 'h5' / 'data-0000.h5'

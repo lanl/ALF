@@ -398,15 +398,15 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
         if (bootstrap_seeds_exhausted()
                 and QM_task_queue.get_number() == 0
                 and not (getattr(labeling, 'buffer', None) and len(labeling.buffer))):
-            if held.converged() == 0:
-                raise RuntimeError('Finite bootstrap: no seed gave a converged label, so there is nothing to train on; '
-                                   'inspect failed work')
-            print('Finite bootstrap: {} of {} spare seeds used and {} seeds failed, so it trains on {} labels, fewer '
-                  'than bootstrap_set ({})'.format(spares_handed_out(), spare_seeds, bootstrap_failures(),
-                                                    held.converged(), master_config['bootstrap_set']), flush=True)
+            if held.converged() > 0:
+                print('Finite bootstrap: {} of {} spare seeds used and {} seeds failed, so it trains on {} labels, '
+                      'fewer than bootstrap_set ({})'.format(spares_handed_out(), spare_seeds, bootstrap_failures(),
+                                                              held.converged(), master_config['bootstrap_set']),
+                      flush=True)
             break
         with loop_timer.phase('builders'):
-            if QM_task_queue.get_queued_number() < master_config['target_queued_QM']:
+            qm_room = QM_task_queue.get_queued_number() < master_config['target_queued_QM']
+            if qm_room:
                 # IDs per builder task: maximum_builder_structures for a builder that takes a list, else one.
                 width = builder_width(builder_task, master_config)
                 while builder_task_queue.get_number() * width < master_config['parallel_samplers']:
@@ -416,6 +416,7 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                     if not moleculeids:
                         break
                     bootstrap_builder_seeds[submit_builder(moleculeids)] = len(moleculeids)
+            builders_idle = builder_task_queue.get_number() == 0
 
         with loop_timer.phase('builder_harvest'):
             if harvest_bootstrap_builders(builder_task_queue, master_config['minimum_QM'],
@@ -431,8 +432,11 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                         labeling.submit(structure, [{"QM_config": QM_config}, *all_configs, status])
                 builder_results = result = structure = None
         with loop_timer.phase('qm_submit'):
-            # Once every seed is built, a partial batch can't fill, so send it ("full_only" would wait forever).
-            labeling.submit_ready([{"QM_config": QM_config}, *all_configs, status], flush=bootstrap_seeds_exhausted())
+            # A partial batch can't fill once every seed is built, or while waiting batches (such as one of periodic
+            # and one of nonperiodic structures) hold the builders back, so send it: "full_only" would wait forever.
+            labeling.submit_ready([{"QM_config": QM_config}, *all_configs, status],
+                                  flush=bootstrap_seeds_exhausted()
+                                  or (builders_idle and not qm_room and labeling.only_waiting()))
         with loop_timer.phase('hold'):
             hold_finished_labels()
 
@@ -460,6 +464,13 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
         print("Finite bootstrap finished: {} of {} labels converged, {} seeds failed, {} spare seeds handed out".format(
             held.converged(), master_config['bootstrap_set'], bootstrap_failures(),
             spares_handed_out()), flush=True)
+    hold_finished_labels(drain=True)
+    if held.converged() == 0 and bootstrap_failures():
+        # An empty shard would end the bootstrap, and every restart would train on it. Without one, a restart labels
+        # the bootstrap again (reconcile_status).
+        raise RuntimeError('Bootstrap: none of its {} labels converged, so there is nothing to train on. Nothing was '
+                           'stored. Fix the cause and run the same command again; it labels the bootstrap again.'
+                           .format(bootstrap_failures()))
     print("Saving Bootstrap and training model")
     store_held_labels()
     

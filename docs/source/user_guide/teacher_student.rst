@@ -68,7 +68,8 @@ evaluates each batch in one pass. ``teacher_task`` labels one structure per task
      - Recorded with every label. The default is the checkpoint's file name.
    * - ``task``
      - Required for UMA, with no default, because each task is a different level of theory:
-       ``omol`` for molecules, ``omat`` for materials, and so on.
+       ``omol`` for molecules, ``omat`` for materials, and so on. MACE takes none and stops at
+       startup if it's set; see ``options``.
    * - ``dtype``
      - ``float64`` (the default) or ``float32``. Prefer ``float64`` for labels. In fairchem-core 2.21's
        UMA TorchSim interface, this controls the input and output tensor precision; predictions are
@@ -83,7 +84,10 @@ evaluates each batch in one pass. ``teacher_task`` labels one structure per task
        another teacher's. By default ALF refuses, because a student would train on mixed
        reference levels. The run is then recorded as mixed, and QM labelers can join it too.
    * - ``options``
-     - Extra keyword arguments for the model's constructor.
+     - Extra keyword arguments for the model's constructor. A MACE model with several heads, such
+       as MACE-MH, needs ``head``, a head's name or index, because each head was trained on a
+       different level of theory. Without it, the run stops and the error lists the heads: at startup
+       where MACE is installed on the coordinator, and otherwise when a worker loads the model.
 
 ``properties_list`` must contain ``energy`` (system) and may contain ``forces`` (atomic) and ``stress``
 (system), each with a unit factor of ``1.0``, since teachers give eV, eV/Å and eV/Å³. ALF stops at
@@ -95,8 +99,9 @@ decides whether stress is stored: ``options.compute_stress`` set to ``true`` mak
 stress the run doesn't store, and set to ``false`` while ``properties_list`` asks for stress, it stops
 the run at startup.
 
-ALF records the teacher's checkpoint hash, ``task`` and loader in ``alf_label_settings.json``
-beside the labels. A restart or a reloaded configuration with another teacher is refused, and so
+ALF records the teacher's checkpoint hash, ``task``, loader and ``options.head`` in
+``alf_label_settings.json`` beside the labels. A restart or a reloaded configuration with another
+teacher, or another head of the same one, is refused, and so
 is a QM labeler started on a label directory a teacher labeled. A shard written when no label
 converged holds nothing to mix with, so a teacher's own restart accepts it.
 
@@ -129,7 +134,7 @@ Choosing a UMA task
 
 What's recorded
    Each label carries its ``label_source``: the teacher's name, package and version, checkpoint path
-   and SHA-256, task, data type, and units. ALF stores the distinct sources on each HDF5 shard, as its
+   and SHA-256, task, ``options``, data type, and units. ALF stores the distinct sources on each HDF5 shard, as its
    ``label_sources`` attribute, and ``alframework.tools.label_sources.read_label_sources`` reads them back.
    After each training, the ensemble directory gets ``label_sources.json``, listing the sources its data
    came from and any shards without a recorded source. Shards from before ALF used these names record

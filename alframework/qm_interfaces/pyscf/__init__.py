@@ -92,6 +92,9 @@ def pyscf_label_settings(QM_config):
     options = validate_pyscf_settings(_settings(QM_config))
     method = {key: options[key] for key in ("xc", "basis", "density_fit", "auxbasis", "grids_level", "periodic")}
     method.update(ecp_setting(options))
+    if options["periodic"]["smearing_eV"] is not None and options["multiplicity"] != 1:
+        # Labels made before ALF held the spin of open-shell cells lack this, so a run can't mix the two.
+        method["smearing_spin"] = "fixed"
     # The coordinator gives QM tasks no sampler configuration, so the offset is the QM configuration's or 0.
     offset, _ = _offset(QM_config, None)
     return {"pyscf_method": method, "energy_offset_eV": offset}, {"pyscf_method", "energy_offset_eV"}

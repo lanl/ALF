@@ -486,6 +486,39 @@ def test_periodic_cell_is_set_up_with_fermi_smearing():
     assert method.sigma == pytest.approx(2.0 / HARTREE2EV) and method.smearing_method == "fermi"
 
 
+@needs_pyscf
+@pytest.mark.parametrize("kpts,df", [([1, 1, 1], "multigrid"), ([1, 1, 2], "fftdf")])
+def test_smearing_keeps_the_unpaired_electrons_of_an_open_shell_cell(kpts, df):
+    """Down-spin orbitals below the up-spin ones, which a shared Fermi level would fill first."""
+    atoms = Atoms("O", positions=[[1.0, 1.1, 1.2]], cell=[4.0] * 3, pbc=True)
+    method = built(atoms, mult=3, periodic={"basis": "gth-szv", "pseudo": "gth-pade", "smearing_eV": 0.3,
+                                            "kpts": kpts, "df": df})
+    levels = np.array([-1.0, -0.4, -0.3, 0.1])
+    points = int(np.prod(kpts))
+    energies = np.array([levels, levels - 0.5])
+    if points > 1:
+        energies = [[spin] * points for spin in energies]
+    up, down = (np.sum(occupations) / points for occupations in method.get_occ(energies, np.zeros((2, 4, 4))))
+    assert (up, down) == (pytest.approx(4.0, abs=1e-6), pytest.approx(2.0, abs=1e-6))
+
+
+def test_open_shell_smearing_is_part_of_the_label_settings():
+    def method(**settings):
+        return pi.pyscf_label_settings(settings)[0]["pyscf_method"]
+
+    smeared = {"smearing_eV": 0.1}
+    assert method(multiplicity=3, periodic=smeared)["smearing_spin"] == "fixed"
+    # Labels these make are the same as before ALF held the spin, so their record is too.
+    assert "smearing_spin" not in {**method(periodic=smeared), **method(multiplicity=3)}
+
+
+def test_the_tda_vector_threshold_defaults_to_what_each_backends_solver_needs():
+    assert validate_pyscf_settings({})["tda_lindep"] == 1e-14
+    assert validate_pyscf_settings({"backend": "gpu"})["tda_lindep"] == 1e-20
+    chosen = validate_pyscf_settings({"backend": "gpu", "tda_lindep": 1e-18})
+    assert validate_pyscf_settings(chosen)["tda_lindep"] == 1e-18
+
+
 @pytest.mark.integration
 @pytest.mark.slow
 @pytest.mark.parametrize("batching", [{"mode": "sequential", "batch_size": 2, "max_wait_seconds": 0.05}, None],

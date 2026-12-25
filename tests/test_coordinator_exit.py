@@ -113,6 +113,8 @@ def start_coordinator(tmp_path, ml_task, parsl_config="local", arguments=(), tra
         "model_path": "models/model-{:04d}",
         "h5_path": "h5/data-{:04d}.h5",
         "properties_list": {"energy": ["energy", "system", 1.0]},
+        "parallel_samplers": 2,
+        "target_queued_QM": 2,
         "minimum_QM": 0,
         "retraining": {"after": 4},
         **dict(master_extra),
@@ -156,6 +158,7 @@ def test_test_qm_reports_why_a_label_failed(tmp_path):
     ({'label_storage_batch_size': 0}, 'label_storage_batch_size must be a positive integer'),
     ({'retraining': None}, 'Set retraining.after in the master configuration'),
     ({'retraining': {'after': 0}}, 'retraining.after must be a positive integer'),
+    ({'target_queued_QM': None}, 'needs target_queued_QM'),
 ])
 def test_check_config_never_starts_the_run(tmp_path, extra, error):
     coordinator = start_coordinator(tmp_path, 'trains', arguments=['--check_config'],

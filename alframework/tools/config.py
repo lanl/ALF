@@ -27,6 +27,10 @@ def load_config_file(path, master_directory=None, *, working_directory=None):
     if master_directory is None and "master_directory" in config:
         if config["master_directory"] == 'pwd':
             master_directory = str(working_directory or os.getcwd()) + '/'
+        elif not isinstance(config["master_directory"], str):
+            raise ValueError(f'master_directory must be "pwd" or the path of a directory; received '
+                             f'{config["master_directory"]!r}. Leave it out to read relative paths from the working '
+                             'directory.')
         else:
             master_directory = config["master_directory"] + '/'
         config["master_directory"] = master_directory

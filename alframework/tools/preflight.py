@@ -2,12 +2,14 @@
 
 import inspect
 import json
+import numbers
 from copy import copy
 from pathlib import Path
 from types import SimpleNamespace
 
 from alframework.samplers.acquisition import SINGLE_MEMBER, uses_spread
 from alframework.tools import config, config_keys, label_settings, memory
+from alframework.tools.batching import StartupSettings
 from alframework.tools.bootstrap import bootstrap_spare_count
 from alframework.tools.builder_outputs import builder_width, builds_batches
 from alframework.tools.capabilities import require, validate_task_config
@@ -127,6 +129,61 @@ def reapply_settings(configs, scaling, derived):
     return configs
 
 
+#: Master settings the coordinator reads once, when it starts. The label schema (``properties_list``, ``label_units``
+#: and ``label_references``) isn't here: an edit to it is refused, as at startup (``label_settings``).
+STARTUP_SETTINGS = (
+    'parsl_configuration', 'builder_task', 'sampler_task', 'QM_task', 'ML_task', 'plotting_utility', 'run_report',
+    'status_path', 'h5_path', 'model_path', 'held_labels_dir', 'maximum_stored_labels', 'label_storage_batch_size',
+    'label_h5_layout', 'data_by_reference', 'sizing', 'parsl_data_serializer', 'trajectory_summary_path',
+    'coordinator_loop_path', 'coordinator_memory_sample', 'coordinator_memory_path', 'coordinator_trim_after_snapshot',
+    'disable_transparent_huge_pages', 'write_status_on_change',
+)
+
+
+class MasterStartupSettings(StartupSettings):
+    """The master configuration's :data:`STARTUP_SETTINGS`, kept through every reload with one warning per edit."""
+
+    def __init__(self, master):
+        super().__init__(master, STARTUP_SETTINGS, 'master')
+        self._directory = master.get('master_directory')
+        # load_config_file derives these, such as h5_dir from h5_path, and tasks read them.
+        self._directories = {key: master[key] for key in ('status_dir', 'h5_dir', 'model_dir') if key in master}
+
+    def restore(self, reloaded):
+        if reloaded.get('master_directory') != self._directory:
+            raise ValueError(f'master_directory is {reloaded.get("master_directory")!r}, but the run started with '
+                             f'{self._directory!r}, and relative paths are read from it. Restart ALF to change it.')
+        return {**super().restore(reloaded), **self._directories}
+
+
+def check_loop_settings(master):
+    """Refuse a missing or malformed limit that the coordinator compares with a count on each pass of its loop, where
+    it would end the run."""
+    for name in ('parallel_samplers', 'target_queued_QM', 'minimum_QM', 'maximum_completed_QM'):
+        if name not in master:
+            if name == 'maximum_completed_QM':
+                continue
+            raise ValueError(f'The master configuration needs {name}, a number of structures.')
+        value = master[name]
+        if not isinstance(value, numbers.Real) or isinstance(value, bool) or value != value:
+            raise ValueError(f'{name} must be a number of structures; received {value!r}.')
+    config.finite_float(master.get('update_plots_every', 1000), 'update_plots_every', positive=True,
+                        unit='of loop passes')
+
+
+def check_reloaded_stages(configs, builder, sampler, qm, ml, status):
+    """Refuse reloaded ``configs`` that a stage's task would refuse at startup, or that no longer give it an argument
+    it requires. A task's own check can read files, so call this only after an edit."""
+    for task, stage_config, given in (
+        (builder, configs.builder, ('moleculeid', 'moleculeids', 'builder_config')),
+        (sampler, configs.sampler, ('molecule_object', 'molecule_objects', 'sampler_config')),
+        (qm, configs.QM, ('molecule_object', 'molecule_objects', 'QM_config')),
+        (ml, configs.ML, ('ML_config',)),
+    ):
+        validate_task_config(task, stage_config, configs.master)
+        config.build_input_dict(task.func, [dict.fromkeys(given), *configs.as_list(), status], raise_on_fail=True)
+
+
 def check_workflow(master, builder_config, sampler_config, qm_config, ml_config, *, debug=False,
                    test_sampler=False, test_qm=False):
     """Validate the loaded configuration and return the tasks and settings for runtime."""
@@ -168,6 +225,8 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
     if sizing:
         print(describe_sizing(sizing, derived), flush=True)
     retraining = retraining_settings(master, required=not debug)  # the test modes never retrain
+    if not debug:
+        check_loop_settings(master)
     width = builder_width(builder, master)
     if not builds_batches(builder) and master.get('maximum_builder_structures', 1) > 1:
         print(f"Warning: maximum_builder_structures {master['maximum_builder_structures']:,} has no effect: "

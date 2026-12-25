@@ -269,6 +269,14 @@ Bug Fixes
   unchanged.
 - On Apple Silicon, the ``pyscf`` and ``full`` extras exclude PySCF 2.15.1
   because its source distribution lacks a file required for the build.
+- A mistaken edit to a configuration file no longer ends a run. ALF refuses
+  limits that aren't numbers, stage settings the task rejects, and a missing
+  required setting, and keeps the previous configuration. Settings read only
+  at startup, such as ``h5_path``, ``status_path`` and
+  ``maximum_stored_labels``, keep their starting value with a warning. At
+  startup and with ``--check_config``, ALF also refuses a missing or
+  non-numeric ``parallel_samplers``, ``target_queued_QM`` or ``minimum_QM``,
+  which stopped a run after its nodes had started.
 - Ensemble UDD keeps its signed weight convention. Use a negative
   ``udd_bias_weight`` for exploration. Earlier examples used a positive
   weight, which favors agreement. The single-trajectory UDD task now

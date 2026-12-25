@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 import numpy as np
 import argparse
+import copy
 np.set_printoptions(threshold=np.inf)
 
 import parsl
@@ -43,7 +44,9 @@ from alframework.tools.restarts import (
 )
 from alframework.tools.label_validation import screen_labels
 from alframework.tools.label_parts import LabelReceipt, hold_ready, remove_orphan_worker_parts
-from alframework.tools.preflight import check_workflow, reapply_settings
+from alframework.tools.preflight import (
+    MasterStartupSettings, check_loop_settings, check_reloaded_stages, check_workflow, reapply_settings,
+)
 from alframework.tools.retraining import (
     SAMPLED_WITHOUT_LABEL, TrajectoryCounts, ready_to_retrain, retraining_settings,
 )
@@ -79,6 +82,7 @@ configs = load_workflow_configs(args.master, required=not builder_preview)
 if builder_preview:
     sys.exit(preview_builder(configs, count=args.builder_count or 1, output_dir=args.builder_output_dir))
 
+checked_files = copy.deepcopy(configs)  # The files as last read and accepted, to tell when one was edited.
 master_config, builder_config, sampler_config = configs.master, configs.builder, configs.sampler
 QM_config, ML_config = configs.QM, configs.ML
 
@@ -479,6 +483,7 @@ if status['current_model_id'] < 0:
 ## Step 6: Begin Active Learning #
 ##################################
 master_loop_iter = 1
+master_startup = MasterStartupSettings(master_config)
 scaling_edit_reported = False
 completed_limit_reported = False
 while True:
@@ -486,6 +491,7 @@ while True:
         #Re-load configurations, but watch for stupid errors
         try:
             reloaded = load_workflow_configs(args.master)
+            files = copy.deepcopy(reloaded)
             if reloaded.master.get(SCALING) != scaling_settings and not scaling_edit_reported:
                 print(f'The master configuration\'s {SCALING} block changed; it is read when the coordinator starts, '
                       'so the run keeps its starting settings.', flush=True)
@@ -493,26 +499,33 @@ while True:
             # The sizing and scaling blocks were read at startup: their settings apply to every reload, and an edit to
             # either waits for a restart.
             reapply_settings(reloaded, scaling_settings, sizing_derived)
+            # Settings read once keep their starting values.
+            reloaded.master = master_startup.restore(reloaded.master)
+            reloaded.sampler = sampling.keep_startup_settings(reloaded.sampler)
+            reloaded.QM = labeling.keep_startup_settings(reloaded.QM)
             # Edits the running coordinators couldn't work with are refused, as they would be at startup.
+            check_loop_settings(reloaded.master)
             sampling.check_reloaded(reloaded.master)
             labeling.check_reloaded(reloaded.master)
             # An edit that would change what labels mean is refused, as it is at startup.
-            label_settings.check_task(reloaded.master, qm_task, labeling.keep_startup_settings(reloaded.QM))
+            label_settings.check_task(reloaded.master, qm_task, reloaded.QM)
             label_settings.check_references(reloaded.master, reloaded.ML)
             builder_width(builder_task, reloaded.master)
             retraining_new = retraining_settings(reloaded.master)
             poll_interval_new = coordinator_poll_interval(reloaded.master)
+            if files != checked_files:
+                check_reloaded_stages(reloaded, builder_task, sampler_task, qm_task, ml_task, status)
         except Exception as e:
             print("Failed to re-load configuration files; the run keeps its previous configuration:")
             print(e)
         else:
+            checked_files = files
             master_config = reloaded.master
             poll_interval = poll_interval_new
             retraining = retraining_new
             builder_config = reloaded.builder
-            sampler_config = sampling.apply_window(sampling.keep_startup_settings(reloaded.sampler),
-                                                   status.get('lifetime_stored_labels', 0))
-            QM_config = labeling.keep_startup_settings(reloaded.QM)
+            sampler_config = sampling.apply_window(reloaded.sampler, status.get('lifetime_stored_labels', 0))
+            QM_config = reloaded.QM
             ML_config = reloaded.ML
             all_configs = [master_config, builder_config, sampler_config, QM_config, ML_config]
 

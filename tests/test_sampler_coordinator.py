@@ -211,17 +211,23 @@ def test_a_round_of_active_learning_lowers_the_force_error_on_the_frames_it_sele
     assert len(selected) >= 4, "the sampler must select the frames of the second training"
     before, after = (fitted_potential.load(tmp_path / MODEL_PATTERN.format(training)) for training in (0, 1))
 
-    def median_force_error(models):
+    def median_errors(models):
+        """The ensemble's median error over the selected frames: energy in eV, and mean force component in eV/Å."""
         errors = []
         for name in selected:
-            _, expected = fitted_potential.reference_label(labeled[name])
-            predicted = np.mean([model.get_forces(labeled[name]) for model in models], axis=0)
-            errors.append(np.abs(predicted - expected).mean())
-        return np.median(errors)
+            atoms = labeled[name]
+            energy, forces = fitted_potential.reference_label(atoms)
+            predicted_energy = np.mean([model.get_potential_energy(atoms) for model in models])
+            predicted_forces = np.mean([model.get_forces(atoms) for model in models], axis=0)
+            errors.append((abs(predicted_energy - energy), np.abs(predicted_forces - forces).mean()))
+        return np.median(errors, axis=0)
 
-    # Fixed bounds in eV/Å: corrupted labels also make the first model far worse, so a ratio could still look good.
-    assert median_force_error(before) > 0.1
-    assert median_force_error(after) < 0.01
+    # Fixed bounds: corrupted labels also make the first model far worse, so a ratio could still look good. A first
+    # model that is already right means that the sampler didn't select the frames by its uncertainty.
+    energy_error, force_error = median_errors(after)
+    assert median_errors(before)[1] > 0.1
+    assert force_error < 0.01
+    assert energy_error < 0.01
 
 
 # The full set of bad values is tested on finite_float() itself.

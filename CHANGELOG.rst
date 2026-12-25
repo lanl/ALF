@@ -64,6 +64,14 @@ Breaking Changes
   cutoffs that were missing from saved model identities. For prepared bases,
   choose a new ``--basis-file`` and pass that filename as ``basis_file`` when loading.
   The original model checkpoint can be reused.
+- **Check runs that sampled in several threads of one process.** This needs a
+  Parsl ``ThreadPoolExecutor`` with ``max_threads`` above 1 for the samplers.
+  Trajectories sampled side by side by the multi-trajectory sampler shared one
+  set of calculators, so some steps used the forces and uncertainties of
+  another trajectory. Labels are valid for their structures, but frames may
+  have been selected by the wrong uncertainty. Each thread loads its own
+  models. ``HighThroughputExecutor`` workers, and the thread executors of the
+  shipped examples, which have one thread, are unaffected.
 - **Check NTK force scores when using probes.** A positive ``force_probes``
   count alone selects projected RMS in ``score``, ``predict``, ``NTKASECalculator``
   and the generic ``NTKPackedEvaluator``. Pass ``forces=True`` for the previous

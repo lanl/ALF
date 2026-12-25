@@ -426,6 +426,46 @@ def training_modules_and_data(directory, monkeypatch, **options):
 
 @pytest.mark.real_model
 @pytest.mark.science
+@pytest.mark.parametrize("electrostatics", [False, True], ids=["energy_model", "charge_model"])
+def test_hippynn_trains_forces_as_the_downhill_slope_of_the_energy(tmp_path, monkeypatch, electrostatics):
+    """The output compared with the force labels is minus the gradient of the output compared with the energies, which
+    for a model with charges includes their Coulomb energy."""
+    pytest.importorskip("hippynn")
+    import torch
+
+    torch.manual_seed(0)
+    modules, database = training_modules_and_data(tmp_path, monkeypatch, electrostatics=electrostatics)
+    model, train = modules.model, database.splits["train"]
+    inputs = {node.db_name: train[node.db_name] for node in model.input_nodes}
+    positions = inputs["coordinates"] = inputs["coordinates"].clone().requires_grad_()
+    outputs = dict(zip([node.db_name for node in model.nodes_to_compute], model(*inputs.values())))
+    [gradient] = torch.autograd.grad(outputs["energy"].sum(), positions)
+    # HIPPYNN gives one row per atom, and every frame has three. An untrained model's slope can be small, so compare
+    # in units of the largest component.
+    largest = gradient.abs().max()
+    assert largest > 0
+    torch.testing.assert_close(outputs["forces"].reshape(gradient.shape) / largest, -gradient / largest)
+
+
+@pytest.mark.real_model
+def test_hippynn_trains_on_energies_per_real_atom_when_frames_differ_in_size(tmp_path, monkeypatch):
+    """The smaller frames are padded, and the padding is no atom, in the split of the shards and in a separate test
+    set."""
+    pytest.importorskip("hippynn")
+    from tests.helpers.hippynn import write_water_shard
+
+    write_water_shard(tmp_path / "heldout", frames=2, energy_shift=-6.0, hydroxyl=True)
+    _, database = training_modules_and_data(tmp_path, monkeypatch, energy_shift=-6.0, hydroxyl=True,
+                                            h5_test_dir=str(tmp_path / "heldout"))
+    for split in (database.splits["train"], database.splits["test"]):
+        hydroxyl = split["species"][:, 2] == 0
+        assert 0 < hydroxyl.sum() < len(hydroxyl)
+        for frames, atoms in ((hydroxyl, 2), (~hydroxyl, 3)):
+            np.testing.assert_allclose(split["energyperatom"][frames], split["energy"][frames] / atoms, rtol=1e-6)
+
+
+@pytest.mark.real_model
+@pytest.mark.science
 def test_hippynn_trains_with_both_stress_loss_weights(tmp_path, monkeypatch):
     """The stress weights must affect the optimized loss and its gradient, even if validation logs both metrics."""
     pytest.importorskip("hippynn")

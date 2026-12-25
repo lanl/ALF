@@ -16,14 +16,15 @@ from alframework.qm_interfaces import pyseqm_interface as pyseqm
 from alframework.tools.labeling_coordinator import LabelingCoordinator
 from alframework.tools.molecules import MoleculesObject
 
-# Deliberately not heaviest-first, so the adapter must sort and restore atom order.
+# Not heaviest-first, so the adapter must sort and restore the atom order. Sorting and restoring are different
+# permutations here, so using one for the other shows; with only one or two swaps, as in WATER, they are the same.
 METHANOL = Atoms(
-    "HCOHHH",
+    "HHCOHH",
     positions=[
         [-0.36, 1.03, 0.0],
+        [-0.36, -0.51, 0.89],
         [0.0, 0.0, 0.0],
         [1.43, 0.0, 0.0],
-        [-0.36, -0.51, 0.89],
         [-0.36, -0.51, -0.89],
         [1.75, 0.9, 0.0],
     ],

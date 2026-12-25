@@ -284,7 +284,8 @@ def test_selected_state_bias_leaves_observations_unbiased(engine_name):
 @pytest.mark.slow
 def test_langevin_holds_the_target_temperature(engine_name):
     rng = np.random.default_rng(0)
-    systems = [Atoms("H" * 8, positions=rng.normal(size=(8, 3)) * 0.05) for _ in range(32)]
+    # Hydrogens and oxygens: random forces scaled wrongly with the mass would still suit hydrogen's, about 1.
+    systems = [Atoms("HO" * 4, positions=rng.normal(size=(8, 3)) * 0.05) for _ in range(32)]
     # Strong friction (inverse ASE time) so the short run holds many independent samples.
     engine = engine_class(engine_name)(
         systems,

@@ -510,10 +510,14 @@ refuse them at startup.
    * - Field
      - Meaning
    * - ``topology_check.enabled``
-     - Turns the bond check on. The default is ``false``.
+     - ``true`` turns the bond check on. The default is ``false``. Any other value, and any
+       option not listed here, stops ALF at startup.
    * - ``topology_check.reference_conformer_path``
      - Required. XYZ, MOL, or SDF file that defines the expected bonds. A relative
        path starts from the master directory.
+   * - ``topology_check.references``
+     - In place of ``reference_conformer_path``, for a run with several molecules: an object
+       that maps each ``molecule_id`` to its reference file.
    * - ``topology_check.reference_format``
      - ``"xyz"``, ``"mol"``, ``"mdl"``, or ``"sdf"``. The default, ``"auto"``, uses
        the file extension.

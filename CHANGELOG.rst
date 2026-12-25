@@ -303,6 +303,12 @@ Bug Fixes
 - ALF rejects invalid UDD settings and checks for at least two members
   when using ensemble disagreement for acquisition or a nonzero bias.
   A zero weight also disables the bias when using gap-seeking.
+- ALF stops at startup if ``topology_check`` has an option it doesn't know
+  or an ``enabled`` other than ``true`` or ``false``. A misspelled
+  ``enabled`` left the bond check off without a message, and ``"false"``
+  turned it on. Runs with either mistake may have labeled broken molecules
+  or skipped valid ones. ``topology_check`` limits and ``anomaly_check``
+  settings are also checked at startup, not by each sampler task.
 - Single-trajectory ASE sampling now supports ``force_rms``. ASE computes
   spreads and UDD in double precision to avoid spurious disagreement
   between identical single-precision predictions.

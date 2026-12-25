@@ -302,6 +302,48 @@ def test_legacy_sampler_refuses_screens_it_would_skip(screen):
         SamplerCoordinator(simple_mlmd_sampling_task, "mlmd", dict(SAMPLER, **screen))
 
 
+TOPOLOGY = {"enabled": True, "reference_conformer_path": "seeds/reference.xyz", "bond_min_scale": 0.85,
+            "bond_max_scale": 1.5, "connectivity_scale": 1.25}
+
+
+@pytest.mark.parametrize("sampler_task", [simple_mlmd_sampling_task, batched_mlmd.mlmd_trajectories_task],
+                         ids=["single-structure", "multi-trajectory"])
+@pytest.mark.parametrize("screen, message", [
+    ({"topology_check": {**TOPOLOGY, "enable": True}}, "Unknown topology_check options: enable. The options are"),
+    ({"topology_check": {**TOPOLOGY, "enabled": "false"}}, "topology_check.enabled must be true or false; received 'f"),
+    ({"topology_check": {**TOPOLOGY, "enabled": 1}}, "topology_check.enabled must be true or false; received 1"),
+    ({"anomaly_check": {"enable": True}}, "Unknown anomaly_check settings: enable"),
+    ({"anomaly_check": {"enabled": "false"}}, "Boolean enabled"),
+], ids=["topology-misspelled", "topology-string", "topology-number", "anomaly-misspelled", "anomaly-string"])
+def test_a_mistake_in_enabling_a_screen_stops_the_run_at_startup(sampler_task, screen, message):
+    """A misspelled ``enabled`` left the bond check off without a word, and ``"false"`` turned it on."""
+    from alframework.tools.capabilities import validate_task_config
+
+    config = dict(SAMPLER, **screen)
+    with pytest.raises(ValueError, match=message):
+        validate_task_config(sampler_task, config, {})
+        SamplerCoordinator(sampler_task, "sampler", config)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"bond_min_scale": 1.2}, "bond_min_scale <= 1"),
+    ({"connectivity_scale": ...}, "connectivity_scale is required"),
+    ({"reference_conformer_path": ...}, "reference_conformer_path is required"),
+], ids=["window", "scale", "reference"])
+def test_an_enabled_topology_check_is_complete_before_the_run_starts(change, message):
+    """Neither RDKit nor the reference file is needed: both can exist only where the samplers run."""
+    from alframework.tools.capabilities import validate_task_config
+
+    def check(topology):
+        validate_task_config(batched_mlmd.mlmd_trajectories_task, dict(SAMPLER, topology_check=topology), {})
+
+    check(TOPOLOGY)
+    check({**{key: TOPOLOGY[key] for key in TOPOLOGY if key != "reference_conformer_path"},
+           "references": {"water": "seeds/water.xyz"}})
+    with pytest.raises(ValueError, match=message):
+        check({key: value for key, value in {**TOPOLOGY, **change}.items() if value is not ...})
+
+
 def test_legacy_sampler_accepts_disabled_screens():
     config = dict(SAMPLER, topology_check={"enabled": False}, anomaly_check={"enabled": False})
     assert not SamplerCoordinator(simple_mlmd_sampling_task, "mlmd", config).batched

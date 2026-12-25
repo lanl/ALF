@@ -102,9 +102,7 @@ def builder(StructFile,Rattle=0.0,repAtMax=0,CScale=1.0,CRat=0.0,tInt=[],nVac=0,
 
 # Define a search grid (adjust resolution as needed)
             grid_resolution = 15
-            x = np.linspace(0, S.cell[0, 0], grid_resolution)
-            y = np.linspace(0, S.cell[1, 1], grid_resolution)
-            z = np.linspace(0, S.cell[2, 2], grid_resolution)
+            fractions = np.linspace(0, 1, grid_resolution)  # Along each cell vector, so any cell is covered.
 
             farthest_point = None
             max_min_distance = -1.0
@@ -113,7 +111,7 @@ def builder(StructFile,Rattle=0.0,repAtMax=0,CScale=1.0,CRat=0.0,tInt=[],nVac=0,
             for p in range(grid_resolution):
                 for j in range(grid_resolution):
                     for k in range(grid_resolution):
-                        current_point = np.array([x[p], y[j], z[k]])
+                        current_point = np.array([fractions[p], fractions[j], fractions[k]]) @ S.cell.array
                         min_distance_to_atoms = float(100000000.0)
 
                         # Calculate distance to all atoms (including periodic images implicitly via MIC)

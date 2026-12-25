@@ -3,8 +3,8 @@
 :func:`reactive_sampling` takes a structure from :func:`alframework.builders.reactive_builder.load_reactive_task`,
 whose metadata holds the reaction's reactant, transition state and product. When ``reactive_sampling_method``
 includes ``neb``, it runs a nudged elastic band from reactant to product with the ensemble (:func:`neb_sampler`:
-``N_neb`` images, ``neb_steps`` optimizer steps), for up to ``max_iter`` rounds, and returns the first image whose
-ensemble spread exceeds ``Escut``, ``Fscut`` or ``Fmmult`` times ``Fscut``. When it includes ``dimer``, and NEB found
+``N_neb`` images, ``neb_steps`` optimizer steps), for up to ``max_iter`` rounds, and returns the first image, from
+the reactant to the product, whose ensemble spread exceeds ``Escut``, ``Fscut`` or ``Fmmult`` times ``Fscut``. When it includes ``dimer``, and NEB found
 no such image, it searches from the transition state with the dimer method (:func:`dimer_sampler`). The task's name
 predates the ``_task`` convention and is kept so that configurations naming it keep working.
 """
@@ -57,7 +57,7 @@ def reactive_sampling(molecule_object, sampler_config,model_path,current_model_i
         for i in range(0,max_iter):
             neb_images = neb_sampler(molecule_object, sampler_config, model_path, current_model_id, N_neb, neb_steps,
                                      gpus_per_node, images=neb_images)
-            for neb_im in neb_images[1:]:
+            for neb_im in neb_images:
                 if _over_cutoff(neb_im, Escut, Fscut, Fmmult): # If above threshold then breaks loop
                     print('Above critical')
                     last_bad = _unlabeled_copy(neb_im)
@@ -115,8 +115,8 @@ def neb_sampler(molecule_object, sampler_config, model_path, current_model_id, N
     """Optimize a nudged elastic band for ``neb_steps`` steps with the ensemble, and return its images.
 
     Without ``images``, the band is a linear interpolation of ``N_neb`` images between copies of the reactant and
-    product; with them, it continues from those images, which carry their calculators. The builder's reactant and
-    product are never modified."""
+    product; with them, it continues from those images, which carry their calculators. In a periodic cell, each atom
+    moves to the nearest image of its final position. The builder's reactant and product are never modified."""
     if images is None:
         calc_class = load_module_from_config(sampler_config, 'ase_calculator')
         calculator_list = calc_class(model_path.format(current_model_id) + '/',
@@ -133,7 +133,7 @@ def neb_sampler(molecule_object, sampler_config, model_path, current_model_id, N
         neb = NEB(images, method=NEB_METHOD)
 
         # Interpolate linearly the potisions of the three middle images:
-        neb.interpolate()
+        neb.interpolate(mic=True)  # Without periodic boundaries, this changes nothing.
 
         # Set calculators:
         for image in neb.images:

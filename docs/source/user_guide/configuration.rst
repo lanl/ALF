@@ -50,23 +50,28 @@ add a new task implementation, parser, builder, sampler, or model backend.
 During the active-learning loop, ALF re-reads the master and stage configs on every
 iteration, so most edits apply to tasks submitted afterward without a restart. Each
 reload is read as the run started: the ``scaling`` and ``sizing`` values from startup
-apply to it. An edit the running run can't work with is refused, such as a
+apply to it. An edit the run can't work with is refused, such as a
 ``parallel_samplers`` or ``target_queued_QM`` below a ``full_only`` batch size, which
-would leave a batch that never fills, or an invalid ``maximum_builder_structures``. A
-config that fails to load or is refused is reported, and ALF keeps using the previous
-one.
+would leave a batch that never fills, a limit that isn't a number, a stage config its
+task rejects, or one that lacks a setting its task requires. If a config fails to load
+or is refused, ALF reports it on every pass and keeps using all the previous configs
+until the files are fixed.
 
 These are read once at startup, so changing them requires a restart:
 
-* The Parsl configuration, the task import strings, ``maximum_stored_labels``, and
-  ``trajectory_summary_path``.
+* In the master config: the Parsl configuration, the task and ``plotting_utility`` import
+  strings, ``status_path``, ``h5_path``, ``model_path``, ``held_labels_dir``,
+  ``maximum_stored_labels``, ``run_report``, ``trajectory_summary_path``, the
+  ``coordinator_*`` settings, ``sizing``, ``scaling``, and the :ref:`large-run settings <configuration-large-runs>`.
 * ``batching`` in the sampler and QM configs.
 * In the sampler config: ``driver``, ``acquisition``, ``model_mode``, ``state_selection``,
   ``gap_uncertainty``, ``gap_seeking``, and ``sampling_windows``.
 * With cohort selection, also ``Escut``, ``Fscut``, and ``gap_std_cut``.
 
 If you change one of the config settings during a run, ALF warns once and keeps the value it
-started with. To change sampling partway through a run on purpose, use
+started with. An edit to ``master_directory`` is refused, because the other relative paths
+are read from it. So is one that changes what the labels mean, such as a
+``properties_list`` factor. To change sampling partway through a run on purpose, use
 :ref:`sampling windows <samplers-sampling-windows>`.
 
 Master Configuration
@@ -244,6 +249,8 @@ What the run writes about itself; see :doc:`monitoring`.
        ``run_report_dir`` (default ``run_report``), in its own process. ``task_timeline_dir`` is where the
        report reads the task timeline, if not ``ALF_TASK_TIMELINE_DIR`` or ``task_timeline``. See
        :ref:`monitoring-run-report`.
+
+.. _configuration-large-runs:
 
 Large Runs
 ~~~~~~~~~~

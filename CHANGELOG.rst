@@ -113,6 +113,13 @@ Breaking Changes
   have been selected by the wrong uncertainty. Each thread loads its own
   models. ``HighThroughputExecutor`` workers, and the thread executors of the
   shipped examples, which have one thread, are unaffected.
+- **Size GPUs again for runs on periodic cells.**
+  ``python -m alframework.benchmark`` treated every structure as an isolated
+  cluster, where atoms have fewer neighbors, so it suggested training batches
+  and trajectory counts that can run out of memory in a run on periodic
+  cells. It uses the structure's cell and boundary in both measurements. A
+  structure periodic in only one or two directions, or periodic with several
+  electronic states, is refused, as in training.
 - **Check NTK force scores when using probes.** A positive ``force_probes``
   count alone selects projected RMS in ``score``, ``predict``, ``NTKASECalculator``
   and the generic ``NTKPackedEvaluator``. Pass ``forces=True`` for the previous

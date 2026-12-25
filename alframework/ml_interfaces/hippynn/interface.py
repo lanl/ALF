@@ -2440,23 +2440,25 @@ def _build_shared_network(
     *,
     network_choice: int,
     network_params: dict[str, Any],
+    cell_node: Any = None,
 ) -> Any:
+    """The network the state heads share, periodic if ``cell_node`` is given."""
     from hippynn.graphs import networks
 
-    parents = (species_node, positions_node)
+    parents = (species_node, positions_node) + (() if cell_node is None else (cell_node,))
     if int(network_choice) == 0:
         return networks.Hipnn(
             "excited_state_HipNN",
             parents,
             module_kwargs=dict(network_params),
-            periodic=False,
+            periodic=cell_node is not None,
         )
     if int(network_choice) == 1:
         return networks.HipHopnn(
             "excited_state_HipHopNN",
             parents,
             module_kwargs=dict(network_params),
-            periodic=False,
+            periodic=cell_node is not None,
         )
     raise ValueError("network_choice must be 0 (HipNN) or 1 (HipHopNN).")
 

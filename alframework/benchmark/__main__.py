@@ -68,7 +68,7 @@ def read_run(run_dir):
     controller = ml.get('controller_options') or {}
     reference = run_dir / 'reference.xyz'
     return dict(network=dict(network_choice=int(ml.get('network_choice', 0)), network_params=ml['network_params']),
-                states=states, members=int(ml.get('n_models', 4)),
+                cell_key=ml.get('cell_key'), states=states, members=int(ml.get('n_models', 4)),
                 batch_size=ml.get('batch_size', controller.get('batch_size')),
                 eval_batch_size=ml.get('eval_batch_size', controller.get('eval_batch_size')),
                 max_batch_size=(ml.get('scheduler_options') or {}).get('max_batch_size'),
@@ -150,10 +150,15 @@ def main(argv=None):
         from alframework.benchmark.cases import run_case
         print(json.dumps(run_case(json.loads(args.case))))
         return 0
-    from alframework.benchmark.cases import network_for
+    from alframework.benchmark.cases import check_boundary, network_for
     run = read_run(args.run_dir) if args.run_dir else None
     atoms = load_system(args.system or (run or {}).get('structure') or 'water', args.atoms)
     states = args.states or (run or {}).get('states') or 1
+    check_boundary(atoms, states)
+    if run and run['cell_key'] is not None and not atoms.pbc.any():
+        print(f'Note: the run trains on periodic cells (cell_key is {run["cell_key"]!r}), but this structure is not '
+              'periodic, and an isolated cluster has fewer neighbors per atom. Name a periodic one with --system.',
+              flush=True)
     members = args.members or (run or {}).get('members') or 4
     profiles = args.profiles or (['run'] if run else ['hipnn64', 'hipnn100'])
     train_batches = sorted(set(args.train_batches) | ({run['batch_size']} if run and run['batch_size'] else set()))
@@ -161,7 +166,8 @@ def main(argv=None):
     memory, visible = gpu_memory_gib(args.device)
     common = dict(device=args.device, steps=args.steps, warmup=args.warmup, states=states,
                   hippynn_kernel=args.hippynn_kernel)
-    print(f'{len(atoms)} atoms ({atoms.get_chemical_formula()}), {states} state(s), device {args.device}'
+    boundary = 'periodic, ' if atoms.pbc.any() else ''
+    print(f'{len(atoms)} atoms ({atoms.get_chemical_formula()}), {boundary}{states} state(s), device {args.device}'
           + (f', {memory:.1f} GiB' if memory else ' (CPU: only checks that the script works)'))
     records = []
     with tempfile.TemporaryDirectory(prefix='alf-benchmark-') as directory:

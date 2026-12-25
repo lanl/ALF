@@ -132,6 +132,30 @@ def test_excited_state_training_takes_nonperiodic_molecules_only(tmp_path, datas
         assert arrays is not None
 
 
+@pytest.mark.parametrize("read_all", [True, False], ids=["every_dataset", "inputs_and_targets_only"])
+@pytest.mark.parametrize("datasets, refused", [
+    ({"cell": CELL}, 0),
+    ({"cell": CELL, "pbc": np.array([[False] * 3, [True] * 3])}, 1),
+    ({"cell": CELL, "pbc": np.zeros((2, 3), dtype=bool)}, None),
+    ({}, None),
+], ids=["cell_only", "one_periodic_frame", "boxed_molecule", "no_cell"])
+def test_hippynn_training_without_a_cell_key_takes_nonperiodic_frames_only(tmp_path, datasets, refused, read_all):
+    """Without the cell, HIPPYNN would fit periodic labels to isolated clusters. Naming the cell trains on them."""
+    pytest.importorskip("hippynn")
+    from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
+
+    write_group(tmp_path / "frames.h5", **datasets)
+    options = dict(quiet=True, seed=1, species_key="species", allow_unfound=read_all,
+                   inputs=None if read_all else ["species", "coordinates"],
+                   targets=None if read_all else ["energy", "forces"])
+    assert len(ALFPyAniDirectoryDB(str(tmp_path), cell_key="cell", **options)) == 2
+    if refused is None:
+        assert len(ALFPyAniDirectoryDB(str(tmp_path), cell_key=None, **options)) == 2
+    else:
+        with pytest.raises(ValueError, match=rf"frames.h5:H02 frame {refused} is periodic, but cell_key is not set"):
+            ALFPyAniDirectoryDB(str(tmp_path), cell_key=None, **options)
+
+
 def test_excited_state_training_refuses_periodic_frames_written_by_alf(tmp_path):
     """ALF's writer marks periodic frames with their cell alone, which the loader used to miss."""
     pytest.importorskip("hippynn")

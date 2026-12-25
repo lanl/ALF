@@ -98,6 +98,23 @@ Training
    The labels contain an element the model doesn't list. Add its atomic number to
    ``possible_species``.
 
+``... is periodic, but cell_key is not set ...``
+   The shards store a cell, and the HIPPYNN model would ignore it. Set ``cell_key`` to ``"cell"``. If the labels
+   describe isolated clusters, because the labeler ignored the box, keep ``cell_key: null`` and mark the frames as
+   nonperiodic. Work on copies of the shards:
+
+   .. code-block:: python
+
+      import sys
+      import h5py
+      import numpy as np
+
+      for path in sys.argv[1:]:
+          with h5py.File(path, "a") as shard:
+              for group in shard.values():
+                  if "cell" in group and "pbc" not in group:
+                      group["pbc"] = np.zeros((len(group["coordinates"]), 3), dtype=bool)
+
 Training runs out of memory
    Lower the batch size or the network size, or train on a GPU with more memory. See
    :doc:`../user_guide/gpu_sizing`.

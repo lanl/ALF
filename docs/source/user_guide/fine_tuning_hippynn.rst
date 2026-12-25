@@ -74,7 +74,8 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
      - Leave out structures with extreme energies or forces, as in ALF's HIPPYNN trainer.
    * - ``energy_key``, ``force_key``, ``species_key``, ``coordinates_key``, ``quadrupole_key``
      - Dataset names in the shards. Defaults: ``energy``, ``forces``, ``species``, ``coordinates``, and
-       none.
+       none. A quadrupole has the form :doc:`ml_interfaces` describes. Fine-tune on periodic structures only from a
+       model trained with ``cell_key``; from any other, the round stops at the first periodic frame.
    * - ``stress_key``
      - The dataset holding the stress, in eV/Å³, for a model trained on it with ``stress_key`` in
        :doc:`ml_interfaces`; the default is none. A copy trains on what its source was trained on, so ALF

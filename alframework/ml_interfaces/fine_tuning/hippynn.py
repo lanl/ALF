@@ -293,7 +293,8 @@ def clean_arrays(database, db_info, settings, cell_key=None):
         arrays[energy + 'peratom'] = arrays[energy] / arrays[species].to(torch.bool).to(torch.int32).sum(dim=1)
     quadrupole = settings['quadrupole_key']
     if quadrupole is not None and quadrupole in arrays:
-        arrays[quadrupole] = arrays[quadrupole].reshape(-1, 9)
+        from alframework.ml_interfaces.hippynn.interface import packed_quadrupoles
+        arrays[quadrupole] = packed_quadrupoles(arrays[quadrupole], quadrupole)
     for key, value in list(arrays.items()):
         if value.dtype == torch.float64:
             arrays[key] = value.to(torch.float32)

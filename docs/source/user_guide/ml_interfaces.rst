@@ -152,6 +152,13 @@ Electrostatics
    (Ewald) part, so use ``screening_type: "Wolf"`` for periodic cells and keep
    ``r_coulomb_cut`` well below the shortest periodic repeat.
 
+   ``charges_key``, ``dipole_key`` and ``quadrupole_key`` name the HDF5 datasets the charges are fitted to, in e,
+   e·Å and e·Å². HIPPYNN computes both moments about the coordinate origin, so labels need the same origin. Store
+   the quadrupole as ``(frames, 3, 3)`` or as those nine components in a row. The model fits its traceless part,
+   the sum of ``q (r r - r²/3)`` over the atoms, so a tensor stored with its trace, the sum of ``q r r``, gives the
+   same training. A tensor in the Buckingham convention is 3/2 as large; give it a multiplier of 2/3 in
+   ``properties_list``, along with any change of units.
+
 Waiting for shards
    Before training, the HIPPYNN tasks wait until every shard ALF has stored
    appears in ``h5_dir`` on the ML node. Those are the ``h5_path`` names
@@ -228,7 +235,9 @@ Important HIPPYNN configuration fields include:
        counts, distance cutoffs, layer counts, sensitivity type, and residual
        options.
    * - ``cell_key``
-     - HDF5 cell key for periodic training. Use ``null`` for nonperiodic data.
+     - HDF5 cell key for periodic training. Use ``null`` for nonperiodic data. With ``null``, training stops if a
+       frame is periodic, since the model would fit its labels to an isolated cluster of the same atoms. ALF's shards
+       mark a periodic frame by its ``cell``; a ``pbc`` dataset, where a shard has one, decides instead.
    * - ``stress_key``
      - Optional. The HDF5 dataset holding the stress (see :ref:`qm-stress-labels`), which turns on stress
        training; the default, ``null``, trains on energies and forces only. It needs ``cell_key``, every

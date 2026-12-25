@@ -408,7 +408,8 @@ however many molecules it builds.
 
 A frame can name its molecule with ``molecule_id``: an ``info`` entry in an
 ``.xyz`` or ``.extxyz`` file, or a string dataset in an HDF5 group. The
-builder records it in the molecule's metadata, and labeled shards keep it.
+builder records it in the molecule's metadata, and labeled shards keep it. In a
+shard where only some frames have one, it's empty text for the others.
 
 Molecular Collection Builder
 ----------------------------

@@ -131,7 +131,8 @@ def __getattr__(name):
         def _extract_groups(self, file, species_key, permit_only):
             from collections import Counter
             wanted = set(self.inputs or ()) | set(self.targets or ())
-            dropped = {MOLECULE_ID} | (set(STRUCTURE_STATE_DATASETS) - wanted)
+            # Columns that describe a frame, not targets: only some groups may have them.
+            dropped = {MOLECULE_ID, TOPOLOGY_ATOM_IDS, *STRUCTURE_STATE_DATASETS} - wanted
             keys = set(permit_only) | {species_key} if permit_only and species_key is not None else None
             if keys is not None and self.cell_key is None:
                 keys |= {'pbc', 'cell'}

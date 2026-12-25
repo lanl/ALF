@@ -24,6 +24,7 @@ def test_snapshot_matches_legacy_layout_and_moves_with_its_parts(tmp_path):
     samples = [labeled('a'), labeled('longer-id'), labeled('last')]
     samples[0].update_metadata({LABEL_SOURCE: {'teacher': 'first'}, 'mult': 3})
     samples[1].update_metadata({LABEL_SOURCE: {'teacher': 'second'}, 'charge': -1})
+    samples[2].update_metadata({'molecule_id': 'water'})  # One label's name, in one of the two formula groups.
     samples[1].get_atoms().set_chemical_symbols('H3')
     samples[2].update_metadata({LABEL_SOURCE: {'teacher': 'first'}})
     expected = tmp_path / 'control.h5'

@@ -330,6 +330,10 @@ Bug Fixes
   turned it on. Runs with either mistake may have labeled broken molecules
   or skipped valid ones. ``topology_check`` limits and ``anomaly_check``
   settings are also checked at startup, not by each sampler task.
+- With ``acquisition.strategy: "random"``, a trajectory whose predictions
+  become infinite or NaN fails. The ASE engine and the single-structure
+  sampler could send its broken geometry to QM. The other strategies and
+  engines already stopped such trajectories.
 - Single-trajectory ASE sampling now supports ``force_rms``. ASE computes
   spreads and UDD in double precision to avoid spurious disagreement
   between identical single-precision predictions.

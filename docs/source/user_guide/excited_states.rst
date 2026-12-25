@@ -345,7 +345,8 @@ differences:
        train, validation, and test splits on the energy gap: frames are ranked by the smallest
        \|E_j − E_i\| over ``pairs`` (default: every adjacent pair) and grouped into equal-count bins.
        ALF distributes the requested held-out frame counts across the bins and retains at least one
-       frame per split, including for small datasets. The default is ``{"method": "random"}``.
+       frame per split, including for small datasets. With either method, every element stays in
+       training. The default is ``{"method": "random"}``.
        A checkpoint restart reuses the saved split.
    * - ``optimizer``
      - Must be ``AdamW``.

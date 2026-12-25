@@ -53,8 +53,9 @@ few large ones when Vesin is installed.
      - MACE's ``batch_size``. The default is 2.
    * - ``valid_fraction``
      - The fraction of labels each copy keeps aside for validation, 0.1 by default. ALF splits the
-       labels with the copy's seed, rounding to the nearest structure with at least one, as in
-       :doc:`ml_interfaces`, and passes MACE a training and a validation file.
+       labels with the copy's seed, rounding to the nearest structure with at least one and keeping
+       every element in training, as in :doc:`ml_interfaces`, and passes MACE a training and a
+       validation file.
    * - ``dtype``
      - Training precision, ``float64`` (the default) or ``float32``.
    * - ``freeze``

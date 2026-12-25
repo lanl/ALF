@@ -63,7 +63,7 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
    * - ``valid_size``, ``test_size``
      - Fractions of all the labels for validation and testing, 0.1 each, as in
        :doc:`ml_interfaces`, with at least one structure each. A round needs at least 3 labels, or 2
-       with ``h5_test_dir``.
+       with ``h5_test_dir``. Every element stays in training.
    * - ``h5_test_dir``
      - Optional. A directory of shards to test on instead of a random test split, such as a fixed
        QM-labeled set. It must hold data training never reads: ALF refuses the training directory,

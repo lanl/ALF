@@ -268,6 +268,8 @@ Important HIPPYNN configuration fields include:
      - Fractions of all the frames left after cleaning, held out for validation and testing;
        training gets the rest, so ``0.1`` and ``0.1`` train on 80%. Each count is rounded to the
        nearest frame, halves up, with at least one. With ``h5_test_dir``, ``test_size`` is unused.
+       If an element is only in held-out frames, one of them moves to training, since a model has no
+       atomic energy for an element it wasn't trained on.
    * - ``learning_rate``
      - Initial optimizer learning rate.
    * - ``scheduler_options``

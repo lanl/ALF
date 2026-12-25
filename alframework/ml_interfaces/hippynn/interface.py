@@ -1059,13 +1059,14 @@ def _ensemble_member_device(device_string, n_gpus):
 def make_held_out_splits(database, *, valid_size, test_size, seed):
     """Split ``database``'s unsplit frames into ``valid`` and, unless ``test_size`` is 0, ``test`` splits.
 
-    Each size is a fraction of all those frames (:func:`alframework.tools.splits.split_counts`). The caller
-    puts the rest in ``train``, or uses :func:`use_separate_test_set`.
+    Each size is a fraction of all those frames (:func:`alframework.tools.splits.split_counts`), less any frame
+    training needs for its elements. The caller puts the rest in ``train``, or uses :func:`use_separate_test_set`.
     """
     import torch
-    from alframework.tools.splits import random_split
+    from alframework.tools.splits import keep_elements_in_training, random_split
     indices = np.asarray(database.arr_dict['indices'])
-    _, valid, test = random_split(len(indices), test_size=test_size, valid_size=valid_size, seed=seed)
+    parts = random_split(len(indices), test_size=test_size, valid_size=valid_size, seed=seed)
+    _, valid, test = keep_elements_in_training(parts, np.asarray(database.arr_dict[database.species_key]))
     for name, positions in (('test', test), ('valid', valid)):
         if len(positions):
             database.make_explicit_split(name, torch.as_tensor(indices[positions]))
@@ -2832,7 +2833,8 @@ def train_single_excited_state_model(
             )
             database.inputs, database.targets = db_info['inputs'], db_info['targets']
             database.arr_dict = {key: torch.as_tensor(value) for key, value in arrays.items()}
-            from alframework.tools.splits import frame_gaps, gap_stratified_split, random_split, split_settings
+            from alframework.tools.splits import (frame_gaps, gap_stratified_split, keep_elements_in_training,
+                                                  random_split, split_settings)
             split = split_settings(config.get('split'), len(state_table))
             test_size, valid_size = float(config.get('test_size', .1)), float(config.get('valid_size', .1))
             retained = arrays['indices'].tolist()
@@ -2847,7 +2849,7 @@ def train_single_excited_state_model(
                                      'or more data.')
             else:
                 parts = random_split(len(retained), test_size=test_size, valid_size=valid_size, seed=seed)
-            _, valid_positions, test_positions = parts
+            _, valid_positions, test_positions = keep_elements_in_training(parts, np.asarray(arrays[species_key]))
             # Explicit indices, so a checkpoint restart replays this split exactly.
             database.apply_split_indices({'test': arrays['indices'][test_positions],
                                           'valid': arrays['indices'][valid_positions]})

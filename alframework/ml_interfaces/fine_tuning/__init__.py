@@ -162,11 +162,13 @@ def _training_shards(settings, h5_dir, h5_path, current_h5_id):
 
 
 def split_frames(frames, fraction, seed):
-    """Training and validation frames, split with a copy's seed by :func:`alframework.tools.splits.random_split`."""
-    from alframework.tools.splits import random_split
+    """Training and validation frames, split with a copy's seed by :func:`alframework.tools.splits.random_split`, with
+    every element in training."""
+    from alframework.tools.splits import keep_elements_in_training, random_split
     if len(frames) < 2:
         raise ValueError(f'Fine-tuning with a recorded split needs at least 2 labeled structures, not {len(frames)}.')
-    train, valid, _ = random_split(len(frames), test_size=0, valid_size=fraction, seed=seed)
+    parts = random_split(len(frames), test_size=0, valid_size=fraction, seed=seed)
+    train, valid, _ = keep_elements_in_training(parts, [atoms.numbers for atoms in frames])
     return [frames[i] for i in train], [frames[i] for i in valid]
 
 

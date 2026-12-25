@@ -98,6 +98,12 @@ MACE's guidance on E0s also notes that a high initial error, hundreds of meV per
 means the reference energies don't match the labels. For a foundation model with several heads,
 such as MACE-MH, ALF passes no head choice to ``mace_run_train``, so MACE's own default applies.
 
+**Elements.** A copy knows only the elements in its labels, and in its replay file, even when the foundation
+model knows more. Sampling a structure with any other element stops with an error. If the builder can produce
+elements that early labels may lack, set ``"mace_options": {"foundation_model_elements": true}`` to keep all of the
+foundation model's elements. MACE then gives an element that ``E0s`` doesn't cover a reference energy of zero, which
+shifts the total energies of structures that contain it but not their forces.
+
 **Charge and spin.** Most MACE foundation models take neither, so ions and open-shell structures look
 like neutral singlets to them. Give such a model labels of one state. For a foundation model that reads
 total charge and spin, ALF passes on each label's ``total_charge`` and ``spin_multiplicity``, and labels

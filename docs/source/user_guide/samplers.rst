@@ -109,14 +109,17 @@ The sampler config sets these fields:
      - Optional. Simulated time in picoseconds before a check can select a frame.
        The default is ``0``.
    * - ``distcut``
-     - Shortest allowed interatomic distance in Angstrom. A closer pair ends the
-       trajectory without labeling that frame by default. To label close contacts,
-       set ``acquisition.distcut_frames`` to ``"label"``; see :doc:`acquisition`
-       for supported selection modes.
+     - Shortest allowed interatomic distance in angstroms. The default is ``1.2``, longer
+       than most bonds to hydrogen, so set a smaller value, such as ``0.7``, for structures
+       that contain hydrogen. Otherwise every frame is too close and nothing is labeled.
+       A closer pair ends the trajectory without labeling that frame by default. To label
+       close contacts, set ``acquisition.distcut_frames`` to ``"label"``; see
+       :doc:`acquisition` for supported selection modes.
    * - ``Escut``
      - Cutoff for ``Es``, the standard deviation of the members' total energies, in
        eV. It is a total, not a per-atom value, so it grows with the size of the
-       structure.
+       structure. Compare it with the ``Es`` that sampling records: a cutoff far above
+       those values never selects a frame, and leaves the choice to ``Fscut``.
    * - ``Fscut``
      - Cutoff for ``Fs``, the mean over atoms and components of the members' force
        standard deviation, in eV/Angstrom. ``Fsmax``, the largest of these, is
@@ -189,8 +192,9 @@ interface requirements.
    * - ``ase_calculator``
      - Import string for the ML calculator or model-loader function.
    * - ``MLMD_calculator_options``
-     - Options passed to ``MLMD_calculator``, such as ``well_params``. Omitting
-       the block or setting it to ``null`` is equivalent to an empty dictionary.
+     - Options passed to ``MLMD_calculator``: ``well_params`` (see `Well Potential`_)
+       and ``udd_bias_weight`` (see `Uncertainty-Driven Dynamics`_). Omitting the
+       block or setting it to ``null`` is equivalent to an empty dictionary.
    * - ``translate_to_center``
      - Whether to translate the incoming structure so its center of mass is
        near the origin before sampling.
@@ -348,6 +352,44 @@ Other differences from ``simple_mlmd_sampling_task``:
   ``"driver": {"strategy": "single", "engine": "ase"}``.
 * For excited-state sampling, see :doc:`excited_states`.
 
+.. _samplers-well:
+
+Well Potential
+--------------
+
+``well_params`` keeps the pieces of a cluster together during MD. Each atom farther than ``r_start`` from
+``origin`` feels a constant force toward it. Atoms inside feel nothing.
+
+.. code-block:: json
+
+   {
+     "MLMD_calculator_options": {
+       "well_params": {"r_start": 8.0, "force": 0.1}
+     }
+   }
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 76
+
+   * - Setting
+     - Meaning
+   * - ``r_start``
+     - Required. The radius in angstroms where the force begins. A radius smaller than the cluster keeps pushing its
+       outer atoms inward, so the run samples a compressed cluster. Choose one a little larger than the cluster.
+   * - ``force``
+     - Required. The size of the force. With ``mass_weighted``, it is in eV/Å per atomic mass unit: ``0.1`` pushes
+       a hydrogen atom with 0.1 eV/Å and an oxygen atom with 1.6 eV/Å. Otherwise it is in eV/Å on every atom.
+   * - ``mass_weighted``
+     - Multiply the force by each atom's mass. The default is ``true``, which gives every atom outside
+       ``r_start`` the same acceleration.
+   * - ``origin``
+     - The center of the well in angstroms. The default is ``[0, 0, 0]``. Set ``translate_to_center`` to ``true``
+       to start with the cluster's center of mass there.
+
+The well adds ``force`` times the distance beyond ``r_start`` to the energy, times the mass when mass-weighted. QM
+labels don't include it. Distances don't use periodic images, so use a well for finite structures only.
+
 Uncertainty-Driven Dynamics
 ---------------------------
 
@@ -461,8 +503,10 @@ translation or rotation, supply the desired momenta instead. Thermal velocities
 alone do not equilibrate the starting positions.
 
 A cold start heats toward the thermostat temperature over a time of about
-:math:`1/(2\gamma)`, where :math:`\gamma` is the friction, so short trajectories
-can end colder than their target. Temperature cycling helps only when trajectories
+:math:`1/\gamma`, where :math:`\gamma` is the friction, when it begins near an energy
+minimum: about half of the heat goes into the potential energy. Atoms that barely
+interact heat twice as fast. With the default friction this time is about 0.5 ps, so
+short trajectories can end colder than their target. Temperature cycling helps only when trajectories
 last long enough for it to act.
 
 Trajectory metadata and the coordinator's ``trajectory_summary_path`` record

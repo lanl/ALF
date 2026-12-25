@@ -71,7 +71,7 @@ evaluates each batch in one pass. ``teacher_task`` labels one structure per task
        ``omol`` for molecules, ``omat`` for materials, and so on. MACE takes none and stops at
        startup if it's set; see ``options``.
    * - ``dtype``
-     - ``float64`` (the default) or ``float32``. Prefer ``float64`` for labels. In fairchem-core 2.21's
+     - ``float64`` (the default) or ``float32``. Prefer ``float64`` for labels. In fairchem-core's
        UMA TorchSim interface, this controls the input and output tensor precision; predictions are
        computed in float32, so selecting ``float64`` does not increase their numerical precision.
    * - ``device``

@@ -79,9 +79,9 @@ Two settings also apply, whichever terms you choose:
 
 * ``min_time``: frames aren't checked until this simulation time, in picoseconds.
   The default is ``0``.
-* ``distcut``: a frame with two atoms closer than this distance, in Angstroms, is
-  rejected and ends its trajectory, however uncertain it is. The default for
-  ``mlmd_trajectories_task`` is ``1.2``. To label such frames instead, set
+* ``distcut``: a frame with two atoms closer than this distance, in angstroms, is
+  rejected and ends its trajectory, however uncertain it is. The default is ``1.2``,
+  which rejects most bonds to hydrogen; see :doc:`samplers`. To label such frames instead, set
   ``acquisition.distcut_frames`` (see Selection below).
 
 .. _acquisition-named-terms:

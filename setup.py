@@ -38,7 +38,7 @@ pyscf_requirements = [
 # Extra dependencies
 full_requirements = [
     *pyscf_requirements,
-    "hippynn @ git+https://github.com/lanl/hippynn@8edb99ad204ca77da11b9f601db7b7e19b022c18",
+    "hippynn @ git+https://github.com/lanl/hippynn@cf978aacf4ff2f8e6e10b13c873d20fb7a63110b",
 ]
 
 test_requirements = [

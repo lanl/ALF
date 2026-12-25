@@ -134,6 +134,10 @@ ground-state model or fine-tune on these labels, store them under the names thos
    * - ``xc``, ``basis``
      - ``cam-b3lyp``, ``6-31g*``
      - Functional and basis set.
+   * - ``ecp``
+     - ``null``
+     - Effective core potential, passed to PySCF: a name, or a dictionary from element symbols to names. A basis
+       set's name doesn't add the potential it was made for.
    * - ``charge``, ``multiplicity``
      - ``0``, ``1``
      - Each field uses ALF metadata first, then ASE ``atoms.info``, then the QM setting.

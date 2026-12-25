@@ -15,6 +15,12 @@ Breaking Changes
   runs ignored ``atoms.info``. To reproduce them, put the previous charge
   and multiplicity in the ALF molecule metadata. If the resolved state
   changes, start a separate label directory.
+- **Relabel open-shell periodic cells made by ``pyscf_task`` with k-points.**
+  PySCF counts unpaired electrons over the whole k-point mesh, and ALF
+  passed it one cell's. With more than one k-point, such cells were labeled
+  with too few unpaired electrons, or failed. ``mult`` is one cell's
+  multiplicity at any ``periodic.kpts``. Closed-shell cells, Γ-point cells
+  and molecules are unaffected. Start a separate label directory.
 - **Python 3.14 or newer is required** on the coordinator and every worker.
   If you use Python 3.12 or 3.13, create fresh environments and update the
   Python paths in your launch scripts and Parsl configuration. Use the same
@@ -119,6 +125,11 @@ Bug Fixes
   pinned by ``full`` (``8edb99ad``) is unaffected. LAMMPS's per-atom
   stress leaves these pairs out with every LAMMPS release; the global
   pressure includes them.
+- ``pyscf_task``, ``gpu4pyscf_excited_state_task`` and the coupled cluster
+  calculator accept ``ecp``, PySCF's effective core potential, for
+  molecules. ALF had no way to set one, so basis sets made for a potential,
+  such as def2 from Rb on, ran without it. Check earlier labels of molecules
+  with these elements. Runs that leave ``ecp`` out are unchanged.
 - When reusing a PySCF or coupled-cluster ASE calculator at fixed geometry,
   changing the charge or spin multiplicity triggers a fresh calculation.
   Check labels from earlier runs that changed only the electronic state

@@ -38,6 +38,7 @@ from alframework.tools.tasks import alf_task
 DEFAULT_GPU4PYSCF_CONFIG = {
     "xc": "cam-b3lyp",
     "basis": "6-31g*",
+    "ecp": None,
     "charge": 0,
     "multiplicity": 1,
     "density_fit": True,
@@ -173,6 +174,22 @@ class GPU4PySCFOutputError(GPU4PySCFError):
     stage = "output"
 
 
+def checked_ecp(value):
+    """``ecp`` in PySCF's own forms: null, one name for every element that has it, or a name per element symbol."""
+    if value is None or (isinstance(value, str) and value.strip()):
+        return value
+    if (isinstance(value, dict) and value and all(key in chemical_symbols[1:] for key in value)
+            and all(isinstance(name, str) and name.strip() for name in value.values())):
+        return dict(value)
+    raise ValueError(f"ecp must be null, the name of a PySCF effective core potential, or a dictionary from element "
+                     f"symbols to names, such as {{'I': 'def2-svp'}}, not {value!r}.")
+
+
+def ecp_setting(options):
+    """``{"ecp": ...}`` if a configuration sets one, for records that must not change where it doesn't."""
+    return {} if options["ecp"] is None else {"ecp": options["ecp"]}
+
+
 def validate_gpu4pyscf_config(QM_config: dict[str, Any] | None) -> dict[str, Any]:
     """Return a validated GPU4PySCF configuration with public defaults."""
 
@@ -190,6 +207,8 @@ def validate_gpu4pyscf_config(QM_config: dict[str, Any] | None) -> dict[str, Any
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{key} must be a nonempty string.")
         options[key] = value.strip()
+
+    options["ecp"] = checked_ecp(options["ecp"])
 
     options["charge"] = integer(options.get("charge"), "charge")
     options["multiplicity"] = integer(options.get("multiplicity"), "multiplicity", minimum=1)
@@ -742,7 +761,7 @@ def _run_states_on_cpu(atoms, options):
         molecule_kwargs = {
             "atom": [(chemical_symbols[int(number)], tuple(float(value) for value in position))
                      for number, position in zip(atoms.get_atomic_numbers(), atoms.get_positions())],
-            "basis": options["basis"], "charge": int(options["charge"]), "spin": 0,
+            "basis": options["basis"], **ecp_setting(options), "charge": int(options["charge"]), "spin": 0,
             "unit": "Angstrom", "verbose": int(options["verbosity"]),
         }
         if options["max_memory_mb"] is not None:
@@ -856,6 +875,7 @@ def run_gpu4pyscf_states(
         molecule_kwargs = {
             "atom": atom_spec,
             "basis": options["basis"],
+            **ecp_setting(options),
             "charge": int(options["charge"]),
             "spin": 0,
             "unit": "Angstrom",
@@ -1345,7 +1365,7 @@ def label_gpu4pyscf_excited_state_molecule(
     source = pyscf_label_source(
         "gpu4pyscf_excited_state_task", options, basis=str(options["basis"]), offset=offset,
         offset_source=offset_source, ground_state_grid_response=bool(options["ground_state_grid_response"]),
-        solvent=options["solvent"])
+        solvent=options["solvent"], **ecp_setting(options))
     molecule_object.update_metadata(
         {
             LABEL_SOURCE: source,
@@ -1403,6 +1423,7 @@ def gpu4pyscf_label_settings(QM_config):
     options = validate_gpu4pyscf_config(QM_config)
     method = {key: options[key] for key in ("xc", "basis", "charge", "multiplicity", "density_fit", "auxbasis",
                                             "grids_level", "ground_state_grid_response", "solvent")}
+    method.update(ecp_setting(options))
     # The coordinator gives QM tasks no sampler configuration, so the offset is the QM configuration's or 0.
     offset, _ = _energy_offset(dict(QM_config or {}), {})
     settings = {"gpu4pyscf_method": json.loads(json.dumps(method, sort_keys=True)), "energy_offset_eV": offset}

@@ -41,6 +41,8 @@ from alframework.qm_interfaces.pyscf.gpu4pyscf import (
     GPU4PySCFSCFError,
     _single_device_backend,
     _to_numpy,
+    checked_ecp,
+    ecp_setting,
     run_gpu4pyscf_states,
     validate_gpu4pyscf_config,
 )
@@ -50,7 +52,7 @@ DENSITY_FITTING = ("multigrid", "fftdf", "gdf")
 PERIODIC_DEFAULTS = {"basis": "gth-dzvp", "pseudo": "gth-pbe", "kpts": [1, 1, 1], "df": "multigrid",
                      "ke_cutoff": None, "smearing_eV": None}
 DEFAULT_SETTINGS = {
-    "backend": "cpu", "xc": "pbe", "basis": "def2-svp", "charge": 0, "multiplicity": 1,
+    "backend": "cpu", "xc": "pbe", "basis": "def2-svp", "ecp": None, "charge": 0, "multiplicity": 1,
     "density_fit": True, "auxbasis": None, "grids_level": 3, "scf_conv_tol": 1.0e-10, "scf_max_cycle": 100,
     "nroots": 0, "tda_conv_tol": 1.0e-8, "tda_lindep": 1.0e-20, "cphf_conv_tol": 1.0e-8, "tda_max_cycle": 200,
     "num_threads": 1, "max_memory_mb": None, "verbosity": 0, "periodic": {},
@@ -94,6 +96,7 @@ def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
     for key in ("xc", "basis"):
         if not isinstance(options[key], str) or not options[key].strip():
             raise ValueError(f"{key} must be a nonempty string.")
+    options["ecp"] = checked_ecp(options["ecp"])
     options["charge"] = integer(options["charge"], "charge")
     options["multiplicity"] = integer(options["multiplicity"], "multiplicity", minimum=1)
     if not isinstance(options["density_fit"], bool):
@@ -230,7 +233,7 @@ class PySCFCalculator(_ElectronicStateCalculator):
             common["max_memory"] = float(options["max_memory_mb"])
         if kind == "molecule":
             dft = importlib.import_module("pyscf.dft")
-            mol = pyscf.M(basis=options["basis"], **common)
+            mol = pyscf.M(basis=options["basis"], **ecp_setting(options), **common)
             mf = (dft.RKS if mult == 1 else dft.UKS)(mol, xc=options["xc"])
             if options["density_fit"]:
                 mf = mf.density_fit() if options["auxbasis"] is None else mf.density_fit(auxbasis=options["auxbasis"])
@@ -254,6 +257,8 @@ class PySCFCalculator(_ElectronicStateCalculator):
                 mf = (dft.RKS if mult == 1 else dft.UKS)(cell, xc=options["xc"])
             else:
                 kpts = cell.make_kpts(periodic["kpts"])
+                # PySCF counts a cell's unpaired electrons over the whole k-point mesh; mult is one cell's.
+                cell.spin = (mult - 1) * len(kpts)
                 mf = (dft.KRKS if mult == 1 else dft.KUKS)(cell, kpts=kpts, xc=options["xc"])
                 if periodic["df"] == "gdf":
                     mf = mf.density_fit()
@@ -345,7 +350,7 @@ class PySCFCalculator(_ElectronicStateCalculator):
         charge, mult = _molecule_state(self.atoms, self.options)
         if mult != 1:
             raise ValueError("Excited states are available for singlets only (RKS/TDA).")
-        keys = ("xc", "basis", "density_fit", "auxbasis", "grids_level", "nroots", "scf_conv_tol", "tda_conv_tol",
+        keys = ("xc", "basis", "ecp", "density_fit", "auxbasis", "grids_level", "nroots", "scf_conv_tol", "tda_conv_tol",
                 "tda_lindep", "cphf_conv_tol", "scf_max_cycle", "tda_max_cycle", "num_threads", "max_memory_mb",
                 "verbosity")
         options = validate_gpu4pyscf_config({key: self.options[key] for key in keys} | {"charge": charge})

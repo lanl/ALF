@@ -1,8 +1,8 @@
 """Foundation-model teacher labeling: batches, failures, label sources, startup checks, and the real loop.
 
 Uses a real TorchSim Lennard-Jones model for batching, which needs torch and TorchSim, and an ASE
-calculator or scripted teacher otherwise. Real MACE and UMA aren't installed in CI and were checked
-separately.
+calculator or scripted teacher otherwise. Tiny MACE and UMA models with random weights are labeled
+with in the CI jobs that install those packages.
 """
 
 import hashlib
@@ -544,6 +544,93 @@ def test_uma_teacher_needs_a_task(checkpoint, tmp_path):
         ti.validate_teacher_config(qm_config, master(tmp_path))
     qm_config["teacher"]["task"] = "omol"
     ti.validate_teacher_config(qm_config, master(tmp_path))
+
+
+def _mace_config(checkpoint, **teacher):
+    qm_config = config(checkpoint)
+    qm_config["teacher"].update(dict(loader="alframework.qm_interfaces.teacher_interface.load_mace_teacher"), **teacher)
+    return qm_config
+
+
+@pytest.mark.parametrize("teacher,message", [
+    ({}, r"several heads, \['pbe', 'r2scan'\].*teacher.options.head.*came from 'pbe'"),
+    ({"options": {"head": "omol"}}, r"head is 'omol', but.*\['pbe', 'r2scan'\]"),
+    ({"options": {"head": 2}}, "head is 2"),
+    ({"options": {"head": True}}, "name or index"),
+    ({"task": "r2scan", "options": {"head": "pbe"}}, "takes no task"),
+], ids=["none_named", "unknown", "index_out_of_range", "not_a_name", "task"])
+def test_a_mace_teacher_with_several_heads_needs_one_named_at_startup(checkpoint, tmp_path, monkeypatch, teacher, message):
+    monkeypatch.setattr(ti, "_mace_heads", lambda settings: ("pbe", "r2scan"))
+    with pytest.raises(ValueError, match=message):
+        ti.validate_teacher_config(_mace_config(checkpoint, **teacher), master(tmp_path))
+    ti.validate_teacher_config(_mace_config(checkpoint, options={"head": "r2scan"}), master(tmp_path))
+
+
+@pytest.mark.parametrize("stored,head,known,message", [
+    ("pbe", "pbe", True, None),
+    ("pbe", 0, True, None),
+    (None, "pbe", True, None),  # Labels from before ALF required a head came from MACE's default, its first.
+    ("pbe", "r2scan", True, "labels from the teacher's head 'pbe', but this configuration uses the teacher's head 'r2scan'"),
+    (None, "r2scan", True, "labels from the teacher's head 'pbe'"),
+    (None, "pbe", False, "labels from the teacher's default head"),  # MACE isn't installed here to say which that is.
+])
+def test_a_run_keeps_the_teacher_head_its_labels_came_from(checkpoint, tmp_path, monkeypatch, stored, head, known, message):
+    monkeypatch.setattr(ti, "_mace_heads", lambda settings: ("pbe", "r2scan") if known else None)
+    h5 = tmp_path / "h5"
+    h5.mkdir()
+    [molecule] = label(structures(1), config(checkpoint))
+    source = dict(molecule.get_metadata()[label_sources.LABEL_SOURCE], options={} if stored is None else {"head": stored},
+                  loader="alframework.qm_interfaces.teacher_interface.load_mace_teacher")
+    molecule.update_metadata({label_sources.LABEL_SOURCE: source})
+    shard(h5 / "data-0000.h5", [molecule])
+    settings = _mace_config(checkpoint, options={"head": head})
+    if message is None:
+        ti.validate_teacher_config(settings, master(tmp_path, h5_dir=str(h5)))
+        return
+    with pytest.raises(ValueError, match=message):
+        ti.validate_teacher_config(settings, master(tmp_path, h5_dir=str(h5)))
+
+
+def test_a_restart_with_another_teacher_head_is_refused_from_the_record(checkpoint, tmp_path):
+    from alframework.tools import label_settings
+
+    run = master(tmp_path, h5_path=str(tmp_path / "h5" / "data-{:04d}.h5"))
+    label_settings.record_task(run, ti.teacher_task, config(checkpoint, head="pbe"))
+    label_settings.record_task(run, ti.teacher_task, config(checkpoint, head="pbe"))
+    with pytest.raises(ValueError, match="records teacher_head = 'pbe'.*gives 'r2scan'"):
+        label_settings.check_task(run, ti.teacher_task, config(checkpoint, head="r2scan"))
+    # A run recorded before ALF recorded the head goes on; its shards' label sources are checked instead.
+    path = label_settings.record_path(run)
+    recorded = json.loads(path.read_text())
+    del recorded["teacher_head"]
+    path.write_text(json.dumps(recorded))
+    label_settings.check_task(run, ti.teacher_task, config(checkpoint, head="pbe"))
+
+
+@pytest.mark.slow
+@pytest.mark.real_model
+def test_a_mace_teacher_labels_with_the_head_it_names(tmp_path):
+    pytest.importorskip("mace")
+    pytest.importorskip("torch_sim")
+    import torch
+
+    from tests.helpers.mace import tiny_mace
+
+    path = tmp_path / "two_heads.model"
+    torch.save(tiny_mace([1], heads=("pbe", "r2scan")), path)
+    with pytest.raises(ValueError, match="several heads"):
+        ti.validate_teacher_config(_mace_config(path), master(tmp_path))
+    with pytest.raises(ValueError, match="several heads"):  # A worker checks too, for a coordinator without MACE.
+        label(structures(1), _mace_config(path))
+    energies = {}
+    for head in ("pbe", "r2scan"):
+        settings = _mace_config(path, options={"head": head})
+        ti.validate_teacher_config(settings, master(tmp_path))
+        [molecule] = label(structures(1), settings)
+        assert molecule.check_convergence(), molecule.get_metadata()
+        energies[head] = molecule.get_results()["energy"]
+    # The second head's atomic energies are 100 eV higher. The rest, a few eV, comes from its readout weights.
+    assert energies["r2scan"] - energies["pbe"] == pytest.approx(100 * len(structures(1)[0].get_atoms()), abs=10)
 
 
 def test_relative_checkpoint_is_found_from_the_master_directory(tmp_path):

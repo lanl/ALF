@@ -67,6 +67,16 @@ Breaking Changes
   output head is new and nearly random: 96% after 45 steps, 41% after 900
   and 1% after 4,500. ``fine_tune.ema_decay`` defaults to a decay set from
   the number of steps. Set it to ``0.999`` to reproduce earlier copies.
+- **Name the head of a MACE teacher that has several.** MACE used a head
+  called "default", or else the first, whatever ``teacher.task`` said, and a
+  restart could switch heads without notice. Such a model needs
+  ``teacher.options.head``, and ``teacher.task`` is refused for MACE. Remove
+  ``task``. If it was meant to pick a head, relabel in a separate label
+  directory. To continue a run, name the head its labels came from. The error
+  at startup names that head, and ALF compares it with the stored labels. If
+  ALF still refuses, because the stored labels record a ``task`` or MACE isn't
+  installed on the coordinator, set ``teacher.allow_mixed_labels`` to true
+  after checking the head.
 - **MACE copies fine-tuned with** ``swa`` **are sampled from their second
   stage.** ALF loaded the first stage's ``mace.model`` and never used
   ``mace_stagetwo.model``, the model MACE trains last. This also applies to

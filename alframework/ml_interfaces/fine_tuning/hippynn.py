@@ -315,8 +315,9 @@ def clean_arrays(database, db_info, settings, cell_key=None):
         database.remove_high_property(force, True, species_key=species, cut=settings['remove_high_forces_cut'],
                                       std_factor=settings['remove_high_forces_std'])
     if energy in arrays:
-        database.remove_high_property(energy, False, species_key=species, cut=settings['remove_high_energy_cut'],
-                                      std_factor=settings['remove_high_energy_std'])
+        from alframework.ml_interfaces.hippynn.interface import remove_energy_outliers
+        remove_energy_outliers(database, energy, species, cut=settings['remove_high_energy_cut'],
+                               std_factor=settings['remove_high_energy_std'])
 
 
 def refit_e0s(model, database, settings, device):

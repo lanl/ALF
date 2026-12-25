@@ -576,14 +576,14 @@ def train_HIPNN_model(model_dir,
             ``ALF_LIGHTNING_STREAM_FINAL``.
         build_lammps_pickle (bool): Save the trained member as ``lammps_model.pt`` in its directory, for LAMMPS's
             ``pair_style mliap unified``. Needs LAMMPS's Python ML-IAP package where the member trains.
-        remove_high_energy_cut (float): Remove structures whose energy is farther than this from the mean.
+        remove_high_energy_cut (float): Remove structures whose energy is farther than this, in either direction, from
+            what their elements give; see :func:`remove_energy_outliers`. If None, this step is skipped.
+        remove_high_energy_std (float): Remove structures whose energy is more than this many standard deviations
+            from what their elements give, in either direction. If None, this step is skipped.
+        remove_high_forces_cut (float): Remove structures with a force component farther than this from the mean.
             If None, this step is skipped.
-        remove_high_energy_std (float): Remove structures whose energy is this many standard deviations
-            or more above the mean. If None, this step is skipped.
-        remove_high_forces_cut (float): Remove structures with a force farther than this from the mean.
-            If None, this step is skipped.
-        remove_high_forces_std (float): Remove structures with a force this many standard deviations or
-            more above the mean. If None, this step is skipped.
+        remove_high_forces_std (float): Remove structures with a force component more than this many standard
+            deviations from the mean, in either direction. If None, this step is skipped.
     """
     ensemble_training.validated_member_nodes(member_nodes, gpus_per_member)
     if stress_key is not None and cell_key is None:
@@ -941,7 +941,8 @@ def train_HIPNN_model(model_dir,
             # Remove High energies and forces. 
             if force_key != None:
                 database.remove_high_property(force_key, True, species_key=species_key, cut=remove_high_forces_cut, std_factor=remove_high_forces_std)
-            database.remove_high_property(energy_key, False, species_key=species_key, cut=remove_high_energy_cut, std_factor=remove_high_energy_std)
+            remove_energy_outliers(database, energy_key, species_key, cut=remove_high_energy_cut,
+                                   std_factor=remove_high_energy_std)
 
 
             prepared('converting and removing outliers')
@@ -1055,6 +1056,42 @@ def _ensemble_member_device(device_string, n_gpus):
         return device_string
     os.environ["CUDA_VISIBLE_DEVICES"] = device_string
     return 'cuda:0'
+
+
+def element_energies(numbers, energies, elements):
+    """The energy of each of ``elements``, by a least-squares fit of ``energies`` to the compositions in ``numbers``
+    (one padded row of atomic numbers per structure), and how many atoms of each element every structure has."""
+    counts = np.column_stack([(numbers == element).sum(axis=1) for element in elements])
+    return np.linalg.lstsq(counts, energies, rcond=None)[0], counts
+
+
+def remove_energy_outliers(database, energy_key, species_key, cut=None, std_factor=None):
+    """Move structures with outlying energies out of training: first those farther than ``cut`` from the reference,
+    then those more than ``std_factor`` standard deviations from it.
+
+    A total energy grows with the number of atoms, so with several compositions the reference is what each
+    structure's elements give, from :func:`element_energies` fitted to the structures left at each step. For one
+    composition that fit is the mean energy, which HIPPYNN's own filter uses.
+    """
+    import torch
+    numbers = np.asarray(database.arr_dict[species_key])
+    if (np.sort(numbers, axis=1) == np.sort(numbers[:1], axis=1)).all():
+        database.remove_high_property(energy_key, False, species_key=species_key, cut=cut, std_factor=std_factor)
+        return
+    for threshold, standardized, split, reason in ((cut, False, 'cut', 'static cut'),
+                                                   (std_factor, True, 'std_fac', 'std. factor')):
+        if threshold is None:
+            continue
+        numbers = np.asarray(database.arr_dict[species_key])
+        energies = np.asarray(database.arr_dict[energy_key], dtype=np.float64).reshape(-1)
+        fitted, counts = element_energies(numbers, energies, np.unique(numbers[numbers > 0]))
+        outliers = _property_outlier_mask(energies - counts @ fitted, np.ones(len(energies), dtype=bool), threshold,
+                                          standardized=standardized)
+        if outliers.any():
+            print(f"Removed {outliers.sum()} outlier systems in variable {energy_key} due to {reason}, by the energy "
+                  "left after a fit of one energy per element.")
+            indices = np.asarray(database.arr_dict['indices'])[outliers]
+            database.make_explicit_split(f'failed_{split}_{energy_key}', torch.as_tensor(indices))
 
 
 def make_held_out_splits(database, *, valid_size, test_size, seed):
@@ -2382,15 +2419,13 @@ def _initialize_shared_elemental_energies(energy_outputs, train, species_key, po
     import torch
 
     elements = possible_species[1:]
-    numbers = train[species_key].cpu().numpy()
-    counts = np.column_stack([(numbers == element).sum(axis=1) for element in elements])
     scales = [float(properties[row['energy_key']][2]) if len(properties[row['energy_key']]) > 2 else 1.
               for row, _ in energy_outputs]
     if any(not np.isfinite(scale) or scale <= 0 for scale in scales):
         raise ValueError('Mixed-molecule elemental references require positive finite energy conversion factors')
     ground_key = energy_outputs[0][0]['energy_db_name']
     energies = train[ground_key].cpu().numpy().reshape(-1).astype(np.float64) / scales[0]
-    offsets, _, _, _ = np.linalg.lstsq(counts, energies, rcond=None)
+    offsets, _ = element_energies(train[species_key].cpu().numpy(), energies, elements)
     for (_, output), scale in zip(energy_outputs, scales):
         weight = output.parents[0].torch_module.layers[0].weight
         with torch.no_grad():

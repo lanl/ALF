@@ -295,8 +295,12 @@ Important HIPPYNN configuration fields include:
        evenly. ``member_launcher`` is the command, as a list of words, that starts one
        process on each of them. See :ref:`ml-multigpu-members`.
    * - ``remove_high_energy_*``, ``remove_high_forces_*``
-     - Optional filters for removing high-energy or high-force structures from
-       the training set.
+     - Optional filters that leave structures with outlying energies (eV) or forces (eV/Å) out of the
+       split, in either direction. ``_cut`` is the largest distance from the reference, and ``_std``
+       the largest number of standard deviations; the cut comes first. A force component is compared
+       with the mean of them all. An energy is compared with what the structure's elements give, from
+       a fit of one energy per element, so structures of different sizes and compositions share one
+       limit. For a single composition that is the mean energy.
    * - ``build_lammps_pickle``
      - Optional. ``true`` saves each member as ``lammps_model.pt`` in its directory, for your own LAMMPS inputs:
        ``pair_style mliap unified lammps_model.pt 0`` with ``units metal`` and

@@ -171,6 +171,14 @@ Breaking Changes
   HIPPYNN the nine components of the quadrupole where it expects six in its
   own order, so most were compared with the wrong one. ALF now passes them in
   that order, without the trace, which HIPPYNN's quadrupole doesn't have.
+- **Check HIPPYNN models trained with an energy filter on several
+  compositions.** ``remove_high_energy_cut`` and ``remove_high_energy_std``
+  compared total energies, which grow with the number of atoms. Large
+  structures were left out for their size, and wrong labels within the spread
+  of sizes were kept. Both settings compare the energy left after a fit of one
+  energy per element, also when fine-tuning. That spread is much smaller, so
+  review the limits you set, then retrain. Data with a single composition is
+  filtered as before.
 - **Check runs that started from the UO2 example.** Its sampler drove the
   density toward 0.9 to 1.1 g/cm³, a tenth of the crystal's 11.3 g/cm³, so
   trajectories expanded the solid. ``end_dens`` in

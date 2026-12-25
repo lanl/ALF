@@ -71,7 +71,8 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
        training frames, such as copies.
    * - ``remove_high_energy_cut``, ``remove_high_energy_std``, ``remove_high_forces_cut``,
        ``remove_high_forces_std``
-     - Leave out structures with extreme energies or forces, as in ALF's HIPPYNN trainer.
+     - Leave out structures with extreme energies or forces, as ALF's HIPPYNN trainer does; see
+       :doc:`ml_interfaces`.
    * - ``energy_key``, ``force_key``, ``species_key``, ``coordinates_key``, ``quadrupole_key``
      - Dataset names in the shards. Defaults: ``energy``, ``forces``, ``species``, ``coordinates``, and
        none. A quadrupole has the form :doc:`ml_interfaces` describes. Fine-tune on periodic structures only from a

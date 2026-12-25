@@ -1053,6 +1053,25 @@ def test_hippynn_fine_tuning_gives_labels_the_form_the_loss_reads():
     torch.testing.assert_close(database.arr_dict["moments"], torch.tensor([[-4.0, -1.0, 5.0, 2.0, 3.0, 5.0]] * 2))
 
 
+@pytest.mark.parametrize("option", [{"remove_high_energy_cut": 5.0}, {"remove_high_energy_std": 6.0}],
+                         ids=["cut", "std"])
+def test_hippynn_fine_tuning_filters_energies_by_what_the_elements_give(option):
+    """A few large clusters aren't outliers for having more atoms, and a wrong label is one, though it lies among the
+    total energies."""
+    torch = pytest.importorskip("torch")
+    Database = pytest.importorskip("hippynn.databases.database").Database
+    from alframework.ml_interfaces.fine_tuning.hippynn import clean_arrays
+
+    sizes = np.repeat([1, 2, 4], [40, 40, 2])
+    species = np.array([([8, 1, 1] * size + [0] * 12)[:12] for size in sizes])
+    energies = -2080.0 * sizes + np.random.default_rng(2).normal(0.0, 0.1, len(sizes))
+    energies[50] += 30.0
+    database = Database({"species": torch.as_tensor(species), "energy": torch.as_tensor(energies)[:, None]},
+                        inputs=["species"], targets=["energy"], seed=1, quiet=True)
+    clean_arrays(database, {"inputs": ["species"], "targets": ["energy"]}, hippynn_tuner("unused", **option).settings)
+    assert sorted(set(range(82)) - set(database.arr_dict["indices"].tolist())) == [50]
+
+
 def test_hippynn_source_is_one_model_or_each_member_in_turn(tmp_path):
     # Source selection and fingerprinting only need the files' names and bytes.
     for member in ("model-00", "model-01"):

@@ -103,6 +103,11 @@ Labeling With GPU4PySCF
 molecules; see :ref:`qm-interfaces-pyscf`. It gives state energies, forces, and gaps. The task below adds
 nonadiabatic couplings, optical properties, and implicit solvent, on the GPU.
 
+With either backend, the TDA solver can miss an excited state of an exactly symmetric structure, such as an
+optimized molecule, and still report that it converged. The states above it are then labeled one too low. Displace
+such structures slightly, by a few thousandths of an angstrom, before labeling them. Frames sampled from dynamics
+are already displaced.
+
 ``gpu4pyscf_excited_state_task`` runs singlet TDDFT within the Tamm-Dancoff
 approximation (TDA) for one molecule per task, on a GPU. It needs a CuPy build
 matching the worker's CUDA runtime, and each QM worker must see exactly one GPU, as

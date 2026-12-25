@@ -830,6 +830,11 @@ The ``periodic`` block:
      - Fermi smearing width. The energy is then the free energy ``E - σS``, whose gradient the forces
        are. Useful for metals, or when the SCF won't converge.
 
+For periodic cells, choose a functional without a dispersion suffix, such as ``pbe`` rather than ``pbe-d3bj``.
+PySCF adds the dispersion to a periodic energy but leaves it out of the ``fftdf`` forces and of the stress, so the
+labels would disagree with each other. Molecules, and ``multigrid`` cells on the CPU, have it in both energy and
+forces.
+
 What each backend gives. The GPU column follows GPU4PySCF 1.9's release notes:
 
 .. list-table::

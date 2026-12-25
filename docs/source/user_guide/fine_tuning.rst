@@ -217,7 +217,10 @@ sections below add each family's own:
      - Required, because the right choice depends on the labels' level of theory. It sets the
        per-element reference energies. Each family's section lists its choices and which to use.
 
-ALF checks the ``fine_tune`` block at startup, before anything is labeled.
+ALF checks the ``fine_tune`` block at startup, before anything is labeled. The families name some
+settings differently: the learning rate is ``learning_rate`` for HIPPYNN and MACE and ``lr`` for UMA. A
+setting that only another family reads stops the run, and the error gives this family's name for it. ALF warns
+about any other name the adapter doesn't read.
 
 **Units.** Labels must be in the units the pretrained model uses, which for ALF's samplers is eV and
 eV/Å. ``properties_list`` converts QM output to those units; see :doc:`units`. By default, fine-tuning reads the

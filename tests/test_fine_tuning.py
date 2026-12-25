@@ -340,9 +340,12 @@ def test_mace_command_turns_on_lora(tmp_path):
     (dict(mace_options={"stress_key": "stress"}), r"may not set \['stress_key'\]"),
     (dict(stress_dataset="sigma", mace_options={"loss": "weighted"}),
      r"mace_options.loss is 'weighted', which leaves out the stress.*\('stress', 'huber', 'universal'\)"),
+    (dict(max_num_epochs=4, mace_options={"swa": True, "start_swa": 4}),
+     "start_swa is 4, but .*max_num_epochs is 4"),
+    (dict(max_num_epochs=1, mace_options={"stage_two": True}), "start_swa is 1, but .*max_num_epochs is 1"),
 ], ids=["no_E0s", "lora", "lora_rank", "lora_option", "bad_E0s", "dtype", "learning_rate", "freeze",
          "valid_fraction", "managed_options", "ntk_key", "ntk_sketch", "ntk_parameters", "ntk_lora", "stress_key",
-         "stress_loss"])
+         "stress_loss", "late_second_stage", "no_room_for_a_second_stage"])
 def test_mace_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     if settings.get("E0s", "") is None:
         block = dict(adapter=MACE, foundation_model="x")
@@ -437,6 +440,32 @@ def test_mace_training_data_matches_the_shards(tmp_path):
         shard_atoms([str(tmp_path / "stress" / "data-0000.h5")], stress_dataset="sigma")
 
 
+def test_mace_reads_each_frames_charge_and_spin(tmp_path):
+    """MACE's own arguments and reader give the state the shard stores, and MACE's defaults, a neutral singlet, where
+    it stores none."""
+    pytest.importorskip("mace")
+    from mace.data.utils import KeySpecification, load_from_xyz, update_keyspec_from_kwargs
+    from mace.tools import build_default_arg_parser
+
+    labels = [labeled(f"w{index}", energy=-float(index)) for index in range(3)]
+    for label, charge, mult in zip(labels, (0, 1, -1), (3, 2, 4)):
+        label.update_metadata({"charge": charge, "mult": mult})
+    store_current_data(str(tmp_path / "data-0000.h5"), labels, PROPERTIES)
+    (tmp_path / "plain").mkdir()
+    store_current_data(str(tmp_path / "plain" / "data-0000.h5"), [labeled("w")], PROPERTIES)
+
+    def read_by_mace(directory):
+        tuner = mace(tmp_path)
+        data = tuner.prepare_data([str(directory / "data-0000.h5")], directory)
+        command = tuner.command(data, str(directory), 0, "cpu", valid_file=data)
+        keys = update_keyspec_from_kwargs(KeySpecification(), vars(build_default_arg_parser().parse_args(command[3:])))
+        return [(frame.properties["energy"], frame.properties["total_charge"], frame.properties["total_spin"])
+                for part in load_from_xyz(data, keys) if isinstance(part, list) for frame in part]
+
+    assert sorted(read_by_mace(tmp_path)) == [(-2.0, -1, 4), (-1.0, 1, 2), (0.0, 0, 3)]
+    assert read_by_mace(tmp_path / "plain") == [(-1.0, None, None)]
+
+
 def stressed_crystals(directory, symbol, lattice, count=6):
     """A shard of rattled cubic cells of ``symbol`` with energy, force and stress labels, as a periodic run stores."""
     from ase.build import bulk
@@ -460,21 +489,31 @@ def stressed_crystals(directory, symbol, lattice, count=6):
 @pytest.mark.slow
 def test_mace_fine_tunes_a_small_model_on_stress(tmp_path):
     """One small real MACE run: MACE reads REF_stress with ALF's stress_key and loss, as the shard's stress in ASE's
-    Voigt order, and reports its stress error."""
+    Voigt order, and reports its stress error. With swa, ALF samples the second stage's model, the last one trained."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("mace")
     from tests.helpers.mace import tiny_mace
 
     torch.save(tiny_mace([14]), tmp_path / "foundation.model")
     shards = stressed_crystals(tmp_path / "h5", "Si", ("diamond", 5.43))
-    tuner = mace(tmp_path, E0s="foundation", device="cpu", max_num_epochs=1, valid_fraction=0.3,
-                 stress_dataset="sigma")
+    tuner = mace(tmp_path, E0s="foundation", device="cpu", max_num_epochs=2, valid_fraction=0.3,
+                 stress_dataset="sigma", mace_options={"swa": True, "start_swa": 1})
     tuner.validate({"properties_list": STRESS_PROPERTIES})
     member = tmp_path / "copy"
     member.mkdir()
     tuner.train_member(tuner.prepare_data(shards, member), member, 0, 0, "cpu", child_environment("cpu")[1])
     assert tuner.member_complete(member)
     assert "RMSE Stress" in (member / "train.log").read_text()
+    from alframework.ml_interfaces.fine_tuning.mace import load_mace_batched_ensemble
+
+    first, second = (torch.load(member / name, map_location="cpu", weights_only=False).state_dict()
+                     for name in ("mace.model", "mace_stagetwo.model"))
+    member.rename(tmp_path / "model-00")
+    member = tmp_path / "model-00"
+    [sampled] = load_mace_batched_ensemble(str(tmp_path), device="cpu", dtype="float64")._members
+    weights = dict(sampled.model.named_parameters())
+    assert all(torch.equal(value, second[name]) for name, value in weights.items())
+    assert any(not torch.equal(value, first[name]) for name, value in weights.items())
     import h5py
     from ase.io import read
     from mace.data import AtomicData
@@ -645,6 +684,68 @@ def test_torchsim_ensemble_evaluates_every_copy_on_the_batch():
     assert MaceBatchedEnsemble("unused", device="cpu", models=[FakeModel(1.0)]).n_models == 1
     with pytest.raises(ValueError, match="No fine-tuned copies"):
         MaceBatchedEnsemble("unused", device="cpu", models=[])
+
+
+@pytest.mark.real_model
+def test_mace_copies_that_read_charge_and_spin_are_sampled_in_the_configured_state(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("mace")
+    pytest.importorskip("torch_sim")
+    from mace.calculators import MACECalculator
+
+    from alframework.ml_interfaces.fine_tuning.mace import load_mace_batched_ensemble
+    from alframework.samplers.batched_mlmd import check_evaluator_state
+    from tests.helpers.mace import CHARGE_AND_SPIN, tiny_mace
+
+    path = tmp_path / "aware" / "model-00" / "mace.model"
+    path.parent.mkdir(parents=True)
+    torch.save(tiny_mace([1, 8], embedding_specs=CHARGE_AND_SPIN), path)
+
+    def sampled(**state):
+        models = load_mace_batched_ensemble(str(tmp_path / "aware"), device="cpu", dtype="float64", **state)
+        energies, forces = models.evaluate(torch.tensor(WATER.numbers), torch.tensor(WATER.positions),
+                                           torch.eye(3, dtype=torch.float64)[None] * 20, [False] * 3, [3])
+        return models, float(energies[0, 0]), forces[0].numpy()
+
+    found = {}
+    for charge, spin in ((0, 1), (1, 2)):
+        reference = WATER.copy()
+        reference.info.update(charge=charge, spin=spin)
+        reference.calc = MACECalculator(model_paths=str(path), device="cpu", default_dtype="float64")
+        models, found[charge], forces = sampled(charge=charge, spin=spin)
+        assert found[charge] == pytest.approx(reference.get_potential_energy(), abs=1e-8)
+        np.testing.assert_allclose(forces, reference.get_forces(), atol=1e-8)
+    assert abs(found[0] - found[1]) > 1e-3, "the two states must differ for this test to check anything"
+    # The last evaluator is for the cation, so it refuses a seed built as a neutral singlet.
+    cation, neutral = labeled("cation"), labeled("neutral")
+    cation.update_metadata({"charge": 1, "mult": 2})
+    neutral.update_metadata({"charge": 0, "mult": 1})
+    check_evaluator_state(cation, models)
+    with pytest.raises(ValueError, match="evaluator applies charge 1 and spin multiplicity 2"):
+        check_evaluator_state(neutral, models)
+    # Without a setting, these copies sample neutral singlets.
+    models, energy, _ = sampled()
+    assert (models.charge, models.spin, energy) == (0, 1, found[0])
+
+    plain = tmp_path / "plain" / "model-00"
+    plain.mkdir(parents=True)
+    torch.save(tiny_mace([1, 8]), plain / "mace.model")
+    assert load_mace_batched_ensemble(str(tmp_path / "plain"), device="cpu").charge is None
+    with pytest.raises(ValueError, match="batched_calculator_options.charge is 1, but these MACE copies don't read"):
+        load_mace_batched_ensemble(str(tmp_path / "plain"), device="cpu", charge=1)
+
+
+def test_mace_samples_the_second_stage_that_swa_trains(tmp_path):
+    """MACE writes both stages' models, the second one last."""
+    from alframework.ml_interfaces.fine_tuning.mace import member_model
+
+    plain, staged = mace(tmp_path), mace(tmp_path, mace_options={"swa": True})
+    assert not plain.member_complete(tmp_path) and not staged.member_complete(tmp_path)
+    (tmp_path / "mace.model").touch()
+    assert plain.member_complete(tmp_path) and not staged.member_complete(tmp_path)
+    assert member_model(tmp_path) == tmp_path / "mace.model"
+    (tmp_path / "mace_stagetwo.model").touch()
+    assert staged.member_complete(tmp_path) and member_model(tmp_path) == tmp_path / "mace_stagetwo.model"
 
 
 def test_mace_neighbor_search_defaults_to_alfs_choice(monkeypatch, tmp_path):

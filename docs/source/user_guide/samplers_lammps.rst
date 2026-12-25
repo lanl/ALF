@@ -396,7 +396,7 @@ one member's ML-IAP model. ALF provides two:
 * ``alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member`` (the default), for HIPPYNN members that ALF
   trained. It reads the energy key each member was trained with.
 * ``alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member``, for MACE members (``mace.model`` in each member
-  directory).
+  directory, or ``mace_stagetwo.model`` when ``swa`` trained a second stage).
 
 For another model, write a function that builds its package's ML-IAP model. Members other than HIPPYNN's need the
 sampler's ``ase_calculator`` or ``batched_calculator`` for the same models, since the default evaluator loads

@@ -143,6 +143,10 @@ class MACENTKAdapter(NTKAdapter):
 
 # --- Fine-tuned copies ------------------------------------------------------------------------------
 
+#: The charge and spin multiplicity MACE assumes for a structure that comes without them, as the adapter's do.
+NEUTRAL_SINGLET = (0, 1)
+
+
 def fine_tuned_head(model, head=None):
     """The head ALF fine-tuned: the only head, or the one beside MACE's replay ``pt_head``."""
     heads = list(getattr(model, "heads", None) or [])
@@ -159,7 +163,7 @@ def fine_tuned_head(model, head=None):
 
 
 def _member_artifacts(directory):
-    from alframework.ml_interfaces.fine_tuning.mace import MODEL_NAME, SPLIT_FILE
+    from alframework.ml_interfaces.fine_tuning.mace import SPLIT_FILE, member_model
     from alframework.tools.files import cached_sha256
 
     directory = Path(directory)
@@ -169,17 +173,17 @@ def _member_artifacts(directory):
         if split.get("version") != 1 or not isinstance(split.get("ntk"), dict):
             raise ValueError("MACE NTK requires a copy fine-tuned with fine_tune.ntk.")
         provenance = {"split_sha256": hashlib.sha256(content).hexdigest(),
-                      "model_sha256": cached_sha256(directory / f"{MODEL_NAME}.model")}
+                      "model_sha256": cached_sha256(member_model(directory))}
     except FileNotFoundError as exc:
         raise ValueError(f"Missing MACE NTK artifact {exc.filename}. Fine-tune with fine_tune.ntk.") from exc
     return directory, split, provenance
 
 
 def _copy_adapter(directory, split, device, head):
-    from alframework.ml_interfaces.fine_tuning.mace import MODEL_NAME
+    from alframework.ml_interfaces.fine_tuning.mace import member_model
 
     _mace()
-    model = torch.load(directory / f"{MODEL_NAME}.model", map_location="cpu", weights_only=False)
+    model = torch.load(member_model(directory), map_location="cpu", weights_only=False)
     selection = split["ntk"]["parameters"]
     if selection == "readouts":
         parameters = lambda name, _: name.startswith("readouts.")  # noqa: E731
@@ -206,7 +210,7 @@ def prepare_mace_ntk(member_directory, device="cpu", *, head=None):
     """Fit the NTK basis of one fine-tuned copy on the training frames ALF recorded for it."""
     from ase.io import read
 
-    from alframework.ml_interfaces.fine_tuning.mace import BASIS_FILE
+    from alframework.ml_interfaces.fine_tuning.mace import BASIS_FILE, STATE_KEYS, reads_charge_and_spin
     from alframework.tools.files import cached_sha256
 
     directory, split, provenance = _member_artifacts(member_directory)
@@ -217,6 +221,12 @@ def prepare_mace_ntk(member_directory, device="cpu", *, head=None):
     if len(frames) != len(train["frames"]):
         raise ValueError("The MACE training frames differ from the recorded split.")
     adapter = _copy_adapter(directory, split, device, head)
+    states = {tuple(int(atoms.info.get(key, default)) for (_, key), default in zip(STATE_KEYS, NEUTRAL_SINGLET))
+              for atoms in frames}
+    if reads_charge_and_spin(adapter.model) and states != {NEUTRAL_SINGLET}:
+        raise ValueError("fine_tune.ntk supports only neutral singlets for a MACE model that reads charge and spin, "
+                         f"but the training frames have (charge, multiplicity) {sorted(states)}. Remove fine_tune.ntk "
+                         "and sample with an ensemble, or train on neutral singlets.")
     estimator = NTKEstimator(adapter, frames, fit_provenance=dict(provenance, head=adapter.head), **_scales(split))
     estimator.save_basis(directory / BASIS_FILE)
     return estimator
@@ -242,12 +252,17 @@ def load_mace_ntk_estimator(member_directory, device="cpu", *, head=None):
 
 def load_mace_ntk(model_directory, device="cuda:0", *, member=0, head=None, force_score="projected",
                   force_probes=8, energy_score=False, pick_force_probes=8):
-    """Load one fine-tuned MACE copy for packed dynamics with NTK acquisition, molecular or periodic."""
+    """Load one fine-tuned MACE copy for packed dynamics with NTK acquisition, molecular or periodic. A copy that reads
+    charge and spin samples neutral singlets, and refuses structures recorded in another state."""
+    from alframework.ml_interfaces.fine_tuning.mace import reads_charge_and_spin
     from alframework.tools.ensemble_training import select_member
 
     estimator = load_mace_ntk_estimator(select_member(model_directory, member), device=device, head=head)
-    return GroundStateNTKPackedEvaluator(estimator, force_score=force_score, force_probes=force_probes,
-                                        energy_score=energy_score, pick_force_probes=pick_force_probes)
+    evaluator = GroundStateNTKPackedEvaluator(estimator, force_score=force_score, force_probes=force_probes,
+                                              energy_score=energy_score, pick_force_probes=pick_force_probes)
+    if reads_charge_and_spin(estimator.adapter.model):
+        evaluator.charge, evaluator.spin = NEUTRAL_SINGLET
+    return evaluator
 
 
 if __name__ == "__main__":

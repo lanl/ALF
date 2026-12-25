@@ -39,8 +39,28 @@ NAIVE = dict(learning_rate=1e-3, max_num_epochs=6, options=dict(
     ema=True, ema_decay=0.999, amsgrad=True, clip_grad=1.0, weight_decay=0.0, energy_weight=10.0, forces_weight=10.0,
     scaling='rms_forces_scaling'))
 REPLAY = dict(learning_rate=1e-4, max_num_epochs=20, options=dict(NAIVE['options'], ema_decay=0.9999))
+#: Where ``shard_atoms`` puts a frame's charge and spin multiplicity, and where MACE's reader looks for them.
+STATE_KEYS = (('charge', 'total_charge'), ('spin', 'total_spin'))
 #: MACE losses that include stress; with ``stress_dataset``, ``mace_options.loss`` defaults to the first.
 STRESS_LOSSES = ('stress', 'huber', 'universal')
+
+
+def _second_stage(options):
+    """Whether ``mace_options`` ask for MACE's second training stage, by either of its names."""
+    return bool(options.get('swa') or options.get('stage_two'))
+
+
+def member_model(member_directory):
+    """The file to sample a copy with: with ``swa``, the model of MACE's second and last training stage, else its
+    only model. MACE writes both, and ``mace.model`` is the first stage's."""
+    second = Path(member_directory) / f'{MODEL_NAME}_stagetwo.model'
+    return second if second.is_file() else Path(member_directory) / f'{MODEL_NAME}.model'
+
+
+def reads_charge_and_spin(model):
+    """Whether a MACE model takes a structure's total charge or spin multiplicity. Most take neither."""
+    return (any(base.__name__ == 'PolarMACE' for base in type(model).__mro__)
+            or any(key in (getattr(model, 'embedding_specs', None) or ()) for _, key in STATE_KEYS))
 
 
 class MaceFineTuner:
@@ -66,6 +86,8 @@ class MaceFineTuner:
     ``stress_dataset`` names the shard dataset of reference stress (eV/Å³, in ASE's Voigt order and sign) to train
     on as well, through MACE's stress loss: ``mace_options.loss`` defaults to ``"stress"``, and may be
     ``"huber"`` or ``"universal"``; ``mace_options.stress_weight`` sets its weight, MACE's own default otherwise.
+
+    With ``mace_options.swa``, the copy to sample is the second stage's model (:func:`member_model`).
     """
 
     def __init__(self, settings):
@@ -114,6 +136,14 @@ class MaceFineTuner:
         clash = sorted(MANAGED & set(options))
         if clash:
             raise ValueError(f'fine_tune.mace_options may not set {clash}; ALF sets them from fine_tune settings.')
+        if _second_stage(options):
+            epochs = settings['max_num_epochs']
+            # MACE's default is three quarters of the way through. A stage that starts too late never runs.
+            start = options.get('start_swa', options.get('start_stage_two')) or max(1, epochs // 4 * 3)
+            if start >= epochs:
+                raise ValueError(f'fine_tune.mace_options.start_swa is {start}, but fine_tune.max_num_epochs is '
+                                 f"{epochs}, so MACE's second stage (swa) would never run. Start it earlier, train "
+                                 'for more epochs, or remove swa.')
         if settings['stress_dataset'] is not None:
             options = {'loss': STRESS_LOSSES[0], **options}
             if options['loss'] not in STRESS_LOSSES:
@@ -164,7 +194,8 @@ class MaceFineTuner:
         return dict(package='mace-torch', package_version=package_version)
 
     def prepare_data(self, shards, member_dir):
-        """Write every labeled frame in ``shards`` to ``member_dir/train.xyz``, in eV, eV/Å and eV/Å³."""
+        """Write every labeled frame in ``shards`` to ``member_dir/train.xyz``, in eV, eV/Å and eV/Å³, with the
+        charge and spin multiplicity its shard stores under the names MACE reads."""
         from ase.io import write
         record = self.settings['ntk'] is not None
         frames = shard_atoms(shards, self.settings['energy_dataset'], self.settings['forces_dataset'],
@@ -173,6 +204,8 @@ class MaceFineTuner:
                              include_frame_ids=record, stress_dataset=self.settings['stress_dataset'])
         if not frames:
             raise ValueError('There are no labeled frames to fine-tune on.')
+        for atoms in frames:
+            atoms.info.update({key: atoms.info[name] for name, key in STATE_KEYS if name in atoms.info})
         from alframework.tools.files import replaced_atomically, write_json_atomic
         if record:
             # Frame IDs go beside the extended XYZ, in the same order, rather than into its comment lines.
@@ -264,6 +297,8 @@ class MaceFineTuner:
 
     def member_complete(self, member_dir):
         files = [f'{MODEL_NAME}.model']
+        if _second_stage(self.settings['mace_options']):
+            files.append(f'{MODEL_NAME}_stagetwo.model')
         if self.settings['ntk'] is not None:
             files.extend((SPLIT_FILE, BASIS_FILE))
         return all((Path(member_dir) / name).is_file() for name in files)
@@ -292,34 +327,50 @@ def mace_neighbor_list(backend='auto'):
 class MaceBatchedEnsemble(TorchSimBatchedEnsemble):
     """Every fine-tuned MACE copy, evaluated on a whole batch through MACE's own TorchSim interface."""
 
-    def __init__(self, model_directory, device='cuda:0', dtype='float32', models=None, neighbor_backend='auto'):
+    def __init__(self, model_directory, device='cuda:0', dtype='float32', models=None, neighbor_backend='auto',
+                 charge=None, spin=None):
         search = mace_neighbor_list(neighbor_backend)  # check the name now, also for given models
         if models is None:
             import torch
             from mace.calculators.mace_torchsim import MaceTorchSimModel
-            paths = sorted(Path(model_directory).glob(f'model-*/{MODEL_NAME}.model'))
+            paths = [member_model(member) for member in sorted(Path(model_directory).glob('model-*'))]
             models = [MaceTorchSimModel(str(path), device=torch.device(device),
                                         dtype=torch.float64 if dtype == 'float64' else torch.float32,
                                         compute_forces=True, compute_stress=False, neighbor_list_fn=search)
-                      for path in paths]
-        super().__init__(models, device=device, dtype=dtype, source=model_directory)
+                      for path in paths if path.is_file()]
+        if any(reads_charge_and_spin(getattr(model, 'model', model)) for model in models):
+            # ALF's engines pass no state per structure, so one state applies to all: a neutral singlet by default.
+            charge = 0 if charge is None else integer(charge, 'batched_calculator_options.charge')
+            spin = 1 if spin is None else integer(spin, 'batched_calculator_options.spin', minimum=1)
+        elif models:
+            for name, value in (('charge', charge), ('spin', spin)):
+                if value is not None:
+                    raise ValueError(f"batched_calculator_options.{name} is {value!r}, but these MACE copies don't "
+                                     f'read a charge or spin. Remove {name}.')
+        super().__init__(models, device=device, dtype=dtype, charge=charge, spin=spin, source=model_directory)
 
 
-def load_mace_batched_ensemble(model_directory, device='cuda:0', dtype='float32', neighbor_backend='auto'):
+def load_mace_batched_ensemble(model_directory, device='cuda:0', dtype='float32', neighbor_backend='auto',
+                               charge=None, spin=None):
     """Load fine-tuned MACE copies for batched sampling (``batched_calculator`` loader).
 
     ``neighbor_backend`` (:data:`MACE_NEIGHBOR_BACKENDS`) chooses the neighbor search, rebuilt at every evaluation:
     ``"auto"`` (default) is ALF's choice of the fastest on-device search installed; ``"torchsim"`` is TorchSim's own
     choice (see :func:`mace_neighbor_list`).
+
+    ``charge`` and ``spin``, the spin multiplicity, apply to every structure sampled, for foundation models that read
+    them, and default to a neutral singlet. Copies of other models refuse them.
     """
-    return MaceBatchedEnsemble(model_directory, device=device, dtype=dtype, neighbor_backend=neighbor_backend)
+    return MaceBatchedEnsemble(model_directory, device=device, dtype=dtype, neighbor_backend=neighbor_backend,
+                               charge=charge, spin=spin)
 
 
 def mace_mliap_member(member_directory, device='cpu', outputs=()):
     """MACE's ML-IAP Unified model for one fine-tuned copy, for ``driver.engine: lammps`` (``lammps.mliap_member``).
 
     MACE places the model on the device of LAMMPS's KOKKOS data, or on the CPU without KOKKOS. A model with more
-    than one interaction layer needs LAMMPS's KOKKOS coupling, which exchanges the features of ghost atoms.
+    than one interaction layer needs LAMMPS's KOKKOS coupling, which exchanges the features of ghost atoms. MACE gives
+    LAMMPS no charge or spin, so a model that reads them runs as a neutral singlet.
     """
     if outputs:
         raise ValueError(f'MACE members report no per-atom outputs {list(outputs)}; only the atom energies\' spread '
@@ -327,7 +378,7 @@ def mace_mliap_member(member_directory, device='cpu', outputs=()):
     import torch
     from mace.calculators.lammps_mliap_mace import LAMMPS_MLIAP_MACE
 
-    model = torch.load(Path(member_directory) / f'{MODEL_NAME}.model', map_location='cpu', weights_only=False)
+    model = torch.load(member_model(member_directory), map_location='cpu', weights_only=False)
     member = LAMMPS_MLIAP_MACE(model)
     config = getattr(member, 'config', None)
     if str(device) == 'cpu' and hasattr(config, 'allow_cpu'):

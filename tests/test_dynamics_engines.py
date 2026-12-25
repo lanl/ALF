@@ -2178,6 +2178,34 @@ def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodi
 @pytest.mark.science
 @pytest.mark.slow
 @pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
+def test_lammps_thermostat_holds_atoms_of_different_mass_at_the_target_temperature(trained_periodic_ensemble,
+                                                                                   lammps_library, kokkos):
+    """Removing the random forces' sum in equal shares, whatever each atom's mass, would hold this water near 765 K."""
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble, ase_velocities
+
+    _require_coupling(kokkos)
+    atoms = _lammps_water(True)
+    masses = atoms.get_masses()
+    worker = Worker()
+    try:
+        # Strong friction, so that the velocities are nearly independent from one sample to the next.
+        worker.initialize(atoms, LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
+                          _worker_settings(temperature=300.0, friction=0.2 / units.fs,
+                                           **({"gpu": False, "kokkos": kokkos} if DEVICE == "cpu" else {})))
+        worker.advance(100)
+        velocities = ase_velocities([worker.advance(10)[1] for _ in range(200)])
+    finally:
+        _close_worker(worker, lammps_library)
+    np.testing.assert_allclose(np.einsum("a,sax->sx", masses, velocities), 0.0, atol=1e-9)
+    kinetic = 0.5 * np.einsum("a,sax->s", masses, velocities ** 2)
+    # The center of mass is at rest, so 3N - 3 degrees of freedom remain.
+    assert kinetic.mean() / (0.5 * 6 * units.kB) == pytest.approx(300.0, rel=0.15)
+
+
+@pytest.mark.science
+@pytest.mark.slow
+@pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
 def test_lammps_applies_wells_and_udd_as_the_ase_calculator_does(trained_ensemble, lammps_library, kokkos):
     from alframework.samplers.engines._lammps_worker import Worker
     from alframework.samplers.engines.biases import calculator_options

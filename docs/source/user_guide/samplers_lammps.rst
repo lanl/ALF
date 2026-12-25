@@ -35,10 +35,11 @@ Select the engine in a ``mlmd_trajectories_task`` sampler with
   rejects nonfinite values and runs before the thermostat, a well and your commands add forces.
 * **Dynamics.** LAMMPS runs in ``units metal``; ALF converts its timestep, velocities and friction. With
   ``friction_per_fs: 0``, LAMMPS integrates at constant energy (``fix nve``); otherwise it adds a Langevin
-  thermostat (``fix langevin``) that follows the temperature schedule. As in the other engines, the center of mass
-  is held at rest and ``kinetic_temperature_K`` counts 3N-3 degrees of freedom, unless ``FixAtoms`` anchors the
-  structure: then the fixed atoms stay in place and each mobile atom counts three. LAMMPS runs in chunks between
-  ALF's checks and keeps its state, including fixes such as metadynamics hills, from one chunk to the next.
+  thermostat (``fix langevin``) that follows the temperature schedule, with ``fix momentum`` to remove the motion
+  its random forces give the center of mass. As in the other engines, the center of mass is held at rest and
+  ``kinetic_temperature_K`` counts 3N-3 degrees of freedom, unless ``FixAtoms`` anchors the structure: then the
+  fixed atoms stay in place and each mobile atom counts three. LAMMPS runs in chunks between ALF's checks and keeps
+  its state, including fixes such as metadynamics hills, from one chunk to the next.
 * **Cells.** A periodic cell of any shape becomes LAMMPS's triclinic box, rotated so that its first vector lies
   along x, and reduced to the shortest equivalent cell vectors. ALF rotates positions, velocities and forces between
   the two frames, so frames and labels keep the structure's own cell and orientation.
@@ -246,6 +247,9 @@ Other fixes run as commands, for example:
 Each needs its package in the LAMMPS build. With KOKKOS on a GPU, a fix without a KOKKOS version still runs, but
 LAMMPS copies the atoms' data to the CPU and back for it at each step, which slows the dynamics.
 
+To hold atoms in place, give the structure a ``FixAtoms`` constraint. ``fix setforce`` alone doesn't hold them with
+ALF's thermostat: its ``fix momentum`` moves every atom.
+
 **Thermostats.** ALF's own thermostat is Langevin dynamics at the scheduled temperature (``friction_per_fs``), as in
 the other engines. To use another, set ``friction_per_fs: 0``, so that ALF integrates at constant energy, and add a
 thermostat that only changes the velocities. Give it ``v_alf_temperature`` as its start temperature, so that it
@@ -271,6 +275,10 @@ apply it to ``alf_mobile``, so that atoms held by ``FixAtoms`` stay in place:
 
 Here ``0.1`` is the damping time in ps, in LAMMPS's ``metal`` units. For constant kinetic energy, the command is
 ``fix iso alf_mobile temp/rescale 1 v_alf_temperature 0.0 0.0 1.0``.
+
+With a ``fix langevin`` of your own, leave its ``zero`` option at ``no`` and add
+``fix com all momentum 1 linear 1 1 1`` for structures without fixed atoms. ``zero yes`` takes the same force from
+every atom, whatever its mass, and heats small structures of mixed masses.
 
 Metadynamics with colvars, reading ``colvars.inp`` from the directory the sampler worker runs in:
 

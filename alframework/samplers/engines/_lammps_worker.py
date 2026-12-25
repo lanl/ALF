@@ -371,10 +371,13 @@ class Worker:
         check_consistency(lmp.get_thermo('pe'), self._gather('f'), prediction, self.comm, bias)
         self.set_temperature(settings['temperature'])
         if settings['friction'] > 0:
-            # zero yes keeps the random forces from moving the center of mass, which fixed atoms anchor instead.
-            zero = 'no' if fixed else 'yes'
             lmp.command(f'fix alf_thermostat alf_mobile langevin{suffix} v_alf_temperature 0.0 '
-                        f'{langevin_damping_ps(settings["friction"])} {settings["seed"]} zero {zero}')
+                        f'{langevin_damping_ps(settings["friction"])} {settings["seed"]} zero no')
+            if not fixed:
+                # The random forces don't sum to zero, so remove the center of mass's velocity at each step, as
+                # FixCom does. zero yes would take an equal share of their sum from every atom instead, whatever its
+                # mass. Light atoms would then share heavy atoms' noise, which heats structures of mixed masses.
+                lmp.command(f'fix alf_momentum all momentum{suffix} 1 linear 1 1 1')
         if bias.get('well_params') is not None:
             self._add_well(bias['well_params'], atoms.get_masses())
         lmp.commands_list(settings['commands'])

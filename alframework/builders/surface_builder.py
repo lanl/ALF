@@ -60,14 +60,28 @@ def _bulk_geometry(source):
     return bulk
 
 
-def _miller_index(values):
+def _reduced_index(values):
+    """``values`` as a Miller index without common factors, with the sign it was given."""
     if (not isinstance(values, (list, tuple)) or len(values) != 3
             or any(type(index) is not int for index in values) or not any(values)):
         raise ValueError('Each miller_indices entry must contain three integers, including a nonzero index')
     divisor = gcd(*values)
-    if next(index for index in values if index) < 0:
-        divisor = -divisor
     return tuple(index // divisor for index in values)
+
+
+def _miller_index(values):
+    """The reduced index of a set of planes. A plane's two faces share it: the first nonzero number is positive."""
+    miller = _reduced_index(values)
+    return miller if next(index for index in miller if index) > 0 else tuple(-index for index in miller)
+
+
+def _facet(values, source, tolerance):
+    """The facet ``values`` asks for: its sign counts only if the crystal's two faces there are inequivalent."""
+    miller, planes = _reduced_index(values), _miller_index(values)
+    if miller == planes:
+        return miller
+    operations = bulk_operations(_bulk_geometry(source), tolerance)
+    return planes if any(tuple(normal) == miller for normal in (operations @ planes).tolist()) else miller
 
 
 def _miller_order(miller):
@@ -283,6 +297,16 @@ def _slabs(source, families, thickness, bounds, bonds, atom_limit, automatic, sy
     return tuple(result)
 
 
+def _opposite_facet(miller, shift, slab, symmetric, upper_cut):
+    """One cut of :func:`_slabs`, turned over so that its top is the face with the negated index. Its cuts are given
+    along that index too, where the slab's old top is its bottom."""
+    slab = slab.copy()
+    _flip_slab(slab)
+    lower = -(shift if upper_cut is None else upper_cut) % 1
+    return (tuple(-index for index in miller), lower, slab, symmetric,
+            None if upper_cut is None else lower + upper_cut - shift)
+
+
 def _flip_slab(slab):
     """Expose the other face using a proper rotation and a right-handed cell."""
     slab.positions[:, 1:] *= -1
@@ -480,10 +504,12 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
         maximum = integer(config['max_miller'], 'max_miller', minimum=1)
         families = _miller_families(source, maximum, tolerance)
     else:
-        millers = tuple(dict.fromkeys(_miller_index(values) for values in config['miller_indices']))
-        if not millers:
+        # A prepared slab isn't cut, so its index is a label, kept as given.
+        facets = tuple(dict.fromkeys(_reduced_index(values) if prepared else _facet(values, source, tolerance)
+                                     for values in config['miller_indices']))
+        if not facets:
             raise ValueError('At least one entry in miller_indices is required')
-        families = tuple((miller,) for miller in millers)
+        families = tuple((facet if prepared else _miller_index(facet),) for facet in facets)
 
     adsorbates, counts, sampling = prepare_adsorbates(config, master_directory, seed)
     inter_adsorbate_gap = finite_float(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', minimum=0)
@@ -534,6 +560,9 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
         slabs = _slabs(source, families, thickness, _in_plane_bounds(config),
                        _bond_cutoffs(config.get('protected_bonds', [])),
                        (max_atoms, reserved), automatic, (symmetry, tolerance), independent)
+        if not automatic:  # One group per facet, in order.
+            slabs = tuple(group if facet == planes else tuple(_opposite_facet(*cut) for cut in group)
+                          for group, facet, (planes,) in zip(slabs, facets, families, strict=True))
     return _Material(name, weight, source[0], charge, slabs, automatic, face, depth, vacuum,
                      cell_height, fixed_bottom_layers, fixed_bottom_depth, adsorbates, counts, sampling,
                      max_atoms, inter_adsorbate_gap, max_placement_attempts, max_arrangement_attempts,

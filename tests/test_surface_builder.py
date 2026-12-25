@@ -314,6 +314,69 @@ def test_slab_symmetry_matches_face_swaps_and_filters_before_placement(tmp_path)
         build_surface('seed', dict(config, slab_symmetry='require'), tmp_path)
 
 
+@pytest.mark.science
+@pytest.mark.parametrize('crystal, miller', [('wurtzite', [0, 0, 1]), ('zincblende', [1, 1, 1])])
+@pytest.mark.parametrize('independent', [False, True], ids=['one-cut', 'independent-cuts'])
+def test_a_negative_miller_index_exposes_the_opposite_polar_face(tmp_path, crystal, miller, independent):
+    """The bonds from Cd to the Se straight above or below it point along +hkl in the bulk, so they point up in a slab
+    whose top is (hkl) and down in one whose top is (-h-k-l)."""
+    cell = dict(a=4.30, c=7.01) if crystal == 'wurtzite' else dict(a=6.05, cubic=True)
+    source = bulk('CdSe', crystal, **cell)
+    write(tmp_path / 'CdSe.extxyz', source)
+    opposite = [-index for index in miller]
+
+    def cd_se_direction(atoms, normal):
+        first, _, vectors = neighbor_list('ijD', atoms, 2.8)
+        heights = (vectors @ normal / np.linalg.norm(normal))[atoms.numbers[first] == 48]
+        [direction] = set(np.sign(heights[abs(heights) > 2.5]))
+        return direction
+
+    along = cd_se_direction(source, np.linalg.solve(source.cell.array, miller))
+    config = dict(bulk_file='CdSe.extxyz', min_slab_thickness_A=6, allow_independent_terminations=independent)
+    for facet, face, expected in ((miller, 'top', along), (opposite, 'top', -along), (miller, 'bottom', -along),
+                                  (opposite, 'bottom', along)):
+        built = build_surface('polar', dict(config, miller_indices=[facet], face=face), tmp_path)
+        assert _miller_index_of(built) == tuple(facet)
+        assert cd_se_direction(built.atoms, [0, 0, 1]) == expected
+        assert np.linalg.det(built.atoms.cell) > 0
+    both = {_miller_index_of(build_surface(f'pool-{index}', dict(config, miller_indices=[miller, opposite]), tmp_path))
+            for index in range(12)}
+    assert both == {tuple(miller), tuple(opposite)}
+
+
+def test_the_sign_of_a_miller_index_does_not_matter_between_equivalent_faces(copper, tmp_path):
+    plus, minus = (build_surface('sign', dict(copper, miller_indices=[index]), tmp_path)
+                   for index in ([1, 1, 1], [-1, -1, -1]))
+    assert plus.get_metadata() == minus.get_metadata()
+    np.testing.assert_array_equal(plus.atoms.positions, minus.atoms.positions)
+
+
+@pytest.mark.parametrize('independent, thickness', [(False, 15), (True, 8), (True, 11)])
+def test_a_negated_facet_records_its_own_termination(tmp_path, independent, thickness):
+    """Both cuts are recorded along the requested index: planes at 0, 0.25 and 0.6 of c lie at 0, 0.75 and 0.4 of -c."""
+    write(tmp_path / 'layers.extxyz', Atoms('CuNO', scaled_positions=[[0, 0, 0], [0, 0, 0.25], [0, 0, 0.6]],
+                                            cell=[4, 4, 9], pbc=True))
+    config = dict(bulk_file='layers.extxyz', allow_independent_terminations=independent,
+                  min_slab_thickness_A=thickness)
+    planes = {(0, 0, 1): {'Cu': 0, 'N': 0.25, 'O': 0.6}, (0, 0, -1): {'Cu': 0, 'N': 0.75, 'O': 0.4}}
+    faces = {}
+    for index, heights in planes.items():
+        for number in range(20):
+            built = build_surface(f'cut-{number}', dict(config, miller_indices=[list(index)]), tmp_path)
+            record = built.get_metadata()['surface_builder']
+            order = np.argsort(built.atoms.positions[:, 2])
+            bottom, top = built.atoms[int(order[0])].symbol, built.atoms[int(order[-1])].symbol
+            lower = record['termination_shift']
+            upper = record.get('upper_termination_shift')
+            upper = lower if upper is None else upper
+            assert 0 <= lower < 1
+            assert bottom == min(heights, key=lambda name: (heights[name] - lower) % 1)
+            assert top == min(heights, key=lambda name: (upper - heights[name]) % 1)
+            faces.setdefault(index, set()).add((bottom, top))
+    # The slabs are the same ones, turned over.
+    assert faces[0, 0, -1] == {(top, bottom) for bottom, top in faces[0, 0, 1]}
+
+
 def test_axis_bounds_and_atom_cap(copper, tmp_path):
     config = dict(copper, miller_indices=[[1, 0, 0]], min_in_plane_A=6,
                   min_a_A=9, max_a_A=11, max_b_A=8)

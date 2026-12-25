@@ -135,6 +135,16 @@ Paths in the table are relative to `alframework/`, and the docs pages are in `do
   When updating the pin, verify prediction and continued training from older checkpoints. The nightly caller on
   main also checks the latest development head in the HIPPYNN, engines and LAMMPS jobs. One additional MPICH job
   tests a development revision with `MLIAPInterface.atom_properties` until upstream supports it.
+- LAMMPS with KOKKOS on the CPU is compiled and tested only by the nightly caller and by manual runs of the workflow.
+  After changing the LAMMPS engine, start a manual run on your branch.
+- No CI job has a GPU. Before a release, and after changing how an engine uses its device, run the engine tests on
+  a GPU node with CUDA or ROCm builds of PyTorch, the engines and LAMMPS, and check which ones skip. PyTorch calls
+  both kinds of GPU `cuda`:
+
+  ```bash
+  ALF_TEST_ENGINE_DEVICE=cuda python -m pytest tests/test_dynamics_engines.py tests/test_sampler_coordinator.py \
+      tests/test_gap_seeking.py tests/test_own_uncertainty.py tests/test_sampling_windows.py
+  ```
 
 ## Choosing Tests
 

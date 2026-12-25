@@ -39,6 +39,8 @@ env:
   # With an override, select PySCF alone so the requested Git URL doesn't conflict with ALF's pin.
   ML_EXTRA: ${{ inputs.hippynn && 'pyscf' || 'full' }}
   HIPPYNN_REQUIREMENT: ${{ inputs.hippynn || 'hippynn[full]' }}
+  # Temporary, for CI only: a HIPPYNN commit whose MLIAPInterface takes atom_properties. The lammps job explains it.
+  ATOM_PROPERTIES_HIPPYNN: hippynn[full] @ git+https://github.com/pjlohr-LANL/hippynn@45163cd29d8c4a52d8cc834918cf82fbc14ffcd0
 
 jobs:
   test:
@@ -216,8 +218,8 @@ jobs:
           fi
           python -m pytest "${args[@]}"
 
+      # Broad runs select more tests than split ones, so these must pass in every run.
       - name: Confirm required integrations ran
-        if: env.SPLIT_TESTS_BY_JOB == 'true'
         run: |
           python - <<'EOF'
           import xml.etree.ElementTree as ET
@@ -276,8 +278,8 @@ jobs:
   # Named per-atom outputs, such as charges, need an MLIAPInterface that takes atom_properties, which HIPPYNN's
   # development branch doesn't have yet. Until lanl/hippynn development has it,
   # one more MPICH job tests a pinned HIPPYNN commit that does, and requires those tests to run. This pin is for CI
-  # only; ALF's dependencies don't change. Remove the atom_properties entry once lanl/hippynn development
-  # has the feature.
+  # only; ALF's dependencies don't change. Remove the atom_properties entries here and in lammps-kokkos once
+  # lanl/hippynn development has the feature.
   lammps:
     name: lammps (${{ matrix.mpi }}${{ matrix.hippynn == 'atom_properties' && ', hippynn atom_properties' || '' }}${{ inputs.hippynn && ', upstream hippynn' || '' }})
     runs-on: ubuntu-latest
@@ -298,8 +300,6 @@ jobs:
       # MPICH's UCX layer can abort in MPI_Init on a runner's network device (uct_iface_open on mana_0). Every rank
       # runs on one machine, so shared memory and TCP are all it needs.
       UCX_TLS: self,sm,tcp
-      # Temporary, for CI only: a HIPPYNN commit whose MLIAPInterface takes atom_properties.
-      ATOM_PROPERTIES_HIPPYNN: hippynn[full] @ git+https://github.com/pjlohr-LANL/hippynn@45163cd29d8c4a52d8cc834918cf82fbc14ffcd0
     defaults:
       run:
         shell: bash -el {0}
@@ -408,9 +408,9 @@ jobs:
           python -m pytest "${args[@]}"
 
       # A skip would otherwise pass for coverage. conda-forge's CPU LAMMPS has no KOKKOS, so the kokkos-cpu variants
-      # of these tests skip here; they run wherever LAMMPS has KOKKOS.
+      # of these tests skip here and run in the lammps-kokkos job.
       - name: Confirm the required MPICH tests ran
-        if: matrix.hippynn == 'atom_properties' || (matrix.mpi == 'mpich' && env.SPLIT_TESTS_BY_JOB == 'true')
+        if: matrix.mpi == 'mpich'
         run: |
           python - <<'EOF'
           import xml.etree.ElementTree as ElementTree
@@ -437,4 +437,111 @@ jobs:
           problems = {name: outcomes.get(name, 'missing') for name in required if outcomes.get(name) != 'passed'}
           assert not problems, f'Required MPICH tests did not pass: {problems}'
           print('Ran and passed:', ', '.join(sorted(required)))
+          EOF
+
+  # The lammps engine with KOKKOS on the CPU, over threads and MPI ranks. conda-forge has no such build of LAMMPS, and
+  # compiling one takes too long for pull requests, so this job runs only for the nightly caller and manual runs. It
+  # keeps the compiled wheel in the cache until this file changes. KOKKOS on a GPU needs a run by hand; see AGENTS.md.
+  lammps-kokkos:
+    name: lammps (kokkos cpu)  # GitHub shows a skipped job's name unevaluated, so it has no expression.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      LAMMPS_TAG: stable_30Sep2026_update2
+      UCX_TLS: self,sm,tcp  # As in the lammps job.
+    defaults:
+      run:
+        shell: bash -el {0}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Python, MPICH and compilers
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: alf-lammps-kokkos
+          create-args: >-
+            python=3.14
+            mpich
+            mpi4py
+            cxx-compiler
+            cmake
+            ninja
+            cython
+            numpy
+            setuptools
+            wheel
+          condarc: |
+            channels:
+              - conda-forge
+            channel_priority: strict
+
+      - name: Restore the LAMMPS wheel
+        id: lammps-wheel
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/lammps-wheel
+          key: lammps-kokkos-${{ runner.os }}-${{ runner.arch }}-${{ env.LAMMPS_TAG }}-${{ hashFiles('.github/workflows/unit-tests.yml') }}
+
+      - name: Build LAMMPS
+        if: steps.lammps-wheel.outputs.cache-hit != 'true'
+        run: |
+          source=$RUNNER_TEMP/lammps
+          build=$RUNNER_TEMP/lammps-build
+          git clone --quiet --depth 1 --branch "$LAMMPS_TAG" https://github.com/lammps/lammps "$source"
+          cmake -S "$source/cmake" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+            -DBUILD_MPI=ON -DBUILD_OMP=ON -DPKG_ML-IAP=ON -DPKG_ML-SNAP=ON -DPKG_PYTHON=ON -DMLIAP_ENABLE_PYTHON=ON \
+            -DPKG_COLVARS=ON -DPKG_EXTRA-FIX=ON -DPKG_KOKKOS=ON -DKokkos_ENABLE_SERIAL=ON \
+            -DKokkos_ENABLE_OPENMP=ON -DPython_EXECUTABLE="$(command -v python)"
+          cmake --build "$build" --parallel
+          mkdir -p ~/lammps-wheel
+          python "$source/python/install.py" --noinstall --package "$source/python/lammps" \
+            --lib "$build/liblammps.so" --versionfile "$source/src/version.h" --wheeldir ~/lammps-wheel
+
+      # Save right after the build, so a failing test doesn't cost the next run another build.
+      - name: Save the LAMMPS wheel
+        if: steps.lammps-wheel.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/lammps-wheel
+          key: ${{ steps.lammps-wheel.outputs.cache-primary-key }}
+
+      - name: Install package and test dependencies
+        env:
+          PIP_COMPILE: '0'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ~/lammps-wheel/lammps-*.whl
+          python -m pip install "$TORCH_REQUIREMENT" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install ".[tests,pyscf,torchsim,teacher-mace]"
+          python -m pip install "${{ inputs.hippynn && '$HIPPYNN_REQUIREMENT' || '$ATOM_PROPERTIES_HIPPYNN' }}"
+          python -m pip check
+
+      - name: Run pytest
+        run: python -m pytest -k kokkos -rs --durations=20 --junitxml=kokkos-tests.xml
+
+      # These skip without a usable KOKKOS build, so without this check a broken one would look like a passing job.
+      - name: Confirm the KOKKOS tests ran
+        run: |
+          python - <<'EOF'
+          import xml.etree.ElementTree as ElementTree
+
+          required = {
+              'test_lammps_runs_a_two_layer_mace_ensemble_with_kokkos_on_the_cpu',
+              'test_lammps_ranks_without_local_atoms_keep_the_trajectory[kokkos-cpu]',
+              'test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms[kokkos-cpu]',
+              'test_lammps_thermostat_holds_atoms_of_different_mass_at_the_target_temperature[kokkos-cpu]',
+              'test_lammps_applies_wells_and_udd_as_the_ase_calculator_does[kokkos-cpu]',
+          }
+          if not '${{ inputs.hippynn }}':  # Upstream development has no atom_properties yet.
+              required.update({
+                  'test_lammps_writes_model_charges_into_q[kokkos-cpu]',
+                  'test_lammps_dumps_atom_output_arrays_by_id[kokkos-cpu]',
+              })
+          passed = {case.get('name') for case in ElementTree.parse('kokkos-tests.xml').iter('testcase')
+                    if not any(child.tag in ('skipped', 'failure', 'error') for child in case)}
+          assert required <= passed, f'Required KOKKOS tests did not pass: {sorted(required - passed)}'
           EOF

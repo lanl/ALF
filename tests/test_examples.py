@@ -52,6 +52,19 @@ def read(path):
     return json.loads(path.read_text())
 
 
+def test_the_uo2_example_samples_densities_around_its_crystals():
+    from ase.io import read as read_structure
+    from ase.units import _amu
+
+    low, high = read(ROOT / "examples/UO2/mlmd_config.json")["end_dens"]
+    files = sorted((ROOT / "examples/UO2/fragment_library").glob("*.cfg"))
+    assert files
+    for path in files:
+        atoms = read_structure(path)
+        density = atoms.get_masses().sum() * _amu * 1e27 / atoms.get_volume()  # u per cubic angstrom to g/cm3
+        assert low < density < high and high / low < 1.3
+
+
 @pytest.mark.parametrize("path", MASTERS, ids=lambda p: str(p.relative_to(ROOT / "examples")))
 def test_example_config(path, monkeypatch):
     """Check that the coordinator can import each task and recognizes every configured setting."""

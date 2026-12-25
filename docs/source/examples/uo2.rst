@@ -48,7 +48,9 @@ starting structures from another simulation or crystal-generation workflow.
 The sampler uses ``use_potential_specific_code: "neurochem"`` and
 ``alframework.ml_interfaces.neurochem_interface.NeuroChemCalculator``. It
 includes temperature and density fluctuation schedules for exploring the solid
-around the loaded configurations.
+around the loaded configurations. ``end_dens`` spans 10.0 to 11.5 g/cm³, around
+the 11.3 g/cm³ of the crystals in ``fragment_library``. Change it to suit the
+material if you replace those files.
 
 The QM task is intentionally custom. It runs one VASP input, removes WAVECAR
 files, runs a second VASP input, and records convergence from ``OUTCAR``.

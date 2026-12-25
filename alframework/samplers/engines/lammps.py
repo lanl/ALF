@@ -38,11 +38,12 @@ Uncertainty-Driven Dynamics (in :class:`~alframework.ml_interfaces.mliap.MLIAPEn
 :mod:`alframework.samplers.engines.biases`. Without fixed atoms, LAMMPS removes the center-of-mass velocity at the
 start, and the center of mass then stays at rest, as ``FixCom`` keeps it in the other engines. With
 ``friction_per_fs: 0`` LAMMPS integrates NVE (velocity Verlet); otherwise it adds ``fix langevin`` at the scheduled
-temperature, with ``zero yes`` (without fixed atoms) so that the random forces have no net force. The device is the
-CPU, or one GPU per process through KOKKOS's CUDA (NVIDIA) or HIP (AMD) back end. ``lammps.kokkos`` (default: on for
-a GPU) also turns on KOKKOS on the CPU, which members whose features of ghost atoms LAMMPS must exchange (such as
-MACE models with several interaction layers) need; it needs a LAMMPS whose KOKKOS back end is OpenMP or Serial. On a GPU, ``atom_properties`` take only ``d2_<name>`` arrays, for host-side consumers such as
-atom-style variables and dumps.
+temperature and, without fixed atoms, ``fix momentum``, which removes the motion that the random forces give the
+center of mass. The device is the CPU, or one GPU per process through KOKKOS's CUDA (NVIDIA) or HIP
+(AMD) back end. ``lammps.kokkos`` (default: on for a GPU) also turns on KOKKOS on the CPU, which members whose
+features of ghost atoms LAMMPS must exchange (such as MACE models with several interaction layers) need; it
+needs a LAMMPS whose KOKKOS back end is OpenMP or Serial. On a GPU, ``atom_properties`` take only ``d2_<name>``
+arrays, for host-side consumers such as atom-style variables and dumps.
 
 ALF works in ASE units (Angstrom, eV, amu, ASE time; ``dt`` in fs); LAMMPS runs in ``units metal`` (ps, Angstrom/ps).
 """
@@ -82,6 +83,12 @@ OBSERVER_SETTINGS = ('ase_calculator', 'batched_calculator', 'batched_calculator
 # The default observer loads HIPPYNN members, so other members need the loader that evaluates them.
 MISSING_OBSERVER = ('a lammps.mliap_member other than the HIPPYNN default needs ase_calculator or batched_calculator '
                     'for the same models, which ALF evaluates them with at each check')
+# KOKKOS gives ML-IAP models no neighbors of ghost atoms, and HIPPYNN exchanges only the features between its layers.
+CHARGES_NEED_NEIGHBORS = ('Under KOKKOS, which every GPU uses, LAMMPS can\'t evaluate a model that predicts charges '
+                          'where there are ghost atoms: their charges would be those of isolated atoms, and the '
+                          'energies and forces wrong.')
+CHARGE_MODEL_REMEDY = ("Use driver.engine 'torchsim' or 'alchemi', or run LAMMPS on the CPU (device 'cpu') without "
+                       'lammps.kokkos.')
 # ALF sets up the box, atoms and potential, and runs the dynamics in chunks between its checks.
 ALF_OWNED_COMMANDS = frozenset({
     'run', 'rerun', 'minimize', 'clear', 'units', 'atom_style', 'boundary', 'read_data', 'read_restart',
@@ -306,6 +313,18 @@ class LammpsEngine:
         biases.calculator_options(sampler_config.get('MLMD_calculator_options'), 'LAMMPS')
         if unsupported:
             raise ValueError(f"driver.engine 'lammps': {'; '.join(unsupported)}.")
+
+    @staticmethod
+    def validate_training(sampler_config, ML_config):
+        """Refuse to train models that this engine can't run as the sampler configures it: charge models for periodic
+        data under KOKKOS. Without ``device`` or ``lammps.kokkos``, only the sampler's node can tell, and the
+        trajectory stops at its start."""
+        settings = lammps_settings(sampler_config)
+        kokkos = settings['kokkos'] or str(sampler_config.get('device')).startswith('cuda')
+        if (kokkos and settings['mliap_member'] == DEFAULT_MLIAP_MEMBER and ML_config.get('electrostatics_flag')
+                and ML_config.get('cell_key') is not None):
+            raise ValueError(f'{CHARGES_NEED_NEIGHBORS} The ML configuration trains charges (electrostatics_flag) on '
+                             f'periodic data (cell_key). {CHARGE_MODEL_REMEDY}')
 
     @staticmethod
     def load_models(model_directory, device, sampler_config=None):

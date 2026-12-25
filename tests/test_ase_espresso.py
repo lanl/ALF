@@ -97,15 +97,17 @@ def _moved(obj):
     (SCF_OUTPUT.replace("JOB DONE.", ""), fe2h(), "JOB DONE"),
     (SCF_OUTPUT.replace("convergence has been achieved in  23 iterations", ""), fe2h(), "holds 0 SCF calculations"),
     (pw_output_text + _END, fe2h(), "holds 2 SCF calculations"),
+    (SCF_OUTPUT.replace("JOB DONE.", "EXX self-consistency reached\n     JOB DONE."), fe2h(), "hybrid functional"),
     (SCF_OUTPUT, _moved(fe2h()), "positions"),
     (SCF_OUTPUT, fe2h(stretch=1.02), "cell"),
     (SCF_OUTPUT, fe2h(symbols="Co2H"), "species"),
-], ids=["unconverged", "truncated", "no-converged-scf", "relaxation", "moved-atom", "other-cell", "other-species"])
+], ids=["unconverged", "truncated", "no-converged-scf", "relaxation", "hybrid", "moved-atom", "other-cell",
+        "other-species"])
 def test_a_quantum_espresso_output_must_be_one_converged_scf_on_the_requested_structure(
         tmp_path, output, structure, message):
     """Synthetic pw.x outputs: an SCF that didn't converge, a run cut short, one that finished without reporting a
-    converged SCF, a relaxation with an earlier converged SCF, and outputs for another geometry, cell or element than
-    the structure sent."""
+    converged SCF, a relaxation with an earlier converged SCF, a hybrid set by the pseudopotentials, and outputs for
+    another geometry, cell or element than the structure sent."""
     settings = config(tmp_path, output)
     settings["input"]["pseudopotentials"]["Co"] = "Co.upf"
     obj = label_with_ase(structure, settings, str(tmp_path / "scratch"), PROPERTIES)
@@ -129,8 +131,57 @@ def test_a_structure_s_charge_and_multiplicity_set_the_electrons(tmp_path):
     system = espresso.options_for_structure(settings["input"], molecule, {}, settings, PROPERTIES)["input_data"]["system"]
     assert system == {"ecutwfc": 30, "tot_charge": 1, "nspin": 2, "tot_magnetization": 1}
     clash = dict(settings, input={**settings["input"], "input_data": {"system": {"tot_charge": 0}}})
-    with pytest.raises(ValueError, match="can't also set"):
+    with pytest.raises(ValueError, match="charge is 1, .* tot_charge to 0"):
         espresso.options_for_structure(clash["input"], molecule, {}, clash, PROPERTIES)
+
+
+@pytest.mark.parametrize("input_data", [
+    {"system": {"nspin": 2, "tot_magnetization": 2}}, {"nspin": 2, "tot_magnetization": 2},
+    {"SYSTEM": {"nspin": 2, "TOT_MAGNETIZATION": 2}},
+], ids=["section", "flat", "upper-case"])
+def test_a_singlet_structure_refuses_a_configured_magnetization(tmp_path, input_data):
+    """pw.x would run a triplet, which the label would store as the structure's singlet."""
+    settings = config(tmp_path)
+    settings["input"]["input_data"] = input_data
+    singlet = Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[8] * 3, info={"mult": 1})
+    with pytest.raises(ValueError, match="mult is 1, .* tot_magnetization to 2"):
+        espresso.options_for_structure(settings["input"], singlet, {}, settings, PROPERTIES)
+    # A structure that gives no multiplicity takes the configured one, which its label stores.
+    options = espresso.options_for_structure(settings["input"], Atoms("H2", cell=[8] * 3), {}, settings, PROPERTIES)
+    assert espresso.labeled_state(options, Atoms("H2", cell=[8] * 3)) == {"mult": 3}
+
+
+def test_an_open_shell_singlet_can_be_configured(tmp_path):
+    settings = config(tmp_path)
+    settings["input"]["input_data"]["system"].update(nspin=2, tot_magnetization=0)
+    singlet = Atoms("H2", positions=[[0, 0, 0], [0, 0, 0.74]], cell=[8] * 3, info={"mult": 1})
+    options = espresso.options_for_structure(settings["input"], singlet, {}, settings, PROPERTIES)
+    system = options["input_data"]["system"]
+    assert (system["nspin"], system["tot_magnetization"]) == (2, 0)
+
+
+def test_section_names_in_any_case_reach_pw_x(tmp_path):
+    """ASE takes section names in any case, but the lower-case control and system sections ALF adds its own settings
+    to would replace upper-case ones."""
+    from io import StringIO
+
+    from ase.io.espresso import write_espresso_in
+
+    settings = config(tmp_path)
+    settings["input"]["input_data"] = {"CONTROL": {"tefield": True}, "System": {"ECUTWFC": 47},
+                                       "ELECTRONS": {"mixing_beta": 0.3}}
+    interface.validate_ase_config(settings, {"properties_list": PROPERTIES})
+    atoms = fe2h().atoms
+    options = espresso.options_for_structure(settings["input"], atoms, {}, settings, PROPERTIES)
+    written = StringIO()
+    write_espresso_in(written, atoms, input_data=options["input_data"], pseudopotentials=options["pseudopotentials"])
+    lines = [line.split() for line in written.getvalue().splitlines()]
+    for setting in (["tefield", "=", ".true."], ["tprnfor", "=", ".true."], ["ecutwfc", "=", "47"],
+                    ["mixing_beta", "=", "0.3"]):
+        assert setting in lines
+    # Labels made while the sections were dropped don't mix with labels that use them.
+    record = interface.method_record(settings)["input"]["input_data"]
+    assert record == {"control": {"tefield": True}, "system": {"ECUTWFC": 47}, "ELECTRONS": {"mixing_beta": 0.3}}
 
 
 def test_a_missing_pseudopotential_fails_that_label(tmp_path):
@@ -146,6 +197,12 @@ def test_a_missing_pseudopotential_fails_that_label(tmp_path):
     ({"profile": {}}, "needs profile options \\['pseudo_dir'\\]"),
     ({"input": {"input_data": {"control": {"calculation": "relax"}}, "pseudopotentials": {"H": "H.upf"}}},
      "single points"),
+    ({"input": {"input_data": {"CONTROL": {"CALCULATION": "relax"}}, "pseudopotentials": {"H": "H.upf"}}},
+     "single points"),
+    ({"input": {"input_data": {"system": {"ecutwfc": 30}, "SYSTEM": {"degauss": 0.01}},
+                "pseudopotentials": {"H": "H.upf"}}}, "'system' twice"),
+    ({"input": {"input_data": {"system": {"ecutwfc": 30, "Ecutwfc": 40}}, "pseudopotentials": {"H": "H.upf"}}},
+     "'ecutwfc' twice"),
     ({"input": {"pseudopotentials": {"Xx": "X.upf"}}}, "element symbols"),
     ({"input": {"pseudopotentials": {"H": "H.upf"}, "ecutwfc": 30}}, "Put pw.x settings in input_data"),
     ({"kpoint_spacing_A_inv": 0.0}, "finite positive"),
@@ -155,6 +212,23 @@ def test_a_missing_pseudopotential_fails_that_label(tmp_path):
 def test_bad_quantum_espresso_settings_stop_at_startup(tmp_path, change, message):
     with pytest.raises(ValueError, match=message):
         interface.validate_ase_config(dict(config(tmp_path), **change), {"properties_list": PROPERTIES})
+
+
+@pytest.mark.parametrize("system", [{"input_dft": "HSE"}, {"INPUT_DFT": "b3lyp"}, {"input_dft": "vdw-df2-ahbr"},
+                                    {"input_dft": "sla+pw+gaup+pbc"}])
+def test_a_quantum_espresso_hybrid_stops_at_startup(tmp_path, system):
+    """ASE would return the energy of an inner SCF, so every label would fail after pw.x ran."""
+    settings = config(tmp_path)
+    settings["input"]["input_data"]["system"].update(system)
+    with pytest.raises(ValueError, match="hybrid functionals, such as input_dft"):
+        interface.validate_ase_config(settings, {"properties_list": PROPERTIES})
+
+
+@pytest.mark.parametrize("functional", ["PBE", "vdw-df2-b86r", "b86bpbe", "sla+pw+pbx+pbc", "rvv10", None])
+def test_a_quantum_espresso_functional_without_exact_exchange_is_accepted(tmp_path, functional):
+    settings = config(tmp_path)
+    settings["input"]["input_data"]["system"]["input_dft"] = functional
+    interface.validate_ase_config(settings, {"properties_list": PROPERTIES})
 
 
 def test_profile_and_k_point_settings_need_a_calculator_that_uses_them():

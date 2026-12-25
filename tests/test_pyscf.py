@@ -102,12 +102,74 @@ def test_impossible_multiplicity_is_refused():
         energy(radical, **MOLECULE)
 
 
+@needs_pyscf
+@pytest.mark.parametrize("ecp,electrons", [(None, 54), ("def2-svp", 26), ({"I": "def2-svp"}, 26)],
+                         ids=["none", "name", "per-element"])
+def test_an_effective_core_potential_replaces_the_core_electrons_of_its_elements(ecp, electrons):
+    """def2-svp's potential for I holds 28 electrons, and it has none for H."""
+    method = built(Atoms("HI", positions=[[0.0, 0.0, 0.0], [1.61, 0.0, 0.0]]), basis="def2-svp", ecp=ecp)
+    assert method.mol.nelectron == electrons
+
+
+@needs_pyscf
+@pytest.mark.parametrize("path", ["ground", "excited", "coupled_cluster"])
+def test_every_molecular_calculation_gives_pyscf_the_configured_ecp(monkeypatch, path):
+    import pyscf
+
+    from alframework.qm_interfaces.pyscf.coupled_cluster import CoupledClusterCalculator
+
+    seen = []
+
+    def molecule_without_scf(**settings):
+        seen.append(settings["ecp"])
+        raise RuntimeError("stop before the SCF")
+
+    monkeypatch.setattr(pyscf, "M", molecule_without_scf)
+    settings = {"basis": "def2-svp", "ecp": {"I": "def2-svp"}}
+    calculator = {"ground": lambda: PySCFCalculator(**settings),
+                  "excited": lambda: PySCFCalculator(**settings, nroots=1, density_fit=False),
+                  "coupled_cluster": lambda: CoupledClusterCalculator(**settings)}[path]()
+    with pytest.raises(Exception, match="stop before the SCF"):
+        calculator.calculate(Atoms("HI", positions=[[0.0, 0.0, 0.0], [1.61, 0.0, 0.0]]), ["energy"])
+    assert seen == [{"I": "def2-svp"}]
+
+
+def test_an_ecp_is_part_of_the_label_settings_only_where_it_is_set():
+    """Runs without one resume with the settings they recorded, and adding one is a change of method."""
+    recorded = [pi.pyscf_label_settings(dict(MOLECULE, **change))[0]["pyscf_method"]
+                for change in ({}, {"ecp": None}, {"ecp": "def2-svp"})]
+    assert "ecp" not in recorded[0] and recorded[0] == recorded[1]
+    assert recorded[2] == dict(recorded[0], ecp="def2-svp")
+
+
 # The calculator: periodic cells.
+
+
+@needs_pyscf
+@pytest.mark.parametrize("symbol,mult,electrons", [("O", 3, (8, 4)), ("N", 2, (6, 4))], ids=["triplet", "doublet"])
+def test_a_periodic_multiplicity_is_one_cell_s_at_any_k_point_mesh(symbol, mult, electrons):
+    """PySCF counts electrons over the mesh: over two k-points, twice the cell's 6 (O) or 5 (N) valence electrons."""
+    cell = Atoms(symbol, cell=[3.5, 3.6, 3.7], pbc=True)
+    method = built(cell, mult=mult, periodic={"basis": "gth-szv", "pseudo": "gth-pade", "df": "fftdf",
+                                              "kpts": [1, 1, 2]})
+    assert method.nelec == electrons
 
 
 @needs_pyscf
 def test_periodic_cell_is_set_up_with_multigrid():
     assert "multigrid" in type(built(hydrogen_cell(), **PERIODIC)._numint).__module__
+
+
+@needs_pyscf
+@pytest.mark.science
+def test_pyscf_gets_a_skewed_cell_with_the_structure_s_lattice_vectors_and_positions():
+    from pyscf.data import nist
+
+    atoms = hydrogen_cell()
+    atoms.set_cell([[3.5, 0.0, 0.0], [0.9, 3.6, 0.0], [0.4, 1.1, 3.7]])
+    cell = built(atoms, **PERIODIC).cell
+    np.testing.assert_allclose(cell.lattice_vectors() * nist.BOHR, atoms.cell.array)  # One lattice vector per row.
+    np.testing.assert_allclose(cell.atom_coords() * nist.BOHR, atoms.positions)
 
 
 @pytest.mark.science
@@ -180,6 +242,8 @@ def test_charged_periodic_cell_is_refused():
     [
         ({"backend": "cuda"}, "backend"),
         ({"basis_set": "sto-3g"}, "Unknown PySCF settings"),
+        ({"ecp": True}, "ecp must be null, the name"),
+        ({"ecp": {"Iodine": "def2-svp"}}, "ecp must be null, the name"),
         ({"periodic": {"df": "pw"}}, "periodic.df"),
         ({"periodic": {"kpts": [2, 2]}}, "kpts"),
         ({"periodic": {"kpts": [2, 2, 2]}}, "Gamma point only"),
@@ -420,6 +484,39 @@ def test_periodic_cell_is_set_up_with_fermi_smearing():
     from pyscf.data.nist import HARTREE2EV
     method = built(hydrogen_cell(), periodic={"basis": "gth-szv", "pseudo": "gth-pade", "smearing_eV": 2.0})
     assert method.sigma == pytest.approx(2.0 / HARTREE2EV) and method.smearing_method == "fermi"
+
+
+@needs_pyscf
+@pytest.mark.parametrize("kpts,df", [([1, 1, 1], "multigrid"), ([1, 1, 2], "fftdf")])
+def test_smearing_keeps_the_unpaired_electrons_of_an_open_shell_cell(kpts, df):
+    """Down-spin orbitals below the up-spin ones, which a shared Fermi level would fill first."""
+    atoms = Atoms("O", positions=[[1.0, 1.1, 1.2]], cell=[4.0] * 3, pbc=True)
+    method = built(atoms, mult=3, periodic={"basis": "gth-szv", "pseudo": "gth-pade", "smearing_eV": 0.3,
+                                            "kpts": kpts, "df": df})
+    levels = np.array([-1.0, -0.4, -0.3, 0.1])
+    points = int(np.prod(kpts))
+    energies = np.array([levels, levels - 0.5])
+    if points > 1:
+        energies = [[spin] * points for spin in energies]
+    up, down = (np.sum(occupations) / points for occupations in method.get_occ(energies, np.zeros((2, 4, 4))))
+    assert (up, down) == (pytest.approx(4.0, abs=1e-6), pytest.approx(2.0, abs=1e-6))
+
+
+def test_open_shell_smearing_is_part_of_the_label_settings():
+    def method(**settings):
+        return pi.pyscf_label_settings(settings)[0]["pyscf_method"]
+
+    smeared = {"smearing_eV": 0.1}
+    assert method(multiplicity=3, periodic=smeared)["smearing_spin"] == "fixed"
+    # Labels these make are the same as before ALF held the spin, so their record is too.
+    assert "smearing_spin" not in {**method(periodic=smeared), **method(multiplicity=3)}
+
+
+def test_the_tda_vector_threshold_defaults_to_what_each_backends_solver_needs():
+    assert validate_pyscf_settings({})["tda_lindep"] == 1e-14
+    assert validate_pyscf_settings({"backend": "gpu"})["tda_lindep"] == 1e-20
+    chosen = validate_pyscf_settings({"backend": "gpu", "tda_lindep": 1e-18})
+    assert validate_pyscf_settings(chosen)["tda_lindep"] == 1e-18
 
 
 @pytest.mark.integration

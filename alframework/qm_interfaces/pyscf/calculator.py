@@ -16,7 +16,8 @@ periodic cell. Results are in eV, eV/Å, and eV/Å³ (ASE's stress convention, `
   ``[nroots + 1, atoms, 3]`` hold the ground state and the TDA excited states.
 
 With ``periodic.smearing_eV``, Fermi smearing of that width, ``energy`` is the free energy ``E - σS``, which the
-SCF minimises and the forces are the gradient of.
+SCF minimises and the forces are the gradient of. Each spin has its own Fermi level, so an open-shell cell keeps the
+unpaired electrons its multiplicity asks for.
 
 ``atoms.info["charge"]`` and ``atoms.info["mult"]`` override the ``charge`` and ``multiplicity``
 settings; open-shell structures use UKS. Periodic cells must be neutral.
@@ -34,6 +35,7 @@ from ase.data import chemical_symbols
 from alframework.tools.molecules import checked_state
 from alframework.tools.config import finite_float, integer
 from alframework.qm_interfaces.pyscf.gpu4pyscf import (
+    DEFAULT_GPU4PYSCF_CONFIG,
     GPU4PySCFDependencyError,
     GPU4PySCFError,
     GPU4PySCFGradientError,
@@ -41,6 +43,8 @@ from alframework.qm_interfaces.pyscf.gpu4pyscf import (
     GPU4PySCFSCFError,
     _single_device_backend,
     _to_numpy,
+    checked_ecp,
+    ecp_setting,
     run_gpu4pyscf_states,
     validate_gpu4pyscf_config,
 )
@@ -50,11 +54,17 @@ DENSITY_FITTING = ("multigrid", "fftdf", "gdf")
 PERIODIC_DEFAULTS = {"basis": "gth-dzvp", "pseudo": "gth-pbe", "kpts": [1, 1, 1], "df": "multigrid",
                      "ke_cutoff": None, "smearing_eV": None}
 DEFAULT_SETTINGS = {
-    "backend": "cpu", "xc": "pbe", "basis": "def2-svp", "charge": 0, "multiplicity": 1,
+    "backend": "cpu", "xc": "pbe", "basis": "def2-svp", "ecp": None, "charge": 0, "multiplicity": 1,
     "density_fit": True, "auxbasis": None, "grids_level": 3, "scf_conv_tol": 1.0e-10, "scf_max_cycle": 100,
-    "nroots": 0, "tda_conv_tol": 1.0e-8, "tda_lindep": 1.0e-20, "cphf_conv_tol": 1.0e-8, "tda_max_cycle": 200,
+    "nroots": 0, "tda_conv_tol": 1.0e-8, "tda_lindep": None, "cphf_conv_tol": 1.0e-8, "tda_max_cycle": 200,
     "num_threads": 1, "max_memory_mb": None, "verbosity": 0, "periodic": {},
 }
+
+
+#: Each backend's default ``tda_lindep``, the squared norm below which a trial vector is dropped. GPU4PySCF
+#: orthogonalises its trial vectors twice and needs a small one to reach ``tda_conv_tol``. PySCF does so once, and
+#: such a small one lets rounding noise in, so that the TDA often doesn't converge.
+TDA_LINDEP = {"cpu": 1.0e-14, "gpu": DEFAULT_GPU4PYSCF_CONFIG["tda_lindep"]}
 
 
 def backend_name(backend):
@@ -94,12 +104,15 @@ def validate_pyscf_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
     for key in ("xc", "basis"):
         if not isinstance(options[key], str) or not options[key].strip():
             raise ValueError(f"{key} must be a nonempty string.")
+    options["ecp"] = checked_ecp(options["ecp"])
     options["charge"] = integer(options["charge"], "charge")
     options["multiplicity"] = integer(options["multiplicity"], "multiplicity", minimum=1)
     if not isinstance(options["density_fit"], bool):
         raise ValueError("density_fit must be true or false.")
     options["grids_level"] = integer(options["grids_level"], "grids_level", minimum=0)
     options["nroots"] = integer(options["nroots"], "nroots", minimum=0)
+    if options["tda_lindep"] is None:
+        options["tda_lindep"] = TDA_LINDEP[options["backend"]]
     for key in ("scf_conv_tol", "tda_conv_tol", "tda_lindep", "cphf_conv_tol"):
         options[key] = finite_float(options[key], key, positive=True)
     for key in ("scf_max_cycle", "tda_max_cycle", "num_threads"):
@@ -230,7 +243,7 @@ class PySCFCalculator(_ElectronicStateCalculator):
             common["max_memory"] = float(options["max_memory_mb"])
         if kind == "molecule":
             dft = importlib.import_module("pyscf.dft")
-            mol = pyscf.M(basis=options["basis"], **common)
+            mol = pyscf.M(basis=options["basis"], **ecp_setting(options), **common)
             mf = (dft.RKS if mult == 1 else dft.UKS)(mol, xc=options["xc"])
             if options["density_fit"]:
                 mf = mf.density_fit() if options["auxbasis"] is None else mf.density_fit(auxbasis=options["auxbasis"])
@@ -254,13 +267,17 @@ class PySCFCalculator(_ElectronicStateCalculator):
                 mf = (dft.RKS if mult == 1 else dft.UKS)(cell, xc=options["xc"])
             else:
                 kpts = cell.make_kpts(periodic["kpts"])
+                # PySCF counts a cell's unpaired electrons over the whole k-point mesh; mult is one cell's.
+                cell.spin = (mult - 1) * len(kpts)
                 mf = (dft.KRKS if mult == 1 else dft.KUKS)(cell, kpts=kpts, xc=options["xc"])
                 if periodic["df"] == "gdf":
                     mf = mf.density_fit()
             if periodic["smearing_eV"] is not None:
                 nist = importlib.import_module("pyscf.data.nist")
                 smearing = importlib.import_module("pyscf.pbc.scf.addons")
-                mf = smearing.smearing_(mf, sigma=periodic["smearing_eV"] / float(nist.HARTREE2EV), method="fermi")
+                # Without fix_spin, both spins share a Fermi level and the SCF chooses the number of unpaired electrons.
+                mf = smearing.smearing_(mf, sigma=periodic["smearing_eV"] / float(nist.HARTREE2EV), method="fermi",
+                                         fix_spin=True)
         mf.conv_tol = options["scf_conv_tol"]
         mf.max_cycle = options["scf_max_cycle"]
         if hasattr(mf, "grids") and getattr(mf.grids, "level", None) is not None:
@@ -345,7 +362,7 @@ class PySCFCalculator(_ElectronicStateCalculator):
         charge, mult = _molecule_state(self.atoms, self.options)
         if mult != 1:
             raise ValueError("Excited states are available for singlets only (RKS/TDA).")
-        keys = ("xc", "basis", "density_fit", "auxbasis", "grids_level", "nroots", "scf_conv_tol", "tda_conv_tol",
+        keys = ("xc", "basis", "ecp", "density_fit", "auxbasis", "grids_level", "nroots", "scf_conv_tol", "tda_conv_tol",
                 "tda_lindep", "cphf_conv_tol", "scf_max_cycle", "tda_max_cycle", "num_threads", "max_memory_mb",
                 "verbosity")
         options = validate_gpu4pyscf_config({key: self.options[key] for key in keys} | {"charge": charge})

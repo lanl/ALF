@@ -180,6 +180,28 @@ def test_molten_salt_composition_is_the_same_in_every_process_for_the_same_seed(
     assert len(outputs) == 1
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize("module,call", [
+    ("reactive_builder", "load_reactive_task.func('mol-0', dict(N_reactions=1, molecule_library_dir='.', "
+                         "r_files='structure.xyz', ts_files='structure.xyz', p_files='structure.xyz'))"),
+    ("defect_crystal_builder", "defect_cell_builder_task.func('mol-0', './', maxAt=64)"),
+])
+def test_a_file_reading_builder_runs_in_a_process_that_imported_only_its_module(tmp_path, module, call):
+    """A Parsl worker starts this way: nothing else has loaded the ASE submodules the builder uses."""
+    crystal = Atoms("NaCl", positions=[[0, 0, 0], [2.8, 0, 0]], cell=[5.6, 4, 4], pbc=True)
+    write(tmp_path / "structure.xyz", crystal)
+    write(tmp_path / "structure.cfg", crystal)
+    script = (f"from alframework.builders import {module} as builder\n"
+              f"result = builder.{call}\n"
+              "getattr(result, 'reraise', lambda: None)()\n"
+              "print(len(result.get_atoms()))\n")
+    root = str(Path(__file__).resolve().parents[1])
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [root, os.environ.get("PYTHONPATH")]))}
+    result = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert int(result.stdout.split()[-1]) >= len(crystal)
+
+
 def test_molten_salt_builder_adds_neutral_species_without_balancing_with_them():
     system = create_atomic_system({"Na": 1, "Cl": -1, "Ar": 0}, 30, rng=np.random.default_rng(0))
 
@@ -337,15 +359,48 @@ def test_external_geometry_hash_selection_depends_only_on_id(geometry_sources):
         np.testing.assert_array_equal(x.atoms.positions, y.atoms.positions)
 
 
+def numbered_frames(path, count):
+    """An extended XYZ file whose frame ``n`` holds one He atom at x = n angstroms."""
+    write(path, [Atoms("He", positions=[[float(n), 0, 0]]) for n in range(count)], format="extxyz")
+
+
+def picked_frames(directory, ids, config, **options):
+    built = build_external_geometries(ids, dict(config, sources=["a.xyz", "b.xyz"]), str(directory), **options)
+    return [(Path(m.get_metadata()["geometry_source"]).name, int(m.atoms.positions[0, 0])) for m in built], built
+
+
+def test_shuffled_external_geometries_use_every_frame_once_before_repeating_one(tmp_path):
+    numbered_frames(tmp_path / "a.xyz", 12)
+    numbered_frames(tmp_path / "b.xyz", 8)
+    every_frame = {("a.xyz", n) for n in range(12)} | {("b.xyz", n) for n in range(8)}
+    config = dict(selection_mode="shuffled", selection_seed=3)
+    first, built = picked_frames(tmp_path, [f"mol-boot-{n:010d}" for n in range(20)], config)
+    assert len(first) == 20 and set(first) == every_frame
+    assert first != sorted(first) and {m.get_metadata()["geometry_repeat"] for m in built} == {0}
+
+    # The run counts from 0 again for a new model; the 20 IDs used before that move it to the second pass.
+    second, built = picked_frames(tmp_path, [f"mol-0001-{n:010d}" for n in range(20)], config,
+                                  earlier_molecule_ids=20)
+    assert set(second) == every_frame and second != first
+    assert {m.get_metadata()["geometry_repeat"] for m in built} == {1}
+
+    # An ID gives the same frame whichever task builds it, and another seed gives another order.
+    alone, _ = picked_frames(tmp_path, ["mol-0001-0000000007"], config, earlier_molecule_ids=20)
+    assert alone == [second[7]]
+    other, _ = picked_frames(tmp_path, [f"mol-boot-{n:010d}" for n in range(20)], dict(config, selection_seed=4))
+    assert set(other) == every_frame and other != first
+
+
 @pytest.mark.parametrize(
     "ids,mode,error,reason",
     [
         (["new-2"], "sequential", IndexError, "exhausted"),
         (["new"], "sequential", ValueError, "trailing integer"),
+        (["new"], "shuffled", ValueError, "trailing integer"),
         (["a", "a"], "deterministic_hash", ValueError, "Duplicate"),
         (["a"], "bad", ValueError, "selection_mode"),
     ],
-    ids=["past_the_end", "id_without_number", "duplicate_ids", "unknown_mode"],
+    ids=["past_the_end", "id_without_number", "shuffled_id_without_number", "duplicate_ids", "unknown_mode"],
 )
 def test_external_geometry_rejects_invalid_selection(geometry_sources, ids, mode, error, reason):
     with pytest.raises(error, match=reason):

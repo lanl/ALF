@@ -5,6 +5,7 @@ import h5py
 import numpy as np
 import pytest
 from ase import Atoms
+from ase.io import write
 
 from alframework.builders import external_geometry_builder
 from alframework.builders.external_geometry_builder import build_external_geometries
@@ -50,6 +51,29 @@ def test_replay_keeps_the_charge_and_multiplicity_a_label_was_made_in(tmp_path):
     assert "charge" not in metadata and "mult" not in metadata
 
 
+def test_an_extxyz_frame_keeps_its_charge_and_multiplicity(tmp_path):
+    frames = [Atoms("H2", positions=[[0, 0, 0], [0.74, 0, 0]], info=info)
+              for info in ({"charge": -1, "mult": 2, "energy": -3.0}, {"charge": 1}, {})]
+    write(tmp_path / "ions.extxyz", frames)
+    config = {"sources": ["ions.extxyz"], "selection_mode": "sequential"}
+
+    def states(**settings):
+        built = build_external_geometries(["m-0", "m-1", "m-2"], config | settings, str(tmp_path))
+        return [{key: value for key, value in molecule.get_metadata().items() if key in ("charge", "mult")}
+                for molecule in built]
+
+    assert states() == [{"charge": -1, "mult": 2}, {"charge": 1}, {}]
+    assert states(keep_stored_state=False) == [{}, {}, {}]
+
+
+@pytest.mark.parametrize("info, named", [({"charge": 0.5}, "frame 0: charge must be an integer"),
+                                         ({"mult": 0}, "frame 0: mult must be a positive integer")])
+def test_an_impossible_state_in_an_extxyz_frame_names_the_file_and_frame(tmp_path, info, named):
+    write(tmp_path / "ions.extxyz", Atoms("H", info=info))
+    with pytest.raises(ValueError, match="ions.extxyz, " + named):
+        replay(tmp_path, "ions.extxyz")
+
+
 def test_replay_adds_no_state_where_the_shard_stores_none(tmp_path):
     store_current_data(str(tmp_path / "plain.h5"), [labeled_h2("h2")], PROPERTIES)
     metadata = replay(tmp_path, "plain.h5").get_metadata()
@@ -84,7 +108,9 @@ def test_replay_refuses_a_virtual_shard_whose_part_is_missing(tmp_path):
 
 # Periodicity.
 
-CELL = np.tile(np.eye(3) * 8.0, (2, 1, 1))
+# Skewed, with a different cell per frame, so a transposed cell or another frame's shows. Rows are lattice vectors.
+CELL = np.array([[[8.0, 0.0, 0.0], [2.0, 9.0, 0.0], [1.0, 3.0, 10.0]],
+                 [[8.5, 0.0, 0.0], [-1.0, 9.5, 0.0], [2.5, 0.5, 10.5]]])
 
 
 @pytest.mark.parametrize("datasets, periodic", [
@@ -97,10 +123,10 @@ def test_replay_and_fine_tuning_agree_on_periodicity(tmp_path, datasets, periodi
     path = write_group(tmp_path / "frames.h5", **datasets)
     replayed = replay(tmp_path, "frames.h5").get_atoms()
     [first, second] = shard_atoms([path])
-    for atoms in (replayed, first, second):
+    for atoms, row in ((replayed, 0), (first, 0), (second, 1)):
         assert atoms.pbc.tolist() == [periodic] * 3
         if "cell" in datasets:
-            np.testing.assert_allclose(atoms.cell.array, np.eye(3) * 8.0)
+            np.testing.assert_allclose(atoms.cell.array, CELL[row])
 
 
 def test_fine_tuning_refuses_a_partly_periodic_frame(tmp_path):
@@ -110,8 +136,11 @@ def test_fine_tuning_refuses_a_partly_periodic_frame(tmp_path):
 
 
 def test_fine_tuning_reads_a_cell_stored_once_for_its_group(tmp_path):
-    path = write_group(tmp_path / "static.h5", cell=np.eye(3) * 8.0)
-    assert all(atoms.pbc.all() and atoms.cell.lengths()[0] == 8.0 for atoms in shard_atoms([path]))
+    frames = shard_atoms([write_group(tmp_path / "static.h5", cell=CELL[0])])
+    assert len(frames) == 2
+    for atoms in frames:
+        assert atoms.pbc.all()
+        np.testing.assert_allclose(atoms.cell.array, CELL[0])
 
 
 @pytest.mark.parametrize("datasets, refused", [
@@ -130,6 +159,30 @@ def test_excited_state_training_takes_nonperiodic_molecules_only(tmp_path, datas
     else:
         arrays = load_excited_state_h5_arrays(str(tmp_path), TWO_STATES)
         assert arrays is not None
+
+
+@pytest.mark.parametrize("read_all", [True, False], ids=["every_dataset", "inputs_and_targets_only"])
+@pytest.mark.parametrize("datasets, refused", [
+    ({"cell": CELL}, 0),
+    ({"cell": CELL, "pbc": np.array([[False] * 3, [True] * 3])}, 1),
+    ({"cell": CELL, "pbc": np.zeros((2, 3), dtype=bool)}, None),
+    ({}, None),
+], ids=["cell_only", "one_periodic_frame", "boxed_molecule", "no_cell"])
+def test_hippynn_training_without_a_cell_key_takes_nonperiodic_frames_only(tmp_path, datasets, refused, read_all):
+    """Without the cell, HIPPYNN would fit periodic labels to isolated clusters. Naming the cell trains on them."""
+    pytest.importorskip("hippynn")
+    from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
+
+    write_group(tmp_path / "frames.h5", **datasets)
+    options = dict(quiet=True, seed=1, species_key="species", allow_unfound=read_all,
+                   inputs=None if read_all else ["species", "coordinates"],
+                   targets=None if read_all else ["energy", "forces"])
+    assert len(ALFPyAniDirectoryDB(str(tmp_path), cell_key="cell", **options)) == 2
+    if refused is None:
+        assert len(ALFPyAniDirectoryDB(str(tmp_path), cell_key=None, **options)) == 2
+    else:
+        with pytest.raises(ValueError, match=rf"frames.h5:H02 frame {refused} is periodic, but cell_key is not set"):
+            ALFPyAniDirectoryDB(str(tmp_path), cell_key=None, **options)
 
 
 def test_excited_state_training_refuses_periodic_frames_written_by_alf(tmp_path):

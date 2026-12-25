@@ -506,7 +506,9 @@ ALF harvests terminal builder failures even if every builder in a wave failed,
 so those failures free capacity for new builders during bootstrap and sampling.
 Transient states while Parsl is retrying aren't harvested as terminal failures.
 This keeps a lost allocation from leaving a full, failed builder queue that
-prevents replacement work from being submitted.
+prevents replacement work from being submitted. Builders lost with their worker or
+allocation also don't count toward the ``bootstrap_set`` failures that stop a bootstrap
+without a label; failed QM tasks do.
 
 .. _parsl-releasing-allocations:
 
@@ -515,7 +517,9 @@ Releasing Allocations
 
 When ALF exits, it stops Parsl's interchange and cancels its blocks. This includes the end of a
 stage-test command such as ``--test_ml``, an error, Ctrl-C, and ``SIGTERM`` from ``scancel`` or a job's
-time limit. ``SIGKILL`` can't be handled, and neither can a kill that arrives before cleanup finishes.
+time limit. A run that is stopped first :ref:`saves its finished labels <configuration-restarts>`, for
+about 10 seconds at most.
+``SIGKILL`` can't be handled, and neither can a kill that arrives before cleanup finishes.
 After either one, the interchange can keep running and keep nodes allocated until walltime, so check
 ``squeue`` and cancel any leftover blocks yourself.
 
@@ -548,6 +552,9 @@ Each worker imports its task's backend, so ``worker_init`` must set up an enviro
 that has it, such as TorchSim for sampler workers. Different executors can use
 different environments. See :doc:`batching` for how ALF's queue limits relate to
 batch sizes.
+
+With a ``ThreadPoolExecutor`` whose ``max_threads`` is above 1, each sampler thread loads
+its own copy of the models, so memory use grows with the number of threads.
 
 On many nodes, start **one worker pool per node**, with one worker per GPU inside it, rather
 than one pool per GPU. Each pool registers with its executor's interchange as a manager, and the

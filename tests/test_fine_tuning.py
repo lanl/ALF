@@ -72,6 +72,30 @@ def test_settings_leave_hippynn_model_file_names_inside_the_member_directory(tmp
     assert (settings["structure_file"], settings["checkpoint_file"]) == ("experiment_structure.pt",
                                                                          "last_checkpoint.pt")
 
+@pytest.mark.parametrize("adapter, setting, message", [
+    ("UMA", dict(learning_rate=1e-4), r"learning_rate is a setting of HippynnFineTuner and MaceFineTuner.*use fine_tune.lr\."),
+    ("MACE", dict(lr=1e-4), r"use fine_tune.learning_rate\."),
+    ("MACE", dict(ema_decay=0.99), r"use fine_tune.mace_options.ema_decay\."),
+    ("HIPPYNN", dict(batch_size=8), r"use fine_tune.controller_options.batch_size\."),
+    ("HIPPYNN", dict(stress_dataset="stress"), r"use fine_tune.stress_key\."),
+    ("UMA", dict(replay_file="replay.xyz"), r"replay_file is a setting of MaceFineTuner, .* remove it\."),
+], ids=["uma_lr", "mace_lr", "mace_ema", "hippynn_batch", "hippynn_stress", "uma_replay"])
+def test_a_setting_of_another_model_family_stops_the_run_and_names_the_right_one(run, adapter, setting, message):
+    adapter = dict(HIPPYNN=HIPPYNN, MACE=MACE, UMA=UMA)[adapter]
+    with pytest.raises(ValueError, match=message):
+        validate_fine_tune_config(ml_config(run / "foundation.model", adapter=adapter, **setting))
+
+
+def test_a_misspelled_fine_tune_setting_is_named_with_the_one_it_resembles(run, capsys):
+    config = ml_config(run / "foundation.model", adapter=MACE, E0s="estimated", valid_fracton=0.2, lr=None)
+    validate_fine_tune_config(config, {"properties_list": PROPERTIES})
+    assert "doesn't read fine_tune.valid_fracton, so it has no effect; did you mean fine_tune.valid_fraction?" \
+        in capsys.readouterr().out
+    # An adapter that doesn't list its settings, such as this stand-in, isn't checked.
+    validate_fine_tune_config(ml_config(run / "foundation.model", lr=1e-4, failing_seeds=[]))
+    assert "Warning" not in capsys.readouterr().out
+
+
 def test_settings_take_the_ml_configs_reader_count(tmp_path):
     block = dict(adapter=FAKE, foundation_model="base.model")
     assert fine_tune_settings({"fine_tune": block, "h5_read_workers": 4}, str(tmp_path))["h5_read_workers"] == 4
@@ -281,6 +305,9 @@ def test_mace_defaults_follow_maces_own_fine_tuning_advice(tmp_path):
     replay = arguments(mace(tmp_path, replay_file="replay.xyz").command("train.xyz", "member", 0, "cpu",
                                                                         "valid.xyz"))
     assert (replay["lr"], replay["max_num_epochs"], replay["ema_decay"]) == ("0.0001", "20", "0.9999")
+    # Without the flag, MACE puts its own learning rate and decay in place of these.
+    assert (replay["force_mh_ft_lr"], replay["loss"]) == ("True", "universal")
+    assert "force_mh_ft_lr" not in naive and "loss" not in naive
     chosen = arguments(mace(tmp_path, learning_rate=5e-4, max_num_epochs=3, batch_size=8,
                             mace_options={"ema_decay": 0.99, "weight_decay": 1e-6}).command("t.xyz", "m", 0, "cpu",
                                                                                             "valid.xyz"))
@@ -305,6 +332,48 @@ def test_mace_command_turns_on_replay_freezing_and_extra_options(tmp_path):
     assert args["swa"] is True and "ema" not in args and args["patience"] == "5"
 
 
+def test_mace_command_gives_true_or_false_options_the_form_maces_parser_reads(tmp_path):
+    """MACE's switches take no value, and its other true-or-false arguments need one."""
+    options = {"pin_memory": False, "foundation_model_elements": True, "save_cpu": True, "wandb": False}
+    args = arguments(mace(tmp_path, mace_options=options).command("train.xyz", "member", 0, "cpu", "valid.xyz"))
+    assert (args["pin_memory"], args["foundation_model_elements"], args["save_cpu"]) == ("False", "True", True)
+    assert "wandb" not in args
+
+
+def test_mace_replay_file_needs_labels_under_the_names_mace_reads(tmp_path):
+    from ase.calculators.singlepoint import SinglePointCalculator
+    from ase.io import write
+
+    plain, unlabeled = WATER.copy(), WATER.copy()
+    plain.calc = SinglePointCalculator(plain, energy=-14.0, forces=np.zeros((3, 3)))
+    renamed = WATER.copy()
+    renamed.info["REF_energy"], renamed.arrays["REF_forces"] = -14.0, np.zeros((3, 3))
+    write(tmp_path / "replay.xyz", [plain, plain], format="extxyz")
+    replay = dict(replay_file="replay.xyz")
+    with pytest.raises(ValueError, match="no labels MACE can read.* REF_energy .* REF_forces"):
+        mace(tmp_path, **replay).validate({"properties_list": PROPERTIES})
+    # With pseudolabel_replay, MACE labels the replay structures with the foundation model.
+    mace(tmp_path, **replay, mace_options={"pseudolabel_replay": True}).validate({"properties_list": PROPERTIES})
+    write(tmp_path / "replay.xyz", [unlabeled, renamed], format="extxyz")
+    mace(tmp_path, **replay).validate({"properties_list": PROPERTIES})
+
+
+def test_mace_options_are_checked_by_maces_own_parser_at_startup(tmp_path):
+    pytest.importorskip("mace")
+    from mace.tools import build_default_arg_parser
+
+    from alframework.ml_interfaces.fine_tuning.mace import SWITCHES
+
+    for options, message in (({"pateince": 5}, r"unrecognized arguments: --pateince=5"),
+                             ({"patience": "long"}, r"--patience: invalid int value: 'long'")):
+        with pytest.raises(ValueError, match=message):
+            mace(tmp_path, mace_options=options).validate({"properties_list": PROPERTIES})
+    switches = {name[2:] for action in build_default_arg_parser()._actions
+                if action.nargs == 0 and action.dest != "help"
+                for name in action.option_strings if name.startswith("--")}
+    assert switches == SWITCHES
+
+
 def test_mace_trains_on_stress_only_with_stress_dataset(tmp_path):
     plain = arguments(mace(tmp_path).command("train.xyz", "member", 0, "cpu", "valid.xyz"))
     assert "stress_key" not in plain and "loss" not in plain and "stress_weight" not in plain
@@ -313,6 +382,9 @@ def test_mace_trains_on_stress_only_with_stress_dataset(tmp_path):
     chosen = arguments(mace(tmp_path, stress_dataset="sigma", mace_options={"loss": "huber", "stress_weight": 5.0})
                        .command("train.xyz", "member", 0, "cpu", "valid.xyz"))
     assert (chosen["loss"], chosen["stress_weight"]) == ("huber", "5.0")
+    replay = arguments(mace(tmp_path, stress_dataset="sigma", replay_file="replay.xyz")
+                       .command("train.xyz", "member", 0, "cpu", "valid.xyz"))
+    assert (replay["stress_key"], replay["loss"]) == ("REF_stress", "universal")
 
 
 def test_mace_command_turns_on_lora(tmp_path):
@@ -340,9 +412,16 @@ def test_mace_command_turns_on_lora(tmp_path):
     (dict(mace_options={"stress_key": "stress"}), r"may not set \['stress_key'\]"),
     (dict(stress_dataset="sigma", mace_options={"loss": "weighted"}),
      r"mace_options.loss is 'weighted', which leaves out the stress.*\('stress', 'huber', 'universal'\)"),
+    (dict(replay_file="replay.xyz", mace_options={"loss": "huber"}),
+     "loss is 'huber', but with a replay_file MACE always trains on its 'universal' loss"),
+    (dict(replay_file="replay.xyz", E0s="average"), "E0s is 'average', which .* with a replay_file refuses"),
+    (dict(mace_options={"amsgrad": False}), "amsgrad is false, but .* no argument that turns it off"),
+    (dict(max_num_epochs=4, mace_options={"swa": True, "start_swa": 4}),
+     "start_swa is 4, but .*max_num_epochs is 4"),
+    (dict(max_num_epochs=1, mace_options={"stage_two": True}), "start_swa is 1, but .*max_num_epochs is 1"),
 ], ids=["no_E0s", "lora", "lora_rank", "lora_option", "bad_E0s", "dtype", "learning_rate", "freeze",
          "valid_fraction", "managed_options", "ntk_key", "ntk_sketch", "ntk_parameters", "ntk_lora", "stress_key",
-         "stress_loss"])
+         "stress_loss", "replay_loss", "replay_E0s", "amsgrad", "late_second_stage", "no_room_for_a_second_stage"])
 def test_mace_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     if settings.get("E0s", "") is None:
         block = dict(adapter=MACE, foundation_model="x")
@@ -437,6 +516,32 @@ def test_mace_training_data_matches_the_shards(tmp_path):
         shard_atoms([str(tmp_path / "stress" / "data-0000.h5")], stress_dataset="sigma")
 
 
+def test_mace_reads_each_frames_charge_and_spin(tmp_path):
+    """MACE's own arguments and reader give the state the shard stores, and MACE's defaults, a neutral singlet, where
+    it stores none."""
+    pytest.importorskip("mace")
+    from mace.data.utils import KeySpecification, load_from_xyz, update_keyspec_from_kwargs
+    from mace.tools import build_default_arg_parser
+
+    labels = [labeled(f"w{index}", energy=-float(index)) for index in range(3)]
+    for label, charge, mult in zip(labels, (0, 1, -1), (3, 2, 4)):
+        label.update_metadata({"charge": charge, "mult": mult})
+    store_current_data(str(tmp_path / "data-0000.h5"), labels, PROPERTIES)
+    (tmp_path / "plain").mkdir()
+    store_current_data(str(tmp_path / "plain" / "data-0000.h5"), [labeled("w")], PROPERTIES)
+
+    def read_by_mace(directory):
+        tuner = mace(tmp_path)
+        data = tuner.prepare_data([str(directory / "data-0000.h5")], directory)
+        command = tuner.command(data, str(directory), 0, "cpu", valid_file=data)
+        keys = update_keyspec_from_kwargs(KeySpecification(), vars(build_default_arg_parser().parse_args(command[3:])))
+        return [(frame.properties["energy"], frame.properties["total_charge"], frame.properties["total_spin"])
+                for part in load_from_xyz(data, keys) if isinstance(part, list) for frame in part]
+
+    assert sorted(read_by_mace(tmp_path)) == [(-2.0, -1, 4), (-1.0, 1, 2), (0.0, 0, 3)]
+    assert read_by_mace(tmp_path / "plain") == [(-1.0, None, None)]
+
+
 def stressed_crystals(directory, symbol, lattice, count=6):
     """A shard of rattled cubic cells of ``symbol`` with energy, force and stress labels, as a periodic run stores."""
     from ase.build import bulk
@@ -460,21 +565,31 @@ def stressed_crystals(directory, symbol, lattice, count=6):
 @pytest.mark.slow
 def test_mace_fine_tunes_a_small_model_on_stress(tmp_path):
     """One small real MACE run: MACE reads REF_stress with ALF's stress_key and loss, as the shard's stress in ASE's
-    Voigt order, and reports its stress error."""
+    Voigt order, and reports its stress error. With swa, ALF samples the second stage's model, the last one trained."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("mace")
     from tests.helpers.mace import tiny_mace
 
     torch.save(tiny_mace([14]), tmp_path / "foundation.model")
     shards = stressed_crystals(tmp_path / "h5", "Si", ("diamond", 5.43))
-    tuner = mace(tmp_path, E0s="foundation", device="cpu", max_num_epochs=1, valid_fraction=0.3,
-                 stress_dataset="sigma")
+    tuner = mace(tmp_path, E0s="foundation", device="cpu", max_num_epochs=2, valid_fraction=0.3,
+                 stress_dataset="sigma", mace_options={"swa": True, "start_swa": 1})
     tuner.validate({"properties_list": STRESS_PROPERTIES})
     member = tmp_path / "copy"
     member.mkdir()
     tuner.train_member(tuner.prepare_data(shards, member), member, 0, 0, "cpu", child_environment("cpu")[1])
     assert tuner.member_complete(member)
     assert "RMSE Stress" in (member / "train.log").read_text()
+    from alframework.ml_interfaces.fine_tuning.mace import load_mace_batched_ensemble
+
+    first, second = (torch.load(member / name, map_location="cpu", weights_only=False).state_dict()
+                     for name in ("mace.model", "mace_stagetwo.model"))
+    member.rename(tmp_path / "model-00")
+    member = tmp_path / "model-00"
+    [sampled] = load_mace_batched_ensemble(str(tmp_path), device="cpu", dtype="float64")._members
+    weights = dict(sampled.model.named_parameters())
+    assert all(torch.equal(value, second[name]) for name, value in weights.items())
+    assert any(not torch.equal(value, first[name]) for name, value in weights.items())
     import h5py
     from ase.io import read
     from mace.data import AtomicData
@@ -645,6 +760,68 @@ def test_torchsim_ensemble_evaluates_every_copy_on_the_batch():
     assert MaceBatchedEnsemble("unused", device="cpu", models=[FakeModel(1.0)]).n_models == 1
     with pytest.raises(ValueError, match="No fine-tuned copies"):
         MaceBatchedEnsemble("unused", device="cpu", models=[])
+
+
+@pytest.mark.real_model
+def test_mace_copies_that_read_charge_and_spin_are_sampled_in_the_configured_state(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("mace")
+    pytest.importorskip("torch_sim")
+    from mace.calculators import MACECalculator
+
+    from alframework.ml_interfaces.fine_tuning.mace import load_mace_batched_ensemble
+    from alframework.samplers.batched_mlmd import check_evaluator_state
+    from tests.helpers.mace import CHARGE_AND_SPIN, tiny_mace
+
+    path = tmp_path / "aware" / "model-00" / "mace.model"
+    path.parent.mkdir(parents=True)
+    torch.save(tiny_mace([1, 8], embedding_specs=CHARGE_AND_SPIN), path)
+
+    def sampled(**state):
+        models = load_mace_batched_ensemble(str(tmp_path / "aware"), device="cpu", dtype="float64", **state)
+        energies, forces = models.evaluate(torch.tensor(WATER.numbers), torch.tensor(WATER.positions),
+                                           torch.eye(3, dtype=torch.float64)[None] * 20, [False] * 3, [3])
+        return models, float(energies[0, 0]), forces[0].numpy()
+
+    found = {}
+    for charge, spin in ((0, 1), (1, 2)):
+        reference = WATER.copy()
+        reference.info.update(charge=charge, spin=spin)
+        reference.calc = MACECalculator(model_paths=str(path), device="cpu", default_dtype="float64")
+        models, found[charge], forces = sampled(charge=charge, spin=spin)
+        assert found[charge] == pytest.approx(reference.get_potential_energy(), abs=1e-8)
+        np.testing.assert_allclose(forces, reference.get_forces(), atol=1e-8)
+    assert abs(found[0] - found[1]) > 1e-3, "the two states must differ for this test to check anything"
+    # The last evaluator is for the cation, so it refuses a seed built as a neutral singlet.
+    cation, neutral = labeled("cation"), labeled("neutral")
+    cation.update_metadata({"charge": 1, "mult": 2})
+    neutral.update_metadata({"charge": 0, "mult": 1})
+    check_evaluator_state(cation, models)
+    with pytest.raises(ValueError, match="evaluator applies charge 1 and spin multiplicity 2"):
+        check_evaluator_state(neutral, models)
+    # Without a setting, these copies sample neutral singlets.
+    models, energy, _ = sampled()
+    assert (models.charge, models.spin, energy) == (0, 1, found[0])
+
+    plain = tmp_path / "plain" / "model-00"
+    plain.mkdir(parents=True)
+    torch.save(tiny_mace([1, 8]), plain / "mace.model")
+    assert load_mace_batched_ensemble(str(tmp_path / "plain"), device="cpu").charge is None
+    with pytest.raises(ValueError, match="batched_calculator_options.charge is 1, but these MACE copies don't read"):
+        load_mace_batched_ensemble(str(tmp_path / "plain"), device="cpu", charge=1)
+
+
+def test_mace_samples_the_second_stage_that_swa_trains(tmp_path):
+    """MACE writes both stages' models, the second one last."""
+    from alframework.ml_interfaces.fine_tuning.mace import member_model
+
+    plain, staged = mace(tmp_path), mace(tmp_path, mace_options={"swa": True})
+    assert not plain.member_complete(tmp_path) and not staged.member_complete(tmp_path)
+    (tmp_path / "mace.model").touch()
+    assert plain.member_complete(tmp_path) and not staged.member_complete(tmp_path)
+    assert member_model(tmp_path) == tmp_path / "mace.model"
+    (tmp_path / "mace_stagetwo.model").touch()
+    assert staged.member_complete(tmp_path) and member_model(tmp_path) == tmp_path / "mace_stagetwo.model"
 
 
 def test_mace_neighbor_search_defaults_to_alfs_choice(monkeypatch, tmp_path):
@@ -852,6 +1029,49 @@ def test_hippynn_fine_tuning_keeps_training_a_model_on_its_stress(tmp_path, stre
             fine_tune_in_process(tmp_path / str(index), hippynn_tuner(source, stress_key=key), stress=True)
 
 
+@pytest.mark.slow
+def test_hippynn_fine_tuning_refuses_periodic_data_for_a_model_trained_without_a_cell(tmp_path, pretrained):
+    with pytest.raises(ValueError, match="water frame 0 is periodic, but cell_key is not set.*start from a model trained"):
+        fine_tune_in_process(tmp_path, hippynn_tuner(pretrained), stress=True)
+
+
+def test_hippynn_fine_tuning_gives_labels_the_form_the_loss_reads():
+    """As ALF's trainer does: energies per real atom, not per padded row, and quadrupoles as XX, YY, ZZ, XY, XZ, YZ
+    without the trace."""
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from alframework.ml_interfaces.fine_tuning.hippynn import clean_arrays
+
+    tensor = [[1.0, 2.0, 3.0], [2.0, 4.0, 5.0], [3.0, 5.0, 10.0]]
+    database = SimpleNamespace(remove_high_property=lambda *args, **kwargs: None, arr_dict={
+        "species": torch.tensor([[8, 1, 1], [8, 1, 0]]), "energy": torch.tensor([-9.0, -8.0]),
+        "moments": torch.tensor([tensor, tensor])})
+    clean_arrays(database, {"inputs": ["species"], "targets": ["energy", "energyperatom", "moments"]},
+                 hippynn_tuner("unused", quadrupole_key="moments").settings)
+    torch.testing.assert_close(database.arr_dict["energyperatom"], torch.tensor([-3.0, -4.0]))
+    torch.testing.assert_close(database.arr_dict["moments"], torch.tensor([[-4.0, -1.0, 5.0, 2.0, 3.0, 5.0]] * 2))
+
+
+@pytest.mark.parametrize("option", [{"remove_high_energy_cut": 5.0}, {"remove_high_energy_std": 6.0}],
+                         ids=["cut", "std"])
+def test_hippynn_fine_tuning_filters_energies_by_what_the_elements_give(option):
+    """A few large clusters aren't outliers for having more atoms, and a wrong label is one, though it lies among the
+    total energies."""
+    torch = pytest.importorskip("torch")
+    Database = pytest.importorskip("hippynn.databases.database").Database
+    from alframework.ml_interfaces.fine_tuning.hippynn import clean_arrays
+
+    sizes = np.repeat([1, 2, 4], [40, 40, 2])
+    species = np.array([([8, 1, 1] * size + [0] * 12)[:12] for size in sizes])
+    energies = -2080.0 * sizes + np.random.default_rng(2).normal(0.0, 0.1, len(sizes))
+    energies[50] += 30.0
+    database = Database({"species": torch.as_tensor(species), "energy": torch.as_tensor(energies)[:, None]},
+                        inputs=["species"], targets=["energy"], seed=1, quiet=True)
+    clean_arrays(database, {"inputs": ["species"], "targets": ["energy"]}, hippynn_tuner("unused", **option).settings)
+    assert sorted(set(range(82)) - set(database.arr_dict["indices"].tolist())) == [50]
+
+
 def test_hippynn_source_is_one_model_or_each_member_in_turn(tmp_path):
     # Source selection and fingerprinting only need the files' names and bytes.
     for member in ("model-00", "model-01"):
@@ -999,6 +1219,21 @@ def test_hippynn_uses_a_separate_test_set(tmp_path, pretrained, monkeypatch):
 def test_hippynn_refuses_an_unknown_stopping_key(tmp_path, pretrained):
     with pytest.raises(ValueError, match=r"stopping_key 'Loss-Error' is not one of the model's validation losses, \['Loss'\]"):
         fine_tune_in_process(tmp_path, hippynn_tuner(pretrained, stopping_key="Loss-Error"))
+
+
+@pytest.mark.slow
+def test_hippynn_copy_with_nonfinite_parameters_fails(tmp_path, pretrained, monkeypatch):
+    """HIPPYNN keeps a first epoch whose loss is NaN as the best one, and still logs that training completed."""
+    import hippynn.experiment
+    import torch
+
+    def diverged(training_modules, **_):
+        with torch.no_grad():
+            next(p for p in training_modules.model.parameters() if p.is_floating_point()).fill_(float("nan"))
+
+    monkeypatch.setattr(hippynn.experiment, "setup_and_train", diverged)
+    with pytest.raises(RuntimeError, match="nonfinite model parameters"):
+        fine_tune_in_process(tmp_path, hippynn_tuner(pretrained))
 
 
 @pytest.mark.parametrize("settings, message", [
@@ -1338,13 +1573,14 @@ def uma(tmp_path, **settings):
     (dict(batch_size=0), "batch_size"),
     (dict(lr=0), "lr must be a finite positive number"),
     (dict(valid_fraction=1.5), "valid_fraction"),
+    (dict(ema_decay=1), "ema_decay must be at least 0 and below 1"),
     (dict(freeze_backbone="true"), "freeze_backbone must be a boolean"),
     (dict(lora_rank=0), "lora_rank must be a positive integer"),
     (dict(ntk={}), "NTK requires freeze_backbone or lora"),
     (dict(lora=True, ntk={"sketch_dim": 0}), "sketch_dim must be a positive integer"),
     (dict(stress_coefficient=0), "stress_coefficient must be a finite positive number"),
     (dict(stress_dataset="stress"), "fine_tune.task 'omol' was trained on nonperiodic structures, which have no"),
-], ids=["no_task", "bad_task", "no_E0s", "mace_E0s", "neither", "both", "batch_size", "lr", "valid_fraction",
+], ids=["no_task", "bad_task", "no_E0s", "mace_E0s", "neither", "both", "batch_size", "lr", "valid_fraction", "ema_decay",
         "freeze_type", "lora_rank", "ntk_full", "ntk_sketch", "stress_coefficient", "omol_stress"])
 def test_uma_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     from alframework.ml_interfaces.fine_tuning.uma import UmaFineTuner
@@ -1425,6 +1661,22 @@ def test_uma_defaults_follow_fairchems_template(tmp_path):
     settings = uma(tmp_path).settings
     assert (settings["epochs"], settings["steps"], settings["batch_size"], settings["lr"]) == (1, None, 2, 4e-4)
     assert (settings["weight_decay"], settings["max_neighbors"]) == (1e-3, 300)
+
+
+@pytest.mark.parametrize("length, frames, steps", [
+    (dict(epochs=1), 90, 45), (dict(epochs=3), 299, 450), (dict(epochs=None, steps=60), 5000, 60),
+    (dict(epochs=20), 2000, 20000)])
+def test_a_uma_copy_s_averaged_weights_forget_the_model_after_the_first_step(tmp_path, length, frames, steps):
+    """Its output head is still nearly random. A weight average with decay d keeps d ** (steps - 1) of it."""
+    from alframework.ml_interfaces.fine_tuning.uma import ema_decay, training_config
+
+    settings = uma(tmp_path, **length).settings
+    decay = ema_decay(settings, frames)
+    assert 0 < decay <= 0.999 and decay ** (steps - 1) < 1e-3
+    assert ema_decay(dict(settings, ema_decay=0.99), frames) == 0.99
+    config = training_config(dict(settings, ema_decay=decay), tmp_path / "train", tmp_path / "valid", [0.0] * 100,
+                             1.0, tmp_path / "runs", 0, "cpu")
+    assert config["runner"]["train_eval_unit"]["ema_decay"] == decay
 
 
 def test_uma_training_config_follows_fairchems_template(tmp_path):
@@ -1523,7 +1775,8 @@ def test_uma_training_database_matches_the_samplers_charge_and_spin(tmp_path, ta
 @pytest.mark.parametrize("lora", [False, True], ids=["full", "lora"])
 def test_uma_fine_tunes_a_tiny_checkpoint_on_stress(tmp_path, lora):
     """One small real fairchem run, from a tiny random UMA, in full or through ALF's LoRA model: it trains the stress
-    task ALF adds, and the copy keeps it."""
+    task ALF adds, and the copy keeps it. Over so few steps the averaged weights, which the sampler loads, are the
+    trained ones."""
     pytest.importorskip("fairchem.core")
     import torch
 
@@ -1543,18 +1796,24 @@ def test_uma_fine_tunes_a_tiny_checkpoint_on_stress(tmp_path, lora):
     checkpoint = torch.load(member / MODEL_NAME, map_location="cpu", weights_only=False)
     assert [task["name"] for task in checkpoint.tasks_config] == ["energy", "forces", "stress"]
     assert checkpoint.model_config["backbone"]["regress_stress"] is True
+    assert checkpoint.ema_state_dict["n_averaged"] > 1
+    for name, trained in checkpoint.model_state_dict.items():
+        torch.testing.assert_close(checkpoint.ema_state_dict[f"module.{name}"], trained)
 
 
-def test_uma_splits_differ_by_seed_and_keep_one_structure_aside(tmp_path):
-    from alframework.ml_interfaces.fine_tuning.uma import split
+def test_uma_splits_differ_by_seed_and_keep_one_structure_aside():
+    from alframework.ml_interfaces.fine_tuning import uma
 
-    frames = list(range(10))
-    train, valid = split(frames, 0.1, seed=0)
-    assert len(valid) == 1 and sorted(train + valid) == frames
-    assert split(frames, 0.3, seed=0)[1] != split(frames, 0.3, seed=1)[1]
-    assert split([1, 2], 0.1, seed=0)[1] and split([1, 2], 0.9, seed=0)[0], "two labels still train"
+    def split(count, fraction, seed):
+        parts = uma.split([Atoms("H", info={"frame": index}) for index in range(count)], fraction, seed=seed)
+        return [[atoms.info["frame"] for atoms in part] for part in parts]
+
+    train, valid = split(10, 0.1, seed=0)
+    assert len(valid) == 1 and sorted(train + valid) == list(range(10))
+    assert split(10, 0.3, seed=0)[1] != split(10, 0.3, seed=1)[1]
+    assert split(2, 0.1, seed=0)[1] and split(2, 0.9, seed=0)[0], "two labels still train"
     with pytest.raises(ValueError, match="at least 2"):
-        split([1], 0.1, seed=0)
+        split(1, 0.1, seed=0)
 
 
 def test_uma_refit_references_are_least_squares_per_element():

@@ -27,7 +27,6 @@ import numpy as np
 import glob
 import os
 from ase import units
-from ase.data import chemical_symbols
 import json
 import math
 import traceback
@@ -70,7 +69,7 @@ def __getattr__(name):
         (:func:`alframework.tools.label_arrays.assemble_label_arrays`), for either label grouping; HIPPYNN's generic
         ``Database`` holds them, splits them and makes the loaders. A checkpoint records how to rebuild it, under
         this name and with these arguments. With ``stress_key``, a frame that stores that stress must be periodic in
-        all three directions.
+        all three directions. ``cell_key`` ``None`` says the model reads no cell, so no frame may be periodic.
         """
         _IGNORE_KEYS = ('path', 'Jnames')
 
@@ -132,9 +131,12 @@ def __getattr__(name):
         def _extract_groups(self, file, species_key, permit_only):
             from collections import Counter
             wanted = set(self.inputs or ()) | set(self.targets or ())
-            dropped = {MOLECULE_ID} | (set(STRUCTURE_STATE_DATASETS) - wanted)
+            # Columns that describe a frame, not targets: only some groups may have them.
+            dropped = {MOLECULE_ID, TOPOLOGY_ATOM_IDS, *STRUCTURE_STATE_DATASETS} - wanted
             keys = set(permit_only) | {species_key} if permit_only and species_key is not None else None
-            if keys is not None and self.stress_key is not None:
+            if keys is not None and self.cell_key is None:
+                keys |= {'pbc', 'cell'}
+            elif keys is not None and self.stress_key is not None:
                 keys |= {'pbc', self.cell_key}
             group_keys = {self.coordinates_key, species_key} - {None}
             n_atoms_max, batches, counter = 0, [], Counter()
@@ -145,8 +147,10 @@ def __getattr__(name):
                 if species_key not in group:
                     raise ValueError(f"Species key '{species_key}' not found' in file {file}!\n"
                                      f"\tFound keys: {set(group.keys())}")
+                context = f"{file}:{group['path'].lstrip('/')}"
+                if self.cell_key is None:
+                    refuse_periodic_frames(group, len(group[self.coordinates_key]), context)
                 if self.stress_key is not None:
-                    context = f"{file}:{group['path'].lstrip('/')}"
                     if self.stress_key not in group:
                         raise ValueError(f'{context} has no stress dataset {self.stress_key!r}.')
                     require_periodic_stress(group, self.stress_key, context, cell_key=self.cell_key,
@@ -312,9 +316,30 @@ def __getattr__(name):
                 print({key: value.dtype for key, value in kept.items()})
             return kept
 
+    def refuse_periodic_frames(group, count, context):
+        """Without the cell, HIPPYNN would fit a periodic frame's labels to an isolated cluster of its atoms."""
+        if 'pbc' not in group and 'cell' not in group:
+            return
+        periodic = next((index for index in range(count) if frame_boundary(group, index)[1].any()), None)
+        if periodic is not None:
+            raise ValueError(f'{context} frame {periodic} is periodic, but cell_key is not set, so HIPPYNN would treat '
+                             'its atoms as an isolated cluster. Set cell_key to the cell dataset ("cell"). To '
+                             'fine-tune on periodic data, start from a model trained with cell_key. A molecule in a '
+                             'box needs a pbc dataset that is false in every direction.')
+
     ALFPyAniDirectoryDB.__qualname__ = 'ALFPyAniDirectoryDB'
     globals()[name] = ALFPyAniDirectoryDB
     return ALFPyAniDirectoryDB
+
+
+def root_mean_square_error(node):
+    """A loss node for the RMSE of ``node``'s predictions, whose gradient is zero where they equal the labels.
+
+    The derivative of a square root is infinite at zero, so the gradient of a batch that is already exact would be
+    NaN, whatever the term's weight. The constant is too small to change any other single-precision error.
+    """
+    from hippynn.graphs import loss
+    return (loss.MSELoss.of_node(node) + 1e-30) ** 0.5
 
 
 def training_minimum_distances(arrays, species_key, coordinates_key, cell_key, device, dist_hard_max=6.0,
@@ -488,14 +513,16 @@ def train_HIPNN_model(model_dir,
         coordinates_key (str): Coordinates key inside the HDF5 dataset.
         species_key (str): Species key inside the HDF5 dataset.
         charges_key (str): Per-atom charges key. If None, partial charges are not trained to.
-        dipole_key (str): Molecular dipole key. If None, dipoles are not trained to.
-        quadrupole_key (str): Molecular quadrupole key. If None, quadrupoles are not trained to.
+        dipole_key (str): Molecular dipole key, in e·Å. If None, dipoles are not trained to.
+        quadrupole_key (str): Molecular quadrupole key, in e·Å²; see :func:`packed_quadrupoles`. If None, quadrupoles
+            are not trained to.
         network_params (dict): HIPPYNN network settings, including ``possible_species``, distance cutoffs,
             and ``n_interaction_layers``.
         aca_params (dict): Defines parameters for charge training.
         electrostatics_flag (bool): Whether electrostatics are trained with the energy and forces.
             If True, at least one of ``charges_key``, ``dipole_key``, or ``quadrupole_key`` must be set.
-        cell_key (str): Cell key inside the HDF5 dataset. Leave as None if the data is not periodic.
+        cell_key (str): Cell key inside the HDF5 dataset. Leave as None if the data is not periodic; a periodic frame
+            is then refused.
         force_key (str): Force key inside the HDF5 dataset. Leave as None to remove force training.
         stress_key (str): Stress key inside the HDF5 dataset, a periodic cell's stress in eV/Å³ in ASE's Voigt order
             and sign, ``(1/V) dE/dε``. Needs ``cell_key``. Leave as None to train without stress.
@@ -547,16 +574,16 @@ def train_HIPNN_model(model_dir,
         stream_final_evaluation (bool): With ``gpus_per_member`` above 1, the final test accumulates errors and
             histograms on each rank instead of gathering every prediction. ``None`` uses
             ``ALF_LIGHTNING_STREAM_FINAL``.
-        build_lammps_pickle (bool): Whether to build a pickle file for loading the network into LAMMPS
-            MLIAP. Requires the LAMMPS Python interface.
-        remove_high_energy_cut (float): Remove structures whose energy is farther than this from the mean.
+        build_lammps_pickle (bool): Save the trained member as ``lammps_model.pt`` in its directory, for LAMMPS's
+            ``pair_style mliap unified``. Needs LAMMPS's Python ML-IAP package where the member trains.
+        remove_high_energy_cut (float): Remove structures whose energy is farther than this, in either direction, from
+            what their elements give; see :func:`remove_energy_outliers`. If None, this step is skipped.
+        remove_high_energy_std (float): Remove structures whose energy is more than this many standard deviations
+            from what their elements give, in either direction. If None, this step is skipped.
+        remove_high_forces_cut (float): Remove structures with a force component farther than this from the mean.
             If None, this step is skipped.
-        remove_high_energy_std (float): Remove structures whose energy is this many standard deviations
-            or more above the mean. If None, this step is skipped.
-        remove_high_forces_cut (float): Remove structures with a force farther than this from the mean.
-            If None, this step is skipped.
-        remove_high_forces_std (float): Remove structures with a force this many standard deviations or
-            more above the mean. If None, this step is skipped.
+        remove_high_forces_std (float): Remove structures with a force component more than this many standard
+            deviations from the mean, in either direction. If None, this step is skipped.
     """
     ensemble_training.validated_member_nodes(member_nodes, gpus_per_member)
     if stress_key is not None and cell_key is None:
@@ -586,8 +613,16 @@ def train_HIPNN_model(model_dir,
     from hippynn.experiment.controllers import RaiseBatchSizeOnPlateau, PatienceController
     from hippynn.experiment import SetupParams, setup_and_train
     from alframework.tools.label_arrays import print_arrays
-    
-    
+    if build_lammps_pickle:
+        from alframework.ml_interfaces.hippynn.mliap import hippynn_mliap_member
+        try:
+            import hippynn.interfaces.lammps_interface  # noqa: F401
+        except (ImportError, OSError) as error:
+            raise ImportError("build_lammps_pickle saves each member for LAMMPS, which needs LAMMPS's Python ML-IAP "
+                              f"package where the member trains, but it can't be imported ({error}). Install it there, "
+                              "or set it to false.") from error
+
+
     from alframework.tools.files import logged_output, working_directory
     with working_directory(model_dir):
         with logged_output("training_log.txt", "wt"):
@@ -621,10 +656,10 @@ def train_HIPNN_model(model_dir,
                 
                 ### Energy Contribution to the Loss graph 
                 mae_energy = loss.MAELoss.of_node(sys_energy)
-                rmse_energy = loss.MSELoss.of_node(sys_energy) ** (1 / 2)
+                rmse_energy = root_mean_square_error(sys_energy)
                 
                 mae_energyperatom = loss.MAELoss.of_node(en_peratom)
-                rmse_energyperatom = loss.MSELoss.of_node(en_peratom) ** (1 / 2)
+                rmse_energyperatom = root_mean_square_error(en_peratom)
                 
                 rbar = loss.Mean.of_node(hierarchicality)            
                 l2_reg = loss.l2reg(network) 
@@ -716,10 +751,10 @@ def train_HIPNN_model(model_dir,
                 
                 ### Contribution to the loss graph 
                 mae_energy = loss.MAELoss.of_node(sys_energy)
-                rmse_energy = loss.MSELoss.of_node(sys_energy) ** (1 / 2)
+                rmse_energy = root_mean_square_error(sys_energy)
                 
                 mae_energyperatom = loss.MAELoss.of_node(en_peratom)
-                rmse_energyperatom = loss.MSELoss.of_node(en_peratom) ** (1 / 2)
+                rmse_energyperatom = root_mean_square_error(en_peratom)
                 
                 rbar = loss.Mean.of_node(hierarchicality)            
                 l2_reg = loss.l2reg(network) + loss.l2reg(network_energy) 
@@ -764,7 +799,7 @@ def train_HIPNN_model(model_dir,
                         
             if not(force_key == None):
                 mae_force = loss.MAELoss.of_node(force)
-                rmse_force = loss.MSELoss.of_node(force) ** (1 / 2)
+                rmse_force = root_mean_square_error(force)
                 loss_force = force_mae_loss_weight * mae_force + \
                     force_rmse_loss_weight * rmse_force    
                 loss_error = loss_error + loss_force 
@@ -776,7 +811,7 @@ def train_HIPNN_model(model_dir,
                     (plotting.Hist2D.compare(force, saved=True),)
             if stress_key is not None:
                 mae_stress = loss.MAELoss.of_node(stress)
-                rmse_stress = loss.MSELoss.of_node(stress) ** (1 / 2)
+                rmse_stress = root_mean_square_error(stress)
                 loss_error = loss_error + stress_mae_loss_weight * mae_stress + stress_rmse_loss_weight * rmse_stress
                 validation_losses.update({
                     "StressMAE": mae_stress,
@@ -786,7 +821,7 @@ def train_HIPNN_model(model_dir,
             print(electrostatics_flag)
             if electrostatics_flag:
                 if not(charges_key == None):
-                    rmse_charge =  loss.MSELoss.of_node(atom_charges) ** (1/2)
+                    rmse_charge = root_mean_square_error(atom_charges)
                     mae_charge =  loss.MAELoss.of_node(atom_charges)
                     loss_charge = charge_rmse_loss_weight*rmse_charge + charge_mae_loss_weight*mae_charge
                     loss_error = loss_error + loss_charge
@@ -797,7 +832,7 @@ def train_HIPNN_model(model_dir,
                     plots_to_make = plots_to_make + (plotting.Hist2D.compare(atom_charges, saved=True),)
                     
                 if not(dipole_key == None):
-                    rmse_dipole =  loss.MSELoss.of_node(dipole) ** (1/2)
+                    rmse_dipole = root_mean_square_error(dipole)
                     mae_dipole = loss.MAELoss.of_node(dipole)
                     loss_dipole = dipole_rmse_loss_weight*rmse_dipole + dipole_mae_loss_weight*mae_dipole
                     loss_error = loss_error + loss_dipole
@@ -808,7 +843,7 @@ def train_HIPNN_model(model_dir,
                     plots_to_make = plots_to_make + (plotting.Hist2D.compare(dipole, saved=True),)
                     
                 if not(quadrupole_key == None):
-                    rmse_quadrupole =  loss.MSELoss.of_node(quadrupole) ** (1/2)
+                    rmse_quadrupole = root_mean_square_error(quadrupole)
                     mae_quadrapole = loss.MAELoss.of_node(quadrupole)
                     loss_quadrapole = quadrupole_rmse_loss_weight*rmse_quadrupole + quadrupole_mae_loss_weight*mae_quadrapole
                     loss_error = loss_error + loss_quadrapole
@@ -889,9 +924,8 @@ def train_HIPNN_model(model_dir,
             database.inputs = db_info["inputs"]
             database.targets = db_info["targets"]
 
-            # Flatten Quadrupole data to match hippynn's internal representation. 
             if not(quadrupole_key == None) and electrostatics_flag:
-                arrays[quadrupole_key] = arrays[quadrupole_key].reshape(-1,9)
+                arrays[quadrupole_key] = packed_quadrupoles(arrays[quadrupole_key], quadrupole_key)
             if stress_key is not None:
                 full_stress_targets(arrays, stress_key, cell_key)
     
@@ -907,7 +941,8 @@ def train_HIPNN_model(model_dir,
             # Remove High energies and forces. 
             if force_key != None:
                 database.remove_high_property(force_key, True, species_key=species_key, cut=remove_high_forces_cut, std_factor=remove_high_forces_std)
-            database.remove_high_property(energy_key, False, species_key=species_key, cut=remove_high_energy_cut, std_factor=remove_high_energy_std)
+            remove_energy_outliers(database, energy_key, species_key, cut=remove_high_energy_cut,
+                                   std_factor=remove_high_energy_std)
 
 
             prepared('converting and removing outliers')
@@ -1001,13 +1036,11 @@ def train_HIPNN_model(model_dir,
             }, allow_nan=False)
 
             if build_lammps_pickle:
-                from hippynn.interfaces.lammps_interface import MLIAPInterface
-                from hippynn.tools import device_fallback
-                possible_symbols = [chemical_symbols[num] for num in network_params['possible_species']]
-                possible_symbols.remove('X')
-                unified = MLIAPInterface(henergy, possible_symbols, model_device=device_fallback)
-                torch.save(unified,"lammps_model.pt")
-                
+                # The saved best checkpoint, with the energy it was trained on, as ALF's LAMMPS engine loads it. LAMMPS
+                # runs the file on a GPU if it was trained on one; without a GPU, HIPPYNN falls back to the CPU.
+                torch.save(hippynn_mliap_member('.', device='cpu' if device_cuda == 'cpu' else 'cuda'),
+                           "lammps_model.pt")
+
             
 def _ensemble_member_device(device_string, n_gpus):
     """Return the Torch device for this training process.
@@ -1025,16 +1058,53 @@ def _ensemble_member_device(device_string, n_gpus):
     return 'cuda:0'
 
 
+def element_energies(numbers, energies, elements):
+    """The energy of each of ``elements``, by a least-squares fit of ``energies`` to the compositions in ``numbers``
+    (one padded row of atomic numbers per structure), and how many atoms of each element every structure has."""
+    counts = np.column_stack([(numbers == element).sum(axis=1) for element in elements])
+    return np.linalg.lstsq(counts, energies, rcond=None)[0], counts
+
+
+def remove_energy_outliers(database, energy_key, species_key, cut=None, std_factor=None):
+    """Move structures with outlying energies out of training: first those farther than ``cut`` from the reference,
+    then those more than ``std_factor`` standard deviations from it.
+
+    A total energy grows with the number of atoms, so with several compositions the reference is what each
+    structure's elements give, from :func:`element_energies` fitted to the structures left at each step. For one
+    composition that fit is the mean energy, which HIPPYNN's own filter uses.
+    """
+    import torch
+    numbers = np.asarray(database.arr_dict[species_key])
+    if (np.sort(numbers, axis=1) == np.sort(numbers[:1], axis=1)).all():
+        database.remove_high_property(energy_key, False, species_key=species_key, cut=cut, std_factor=std_factor)
+        return
+    for threshold, standardized, split, reason in ((cut, False, 'cut', 'static cut'),
+                                                   (std_factor, True, 'std_fac', 'std. factor')):
+        if threshold is None:
+            continue
+        numbers = np.asarray(database.arr_dict[species_key])
+        energies = np.asarray(database.arr_dict[energy_key], dtype=np.float64).reshape(-1)
+        fitted, counts = element_energies(numbers, energies, np.unique(numbers[numbers > 0]))
+        outliers = _property_outlier_mask(energies - counts @ fitted, np.ones(len(energies), dtype=bool), threshold,
+                                          standardized=standardized)
+        if outliers.any():
+            print(f"Removed {outliers.sum()} outlier systems in variable {energy_key} due to {reason}, by the energy "
+                  "left after a fit of one energy per element.")
+            indices = np.asarray(database.arr_dict['indices'])[outliers]
+            database.make_explicit_split(f'failed_{split}_{energy_key}', torch.as_tensor(indices))
+
+
 def make_held_out_splits(database, *, valid_size, test_size, seed):
     """Split ``database``'s unsplit frames into ``valid`` and, unless ``test_size`` is 0, ``test`` splits.
 
-    Each size is a fraction of all those frames (:func:`alframework.tools.splits.split_counts`). The caller
-    puts the rest in ``train``, or uses :func:`use_separate_test_set`.
+    Each size is a fraction of all those frames (:func:`alframework.tools.splits.split_counts`), less any frame
+    training needs for its elements. The caller puts the rest in ``train``, or uses :func:`use_separate_test_set`.
     """
     import torch
-    from alframework.tools.splits import random_split
+    from alframework.tools.splits import keep_elements_in_training, random_split
     indices = np.asarray(database.arr_dict['indices'])
-    _, valid, test = random_split(len(indices), test_size=test_size, valid_size=valid_size, seed=seed)
+    parts = random_split(len(indices), test_size=test_size, valid_size=valid_size, seed=seed)
+    _, valid, test = keep_elements_in_training(parts, np.asarray(database.arr_dict[database.species_key]))
     for name, positions in (('test', test), ('valid', valid)):
         if len(positions):
             database.make_explicit_split(name, torch.as_tensor(indices[positions]))
@@ -1045,7 +1115,7 @@ def use_separate_test_set(database, h5_test_dir, db_info, database_schema, speci
     """Train on all of ``database`` after its validation split, and test on the shards in ``h5_test_dir``.
 
     The test arrays get the same form as the cleaned training arrays: int64 species, per-atom
-    energy, float32 values, flattened quadrupoles, full stress tensors, and only the model's inputs and targets.
+    energy, float32 values, packed quadrupoles, full stress tensors, and only the model's inputs and targets.
     They aren't filtered, so the test set is measured as it is.
     """
     from alframework.tools.label_hdf5 import check_external_test_set
@@ -1066,7 +1136,7 @@ def use_separate_test_set(database, h5_test_dir, db_info, database_schema, speci
         value = torch.as_tensor(value)
         arrays[key] = value.to(torch.float32) if value.dtype == torch.float64 else value
     if quadrupole_key is not None:
-        arrays[quadrupole_key] = arrays[quadrupole_key].reshape(-1, 9)
+        arrays[quadrupole_key] = packed_quadrupoles(arrays[quadrupole_key], quadrupole_key)
     if stress_key is not None:
         full_stress_targets(arrays, stress_key, cell_key)
     for key in list(arrays):
@@ -1076,6 +1146,25 @@ def use_separate_test_set(database, h5_test_dir, db_info, database_schema, speci
     database.split_the_rest("train")
     database.splits['test'] = database_test.splits['test']
     return database_test
+
+
+def packed_quadrupoles(quadrupoles, quadrupole_key):
+    """The stored quadrupoles, ``(frames, 3, 3)`` or those nine numbers in a row, as the ``(frames, 6)`` HIPPYNN's
+    ``QuadrupoleNode`` is compared with: XX, YY, ZZ, XY, XZ, YZ of the traceless tensor.
+
+    HIPPYNN predicts ``sum q (r r - r²/3)``. A tensor stored with its trace, ``sum q r r`` as ORCA and Q-Chem print it,
+    has the same traceless part.
+    """
+    import torch
+
+    quadrupoles = torch.as_tensor(quadrupoles)
+    if tuple(quadrupoles.shape[1:]) not in ((3, 3), (9,)):
+        raise ValueError(f'quadrupole_key {quadrupole_key!r} must name a tensor stored as (frames, 3, 3), or its nine '
+                         f'components as (frames, 9); the dataset has shape {tuple(quadrupoles.shape)}.')
+    tensors = quadrupoles.reshape(-1, 3, 3)
+    trace = tensors.diagonal(dim1=1, dim2=2).sum(dim=1)
+    tensors = tensors - torch.eye(3, dtype=tensors.dtype, device=tensors.device) * trace[:, None, None] / 3
+    return tensors[:, [0, 1, 2, 0, 0, 1], [0, 1, 2, 1, 2, 2]]
 
 
 def full_stress_targets(arrays, stress_key, cell_key):
@@ -2330,15 +2419,13 @@ def _initialize_shared_elemental_energies(energy_outputs, train, species_key, po
     import torch
 
     elements = possible_species[1:]
-    numbers = train[species_key].cpu().numpy()
-    counts = np.column_stack([(numbers == element).sum(axis=1) for element in elements])
     scales = [float(properties[row['energy_key']][2]) if len(properties[row['energy_key']]) > 2 else 1.
               for row, _ in energy_outputs]
     if any(not np.isfinite(scale) or scale <= 0 for scale in scales):
         raise ValueError('Mixed-molecule elemental references require positive finite energy conversion factors')
     ground_key = energy_outputs[0][0]['energy_db_name']
     energies = train[ground_key].cpu().numpy().reshape(-1).astype(np.float64) / scales[0]
-    offsets, _, _, _ = np.linalg.lstsq(counts, energies, rcond=None)
+    offsets, _ = element_energies(train[species_key].cpu().numpy(), energies, elements)
     for (_, output), scale in zip(energy_outputs, scales):
         weight = output.parents[0].torch_module.layers[0].weight
         with torch.no_grad():
@@ -2388,23 +2475,25 @@ def _build_shared_network(
     *,
     network_choice: int,
     network_params: dict[str, Any],
+    cell_node: Any = None,
 ) -> Any:
+    """The network the state heads share, periodic if ``cell_node`` is given."""
     from hippynn.graphs import networks
 
-    parents = (species_node, positions_node)
+    parents = (species_node, positions_node) + (() if cell_node is None else (cell_node,))
     if int(network_choice) == 0:
         return networks.Hipnn(
             "excited_state_HipNN",
             parents,
             module_kwargs=dict(network_params),
-            periodic=False,
+            periodic=cell_node is not None,
         )
     if int(network_choice) == 1:
         return networks.HipHopnn(
             "excited_state_HipHopNN",
             parents,
             module_kwargs=dict(network_params),
-            periodic=False,
+            periodic=cell_node is not None,
         )
     raise ValueError("network_choice must be 0 (HipNN) or 1 (HipHopNN).")
 
@@ -2460,11 +2549,11 @@ def build_excited_state_training_graph(
         energy_outputs.append((row, energy_output))
         force_outputs.append((row, force_output))
 
-        energy_rmse = loss.MSELoss.of_node(energy_output) ** 0.5
+        energy_rmse = root_mean_square_error(energy_output)
         energy_mae = loss.MAELoss.of_node(energy_output)
         # These losses reindex padded forces through the species node, so they
         # compare real atoms only for both fixed and mixed-size batches.
-        force_rmse = loss.MSELoss.of_node(force_output) ** 0.5
+        force_rmse = root_mean_square_error(force_output)
         force_mae = loss.MAELoss.of_node(force_output)
         energy_error_terms.append((energy_rmse, energy_mae))
         force_error_terms.append((force_rmse, force_mae))
@@ -2485,7 +2574,7 @@ def build_excited_state_training_graph(
         gap_output.name = f"derived_{gap_key}"
         gap_output.db_name = str(row["gap_db_name"])
         gap_outputs.append((row, gap_output))
-        gap_rmse = loss.MSELoss.of_node(gap_output) ** 0.5
+        gap_rmse = root_mean_square_error(gap_output)
         gap_mae = loss.MAELoss.of_node(gap_output)
         gap_error_terms.append((gap_rmse, gap_mae))
         validation_losses[f"{gap_key}_RMSE"] = gap_rmse
@@ -2782,7 +2871,8 @@ def train_single_excited_state_model(
             )
             database.inputs, database.targets = db_info['inputs'], db_info['targets']
             database.arr_dict = {key: torch.as_tensor(value) for key, value in arrays.items()}
-            from alframework.tools.splits import frame_gaps, gap_stratified_split, random_split, split_settings
+            from alframework.tools.splits import (frame_gaps, gap_stratified_split, keep_elements_in_training,
+                                                  random_split, split_settings)
             split = split_settings(config.get('split'), len(state_table))
             test_size, valid_size = float(config.get('test_size', .1)), float(config.get('valid_size', .1))
             retained = arrays['indices'].tolist()
@@ -2797,7 +2887,7 @@ def train_single_excited_state_model(
                                      'or more data.')
             else:
                 parts = random_split(len(retained), test_size=test_size, valid_size=valid_size, seed=seed)
-            _, valid_positions, test_positions = parts
+            _, valid_positions, test_positions = keep_elements_in_training(parts, np.asarray(arrays[species_key]))
             # Explicit indices, so a checkpoint restart replays this split exactly.
             database.apply_split_indices({'test': arrays['indices'][test_positions],
                                           'valid': arrays['indices'][valid_positions]})

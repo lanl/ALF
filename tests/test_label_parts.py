@@ -24,6 +24,7 @@ def test_snapshot_matches_legacy_layout_and_moves_with_its_parts(tmp_path):
     samples = [labeled('a'), labeled('longer-id'), labeled('last')]
     samples[0].update_metadata({LABEL_SOURCE: {'teacher': 'first'}, 'mult': 3})
     samples[1].update_metadata({LABEL_SOURCE: {'teacher': 'second'}, 'charge': -1})
+    samples[2].update_metadata({'molecule_id': 'water'})  # One label's name, in one of the two formula groups.
     samples[1].get_atoms().set_chemical_symbols('H3')
     samples[2].update_metadata({LABEL_SOURCE: {'teacher': 'first'}})
     expected = tmp_path / 'control.h5'
@@ -285,6 +286,10 @@ def test_a_pass_stops_writing_parts_after_its_time_limit():
     written = hold_ready(queue.take_one_part, lambda: queue.waiting, 8, drain=True, seconds=3,
                          clock=lambda: next(ticks))
     assert written == 97 and queue.waiting == 0, "a drain ignores the limit"
+    queue = _Queue(waiting=8 * 100, batch=8)
+    written = hold_ready(queue.take_one_part, lambda: queue.waiting, 8, drain=True, drain_seconds=5,
+                         clock=lambda: next(ticks))
+    assert written == 5 and queue.waiting == 8 * 95, "a drain with its own limit stops there"
 
 
 def test_without_bounded_storage_one_call_holds_everything():

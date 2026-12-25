@@ -103,6 +103,11 @@ Labeling With GPU4PySCF
 molecules; see :ref:`qm-interfaces-pyscf`. It gives state energies, forces, and gaps. The task below adds
 nonadiabatic couplings, optical properties, and implicit solvent, on the GPU.
 
+With either backend, the TDA solver can miss an excited state of an exactly symmetric structure, such as an
+optimized molecule, and still report that it converged. The states above it are then labeled one too low. Displace
+such structures slightly, by a few thousandths of an angstrom, before labeling them. Frames sampled from dynamics
+are already displaced.
+
 ``gpu4pyscf_excited_state_task`` runs singlet TDDFT within the Tamm-Dancoff
 approximation (TDA) for one molecule per task, on a GPU. It needs a CuPy build
 matching the worker's CUDA runtime, and each QM worker must see exactly one GPU, as
@@ -134,6 +139,10 @@ ground-state model or fine-tune on these labels, store them under the names thos
    * - ``xc``, ``basis``
      - ``cam-b3lyp``, ``6-31g*``
      - Functional and basis set.
+   * - ``ecp``
+     - ``null``
+     - Effective core potential, passed to PySCF: a name, or a dictionary from element symbols to names. A basis
+       set's name doesn't add the potential it was made for.
    * - ``charge``, ``multiplicity``
      - ``0``, ``1``
      - Each field uses ALF metadata first, then ASE ``atoms.info``, then the QM setting.
@@ -159,7 +168,9 @@ ground-state model or fine-tune on these labels, store them under the names thos
      - SCF convergence.
    * - ``tda_conv_tol``, ``tda_max_cycle``, ``tda_lindep``
      - ``1e-8``, ``200``, ``1e-20``
-     - TDA convergence.
+     - TDA convergence. ``tda_lindep`` is the squared norm below which the solver
+       drops a trial vector. ``pyscf_task`` on the CPU defaults to ``1e-14``, which
+       PySCF's solver needs to converge reliably.
    * - ``cphf_conv_tol``
      - ``1e-8``
      - Convergence of the coupled-perturbed equations for gradients.
@@ -336,7 +347,8 @@ differences:
        train, validation, and test splits on the energy gap: frames are ranked by the smallest
        \|E_j − E_i\| over ``pairs`` (default: every adjacent pair) and grouped into equal-count bins.
        ALF distributes the requested held-out frame counts across the bins and retains at least one
-       frame per split, including for small datasets. The default is ``{"method": "random"}``.
+       frame per split, including for small datasets. With either method, every element stays in
+       training. The default is ``{"method": "random"}``.
        A checkpoint restart reuses the saved split.
    * - ``optimizer``
      - Must be ``AdamW``.

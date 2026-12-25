@@ -53,8 +53,9 @@ few large ones when Vesin is installed.
      - MACE's ``batch_size``. The default is 2.
    * - ``valid_fraction``
      - The fraction of labels each copy keeps aside for validation, 0.1 by default. ALF splits the
-       labels with the copy's seed, rounding to the nearest structure with at least one, as in
-       :doc:`ml_interfaces`, and passes MACE a training and a validation file.
+       labels with the copy's seed, rounding to the nearest structure with at least one and keeping
+       every element in training, as in :doc:`ml_interfaces`, and passes MACE a training and a
+       validation file.
    * - ``dtype``
      - Training precision, ``float64`` (the default) or ``float32``.
    * - ``freeze``
@@ -65,7 +66,8 @@ few large ones when Vesin is installed.
        training ends, so the copy loads like any other.
    * - ``replay_file``
      - Optional. A local file with a sample of the foundation model's training data, for MACE's
-       multihead fine-tuning; see :ref:`Forgetting And Checking A Fine-Tuned Model <fine-tuning-forgetting>`.
+       multihead fine-tuning; see :ref:`Forgetting And Checking A Fine-Tuned Model <fine-tuning-forgetting>`
+       and `Replay Files`_.
    * - ``energy_dataset``, ``forces_dataset``
      - The HDF5 datasets read from each shard. Defaults: ``energy`` and ``forces``, which must match
        ``properties_list``.
@@ -73,7 +75,8 @@ few large ones when Vesin is installed.
      - Optional. The HDF5 dataset of reference stress, in eV/Å³, which turns on training on it through
        MACE's ``stress_key``; the default, ``null``, leaves it off. ``mace_options.loss`` then defaults to
        ``stress``, and may be ``huber`` or ``universal``, MACE's other losses that include the stress; ALF
-       refuses any other. ``mace_options.stress_weight`` sets its weight, MACE's own default otherwise.
+       refuses any other. With a ``replay_file`` it is always ``universal``. ``mace_options.stress_weight`` sets
+       its weight, MACE's own default otherwise.
    * - ``ntk``
      - Fit an NTK basis on each copy after training, for single-model acquisition. ``null`` is the
        default. A supplied block can set ``rows``, ``energy_scale`` (eV), ``force_scale`` (eV/Å),
@@ -84,16 +87,61 @@ few large ones when Vesin is installed.
    * - ``mace_options``
      - Other ``mace_run_train`` arguments. By default, MACE's recommended ``ema`` (decay 0.999, or
        0.9999 with replay), ``amsgrad``, ``clip_grad`` 1.0, ``weight_decay`` 0.0, ``energy_weight`` and
-       ``forces_weight`` 10, and ``scaling`` ``rms_forces_scaling``. Values you give replace these;
-       ``false`` turns a switch off. Settings ALF manages, such as ``lr`` or ``seed``, are refused here.
+       ``forces_weight`` 10, and ``scaling`` ``rms_forces_scaling``. Values you give replace these. Write
+       true-or-false arguments as JSON ``true`` and ``false``. MACE can't turn ``amsgrad`` off, so ALF refuses
+       ``false`` for it. Settings ALF manages, such as ``lr`` or ``seed``, are refused here too. Where MACE is
+       installed, its own parser checks the arguments at startup.
+       With ``swa``, MACE's second training stage, ALF samples the second stage's model. ``start_swa``, its
+       first epoch, must be below ``max_num_epochs``.
 
 MACE's guidance on E0s also notes that a high initial error, hundreds of meV per atom, usually
 means the reference energies don't match the labels. For a foundation model with several heads,
 such as MACE-MH, ALF passes no head choice to ``mace_run_train``, so MACE's own default applies.
 
-Each ``models/model-NNNN/model-NN`` holds ``mace.model``, which sampling loads; ``train.xyz``, the
+**Elements.** A copy knows only the elements in its labels, and in its replay file, even when the foundation
+model knows more. Sampling a structure with any other element stops with an error. If the builder can produce
+elements that early labels may lack, set ``"mace_options": {"foundation_model_elements": true}`` to keep all of the
+foundation model's elements. MACE then gives an element that ``E0s`` doesn't cover a reference energy of zero, which
+shifts the total energies of structures that contain it but not their forces.
+
+**Charge and spin.** Most MACE foundation models take neither, so ions and open-shell structures look
+like neutral singlets to them. Give such a model labels of one state. For a foundation model that reads
+total charge and spin, ALF passes on each label's ``total_charge`` and ``spin_multiplicity``, and labels
+without them count as neutral singlets. The multi-trajectory sampler applies one state to every
+structure, 0 and 1 unless ``batched_calculator_options`` sets ``charge`` and ``spin`` (the multiplicity),
+and refuses a seed whose metadata records another. Sample different states in separate runs. With
+``driver.engine: lammps`` and with ``ntk``, these models support neutral singlets only.
+
+Each ``models/model-NNNN/model-NN`` holds ``mace.model``, which sampling loads, or with ``swa``,
+``mace_stagetwo.model``, which it loads instead; ``train.xyz``, the
 round's labels as extended XYZ; ``train_split.xyz`` and ``valid_split.xyz``, the split MACE trained and
 validated on; and MACE's own ``train.log``, ``logs/``, ``results/``, and ``checkpoints/``.
+
+Replay Files
+------------
+
+``replay_file`` is a local extended XYZ file. MACE reads its energies (eV) as ``REF_energy`` and its forces
+(eV/Å) as ``REF_forces``. ALF refuses a file with neither at startup. If yours names them ``energy`` and
+``forces``, as MACE's replay data for its MP models does, rename them:
+
+.. code-block:: python
+
+   from ase.io import iread, write
+
+   frames = []
+   for atoms in iread("replay.xyz", index=":"):
+       atoms.info["REF_energy"] = atoms.get_potential_energy()
+       atoms.arrays["REF_forces"] = atoms.get_forces()
+       atoms.calc = None
+       frames.append(atoms)
+   write("replay_ref.xyz", frames, format="extxyz")
+
+With ``"pseudolabel_replay": true`` in ``mace_options``, MACE labels the replay structures with the foundation
+model, so the file needs no labels.
+
+With replay, MACE always trains on its ``universal`` loss, so ALF refuses another ``loss``, and ``E0s`` can't be
+``average``. ALF passes ``force_mh_ft_lr``, so that MACE uses your ``learning_rate`` and ``ema_decay`` in place of
+its fixed 1e-4 and 0.99999.
 
 Single-Model NTK Acquisition
 ----------------------------
@@ -128,7 +176,7 @@ the exposed substrate and adsorbates of slabs from the surface builder, with an 
 The copy scores molecules and periodic cells. The NTK sampler evaluates energies and forces with its
 own resident copy, so it doesn't need MACE's TorchSim interface. For projected whole-frame
 uncertainty, use ``force_score: "projected"`` and ``ntk_force_rms``. Keep ``training_split.json``,
-``ntk_train.xyz``, and ``ntk_basis.npz`` with ``mace.model``. For offline replay, call
+``ntk_train.xyz``, and ``ntk_basis.npz`` with the copy's model. For offline replay, call
 ``load_mace_ntk_estimator`` with the individual copy's directory.
 
 Example

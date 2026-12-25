@@ -34,6 +34,8 @@ def corrupt(molecule, properties, damage):
         results["forces"] = np.zeros((1, 3))
     elif damage == "two force components":
         results["forces"] = np.zeros((2, 2))
+    elif damage == "components by atoms":
+        results["forces"] = np.zeros((3, 2))
     elif damage == "energy array":
         results["energy"] = np.zeros(2)
     elif damage == "unit":
@@ -47,6 +49,7 @@ DAMAGE = {"nan energy": "'energy' is nonfinite", "inf energy": "'energy' is nonf
           "positions": "Nonfinite coordinates", "cell": "Nonfinite coordinates or cell",
           "missing forces": "Missing required label property 'forces'",
           "forces for one atom": r"must have shape \(atoms, 3\)", "two force components": r"must have shape \(atoms, 3\)",
+          "components by atoms": r"must have shape \(atoms, 3\)",
           "energy array": r"must be a scalar; received shape \(2,\)", "unit": "'energy' is nonfinite after unit conversion"}
 
 
@@ -208,7 +211,8 @@ def test_a_coupling_must_have_one_vector_per_atom_and_pair():
 def test_the_startup_checks_include_the_properties_list(tmp_path):
     from alframework.tools.preflight import check_workflow
     master = {"properties_list": dict(PROPERTIES, forces=["forces", "system", 1.0]), "h5_dir": str(tmp_path / "h5"),
-              "h5_path": str(tmp_path / "h5" / "data-{:04d}.h5")}
+              "h5_path": str(tmp_path / "h5" / "data-{:04d}.h5"), "status_path": str(tmp_path / "status.json"),
+              "model_path": str(tmp_path / "model-{:04d}")}
     with pytest.raises(ValueError, match="holds forces, so its scope is atomic"):
         check_workflow(master, {}, {}, {}, {})
 

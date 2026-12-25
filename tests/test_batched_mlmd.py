@@ -107,8 +107,9 @@ def test_selected_ensemble_forces_follow_trajectory_masks_and_cohort_frame(engin
 
 
 @pytest.mark.parametrize("mode", ["first_trigger", "cohort_top_k"])
-def test_a_selected_frame_keeps_its_magnetic_moments_and_constraints(mode):
-    """The same frame reaches QM with the same per-atom data and constraints, whichever selection picks it."""
+def test_a_selected_frame_keeps_its_state_magnetic_moments_and_constraints(mode):
+    """The same frame reaches QM with the same charge, spin, per-atom data and constraints, whichever selection
+    picks it."""
     from ase.constraints import FixCartesian
 
     selection = {"mode": mode} if mode == "first_trigger" else {"mode": mode, "cohort_size": 1, "k": 1}
@@ -120,6 +121,7 @@ def test_a_selected_frame_keeps_its_magnetic_moments_and_constraints(mode):
     atoms = Atoms("Fe2", positions=[[0, 0, 0], [2.4, 0, 0]], cell=[8.0] * 3, pbc=True)
     atoms.set_initial_magnetic_moments([2.0, -2.0])
     atoms.set_constraint(FixCartesian(0, mask=(True, False, False)))
+    atoms.info.update(charge=2, mult=9)
     molecule = MoleculesObject(atoms, "fe2")
     pool = CohortPool(selection) if mode == "cohort_top_k" else None
     if pool is not None:
@@ -133,6 +135,7 @@ def test_a_selected_frame_keeps_its_magnetic_moments_and_constraints(mode):
         pool.record(result)
         [frame] = pool.ready()
     labeled = frame.get_atoms()
+    assert (labeled.info["charge"], labeled.info["mult"]) == (2, 9)
     np.testing.assert_allclose(labeled.get_initial_magnetic_moments(), [2.0, -2.0])
     [constraint] = labeled.constraints
     assert isinstance(constraint, FixCartesian)
@@ -473,6 +476,31 @@ def test_one_failed_trajectory_spares_the_others():
         name = inputs[index].get_moleculeid()
         assert failed[index].get_metadata()["step"] == clean[name].get_metadata()["step"]
         assert failed[index].get_metadata()["Es"] == clean[name].get_metadata()["Es"]
+
+
+class BrokenAfterSteps(PairSpringCalculator):
+    """A model whose forces become NaN, as when a trajectory leaves the region it was trained on."""
+
+    def calculate(self, *args, **kwargs):
+        super().calculate(*args, **kwargs)
+        self.evaluations = getattr(self, "evaluations", 0) + 1
+        if self.evaluations > 4:
+            self.results["forces"] = self.results["forces"] * np.nan
+
+
+@pytest.mark.parametrize("strategy", ["uncertainty", "random"])
+@pytest.mark.parametrize("sampler", ["batched", "single"])
+def test_a_trajectory_with_nonfinite_forces_is_never_labeled(sampler, strategy):
+    config = dict(BASE, Escut=1e6, Fscut=1e6, min_time=0.02, acquisition={"strategy": strategy})
+    models = [BrokenAfterSteps(k) for k in (1.0, 1.2)]
+    if sampler == "single":
+        with pytest.raises((FloatingPointError, ValueError), match="(?i)not finite|nonfinite"):
+            mlmd_sampling(MoleculesObject(SPRING_WATER.copy(), "mol-0"), MLMD_calculator(models), **config, **SCHEDULE)
+        return
+    [result], _ = run_new([SPRING_WATER], config, [SCHEDULE], [np.random.RandomState(1)], models)
+    metadata = result.get_metadata()
+    assert metadata["trajectory_outcome"] == "failed" and result.get_atoms() is None
+    assert "finite" in metadata["sampling_error"]
 
 
 def test_udd_bias_does_not_affect_screening():
@@ -1209,16 +1237,35 @@ def test_worker_ensemble_loads_each_model_once_per_worker(monkeypatch):
     """Sampler tasks on one worker reuse the loaded ensemble until the model changes."""
     from alframework.samplers import batched_mlmd
 
-    monkeypatch.setattr(batched_mlmd, "_WORKER_ENSEMBLE", {})
+    monkeypatch.setattr(batched_mlmd, "_WORKER_ENSEMBLE", batched_mlmd._LoadedEnsemble())
     LOADS.clear()
     config = {"batched_calculator": "tests.test_batched_mlmd._counting_loader",
               "batched_calculator_options": {"energy_key": "energy"}}
     first = batched_mlmd.worker_ensemble(config, "models/model-0001/", "cpu")
     assert batched_mlmd.worker_ensemble(config, "models/model-0001/", "cpu") is first
     second = batched_mlmd.worker_ensemble(config, "models/model-0002/", "cpu")
-    assert second is not first and len(batched_mlmd._WORKER_ENSEMBLE) == 1, "only the current model is held"
+    assert second is not first and len(batched_mlmd._WORKER_ENSEMBLE.models) == 1, "only the current model is held"
     batched_mlmd.worker_ensemble(dict(config, batched_calculator_options={"energy_key": "E0"}), "models/model-0002/", "cpu")
     assert [load[0] for load in LOADS] == ["models/model-0001/", "models/model-0002/", "models/model-0002/"]
+
+
+def test_sampler_tasks_in_two_threads_load_an_ensemble_each():
+    """ASE calculators hold their latest results, so a shared one would mix up two trajectories."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    LOADS.clear()
+    config = {"batched_calculator": "tests.test_batched_mlmd._counting_loader"}
+    both_running = Barrier(2, timeout=30)
+
+    def two_tasks(_):
+        both_running.wait()
+        return [batched_mlmd.worker_ensemble(config, "models/two-threads/", "cpu") for _ in range(2)]
+
+    with ThreadPoolExecutor(2) as pool:
+        (first, first_again), (second, second_again) = pool.map(two_tasks, range(2))
+    assert first is first_again and second is second_again and first is not second
+    assert len(LOADS) == 2
 
 
 def test_compact_returned_metadata_leaves_out_only_what_the_file_keeps(tmp_path):

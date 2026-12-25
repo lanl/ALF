@@ -33,6 +33,10 @@ starts again from the same pretrained model, on all the labels so far. The copie
 only through their seeds, which give each its own validation split and training order, or, from a
 pretrained ensemble, through starting from different members.
 
+UMA is a partial exception. As in fairchem's own recipe, a UMA copy keeps the pretrained backbone and
+starts a new, random output head, which its seed also sets. A round must train long enough for the head
+to learn; see :doc:`fine_tuning_uma`.
+
 It is different from these:
 
 .. list-table::
@@ -160,8 +164,9 @@ never disagree until they are fine-tuned apart.
 
    Copies fine-tuned from one model differ only through their seeds, splits, and training order,
    and they can stay very close, especially small models fine-tuned briefly: their force spread can
-   be far below any useful ``Fscut``. Copies started from the members of a pretrained ensemble differ
-   more. Start from an ensemble when you can, and in early rounds compare the ``Es`` and ``Fsmax``
+   be far below any useful ``Fscut``. UMA copies can differ for another reason: after a short round,
+   their new output heads are still partly random. Copies started from the members of a pretrained
+   ensemble differ more. Start from an ensemble when you can, and in early rounds compare the ``Es`` and ``Fsmax``
    that sampling records with your cutoffs.
 
 **From a pretrained ensemble in model slot 0.** Put the ensemble's members in
@@ -217,7 +222,10 @@ sections below add each family's own:
      - Required, because the right choice depends on the labels' level of theory. It sets the
        per-element reference energies. Each family's section lists its choices and which to use.
 
-ALF checks the ``fine_tune`` block at startup, before anything is labeled.
+ALF checks the ``fine_tune`` block at startup, before anything is labeled. The families name some
+settings differently: the learning rate is ``learning_rate`` for HIPPYNN and MACE and ``lr`` for UMA. A
+setting that only another family reads stops the run, and the error gives this family's name for it. ALF warns
+about any other name the adapter doesn't read.
 
 **Units.** Labels must be in the units the pretrained model uses, which for ALF's samplers is eV and
 eV/Å. ``properties_list`` converts QM output to those units; see :doc:`units`. By default, fine-tuning reads the
@@ -257,8 +265,9 @@ Fine-tuning adapts a model to your structures, and it can lose accuracy elsewher
   foundation model's data, which MACE's guidance found preserves its accuracy outside your system.
   MACE provides replay data for its MP models, and its ``mp`` shortcut downloads it during training,
   which compute nodes usually can't do; ALF needs a local file, and otherwise turns replay off.
-* **UMA:** fairchem's fine-tuning has no replay. ``E0s: "foundation"`` keeps the most of the
-  pretrained model it can.
+* **UMA:** fairchem's fine-tuning has no replay, and each copy's output head starts from random
+  weights, so only the backbone carries over what the model learned before. ``freeze_backbone`` keeps
+  the backbone unchanged, and ``lora`` limits training to low-rank updates of a few of its layers.
 * **HIPPYNN:** freezing the interaction network and fine-tuning only the energy head keeps more of
   the pretrained model.
 

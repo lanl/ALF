@@ -6,6 +6,7 @@ import os
 import signal
 import sys
 import threading
+from contextlib import contextmanager
 
 logger = logging.getLogger(__name__)
 
@@ -279,6 +280,40 @@ def release_allocations_at_exit(dfk, cleanup_timeout=CLEANUP_TIMEOUT):
 
     atexit.register(release)
     signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
+
+
+@contextmanager
+def interrupts_deferred():
+    """Hold back Ctrl-C and ``SIGTERM`` until the block ends, so a stop can't fall between taking a result from a
+    queue and writing it to disk. Keep the block short: a scheduler follows ``SIGTERM`` with ``SIGKILL``."""
+    received = []
+    previous = {number: signal.signal(number, lambda signum, frame: received.append(signum))
+                for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+        if received:
+            signal.raise_signal(received[0])
+
+
+def save_at_exit(dfk, save):
+    """Call ``save`` if the coordinator is stopped or fails, before its allocations are released.
+
+    Python runs exit functions in reverse order, so call this after :func:`release_allocations_at_exit`. A run that
+    ended by itself has cleaned up Parsl by then and has nothing left to save.
+    """
+    def save_unless_finished():
+        if dfk.cleanup_called:
+            return
+        try:
+            save()
+        except Exception as exc:  # The allocations must still be released.
+            print('Could not save the work that finished since the last poll: {}: {}'.format(type(exc).__name__, exc),
+                  flush=True)
+
+    atexit.register(save_unless_finished)
 
 
 def stop_if_executor_failed(dfk):

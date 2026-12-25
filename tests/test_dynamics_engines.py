@@ -284,7 +284,8 @@ def test_selected_state_bias_leaves_observations_unbiased(engine_name):
 @pytest.mark.slow
 def test_langevin_holds_the_target_temperature(engine_name):
     rng = np.random.default_rng(0)
-    systems = [Atoms("H" * 8, positions=rng.normal(size=(8, 3)) * 0.05) for _ in range(32)]
+    # Hydrogens and oxygens: random forces scaled wrongly with the mass would still suit hydrogen's, about 1.
+    systems = [Atoms("HO" * 4, positions=rng.normal(size=(8, 3)) * 0.05) for _ in range(32)]
     # Strong friction (inverse ASE time) so the short run holds many independent samples.
     engine = engine_class(engine_name)(
         systems,
@@ -1498,12 +1499,14 @@ def stress_ensemble(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def electrostatics_ensemble(tmp_path_factory):
-    """One member trained by ALF's trainer with electrostatics: predicted charges and their screened Coulomb energy."""
+    """One member trained by ALF's trainer with electrostatics: predicted charges and their screened Coulomb energy,
+    and the member's ``lammps_model.pt``."""
     require_lammps()  # Only LAMMPS tests use it; skip before training.
     pytest.importorskip("hippynn")
     from tests.helpers.hippynn import train_tiny_member
 
-    return train_tiny_member(tmp_path_factory.mktemp("electrostatics") / "ensemble", electrostatics=True).parent
+    return train_tiny_member(tmp_path_factory.mktemp("electrostatics") / "ensemble", electrostatics=True,
+                             build_lammps_pickle=True).parent
 
 
 # Plain LAMMPS and KOKKOS with a CPU back end, which multi-layer MACE members need on CPUs.
@@ -1548,6 +1551,94 @@ def test_lammps_loads_an_electrostatics_model(electrostatics_ensemble, lammps_li
         np.testing.assert_allclose(worker._gather("f"), reference["forces"][0].mean(axis=0), atol=1e-4)
     finally:
         _close_worker(worker, lammps_library)
+
+
+@pytest.fixture(scope="module")
+def periodic_electrostatics_ensemble(tmp_path_factory):
+    """The same in a periodic cell, from a fixed seed: its charges depend on each atom's neighbors, which changes the
+    Coulomb forces between waters by far more than LAMMPS's start check allows."""
+    require_lammps()  # Only LAMMPS tests use it; skip before training.
+    pytest.importorskip("hippynn")
+    import torch
+
+    from tests.helpers.hippynn import train_tiny_member
+
+    torch.manual_seed(3)
+    np.random.seed(3)
+    return train_tiny_member(tmp_path_factory.mktemp("periodic_charges") / "ensemble", electrostatics=True, cell=9.0,
+                             epochs=1).parent
+
+
+def _periodic_waters_for_charges():
+    # Waters 3.1 angstroms apart, so ghosts within the Coulomb cutoff have neighbors beyond it.
+    positions = np.array([[0, 0, 0], [0.96, 0, 0], [-0.24, 0.93, 0]])
+    corners = 3.1 * np.array(list(np.ndindex(3, 3, 3)))
+    positions = (positions + corners[:, None]).reshape(-1, 3) + np.random.default_rng(0).normal(0, 0.05, (81, 3))
+    return Atoms("OH2" * 27, positions=positions, cell=[9.3] * 3, pbc=True)
+
+
+@pytest.mark.real_model
+@pytest.mark.science
+@pytest.mark.slow
+def test_lammps_gives_ghost_atoms_the_neighbors_their_charges_need(periodic_electrostatics_ensemble, lammps_library):
+    """An atom's Coulomb energy depends on neighbors of the atoms within r_coulomb_cut, periodic images included."""
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    waters = _periodic_waters_for_charges()
+    reference = ASEEnsembleEvaluator(HIPNN_ASE_load_ensemble(str(periodic_electrostatics_ensemble),
+                                                             device="cpu")).predict([waters])
+    worker = Worker()
+    try:
+        worker.initialize(waters, LammpsEnsemble.from_directory(periodic_electrostatics_ensemble).members,
+                          _worker_settings(gpu=False, kokkos=False))
+        np.testing.assert_allclose(worker._gather("f"), reference["forces"][0].mean(axis=0), atol=1e-4)
+        assert worker.lmp.get_thermo("pe") == pytest.approx(reference["energies"].mean(), abs=1e-3)
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+@pytest.mark.real_model
+@pytest.mark.slow
+def test_lammps_refuses_a_periodic_charge_model_with_kokkos(periodic_electrostatics_ensemble, lammps_library):
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble
+
+    worker = Worker()
+    try:
+        with pytest.raises(ValueError, match="predicts charges.*its cell is periodic.*'torchsim' or 'alchemi'"):
+            worker.initialize(_lammps_water(True),
+                              LammpsEnsemble.from_directory(periodic_electrostatics_ensemble).members,
+                              _worker_settings(gpu=False, kokkos=True))
+    finally:
+        _close_worker(worker, lammps_library)
+
+
+@pytest.mark.real_model
+@pytest.mark.slow
+def test_lammps_runs_the_model_file_hippynn_training_writes(electrostatics_ensemble, lammps_library):
+    """``build_lammps_pickle`` saves the member for ``pair_style mliap unified`` in a LAMMPS input of the user's own,
+    with the energy it was trained on, the Coulomb energy of its charges included."""
+    import lammps
+    import lammps.mliap
+
+    water = _lammps_water(False)
+    instance = lammps.lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
+    try:
+        lammps.mliap.activate_mliappy(instance)
+        instance.commands_list(["units metal", "atom_style atomic", "atom_modify map array", "boundary f f f",
+                                "region box block -10 10 -10 10 -10 10", "create_box 2 box",
+                                "mass 1 1.008", "mass 2 15.999"])
+        instance.create_atoms(3, [1, 2, 3], [2, 1, 1], water.positions.reshape(-1).tolist())
+        instance.commands_list([f"pair_style mliap unified {electrostatics_ensemble / 'model-00' / 'lammps_model.pt'} 0",
+                                "pair_coeff * * H O", "run 0"])
+        [water.calc] = HIPNN_ASE_load_ensemble(str(electrostatics_ensemble), device="cpu")
+        assert instance.get_thermo("pe") == pytest.approx(water.get_potential_energy(), abs=1e-4)
+        forces = np.array(instance.gather_atoms("f", 1, 3)).reshape(-1, 3)
+        np.testing.assert_allclose(forces, water.get_forces(), atol=1e-4)
+    finally:
+        instance.close()
+        lammps_library.append(instance.lib)
 
 
 @pytest.mark.real_model
@@ -2057,12 +2148,6 @@ def test_lammps_ranks_without_local_atoms_keep_the_trajectory(trained_two_layer_
         pytest.skip("This test runs its four ranks on the CPU.")
     _require_coupling(kokkos)
     launcher = require_lammps_mpi()
-    if kokkos:
-        from tests.helpers.mliap import hippynn_exchanges_without_local_atoms
-
-        if not hippynn_exchanges_without_local_atoms():
-            pytest.skip("This HIPPYNN skips the feature exchange on KOKKOS ranks without local atoms, "
-                        "so the other ranks would wait forever.")
     water = Atoms("OH2", positions=[[1.0, 5.0, 5.0], [1.96, 5.0, 5.0], [0.76, 5.93, 5.0]], cell=[60, 10, 10], pbc=True)
     water.set_velocities(np.random.default_rng(0).normal(scale=0.02, size=(3, 3)))
     trajectories = {}
@@ -2145,7 +2230,11 @@ def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(traine
 
 
 @pytest.mark.slow
-def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodic_ensemble, lammps_library):
+@pytest.mark.parametrize("factors", [(1.08,), (0.999, 1.001, 1.0), (0.94, 0.94, 0.94)],
+                         ids=["one-expansion", "small-steps", "compression"])
+def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodic_ensemble, lammps_library, factors):
+    """Small steps leave every atom within the neighbor skin, and a compression brings in periodic images that the
+    starting cell didn't need."""
     from alframework.samplers.engines._lammps_worker import Worker
     from alframework.samplers.engines.lammps import LammpsEnsemble
 
@@ -2155,18 +2244,48 @@ def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodi
     try:
         worker.initialize(atoms.copy(), LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
                           _worker_settings())
-        worker.scale_cell(1.08)
-        positions, _ = worker.advance(3)  # The box check accepts ALF's own change.
         scaled = atoms.copy()
-        scaled.set_cell(atoms.cell.array * 1.08, scale_atoms=True)
-        np.testing.assert_allclose(worker.atoms.cell.array, scaled.cell.array)
-        moved = scaled.copy()
-        moved.set_positions(positions)
-        np.testing.assert_allclose(worker._gather("f"), reference.predict([moved])["forces"][0].mean(axis=0),
-                                   atol=1e-4)
-        assert np.abs(positions - scaled.positions).max() < 0.5  # Scaled with the cell, then moved a little.
+        for factor in factors:
+            worker.scale_cell(factor)
+            scaled.set_cell(scaled.cell.array * factor, scale_atoms=True)
+            positions, _ = worker.advance(3)  # The box check accepts ALF's own change.
+            np.testing.assert_allclose(worker.atoms.cell.array, scaled.cell.array)
+            moved = scaled.copy()
+            moved.set_positions(positions)
+            np.testing.assert_allclose(worker._gather("f"), reference.predict([moved])["forces"][0].mean(axis=0),
+                                       atol=1e-4)
+            assert np.abs(positions - scaled.positions).max() < 0.5  # Scaled with the cell, then moved a little.
+            scaled = moved
     finally:
         _close_worker(worker, lammps_library)
+
+
+@pytest.mark.science
+@pytest.mark.slow
+@pytest.mark.parametrize("kokkos", CPU_COUPLINGS)
+def test_lammps_thermostat_holds_atoms_of_different_mass_at_the_target_temperature(trained_periodic_ensemble,
+                                                                                   lammps_library, kokkos):
+    """Removing the random forces' sum in equal shares, whatever each atom's mass, would hold this water near 765 K."""
+    from alframework.samplers.engines._lammps_worker import Worker
+    from alframework.samplers.engines.lammps import LammpsEnsemble, ase_velocities
+
+    _require_coupling(kokkos)
+    atoms = _lammps_water(True)
+    masses = atoms.get_masses()
+    worker = Worker()
+    try:
+        # Strong friction, so that the velocities are nearly independent from one sample to the next.
+        worker.initialize(atoms, LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
+                          _worker_settings(temperature=300.0, friction=0.2 / units.fs,
+                                           **({"gpu": False, "kokkos": kokkos} if DEVICE == "cpu" else {})))
+        worker.advance(100)
+        velocities = ase_velocities([worker.advance(10)[1] for _ in range(200)])
+    finally:
+        _close_worker(worker, lammps_library)
+    np.testing.assert_allclose(np.einsum("a,sax->sx", masses, velocities), 0.0, atol=1e-9)
+    kinetic = 0.5 * np.einsum("a,sax->s", masses, velocities ** 2)
+    # The center of mass is at rest, so 3N - 3 degrees of freedom remain.
+    assert kinetic.mean() / (0.5 * 6 * units.kB) == pytest.approx(300.0, rel=0.15)
 
 
 @pytest.mark.science

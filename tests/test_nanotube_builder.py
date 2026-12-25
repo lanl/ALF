@@ -5,7 +5,7 @@ from collections import Counter
 import numpy as np
 import pytest
 from ase import Atoms
-from ase.build import molecule, mx2, nanotube
+from ase.build import graphene, molecule, mx2, nanotube
 from ase.data import covalent_radii
 from ase.io import write
 from ase.neighborlist import natural_cutoffs, neighbor_list
@@ -37,6 +37,33 @@ def test_nanotube_builder_rolls_a_honeycomb_like_ase(n, m):
     distances = tube.get_all_distances(mic=True)
     np.fill_diagonal(distances, np.inf)
     assert distances.min() > 1.3  # No atoms doubled up where the sheet closes on itself.
+
+
+@pytest.mark.science
+@pytest.mark.parametrize("n,m", [(6, 6), (6, 0), (8, 4)])
+def test_nanotube_builder_reads_chiral_indices_alike_for_a_120_degree_sheet_file(tmp_path, n, m):
+    """(6, 6) is armchair and (6, 0) zigzag, as in ASE's nanotubes, though ASE's graphene has its vectors at 120
+    degrees."""
+    sheet = graphene(a=1.42 * np.sqrt(3), vacuum=5)
+    assert sheet.cell.angles()[2] == pytest.approx(120)
+    write(tmp_path / "graphene.extxyz", sheet)
+    built = build_nanotube("tube-1", {"sheet_file": "graphene.extxyz", "chirality": [[n, m]], "length_A": 1.0},
+                           str(tmp_path))
+    report, reference = built.metadata["nanotube_builder"], nanotube(n, m, length=1, bond=1.42)
+    assert (report["chirality"], report["repeats"], len(built.atoms)) == ([n, m], 1, len(reference))
+    assert report["repeat_length_A"] == pytest.approx(reference.cell[2, 2])
+    assert report["radius_A"] == pytest.approx(1.42 * np.sqrt(3 * (n**2 + n * m + m**2)) / (2 * np.pi))
+
+
+@pytest.mark.parametrize("sheet, circumference", [
+    (Atoms("Cu2", cell=[3.6, 3.6, 10.0], pbc=[True, True, False], positions=[[0, 0, 5], [1.8, 1.8, 5]]),
+     3.6 * np.hypot(8, 4)),
+    (honeycomb_sheet(["B", "N"], 1.45), 1.45 * np.sqrt(3 * (8**2 + 8 * 4 + 4**2))),
+], ids=["square", "hexagonal-60"])
+def test_nanotube_builder_rolls_other_sheet_files_along_their_own_vectors(tmp_path, sheet, circumference):
+    write(tmp_path / "sheet.extxyz", sheet)
+    built = build_nanotube("tube-1", {"sheet_file": "sheet.extxyz", "chirality": [[8, 4]]}, str(tmp_path))
+    assert built.metadata["nanotube_builder"]["circumference_A"] == pytest.approx(circumference)
 
 
 def test_nanotube_builder_keeps_a_layered_sheet_s_thickness():
@@ -104,7 +131,7 @@ def test_nanotube_builder_rejoins_a_layer_wrapped_across_c(tmp_path):
     wrapped.wrap()
     write(tmp_path / "flat.extxyz", sheet)
     write(tmp_path / "wrapped.extxyz", wrapped)
-    flat, rejoined = (build_nanotube("tube-6", {"sheet_file": name, "chirality": [[8, 8]]}, str(tmp_path)).atoms
+    flat, rejoined = (build_nanotube("tube-6", {"sheet_file": name, "chirality": [[8, 0]]}, str(tmp_path)).atoms
                       for name in ("flat.extxyz", "wrapped.extxyz"))
     np.testing.assert_allclose(np.sort(radii(rejoined)), np.sort(radii(flat)), atol=1e-8)
 
@@ -113,7 +140,7 @@ def test_nanotube_builder_rejoins_a_layer_wrapped_across_c(tmp_path):
 def test_nanotube_builder_refuses_a_tube_too_narrow_for_its_sheet(tmp_path, n, message):
     write(tmp_path / "sheet.extxyz", _mos2_sheet())
     with pytest.raises(ValueError, match=message):
-        build_nanotube("tube-7", {"sheet_file": "sheet.extxyz", "chirality": [[n, n]]}, str(tmp_path))
+        build_nanotube("tube-7", {"sheet_file": "sheet.extxyz", "chirality": [[n, 0]]}, str(tmp_path))
 
 
 def test_nanotube_builder_checks_contacts_after_shaking():

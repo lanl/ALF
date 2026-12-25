@@ -4,6 +4,7 @@ The coordinator (``python -m alframework``) is a script with an endless loop, so
 these helpers run it with ``runpy`` and stop it from inside its own ``time.sleep``.
 """
 
+import atexit
 import json
 import runpy
 import signal
@@ -83,6 +84,7 @@ def run_alf_driver(
     stop_when=retrained_once,
     timeout=120,
     arguments=(),
+    killed=True,
     **master_settings,
 ):
     """Run the coordinator in ``tmp_path`` until ``stop_when(status)`` holds.
@@ -91,7 +93,8 @@ def run_alf_driver(
     are added to the master configuration. Models and HDF5 shards go to
     ``tmp_path / MODEL_PATTERN`` and ``tmp_path / "h5"``. Returns a namespace with the
     final ``status``, the driver's requested ``sleeps``, and ``sampler_queue_sizes``.
-    Errors raised by the driver propagate.
+    Errors raised by the driver propagate. The run ends as if it were killed. With ``killed=False``
+    it ends as a stopped or failed one does, by running the coordinator's exit functions.
     """
     monkeypatch.chdir(tmp_path)
     modules = {
@@ -149,6 +152,15 @@ def run_alf_driver(
         original_sleep(min(seconds, 0.01))
 
     monkeypatch.setattr(time, "sleep", driver_sleep)
+    exit_functions, register = [], atexit.register
+
+    def register_exit_function(function, *args, **kwargs):
+        if getattr(function, "__module__", None) == "alframework.tools.parsl_tasks":
+            exit_functions.append(function)
+            return function
+        return register(function, *args, **kwargs)
+
+    monkeypatch.setattr(atexit, "register", register_exit_function)
     sigterm_handler = signal.getsignal(signal.SIGTERM)  # The coordinator sets its own.
     try:
         runpy.run_module("alframework", run_name="__main__")
@@ -157,7 +169,11 @@ def run_alf_driver(
     finally:
         signal.signal(signal.SIGTERM, sigterm_handler)
         try:
-            parsl.dfk().cleanup()
+            if not killed:
+                for function in reversed(exit_functions):  # The order in which Python runs them.
+                    function()
+            if not parsl.dfk().cleanup_called:
+                parsl.dfk().cleanup()
         except NoDataFlowKernelError:
             run.coordinator_cleaned_up = True  # It finished on its own.
         finally:

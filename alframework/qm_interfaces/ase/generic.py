@@ -48,8 +48,8 @@ def _state(atoms, charge, mult):
 def _check_state_reaches(calculator_class, backend, atoms):
     """Refuse a charged or open-shell structure for one of ASE's own calculators, which ignore ``atoms.info``.
 
-    ALF's backends (ORCA, Q-Chem, Quantum ESPRESSO) apply the structure's state; other packages'
-    calculators get it in ``atoms.info`` and may read it there.
+    ALF's backends apply the structure's state (ORCA, Q-Chem, Quantum ESPRESSO) or compare it with the one ``input``
+    runs (VASP); other packages' calculators get it in ``atoms.info`` and may read it there.
     """
     if backend is not None or not calculator_class.__module__.startswith('ase.calculators.'):
         return
@@ -61,7 +61,7 @@ def _check_state_reaches(calculator_class, backend, atoms):
 
 
 def _backend(calculator_class):
-    """ALF's settings module for ASE's own ORCA or Q-Chem class, or None.
+    """ALF's settings module for ASE's own ORCA, Q-Chem, Quantum ESPRESSO or VASP class, or None.
 
     Only those exact classes get ALF's settings; a subclass is someone's own calculator and is left alone.
     """
@@ -80,6 +80,11 @@ def _backend(calculator_class):
         if calculator_class is Espresso:
             from . import espresso
             return espresso
+    if calculator_class.__module__ == 'ase.calculators.vasp.vasp':
+        from ase.calculators.vasp import Vasp
+        if calculator_class is Vasp:
+            from . import vasp
+            return vasp
     return None
 
 
@@ -161,11 +166,12 @@ def _run_command(config):
     return command
 
 
-def _magnetic_moments(config):
+def configured_moments(config, options):
     """``initial_magnetic_moments``: a starting moment in Bohr magnetons for each listed element, or None.
 
     ASE calculators take initial moments per atom, so a fixed list only fits one structure size. ALF sets each
-    atom's moment from its element instead, and elements left out start at zero.
+    atom's moment from its element instead, and elements left out start at zero. ``options`` are the calculator's,
+    which can't give moments too.
     """
     moments = config.get('initial_magnetic_moments')
     if moments is None:
@@ -177,6 +183,9 @@ def _magnetic_moments(config):
             raise ValueError(f'initial_magnetic_moments has an unknown element: {symbol!r}.')
         if isinstance(moment, bool) or not isinstance(moment, (int, float)) or not np.isfinite(moment):
             raise ValueError(f'The initial magnetic moment for {symbol} must be a finite number.')
+    if options.get('magmom') is not None:
+        raise ValueError('Give initial magnetic moments per element in initial_magnetic_moments, '
+                         'or per atom in input magmom, not both.')
     return {symbol: float(moment) for symbol, moment in moments.items()}
 
 
@@ -215,17 +224,14 @@ def _configuration(QM_config, properties=None):
         raise ValueError('ASE_calculator must name a calculator class.')
     options = _calculator_options(config)
     command = _run_command(config)
-    moments = _magnetic_moments(config)
+    moments = configured_moments(config, options)
     _remove_scratch(config)
-    if moments is not None and 'magmom' in options:
-        raise ValueError('Give initial magnetic moments per element in initial_magnetic_moments, '
-                         'or per atom in input magmom, not both.')
     calculator_class = load_module_from_config(config, 'ASE_calculator')
     if not isinstance(calculator_class, type) or not issubclass(calculator_class, BaseCalculator):
         raise TypeError('ASE_calculator must be an ASE BaseCalculator subclass.')
     if properties is not None:
         _check_properties(properties, calculator_class)
-    # ORCA and Q-Chem get ALF's checks; any other class may provide its own.
+    # A class ALF has a backend for gets ALF's checks; any other class may provide its own.
     backend = _backend(calculator_class)
     if getattr(backend, 'SPIN_FROM_MULTIPLICITY', False) and moments is not None:
         raise ValueError('ORCA and Q-Chem take the spin state from the multiplicity, not initial_magnetic_moments.')
@@ -326,6 +332,11 @@ def molecule_directory(molecule_object, scratch):
     return str(Path(scratch) / moleculeid)
 
 
+def set_element_moments(atoms, moments):
+    """Start each atom at its element's moment in Bohr magnetons, or at zero where ``moments`` doesn't list it."""
+    atoms.set_initial_magnetic_moments([moments.get(symbol, 0.0) for symbol in atoms.get_chemical_symbols()])
+
+
 def _working_atoms(molecule_object, moments=None):
     """A copy of the geometry to calculate on, carrying the molecule's charge, multiplicity and initial moments.
 
@@ -339,7 +350,7 @@ def _working_atoms(molecule_object, moments=None):
         if key in molecule_object.metadata:
             atoms.info[key] = deepcopy(molecule_object.metadata[key])
     if moments is not None:
-        atoms.set_initial_magnetic_moments([moments.get(symbol, 0.0) for symbol in atoms.get_chemical_symbols()])
+        set_element_moments(atoms, moments)
     return atoms
 
 
@@ -465,7 +476,7 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
         results = _checked_results(calc, atoms, molecule_object, properties_list)
     except Exception as error:
         return record_failure(molecule_object, error, stage)
-    # ORCA and Q-Chem record the charge and multiplicity they used, so the shard stores the same state.
+    # ORCA, Q-Chem and VASP record the charge and multiplicity they used, so the shard stores the same state.
     metadata = getattr(calc, 'metadata', None)
     metadata = deepcopy(metadata) if isinstance(metadata, dict) else {}
     # The configured settings, the same for every label; per-structure settings follow from them.

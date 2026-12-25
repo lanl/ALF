@@ -35,10 +35,11 @@ Select the engine in a ``mlmd_trajectories_task`` sampler with
   rejects nonfinite values and runs before the thermostat, a well and your commands add forces.
 * **Dynamics.** LAMMPS runs in ``units metal``; ALF converts its timestep, velocities and friction. With
   ``friction_per_fs: 0``, LAMMPS integrates at constant energy (``fix nve``); otherwise it adds a Langevin
-  thermostat (``fix langevin``) that follows the temperature schedule. As in the other engines, the center of mass
-  is held at rest and ``kinetic_temperature_K`` counts 3N-3 degrees of freedom, unless ``FixAtoms`` anchors the
-  structure: then the fixed atoms stay in place and each mobile atom counts three. LAMMPS runs in chunks between
-  ALF's checks and keeps its state, including fixes such as metadynamics hills, from one chunk to the next.
+  thermostat (``fix langevin``) that follows the temperature schedule, with ``fix momentum`` to remove the motion
+  its random forces give the center of mass. As in the other engines, the center of mass is held at rest and
+  ``kinetic_temperature_K`` counts 3N-3 degrees of freedom, unless ``FixAtoms`` anchors the structure: then the
+  fixed atoms stay in place and each mobile atom counts three. LAMMPS runs in chunks between ALF's checks and keeps
+  its state, including fixes such as metadynamics hills, from one chunk to the next.
 * **Cells.** A periodic cell of any shape becomes LAMMPS's triclinic box, rotated so that its first vector lies
   along x, and reduced to the shortest equivalent cell vectors. ALF rotates positions, velocities and forces between
   the two frames, so frames and labels keep the structure's own cell and orientation.
@@ -181,7 +182,9 @@ What It Supports
 Supported:
 
 * Ground-state models, including HIPPYNN models trained with electrostatics. LAMMPS finds their Coulomb pairs
-  within ``r_coulomb_cut``, including periodic images, as ALF's training does for periodic data.
+  within ``r_coulomb_cut``, including periodic images, as ALF's training does for periodic data. With KOKKOS, which
+  every GPU uses, these models run only for a finite molecule on one MPI rank; see
+  `KOKKOS, GPUs And Multi-Layer Models`_.
 * Finite molecules (in a shrink-wrapped box) and cells periodic along all three axes, of any shape, such as the
   slabs with vacuum that the surface builder makes.
 * ``FixAtoms``, as in the TorchSim and ALCHEMI engines: the fixed atoms stay in place, and the constraint stays on
@@ -246,6 +249,9 @@ Other fixes run as commands, for example:
 Each needs its package in the LAMMPS build. With KOKKOS on a GPU, a fix without a KOKKOS version still runs, but
 LAMMPS copies the atoms' data to the CPU and back for it at each step, which slows the dynamics.
 
+To hold atoms in place, give the structure a ``FixAtoms`` constraint. ``fix setforce`` alone doesn't hold them with
+ALF's thermostat: its ``fix momentum`` moves every atom.
+
 **Thermostats.** ALF's own thermostat is Langevin dynamics at the scheduled temperature (``friction_per_fs``), as in
 the other engines. To use another, set ``friction_per_fs: 0``, so that ALF integrates at constant energy, and add a
 thermostat that only changes the velocities. Give it ``v_alf_temperature`` as its start temperature, so that it
@@ -271,6 +277,10 @@ apply it to ``alf_mobile``, so that atoms held by ``FixAtoms`` stay in place:
 
 Here ``0.1`` is the damping time in ps, in LAMMPS's ``metal`` units. For constant kinetic energy, the command is
 ``fix iso alf_mobile temp/rescale 1 v_alf_temperature 0.0 0.0 1.0``.
+
+With a ``fix langevin`` of your own, leave its ``zero`` option at ``no`` and add
+``fix com all momentum 1 linear 1 1 1`` for structures without fixed atoms. ``zero yes`` takes the same force from
+every atom, whatever its mass, and heats small structures of mixed masses.
 
 Metadynamics with colvars, reading ``colvars.inp`` from the directory the sampler worker runs in:
 
@@ -374,6 +384,12 @@ MPI ranks split the box, also for a finite molecule.
   global pressure includes them, and LAMMPS's per-atom stress doesn't.
 * MACE models with more than one interaction layer only support the exchange, so they need KOKKOS, also on the CPU
   (``lammps.kokkos: true``).
+* HIPPYNN models trained with electrostatics need the charges of ghost atoms too, and those depend on neighbors that
+  the exchange doesn't cover. Without KOKKOS, ALF keeps ghost atoms out to ``r_coulomb_cut`` plus the network's cutoff
+  times its number of layers. With KOKKOS, ALF refuses such a model in a periodic cell or on several MPI ranks, at
+  startup if the ML configuration sets ``electrostatics_flag`` and ``cell_key`` and the sampler asks for KOKKOS or a
+  GPU, and otherwise at the start of each trajectory. Use the TorchSim or ALCHEMI engine on a GPU, or LAMMPS on the
+  CPU without KOKKOS.
 
 ALF checks the LAMMPS build when it starts: KOKKOS on the CPU needs a CPU back end, more than one thread set by
 ``driver.threads`` needs its OpenMP back end, and ``q`` or ``d_<name>`` targets under KOKKOS need double
@@ -388,7 +404,7 @@ one member's ML-IAP model. ALF provides two:
 * ``alframework.ml_interfaces.hippynn.mliap.hippynn_mliap_member`` (the default), for HIPPYNN members that ALF
   trained. It reads the energy key each member was trained with.
 * ``alframework.ml_interfaces.fine_tuning.mace.mace_mliap_member``, for MACE members (``mace.model`` in each member
-  directory).
+  directory, or ``mace_stagetwo.model`` when ``swa`` trained a second stage).
 
 For another model, write a function that builds its package's ML-IAP model. Members other than HIPPYNN's need the
 sampler's ``ase_calculator`` or ``batched_calculator`` for the same models, since the default evaluator loads

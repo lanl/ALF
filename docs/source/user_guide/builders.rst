@@ -311,6 +311,13 @@ These fields are used by ``load_reactive_task``.
    * - ``rattle``
      - Whether to randomly displace the reactant, transition state and product: a boolean,
        or the string ``"true"`` or ``"false"``. The default is ``true``.
+   * - ``rattle_stdev_A``
+     - Standard deviation of the displacement of each atom along x, y and z, in
+       angstroms. The default is ``0.001``, which barely changes a structure. Set a
+       larger value, such as ``0.05``, to vary the starting structures.
+   * - ``seed``
+     - Integer that, with the molecule ID, sets the reaction, which of its three
+       structures is returned, and the displacements. The default is ``0``.
 
 External Geometry Builder
 -------------------------
@@ -346,15 +353,46 @@ These fields are used by ``external_geometry_builder_task``.
        sources run out of frames. ``"sequential_interleave"`` takes the sources'
        groups (each file, or each HDF5 group) in turn: number *n* is frame *n* // *G*
        of group *n* mod *G*, for *G* groups. Every group must hold the same number of
-       frames.
+       frames. ``"shuffled"`` takes the frames of all sources in a random order and uses
+       every frame once before repeating any. See :ref:`builders-repeated-frames`.
    * - ``selection_seed``
-     - Seed for ``"deterministic_hash"``. The default is ``0``.
+     - Seed for ``"deterministic_hash"`` and ``"shuffled"``. The default is ``0``.
    * - ``keep_stored_state``
      - Optional. With ``true``, the default, a frame from an HDF5 group with
        ``total_charge`` and ``spin_multiplicity``, as ALF writes for labels with a
        charge or multiplicity, keeps them as the structure's ``charge`` and ``mult``,
-       which labelers use in place of their configured ones. Set ``false`` to label
-       every frame with the QM configuration's charge and multiplicity instead.
+       which labelers use in place of their configured ones. A frame from an
+       ``.xyz`` or ``.extxyz`` file keeps ``charge`` (in units of *e*) and ``mult``
+       (2S + 1) from its comment line in the same way, as in ``charge=1 mult=2``. Set
+       ``false`` to label every frame with the QM configuration's charge and
+       multiplicity instead.
+
+.. _builders-repeated-frames:
+
+Repeated Frames
+~~~~~~~~~~~~~~~
+
+``"deterministic_hash"`` draws each frame independently, so some frames come up
+several times and others never: *N* draws from *N* frames reach about 63% of them.
+That suits starting points for dynamics. When the frames themselves are labeled,
+copies of one frame can land in both the training and the test set, which makes the
+test error look too low. Use ``"shuffled"`` there.
+
+``"shuffled"`` keeps count across the whole run, including the bootstrap and every
+later model. Once all frames are used it starts again in a new order, and
+``geometry_repeat`` in the molecule metadata counts the completed passes. Keep the
+list of sources fixed during a run, since the order depends on the number of frames.
+A restart can leave some frames out of a pass, because ALF skips molecule IDs that
+may have been used before the run stopped.
+
+``"sequential"`` and ``"sequential_interleave"`` use the number in the molecule ID
+alone. ALF starts those numbers from 0 again with each model after the first, so
+these modes return to the first frames.
+
+To see how often a configuration repeats frames, preview as many structures as the
+bootstrap will build, such as ``--test_builder --builder_count 500``. The preview
+prints the number of structures that repeat a frame and saves it in ``report.json``
+as ``repeated_source_frames``.
 
 Molecule metadata records where each frame came from, including the source's
 SHA-256. To return several structures from one task, set
@@ -370,7 +408,8 @@ however many molecules it builds.
 
 A frame can name its molecule with ``molecule_id``: an ``info`` entry in an
 ``.xyz`` or ``.extxyz`` file, or a string dataset in an HDF5 group. The
-builder records it in the molecule's metadata, and labeled shards keep it.
+builder records it in the molecule's metadata, and labeled shards keep it. In a
+shard where only some frames have one, it's empty text for the others.
 
 Molecular Collection Builder
 ----------------------------
@@ -421,11 +460,10 @@ raises an error; choose the maximum counts to fit the starting structure.
 
 The builder grows the supercell along randomly chosen axes until another repeat
 would reach ``maxAt``, so cells of the same crystal can have different shapes.
-``cRattle`` changes only the diagonal cell entries, and the interstitial search
-uses a grid along the Cartesian axes and places each interstitial at the grid
-point farthest from its nearest atom, so it suits orthogonal cells. Defects are drawn
-with Python's global random state, and the builder records the drawn settings in
-the structure's metadata but no seed.
+``cRattle`` changes only the diagonal cell entries, so it suits orthogonal cells.
+Each interstitial goes to the point farthest from its nearest atom, on a grid of 14
+steps along each cell vector. Defects are drawn with Python's global random state,
+and the builder records the drawn settings in the structure's metadata but no seed.
 
 CFG Loader
 ----------
@@ -498,6 +536,15 @@ with ``miller_indices``, is equally likely, then one of its valid cuts is select
 and skipped. If no family survives, or any explicitly listed facet has
 no valid cut, the builder raises an error.
 
+A polar crystal has two different faces on some planes, such as the metal and
+anion faces of a binary compound. The sign of an entry in ``miller_indices``
+chooses between them: ``[0, 0, 1]`` puts the (0 0 1) face on top, and
+``[0, 0, -1]`` the (0 0 -1) face. Listing both makes them equally likely. Where
+the crystal's symmetry makes the two faces equivalent, both signs name the same
+facet. ``max_miller`` counts opposite faces as one facet, named by the index
+whose first nonzero number is positive. Set ``face: "both"`` to sample both of
+its faces.
+
 ``min_slab_thickness_A`` sets the minimum thickness of the substrate
 (default 10 Å). ``min_a_A`` and ``min_b_A`` default individually to
 ``min_in_plane_A`` (default 8 Å). Optional ``max_a_A`` and ``max_b_A``
@@ -517,7 +564,7 @@ Starting From A Slab File
 
 Use ``slab_file`` in place of ``bulk_file`` to build an adslab from a prepared slab.
 Supply one explicit Miller index and a right-handed periodic cell with
-``c`` along +z. The file provides the lateral dimensions and termination,
+``c`` along +z. The index is recorded as given. The file provides the lateral dimensions and termination,
 so the builder refuses the in-plane size options with it.
 For a slab that crosses the periodic ``c`` boundary, the builder uses a
 distinct vacuum gap to recover contiguous coordinates before measuring
@@ -679,7 +726,9 @@ binding sites.
 Fractional coverage requires atop sites and a common ``surface_elements``
 filter across the ligand pool. It is mutually exclusive with ``count``,
 ``min_count``, and ``max_count``. The builder counts unique periodic
-atop sites on the selected face, draws a uniform target for ranged
+atop sites on the selected face, one for each eligible atom that an
+adsorbate can reach (see `Placement`_), so on a metal facet the fraction is
+molecules per surface atom. It draws a uniform target for ranged
 coverage, and rounds the resulting ligand count to the nearest integer
 with ties rounded up. The achieved fraction can fall outside the
 configured bounds after rounding. Zero ligands gives a pristine slab.
@@ -700,11 +749,18 @@ Optional ``surface_elements`` restricts site finding within the exposed
 band. An adsorbate's ``mode`` chooses how it is placed: ``random`` samples
 lateral points across the face. ``binding_sites`` samples geometric sites and accepts
 ``site_types`` to restrict placement to a subset of ``ontop``, ``bridge``,
-and ``hollow``. Bridge and hollow sites join only neighboring eligible
+and ``hollow``. Binding sites use only the exposed atoms that an adsorbate
+can reach from above: a carbon atom bonded straight above one must stay
+farther than 1.2 times the summed covalent radii from every higher atom. This
+leaves out the second layer of open facets such as fcc(100), which lies
+within ``surface_depth_A``, and keeps a lower cation with room above it. If
+higher atoms cover every atom of ``surface_elements``, the build raises an
+error. Bridge and hollow sites join only neighboring eligible
 atoms, which are within 1.2 times their summed covalent radii or both
 that close to one shared atom. With ``surface_elements`` set to the cation
 of a binary compound, for example, each bridge spans one cation–anion–cation
-step. Both modes vary each molecule's rotation and tilt, as described
+step. A hollow is the center of all the atoms around it, three on fcc(111)
+and four on fcc(100). Both modes vary each molecule's rotation and tilt, as described
 below, and use a clearance ``gap_A`` beyond covalent contact (default 0.1 Å). These are initial geometries for
 relaxation. The builder records the cut, face, and placement in
 ``surface_builder`` metadata and tags interior, exposed, and adsorbate
@@ -1168,7 +1224,11 @@ file wraps across the c boundary is joined back together first.
 
 For chiral indices (n, m), the sheet vector C = n·a + m·b becomes the
 circumference, and the shortest sheet vector T perpendicular to C becomes the
-tube's repeat along its axis. Each atom keeps its height above the sheet's
+tube's repeat along its axis. The indices follow the usual convention, in which
+the vectors of a hexagonal sheet are 60° apart: (n, n) is armchair and (n, 0)
+zigzag for a honeycomb. If a sheet file gives equal vectors 120° apart, as many
+do, the builder uses a + b in place of b, which is the same lattice. Other sheets
+use the file's own a and b. Each atom keeps its height above the sheet's
 middle as a distance from the tube's middle radius, so a sheet several atoms
 thick keeps its layers.
 
@@ -1302,8 +1362,9 @@ A repeat unit is SMILES with two attachment points, ``[*]``: the first is the he
 tail. A chain of N repeats joins each unit's tail atom to the next unit's head atom. ``caps`` gives the head
 and tail caps as SMILES with one ``[*]``; ``null``, the default, caps with hydrogen. ALF labels each box as
 neutral and closed-shell, so the builder refuses chains with a net formal charge or unpaired electrons;
-zwitterionic units are fine. Stereocenters that the
-SMILES leaves unspecified come out random, so chains are atactic unless the SMILES says otherwise.
+zwitterionic units are fine. Chains keep the stereocenters and
+double-bond geometries that the SMILES gives, also next to an attachment point. Stereocenters that the SMILES
+leaves unspecified come out random, so chains are atactic unless the SMILES says otherwise.
 
 A copolymer lists its repeat units under ``units`` instead of ``repeat_unit``, and ``repeats`` counts all the
 units in a chain. ``sequence`` arranges them:

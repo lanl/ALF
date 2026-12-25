@@ -333,6 +333,7 @@ def test_mliap_ensemble_of_hippynn_members_on_a_rank_without_local_atoms(data, g
     alone = data(ghosts)
     for member in members:  # The exchanges each member makes by itself, which the other ranks wait for.
         member.compute_forces(alone)
+    assert bool(alone.exchanges) == (data is KokkosRankWithoutLocalAtoms)  # A missing one hangs a multi-rank run.
     comm = RecordingRank([1.0, 2.0])
     ensemble, received = MLIAPEnsemble(members, udd_bias_weight=0.5, comm=comm), []
     ensemble.atom_property_callback = lambda values, written_to: received.append(values)

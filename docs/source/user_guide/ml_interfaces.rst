@@ -152,6 +152,19 @@ Electrostatics
    (Ewald) part, so use ``screening_type: "Wolf"`` for periodic cells and keep
    ``r_coulomb_cut`` well below the shortest periodic repeat.
 
+   ``screening_type: null`` adds the full Coulomb energy of each pair up to
+   ``r_coulomb_cut`` and nothing beyond, so the energy jumps when a pair crosses that
+   distance, and MD doesn't conserve energy there. Use it only for molecules and clusters
+   that stay smaller than ``r_coulomb_cut``. With ``"Wolf"``, the energy goes to zero at
+   the cutoff.
+
+   ``charges_key``, ``dipole_key`` and ``quadrupole_key`` name the HDF5 datasets the charges are fitted to, in e,
+   e·Å and e·Å². HIPPYNN computes both moments about the coordinate origin, so labels need the same origin. Store
+   the quadrupole as ``(frames, 3, 3)`` or as those nine components in a row. The model fits its traceless part,
+   the sum of ``q (r r - r²/3)`` over the atoms, so a tensor stored with its trace, the sum of ``q r r``, gives the
+   same training. A tensor in the Buckingham convention is 3/2 as large; give it a multiplier of 2/3 in
+   ``properties_list``, along with any change of units.
+
 Waiting for shards
    Before training, the HIPPYNN tasks wait until every shard ALF has stored
    appears in ``h5_dir`` on the ML node. Those are the ``h5_path`` names
@@ -228,7 +241,9 @@ Important HIPPYNN configuration fields include:
        counts, distance cutoffs, layer counts, sensitivity type, and residual
        options.
    * - ``cell_key``
-     - HDF5 cell key for periodic training. Use ``null`` for nonperiodic data.
+     - HDF5 cell key for periodic training. Use ``null`` for nonperiodic data. With ``null``, training stops if a
+       frame is periodic, since the model would fit its labels to an isolated cluster of the same atoms. ALF's shards
+       mark a periodic frame by its ``cell``; a ``pbc`` dataset, where a shard has one, decides instead.
    * - ``stress_key``
      - Optional. The HDF5 dataset holding the stress (see :ref:`qm-stress-labels`), which turns on stress
        training; the default, ``null``, trains on energies and forces only. It needs ``cell_key``, every
@@ -259,6 +274,8 @@ Important HIPPYNN configuration fields include:
      - Fractions of all the frames left after cleaning, held out for validation and testing;
        training gets the rest, so ``0.1`` and ``0.1`` train on 80%. Each count is rounded to the
        nearest frame, halves up, with at least one. With ``h5_test_dir``, ``test_size`` is unused.
+       If an element is only in held-out frames, one of them moves to training, since a model has no
+       atomic energy for an element it wasn't trained on.
    * - ``learning_rate``
      - Initial optimizer learning rate.
    * - ``scheduler_options``
@@ -284,8 +301,22 @@ Important HIPPYNN configuration fields include:
        evenly. ``member_launcher`` is the command, as a list of words, that starts one
        process on each of them. See :ref:`ml-multigpu-members`.
    * - ``remove_high_energy_*``, ``remove_high_forces_*``
-     - Optional filters for removing high-energy or high-force structures from
-       the training set.
+     - Optional filters that leave structures with outlying energies (eV) or forces (eV/Å) out of the
+       split, in either direction. ``_cut`` is the largest distance from the reference, and ``_std``
+       the largest number of standard deviations; the cut comes first. A force component is compared
+       with the mean of them all. An energy is compared with what the structure's elements give, from
+       a fit of one energy per element, so structures of different sizes and compositions share one
+       limit. For a single composition that is the mean energy.
+   * - ``build_lammps_pickle``
+     - Optional. ``true`` saves each member as ``lammps_model.pt`` in its directory, for your own LAMMPS inputs:
+       ``pair_style mliap unified lammps_model.pt 0`` with ``units metal`` and
+       ``pair_coeff * *`` followed by the element of each atom type. LAMMPS's Python ML-IAP package must be installed
+       where the members train. In a periodic cell or on several MPI ranks, a model with more than one interaction
+       layer needs ``1`` instead of ``0``, a ``comm_modify cutoff`` of the number of layers times ``dist_hard_max``
+       plus the neighbor skin, and a HIPPYNN that includes
+       `pull request 216 <https://github.com/lanl/hippynn/pull/216>`__: with earlier ones, such as the revision the
+       ``full`` extra installs, some LAMMPS versions leave part of its forces out. ALF's own LAMMPS sampler doesn't
+       need the file and applies those forces itself; see :doc:`samplers_lammps`.
    * - ``record_ntk_training_split``
      - Optional. ``true`` records each member's training rows, so that an NTK basis
        can be prepared after training; see :ref:`prepared-ground-state-hippynn-force-ntk`.
@@ -396,9 +427,11 @@ More members cost more than training time:
 - Every member reads all of the training data, so the load on shared storage grows with both the
   ensemble and the dataset.
 - All members stay on the GPU during sampling, so check GPU memory before using a large ensemble.
-- Uncertainty cutoffs may need adjusting. ALF uses the population standard deviation, so the same
-  underlying spread reads about 14% higher with 40 members than with 4, and about 6% higher than with
-  8. Cutoffs chosen for a smaller ensemble trigger earlier with a larger one.
+- Uncertainty cutoffs may need adjusting. ALF uses the population standard deviation, which reads low
+  for a small ensemble. For the same underlying spread, ``Es`` and ``Fs`` are on average about 23%
+  higher with 40 members than with 4, and about 9% higher than with 8. Root-mean-square values such as
+  ``Fsrms`` are about 14% and 6% higher. Cutoffs chosen for a smaller ensemble trigger earlier with a
+  larger one.
 
 Adding New ML Architectures
 ---------------------------

@@ -50,23 +50,28 @@ add a new task implementation, parser, builder, sampler, or model backend.
 During the active-learning loop, ALF re-reads the master and stage configs on every
 iteration, so most edits apply to tasks submitted afterward without a restart. Each
 reload is read as the run started: the ``scaling`` and ``sizing`` values from startup
-apply to it. An edit the running run can't work with is refused, such as a
+apply to it. An edit the run can't work with is refused, such as a
 ``parallel_samplers`` or ``target_queued_QM`` below a ``full_only`` batch size, which
-would leave a batch that never fills, or an invalid ``maximum_builder_structures``. A
-config that fails to load or is refused is reported, and ALF keeps using the previous
-one.
+would leave a batch that never fills, a limit that isn't a number, a stage config its
+task rejects, or one that lacks a setting its task requires. If a config fails to load
+or is refused, ALF reports it on every pass and keeps using all the previous configs
+until the files are fixed.
 
 These are read once at startup, so changing them requires a restart:
 
-* The Parsl configuration, the task import strings, ``maximum_stored_labels``, and
-  ``trajectory_summary_path``.
+* In the master config: the Parsl configuration, the task and ``plotting_utility`` import
+  strings, ``status_path``, ``h5_path``, ``model_path``, ``held_labels_dir``,
+  ``maximum_stored_labels``, ``run_report``, ``trajectory_summary_path``, the
+  ``coordinator_*`` settings, ``sizing``, ``scaling``, and the :ref:`large-run settings <configuration-large-runs>`.
 * ``batching`` in the sampler and QM configs.
 * In the sampler config: ``driver``, ``acquisition``, ``model_mode``, ``state_selection``,
   ``gap_uncertainty``, ``gap_seeking``, and ``sampling_windows``.
 * With cohort selection, also ``Escut``, ``Fscut``, and ``gap_std_cut``.
 
 If you change one of the config settings during a run, ALF warns once and keeps the value it
-started with. To change sampling partway through a run on purpose, use
+started with. An edit to ``master_directory`` is refused, because the other relative paths
+are read from it. So is one that changes what the labels mean, such as a
+``properties_list`` factor. To change sampling partway through a run on purpose, use
 :ref:`sampling windows <samplers-sampling-windows>`.
 
 Master Configuration
@@ -135,7 +140,10 @@ How much work the loop keeps in flight, when it retrains, and when it stops.
      - Queue-depth controls for the active-learning loop. These count structures,
        including when tasks are batched. Finished sampler tasks are collected once
        more than ``minimum_QM`` have finished, or once every running one has. See
-       :doc:`batching`.
+       :doc:`batching`. ``target_queued_QM`` and ``parallel_samplers`` must be above 0
+       at startup. Setting either to 0 during active learning pauses the run: work
+       already running finishes, and no new structures are built. A bootstrap stops
+       with an error once ``bootstrap_set`` structures have failed and none has a label.
    * - ``retraining``
      - When to retrain: ``{"after": N}`` once N new converged labels are held, or with
        ``"counts": "sampled"``, once N sampled structures are resolved, whether or not
@@ -144,7 +152,8 @@ How much work the loop keeps in flight, when it retrains, and when it stops.
    * - ``finite_bootstrap``
      - Optional. ``true`` is for a builder reading a fixed list of seeds: the bootstrap
        labels seeds in order until ``bootstrap_set`` labels have converged. The default
-       is ``false``, which keeps building until enough labeling tasks have finished.
+       is ``false``, which keeps building until ``bootstrap_set`` labeling tasks have
+       finished, converged or not.
    * - ``bootstrap_spares``
      - Optional, with ``finite_bootstrap``. The number of extra seeds after the first
        ``bootstrap_set``, default ``0``. Each failed label, unconverged or lost with its
@@ -159,9 +168,12 @@ How much work the loop keeps in flight, when it retrains, and when it stops.
        starts no new work, lets any running training finish and be promoted, reports
        what it dropped, releases its allocations, and exits. Labels that finished
        but weren't stored yet are stored in one last shard, which no model trained
-       on. Sampler and QM work still running isn't stored. Labels are counted when a
-       batch is stored, so a run overshoots by up to one batch, plus that last shard.
-       A batch holds the labels of at least one round (``retraining``), and more still when
+       on. If the last training fails, ALF exits with code 1 and names the newest
+       model it has. If that training failed, or the run was stopped during it,
+       starting the run again repeats it on every stored label. Sampler and QM
+       work still running isn't stored. Labels are counted when a batch is stored,
+       so a run overshoots by up to one batch, plus that last shard. A batch holds
+       the labels of at least one round (``retraining``), and more still when
        labels converged while a training ran. ALF reads this once, at startup.
        The count is kept in ``status_path``. By default, a run continues until you
        stop it.
@@ -241,6 +253,8 @@ What the run writes about itself; see :doc:`monitoring`.
        ``run_report_dir`` (default ``run_report``), in its own process. ``task_timeline_dir`` is where the
        report reads the task timeline, if not ``ALF_TASK_TIMELINE_DIR`` or ``task_timeline``. See
        :ref:`monitoring-run-report`.
+
+.. _configuration-large-runs:
 
 Large Runs
 ~~~~~~~~~~
@@ -479,6 +493,10 @@ editing.
   trainings, so that every ensemble member trains on the same data. Until then,
   finished labels are held in ``held_labels_dir`` or private HDF5 parts, depending
   on the storage mode. A restart includes those labels in the next shard.
+  ALF collects finished labels at each poll (``poll_interval``). When it's
+  stopped by Ctrl-C or ``SIGTERM``, or ends with an error, it also keeps the
+  labels and the training that finished since the last poll, writing for about
+  10 seconds at most before it releases its nodes.
 * **Status catches up with disk.** A shard stored just before the crash is
   counted and kept, a model ID that started training is never reused, and
   molecule IDs skip ahead past any used after status was last saved. ALF prints
@@ -487,6 +505,9 @@ editing.
   bootstrap IDs it doesn't hold, so the bootstrap holds the same structures as a
   run that never stopped. The ASE calculator task moves an old scratch directory
   for such an ID to ``<directory>.previous-N`` instead of reusing it.
+* **A bootstrap that failed is labeled again.** If none of its labels converge, ALF
+  stops with an error and stores nothing. Fix the cause, and the restart discards
+  those results and labels the bootstrap again.
 * **Nothing is half-written.** ALF writes the status file, each shard, and each
   held label to a temporary file, such as ``status.txt.tmp`` or
   ``data-0003.h5.partial``, and renames it when it's complete. Readers ignore a
@@ -497,10 +518,12 @@ editing.
   coordinator exits or is killed, so it never needs removing by hand.
 
 What a crash still costs: a training that was running is lost, and a later
-training replaces it. Work on builders and samplers, and QM calculations that
-hadn't finished, start again. After ``SIGKILL`` or a lost node, ALF can't release
-its allocations itself; the scheduler ends them, or cancel them with
-``scancel``. A ``SIGTERM`` lets ALF release them before it exits.
+training replaces it. Once ``maximum_stored_labels`` is met there is no later one, so
+the restart runs it again. Work on builders and samplers, and QM calculations that
+hadn't finished, start again. ``SIGKILL`` or a lost node also costs the labels that
+finished since the last poll. ALF can't release its allocations itself then; the
+scheduler ends them, or cancel them with ``scancel``. A ``SIGTERM`` lets ALF
+release them before it exits.
 
 Common Run Lifecycle
 --------------------
@@ -618,7 +641,8 @@ builder's normal batch width and finite bootstrap seed limit apply. The preview
 writes ``report.json`` and exports successful structures to ``structures.extxyz``
 before exiting. The exported frames keep the builder's tags and fixed atoms,
 which extended XYZ stores as a ``move_mask`` column. The report identifies requested IDs that returned no structure
-and gives the reason on a build failure. A failed build or a preview with zero
+and gives the reason on a build failure. For builders that take frames from files, it
+also counts the structures that repeat a frame. A failed build or a preview with zero
 valid structures exits with a nonzero status. The preview runs before ALF opens
 the campaign's status, model, or label stores, so you can inspect builder
 output before setting up a training checkpoint or labeler.

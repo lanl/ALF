@@ -63,7 +63,7 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
    * - ``valid_size``, ``test_size``
      - Fractions of all the labels for validation and testing, 0.1 each, as in
        :doc:`ml_interfaces`, with at least one structure each. A round needs at least 3 labels, or 2
-       with ``h5_test_dir``.
+       with ``h5_test_dir``. Every element stays in training.
    * - ``h5_test_dir``
      - Optional. A directory of shards to test on instead of a random test split, such as a fixed
        QM-labeled set. It must hold data training never reads: ALF refuses the training directory,
@@ -71,10 +71,12 @@ or the batched ``load_hippynn_batched_ensemble``; see :doc:`ml_interfaces`.
        training frames, such as copies.
    * - ``remove_high_energy_cut``, ``remove_high_energy_std``, ``remove_high_forces_cut``,
        ``remove_high_forces_std``
-     - Leave out structures with extreme energies or forces, as in ALF's HIPPYNN trainer.
+     - Leave out structures with extreme energies or forces, as ALF's HIPPYNN trainer does; see
+       :doc:`ml_interfaces`.
    * - ``energy_key``, ``force_key``, ``species_key``, ``coordinates_key``, ``quadrupole_key``
      - Dataset names in the shards. Defaults: ``energy``, ``forces``, ``species``, ``coordinates``, and
-       none.
+       none. A quadrupole has the form :doc:`ml_interfaces` describes. Fine-tune on periodic structures only from a
+       model trained with ``cell_key``; from any other, the round stops at the first periodic frame.
    * - ``stress_key``
      - The dataset holding the stress, in eV/Å³, for a model trained on it with ``stress_key`` in
        :doc:`ml_interfaces`; the default is none. A copy trains on what its source was trained on, so ALF

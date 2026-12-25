@@ -67,17 +67,19 @@ def _attachments(molecule, count, what):
 
 
 def _join(chain, chain_dummy, part, part_dummy):
-    """Bond ``chain`` and ``part`` where their dummies were, and drop both dummies."""
+    """Bond ``chain`` and ``part`` where their dummies were, and drop both dummies.
+
+    Each atom takes the place of the dummy its new neighbor was written with, so a stereocenter or double bond next
+    to an attachment point keeps the configuration its SMILES gives. RDKit stores both relative to the order of an
+    atom's bonds, which adding a bond and removing the dummy would change.
+    """
     Chem, _ = import_rdkit('The polymer builder')
-    anchor_a = chain.GetAtomWithIdx(chain_dummy).GetNeighbors()[0].GetIdx()
-    anchor_b = part.GetAtomWithIdx(part_dummy).GetNeighbors()[0].GetIdx()
-    order = chain.GetBondBetweenAtoms(chain_dummy, anchor_a).GetBondType()
-    offset = chain.GetNumAtoms()
-    combined = Chem.RWMol(Chem.CombineMols(chain, part))
-    combined.AddBond(anchor_a, anchor_b + offset, order)
-    for index in sorted([chain_dummy, part_dummy + offset], reverse=True):
-        combined.RemoveAtom(index)
-    return combined.GetMol()
+    chain, part = Chem.Mol(chain), Chem.Mol(part)
+    for molecule, dummy in ((chain, chain_dummy), (part, part_dummy)):
+        for atom in molecule.GetAtoms():
+            atom.SetAtomMapNum(0)  # A SMILES can number its attachment points, as in [*:1]; molzip joins by number.
+        molecule.GetAtomWithIdx(dummy).SetAtomMapNum(1)
+    return Chem.molzip(chain, part)
 
 
 def _tag_dummies(molecule, labels):
@@ -157,6 +159,8 @@ def chain_of(units, caps=(None, None)):
         chain = _join(chain, _dummy(chain, end), cap_molecule, _dummy(cap_molecule, 'cap'))
     chain = Chem.RemoveHs(chain)
     Chem.SanitizeMol(chain)
+    # A cap can make two groups of a stereocenter alike; drop marks that no longer mean anything.
+    Chem.AssignStereochemistry(chain, cleanIt=True, force=True)
     # ALF labels each box as neutral and closed-shell, so the chains must be.
     kinds = ', '.join(dict.fromkeys(units))
     charge = Chem.GetFormalCharge(chain)

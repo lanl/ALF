@@ -16,7 +16,8 @@ from multiprocessing.connection import Client
 
 import numpy as np
 
-from alframework.samplers.engines.lammps import langevin_damping_ps, metal_timestep, metal_velocities
+from alframework.samplers.engines.lammps import (CHARGE_MODEL_REMEDY, CHARGES_NEED_NEIGHBORS, langevin_damping_ps,
+                                                 metal_timestep, metal_velocities)
 
 NEIGHBOR_SKIN = 1.0  # Angstrom
 ATOM_ENERGY_SPREAD = 'atom_energy_std'  # What MLIAPEnsemble calls the members' atom-energy spread.
@@ -278,7 +279,12 @@ class Worker:
         # exchanges the members' interaction features of ghosts. Without it, LAMMPS builds neighbors for ghost
         # atoms deep enough for every interaction layer, if the members say how deep.
         ranks = 1 if self.comm is None else self.comm.Get_size()
-        ghost_neighbors = (periodic or ranks > 1) and not kokkos
+        has_ghosts = periodic or ranks > 1
+        if has_ghosts and kokkos and unified.needs_ghost_neighbors:
+            raise ValueError(f'{CHARGES_NEED_NEIGHBORS} This trajectory has them because '
+                             f'{"its cell is periodic" if periodic else f"{ranks} MPI ranks split it"}. '
+                             f'{CHARGE_MODEL_REMEDY}')
+        ghost_neighbors = has_ghosts and not kokkos
         if ghost_neighbors and unified.ghost_neighbor_cutoff is None:
             raise ValueError('These ML-IAP members need KOKKOS (lammps.kokkos: true) in periodic cells or on several '
                              'MPI ranks: they don\'t report a ghost_neighbor_cutoff.')
@@ -371,10 +377,13 @@ class Worker:
         check_consistency(lmp.get_thermo('pe'), self._gather('f'), prediction, self.comm, bias)
         self.set_temperature(settings['temperature'])
         if settings['friction'] > 0:
-            # zero yes keeps the random forces from moving the center of mass, which fixed atoms anchor instead.
-            zero = 'no' if fixed else 'yes'
             lmp.command(f'fix alf_thermostat alf_mobile langevin{suffix} v_alf_temperature 0.0 '
-                        f'{langevin_damping_ps(settings["friction"])} {settings["seed"]} zero {zero}')
+                        f'{langevin_damping_ps(settings["friction"])} {settings["seed"]} zero no')
+            if not fixed:
+                # The random forces don't sum to zero, so remove the center of mass's velocity at each step, as
+                # FixCom does. zero yes would take an equal share of their sum from every atom instead, whatever its
+                # mass. Light atoms would then share heavy atoms' noise, which heats structures of mixed masses.
+                lmp.command(f'fix alf_momentum all momentum{suffix} 1 linear 1 1 1')
         if bias.get('well_params') is not None:
             self._add_well(bias['well_params'], atoms.get_masses())
         lmp.commands_list(settings['commands'])
@@ -485,6 +494,9 @@ class Worker:
         self.lmp.command(f'change_box all x final 0 {xx} y final 0 {yy} z final 0 {zz}{tilts} remap units box')
         self.frame.cell = cell
         self.atoms.set_cell(self.atoms.cell.array * scalar, scale_atoms=True)
+        # advance continues with pre no, which keeps the old cell's ghost atoms, neighbor list and forces. run 0
+        # sets them up again for the new cell.
+        self._run('run 0')
         self.box = self._box()
 
     def _box(self):

@@ -1,6 +1,38 @@
-"""Allocate seed molecule IDs and validate spare counts during bootstrap."""
+"""Validate the bootstrap's settings and allocate its seed molecule IDs."""
+
+import json
+import numbers
+import os
 
 from alframework.tools.config import integer
+from alframework.tools.restarts import find_empty_directory
+
+
+def starts_with_bootstrap(master_config):
+    """Whether a run started now would label a bootstrap: it has stored no labels and has no model."""
+    if os.path.exists(master_config['status_path']):
+        with open(master_config['status_path']) as status_file:
+            status = json.load(status_file)
+        return status['current_h5_id'] == 0 and status['current_model_id'] < 0
+    return not (find_empty_directory(master_config['h5_path']) or find_empty_directory(master_config['model_path']))
+
+
+def check_bootstrap_settings(master_config):
+    """Refuse a ``finite_bootstrap`` that isn't a boolean and, for a run that starts with a bootstrap, a
+    ``bootstrap_set`` that can't be reached."""
+    finite = master_config.get('finite_bootstrap', False)
+    if not isinstance(finite, bool):
+        raise ValueError(f'finite_bootstrap must be true or false; received {finite!r}.')
+    if not starts_with_bootstrap(master_config):
+        return
+    if 'bootstrap_set' not in master_config:
+        raise ValueError('The master configuration needs bootstrap_set, the number of structures to label before the '
+                         'first training, because this run has no labels and no model yet.')
+    count = master_config['bootstrap_set']
+    if finite:
+        integer(count, 'bootstrap_set', minimum=1)
+    elif not isinstance(count, numbers.Real) or isinstance(count, bool) or not count > 0:
+        raise ValueError(f'bootstrap_set must be a positive number of structures; received {count!r}.')
 
 
 def bootstrap_spare_count(master_config):
@@ -11,6 +43,12 @@ def bootstrap_spare_count(master_config):
         raise ValueError('bootstrap_spares needs finite_bootstrap: an ordinary bootstrap already keeps building '
                          'until it has enough labels.')
     return spares
+
+
+def lost_with_worker(task):
+    """Whether Parsl lost a failed ``task`` with its worker or its allocation, not through an error of its own."""
+    from parsl.executors.high_throughput.errors import ManagerLost, WorkerLost
+    return isinstance(task.exception(), (ManagerLost, WorkerLost))
 
 
 def harvest_bootstrap_builders(queue, minimum_QM, finite=False):

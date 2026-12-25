@@ -41,6 +41,7 @@ import copy
 import hashlib
 import os
 import pickle as pkl
+import threading
 import time
 
 import numpy as np
@@ -506,12 +507,14 @@ def _candidate(molecule, engine, index, signals, decision, time_ps, thermostat_t
             "tags": atoms.get_tags().copy() if atoms.has('tags') else None}
     if force_atom_array is not None:
         candidate["force_atom_mask"] = (force_atom_array, atoms.arrays[force_atom_array].copy())
-    # The rest of the structure's own per-atom data, such as initial magnetic moments, and its own constraints,
-    # without those MD adds: a frame a cohort selects reaches QM as a first-trigger frame would.
+    # The rest of the structure's own per-atom data, such as initial magnetic moments, its ``info``, where labelers
+    # look for a charge and multiplicity, and its own constraints, without those MD adds: a frame a cohort selects
+    # reaches QM as a first-trigger frame would.
     snapshot = getattr(engine, 'snapshot', None)
     own = snapshot(index) if callable(snapshot) else atoms
     carried = {'numbers', 'positions', 'momenta', 'tags', 'topology_atom_ids', force_atom_array}
     candidate["arrays"] = {name: values.copy() for name, values in own.arrays.items() if name not in carried}
+    candidate["info"] = copy.deepcopy(own.info)
     candidate["constraints"] = [_constraint_record(constraint, molecule.get_moleculeid())
                                 for constraint in own.constraints]
     return candidate
@@ -915,7 +918,12 @@ def _batched_calculator_options(config):
 
 
 def _validate_batched_calculator(config, master_config):
+    from alframework.tools.molecular_topology import check_topology_settings
+    from alframework.tools.surface_screen import anomaly_check_settings
     sampler_udd(config)
+    # A mistake in either screen would otherwise fail every sampler task, or leave the screen off.
+    check_topology_settings(config)
+    anomaly_check_settings(config)
     _validate_loader_options(config.get('batched_calculator'), _batched_calculator_options(config))
 
 
@@ -967,24 +975,35 @@ def mlmd_trajectories_task(molecule_objects, sampler_config, model_path, current
     return results
 
 
-# The ensemble this worker loaded last. A promoted model directory never changes, so later tasks
-# with the same model, loader, and device reuse it instead of reading every checkpoint again.
-_WORKER_ENSEMBLE = {}
+class _LoadedEnsemble(threading.local):
+    """The ensemble this thread loaded last, by its settings. A promoted model directory never changes, so later
+    tasks with the same model, loader, and device reuse it instead of reading every checkpoint again.
+
+    Threads don't share one: a calculator keeps its latest structure and results, so tasks running side by side in
+    one process would read each other's energies, forces and uncertainties.
+    """
+
+    def __init__(self):
+        self.models = {}
+
+
+_WORKER_ENSEMBLE = _LoadedEnsemble()
 
 
 def worker_ensemble(sampler_config, model_directory, device):
-    """Load the sampler's ensemble, or return the one this worker already loaded for the same model."""
+    """Load the sampler's ensemble, or return the one this worker thread already loaded for the same model."""
     import json
     batched = sampler_config.get('batched_calculator') is not None
     options = _batched_calculator_options(sampler_config) or {}
     key = (sampler_config.get('batched_calculator') if batched else sampler_config.get('ase_calculator'),
            str(model_directory), str(device), json.dumps(options, sort_keys=True, default=str))
-    if key not in _WORKER_ENSEMBLE:
-        _WORKER_ENSEMBLE.clear()  # Free the previous model's memory before loading the new one.
+    models = _WORKER_ENSEMBLE.models
+    if key not in models:
+        models.clear()  # Free the previous model's memory before loading the new one.
         if batched:
             loader = load_module_from_config(sampler_config, 'batched_calculator')
-            _WORKER_ENSEMBLE[key] = loader(model_directory, device=device, **options)
+            models[key] = loader(model_directory, device=device, **options)
         else:
             calc_class = load_module_from_config(sampler_config, 'ase_calculator')
-            _WORKER_ENSEMBLE[key] = calc_class(model_directory, device=device)
-    return _WORKER_ENSEMBLE[key]
+            models[key] = calc_class(model_directory, device=device)
+    return models[key]

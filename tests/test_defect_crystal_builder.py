@@ -87,3 +87,23 @@ def test_cell_rattle_keeps_fractional_coordinates_in_a_skewed_cell(monkeypatch):
     assert not np.allclose(result.cell, atoms.cell)
     off_diagonal = np.triu_indices(3, 1)
     np.testing.assert_array_equal(result.cell.array[off_diagonal], atoms.cell.array[off_diagonal])
+
+
+@pytest.mark.science
+@pytest.mark.parametrize('lattice, distance', [
+    # The largest hole of an fcc crystal is octahedral, half a cubic edge from its atoms.
+    (dict(name='Cu', crystalstructure='fcc', a=3.6), 1.8),
+    (dict(name='Cu', crystalstructure='fcc', a=3.6, cubic=True), 1.8),
+    # That of a simple cubic crystal is the center of the cube.
+    (dict(name='Po', crystalstructure='sc', a=3.4), 3.4 * 3**0.5 / 2),
+], ids=['primitive-fcc', 'cubic-fcc', 'simple-cubic'])
+def test_an_interstitial_takes_the_largest_hole_of_any_cell(monkeypatch, lattice, distance):
+    """A grid that spans only the cell's diagonal entries has a single point, an atom, in a primitive fcc cell."""
+    from ase.build import bulk
+
+    crystal = bulk(**lattice)
+    monkeypatch.setattr(defect.ase.io, 'read', lambda *args, **kwargs: crystal.copy())
+    result = defect.builder('unused.cfg', tInt=['H'])
+    assert result.get_chemical_symbols() == crystal.get_chemical_symbols() + ['H']
+    gaps = result.get_distances(-1, range(len(crystal)), mic=True)
+    assert gaps.min() == pytest.approx(distance, abs=0.05 * distance)

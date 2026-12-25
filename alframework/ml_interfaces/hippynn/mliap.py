@@ -35,6 +35,27 @@ def model_species(node):
     return [int(number) for number in find_unique_relative(node, Encoder).species_set if int(number) != 0]
 
 
+def ghost_ranges(target):
+    """How far from an atom ``target``, a per-atom energy node, reads other atoms, in angstroms, as two distances.
+
+    The first is the reach of the interaction networks: the cutoff times the number of layers. The second is the
+    largest cutoff of the pairs used outside the networks, 0 without any. A Coulomb energy uses such pairs, between
+    charges a network predicts, so an atom's energy depends on atoms up to the sum of the two away.
+    """
+    from hippynn.graphs import get_subgraph
+    from hippynn.graphs.nodes.tags import PairIndexer
+
+    nodes = get_subgraph([target])
+    networks = {id(node): node.torch_module for node in nodes
+                if hasattr(getattr(node, 'torch_module', None), 'interaction_layers')}
+    pairs = {id(output): float(finder.dist_hard_max) for finder in nodes if isinstance(finder, PairIndexer)
+             for output in finder.children}
+    layers = [float(module.dist_hard_max) * len(module.interaction_layers) for module in networks.values()]
+    outside = [pairs[id(parent)] for node in nodes if id(node) not in networks and not isinstance(node, PairIndexer)
+               for parent in node.parents if id(parent) in pairs]
+    return max(layers, default=0.0), max(outside, default=0.0)
+
+
 def hippynn_mliap_member(member_directory, device='cpu', outputs=()):
     """HIPPYNN's ``MLIAPInterface`` for one ``model-*`` member, on ``device``.
 
@@ -59,6 +80,7 @@ def hippynn_mliap_member(member_directory, device='cpu', outputs=()):
             raise ImportError('Per-atom outputs need a HIPPYNN whose MLIAPInterface takes atom_properties.')
         options['atom_properties'] = {output: model.unique_node_from_name(output) for output in outputs}
     species = model_species(target)
+    network_range, outside_range = ghost_ranges(target)
     unified = MLIAPInterface(target, [chemical_symbols[number] for number in species],
                              model_device=torch.device(device), **options)
     # LAMMPS gets this object directly rather than unpickling it, so move it where unpickling would.
@@ -66,8 +88,9 @@ def hippynn_mliap_member(member_directory, device='cpu', outputs=()):
     unified.graph.to(device)
     unified.rcutfac = float(unified.rcutfac)
     if not hasattr(unified, 'ghost_neighbor_cutoff'):
-        # Without KOKKOS, ghost atoms need neighbors through every interaction layer.
-        layers = [len(module.interaction_layers) for module in unified.graph.modules()
-                  if hasattr(module, 'interaction_layers')]
-        unified.ghost_neighbor_cutoff = 2 * unified.rcutfac * max(layers, default=1)
+        # Without KOKKOS, ghost atoms need neighbors through every interaction layer, and a charge model's Coulomb
+        # pairs reach ghosts whose charges need them too.
+        unified.ghost_neighbor_cutoff = max(network_range + outside_range, 2 * unified.rcutfac)
+    # With KOKKOS, HIPPYNN exchanges the features between interaction layers, but not what the last layer predicts.
+    unified.needs_ghost_neighbors = outside_range > 0
     return unified

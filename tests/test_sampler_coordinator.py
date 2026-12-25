@@ -1,7 +1,7 @@
 """Sampling through the real ALF coordinator, with local stand-ins for its tasks.
 
-Covers the full active learning loop, batching, cohorts, and finite bootstrap. TorchSim and ALCHEMI
-cases skip if not installed.
+Covers the full active learning loop, whether a round of it lowers the model's error, batching, cohorts, and
+finite bootstrap. TorchSim and ALCHEMI cases skip if not installed.
 """
 
 import json
@@ -18,6 +18,7 @@ from alframework.tools.parsl_tasks import ParslTaskQueue
 from alframework.tools.config import coordinator_poll_interval
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.sampler_coordinator import SamplerCoordinator, driver_settings
+from tests.helpers import fitted_potential
 from tests.helpers.driver import MODEL_PATTERN, fixed_label, loaded_parsl, run_alf_driver, stored_ids
 from tests.helpers.engines import require_engine
 from tests.helpers.molecules import SPRING_WATER
@@ -156,6 +157,79 @@ def test_active_learning_loop_completes_a_full_cycle(tmp_path, monkeypatch, driv
         assert max(sampler_widths) > 1 and max(sampler_widths) <= 3
 
 
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.science
+def test_a_round_of_active_learning_lowers_the_force_error_on_the_frames_it_selected(tmp_path, monkeypatch):
+    """The labeler answers in a unit of its own, so the models learn only if its multiplier is applied once, and
+    atoms, forces and frames stay matched from the sampler to the trainer."""
+    unit = 27.0
+    labeled = {}
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        atoms = SPRING_WATER.copy()
+        atoms.positions += np.random.default_rng(int(moleculeid.split("-")[-1])).normal(0.0, 0.01, (3, 3))
+        return MoleculesObject(atoms, moleculeid)
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        energy, forces = fitted_potential.reference_label(molecule_object.get_atoms())
+        labeled[molecule_object.get_moleculeid()] = molecule_object.get_atoms().copy()
+        molecule_object.store_results({"energy": energy / unit, "forces": forces / unit})
+        molecule_object.set_converged_flag(True)
+        return molecule_object
+
+    @python_app(executors=["alf_ML_executor"])
+    def ml(current_training_id):
+        fitted_potential.train(tmp_path / "h5", tmp_path / MODEL_PATTERN.format(current_training_id),
+                               seed=current_training_id)
+        return [True] * 4, current_training_id
+
+    run = run_alf_driver(
+        tmp_path,
+        monkeypatch,
+        builder=builder,
+        sampler=batched_mlmd.mlmd_trajectories_task,
+        qm=qm,
+        ml=ml,
+        sampler_config=dict(SAMPLER, maxt=0.2, Escut=0.02, Fscut=0.1, distcut=0.4, srt_temp=[3000.0, 3000.0],
+                            end_temp=[3000.0, 3000.0], amp_temp=[0.0, 0.0], per_temp=[1.0, 1.0],
+                            ase_calculator="tests.helpers.fitted_potential.load", driver={"strategy": "batched"},
+                            batching={"batch_size": 3, "max_wait_seconds": 0.05}),
+        properties_list={"energy": ["energy", "system", unit], "forces": ["forces", "atomic", unit]},
+        bootstrap_set=8,
+        parallel_samplers=PARALLEL_SAMPLERS,
+        target_queued_QM=8,
+        save_h5_threshold=8,
+        gpus_per_node=0,
+        poll_interval=0.1,
+    )
+
+    assert run.status["lifetime_failed_sampler_tasks"] == 0 and run.status["lifetime_failed_QM_tasks"] == 0
+    selected = [name for name in stored_ids(tmp_path / "h5" / "data-0001.h5") if name.startswith("mol-0000-")]
+    assert len(selected) >= 4, "the sampler must select the frames of the second training"
+    before, after = (fitted_potential.load(tmp_path / MODEL_PATTERN.format(training)) for training in (0, 1))
+
+    def median_errors(models):
+        """The ensemble's median error over the selected frames: energy in eV, and mean force component in eV/Å."""
+        errors = []
+        for name in selected:
+            atoms = labeled[name]
+            energy, forces = fitted_potential.reference_label(atoms)
+            predicted_energy = np.mean([model.get_potential_energy(atoms) for model in models])
+            predicted_forces = np.mean([model.get_forces(atoms) for model in models], axis=0)
+            errors.append((abs(predicted_energy - energy), np.abs(predicted_forces - forces).mean()))
+        return np.median(errors, axis=0)
+
+    # Fixed bounds: corrupted labels also make the first model far worse, so a ratio could still look good. A first
+    # model that is already right means that the sampler didn't select the frames by its uncertainty.
+    energy_error, force_error = median_errors(after)
+    assert median_errors(before)[1] > 0.1
+    assert force_error < 0.01
+    assert energy_error < 0.01
+
+
 # The full set of bad values is tested on finite_float() itself.
 @pytest.mark.parametrize('interval', [0, None])
 def test_invalid_coordinator_poll_interval(interval):
@@ -226,6 +300,48 @@ def test_legacy_sampler_rejects_batching_settings():
 def test_legacy_sampler_refuses_screens_it_would_skip(screen):
     with pytest.raises(ValueError, match=f"{next(iter(screen))} run only in .*mlmd_trajectories_task"):
         SamplerCoordinator(simple_mlmd_sampling_task, "mlmd", dict(SAMPLER, **screen))
+
+
+TOPOLOGY = {"enabled": True, "reference_conformer_path": "seeds/reference.xyz", "bond_min_scale": 0.85,
+            "bond_max_scale": 1.5, "connectivity_scale": 1.25}
+
+
+@pytest.mark.parametrize("sampler_task", [simple_mlmd_sampling_task, batched_mlmd.mlmd_trajectories_task],
+                         ids=["single-structure", "multi-trajectory"])
+@pytest.mark.parametrize("screen, message", [
+    ({"topology_check": {**TOPOLOGY, "enable": True}}, "Unknown topology_check options: enable. The options are"),
+    ({"topology_check": {**TOPOLOGY, "enabled": "false"}}, "topology_check.enabled must be true or false; received 'f"),
+    ({"topology_check": {**TOPOLOGY, "enabled": 1}}, "topology_check.enabled must be true or false; received 1"),
+    ({"anomaly_check": {"enable": True}}, "Unknown anomaly_check settings: enable"),
+    ({"anomaly_check": {"enabled": "false"}}, "Boolean enabled"),
+], ids=["topology-misspelled", "topology-string", "topology-number", "anomaly-misspelled", "anomaly-string"])
+def test_a_mistake_in_enabling_a_screen_stops_the_run_at_startup(sampler_task, screen, message):
+    """A misspelled ``enabled`` left the bond check off without a word, and ``"false"`` turned it on."""
+    from alframework.tools.capabilities import validate_task_config
+
+    config = dict(SAMPLER, **screen)
+    with pytest.raises(ValueError, match=message):
+        validate_task_config(sampler_task, config, {})
+        SamplerCoordinator(sampler_task, "sampler", config)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"bond_min_scale": 1.2}, "bond_min_scale <= 1"),
+    ({"connectivity_scale": ...}, "connectivity_scale is required"),
+    ({"reference_conformer_path": ...}, "reference_conformer_path is required"),
+], ids=["window", "scale", "reference"])
+def test_an_enabled_topology_check_is_complete_before_the_run_starts(change, message):
+    """Neither RDKit nor the reference file is needed: both can exist only where the samplers run."""
+    from alframework.tools.capabilities import validate_task_config
+
+    def check(topology):
+        validate_task_config(batched_mlmd.mlmd_trajectories_task, dict(SAMPLER, topology_check=topology), {})
+
+    check(TOPOLOGY)
+    check({**{key: TOPOLOGY[key] for key in TOPOLOGY if key != "reference_conformer_path"},
+           "references": {"water": "seeds/water.xyz"}})
+    with pytest.raises(ValueError, match=message):
+        check({key: value for key, value in {**TOPOLOGY, **change}.items() if value is not ...})
 
 
 def test_legacy_sampler_accepts_disabled_screens():
@@ -509,7 +625,7 @@ def test_finite_bootstrap_stops_when_structures_run_out(tmp_path, monkeypatch, f
     )
     if failure:
         # Every seed failed, so there is nothing to train on, even with spares.
-        with pytest.raises(RuntimeError, match="no seed gave a converged label"):
+        with pytest.raises(RuntimeError, match="none of its . labels converged"):
             run_alf_driver(tmp_path, monkeypatch, **settings)
     else:
         run_alf_driver(tmp_path, monkeypatch, **settings)

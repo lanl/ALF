@@ -4,15 +4,18 @@ import warnings
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
-from itertools import product
+from itertools import combinations, product
 from math import ceil, floor, gcd
 
 import numpy as np
+from ase import Atoms
 from ase.build import surface
 from ase.constraints import FixAtoms
 from ase.data import atomic_numbers, covalent_radii
 from ase.geometry import find_mic, get_layers, minkowski_reduce
 from ase.neighborlist import neighbor_list
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, QhullError, cKDTree
 
 from alframework.tools.config import finite_float, integer
@@ -30,6 +33,10 @@ from alframework.tools.tasks import alf_task
 _IN_PLANE = (True, True, False)
 # Atoms within this many times their summed covalent radii count as bonded when joining binding sites.
 _BOND_SCALE = 1.2
+#: Carbon's covalent radius in Å, the size of the trial atom that tests whether a surface atom can be reached.
+_TRIAL_RADIUS = covalent_radii[atomic_numbers['C']]
+#: Triangles whose circumcenters are closer than this fraction of their radius belong to one hollow.
+_SAME_HOLLOW = 0.1
 _BULK_INDEX = 'surface_bulk_index'
 
 
@@ -60,14 +67,28 @@ def _bulk_geometry(source):
     return bulk
 
 
-def _miller_index(values):
+def _reduced_index(values):
+    """``values`` as a Miller index without common factors, with the sign it was given."""
     if (not isinstance(values, (list, tuple)) or len(values) != 3
             or any(type(index) is not int for index in values) or not any(values)):
         raise ValueError('Each miller_indices entry must contain three integers, including a nonzero index')
     divisor = gcd(*values)
-    if next(index for index in values if index) < 0:
-        divisor = -divisor
     return tuple(index // divisor for index in values)
+
+
+def _miller_index(values):
+    """The reduced index of a set of planes. A plane's two faces share it: the first nonzero number is positive."""
+    miller = _reduced_index(values)
+    return miller if next(index for index in miller if index) > 0 else tuple(-index for index in miller)
+
+
+def _facet(values, source, tolerance):
+    """The facet ``values`` asks for: its sign counts only if the crystal's two faces there are inequivalent."""
+    miller, planes = _reduced_index(values), _miller_index(values)
+    if miller == planes:
+        return miller
+    operations = bulk_operations(_bulk_geometry(source), tolerance)
+    return planes if any(tuple(normal) == miller for normal in (operations @ planes).tolist()) else miller
 
 
 def _miller_order(miller):
@@ -283,6 +304,16 @@ def _slabs(source, families, thickness, bounds, bonds, atom_limit, automatic, sy
     return tuple(result)
 
 
+def _opposite_facet(miller, shift, slab, symmetric, upper_cut):
+    """One cut of :func:`_slabs`, turned over so that its top is the face with the negated index. Its cuts are given
+    along that index too, where the slab's old top is its bottom."""
+    slab = slab.copy()
+    _flip_slab(slab)
+    lower = -(shift if upper_cut is None else upper_cut) % 1
+    return (tuple(-index for index in miller), lower, slab, symmetric,
+            None if upper_cut is None else lower + upper_cut - shift)
+
+
 def _flip_slab(slab):
     """Expose the other face using a proper rotation and a right-handed cell."""
     slab.positions[:, 1:] *= -1
@@ -310,11 +341,31 @@ def _unwrap_prepared_slab(slab):
     slab.pbc = _IN_PLANE
 
 
+def _reachable_from_above(slab):
+    """Which atoms can hold an adsorbate atop them: a carbon atom bonded straight above would touch no higher atom.
+
+    The depth band alone also holds second-layer atoms on open facets, such as fcc(100), where an adsorbate straight
+    above one sits in a hollow of the first layer. A lower atom with room above it, such as a cation between the
+    anions of a rough surface, still counts. Touching means within ``_BOND_SCALE`` times the covalent radii.
+    """
+    substrate = Atoms(slab.numbers, positions=slab.positions, cell=slab.cell, pbc=_IN_PLANE)
+    radii = covalent_radii[slab.numbers] + _TRIAL_RADIUS
+    lower, higher, vectors = neighbor_list('ijD', substrate, (1 + _BOND_SCALE) * radii.max())
+    above = vectors[:, 2] > LENGTH_TOLERANCE
+    lower, higher, vectors = lower[above], higher[above], vectors[above]
+    vectors[:, 2] -= radii[lower]
+    reachable = np.ones(len(slab), dtype=bool)
+    reachable[lower[np.linalg.norm(vectors, axis=1) < _BOND_SCALE * radii[higher]]] = False
+    return reachable
+
+
 class _SurfaceSites:
     """A periodic 2D mesh, with Cartesian heights interpolated from the exposed atoms.
 
     Bridge and hollow sites join only neighboring atoms, which are bonded or share a bonded atom (within
     ``_BOND_SCALE`` times their covalent radii), so no site spans bare surface between distant eligible atoms.
+    A hollow lies amid all the atoms of the empty circle around it: three on fcc(111), four on fcc(100). The mesh
+    splits the four into two triangles, whose shared diagonal is no bridge.
     """
 
     def __init__(self, slab, top, numbers):
@@ -338,6 +389,31 @@ class _SurfaceSites:
             raise ValueError('Could not triangulate the exposed surface atoms') from exc
         self._slab = slab
         self._neighbors = None
+
+    def _hollows(self):
+        """The mesh's triangles merged into the polygons of points on one empty circle, and the diagonals inside
+        them. Each polygon is ``(vertices, edges)``, its point indices and its boundary edges as sorted pairs."""
+        simplices = self.mesh.simplices
+        corners = self.points[simplices, :2]
+        sides = corners[:, 1:] - corners[:, :1]
+        offsets = np.linalg.solve(2 * sides, (sides ** 2).sum(axis=2)[:, :, None])[:, :, 0]
+        centers, radii = corners[:, 0] + offsets, np.linalg.norm(offsets, axis=1)
+        first, side = np.nonzero(self.mesh.neighbors >= 0)
+        second = self.mesh.neighbors[first, side]
+        same = (np.linalg.norm(centers[first] - centers[second], axis=1)
+                < _SAME_HOLLOW * np.minimum(radii[first], radii[second]))
+        links = csr_matrix((np.ones(same.sum()), (first[same], second[same])), shape=(len(simplices),) * 2)
+        count, labels = connected_components(links, directed=False)
+        members = [[] for _ in range(count)]
+        for triangle, label in zip(simplices.tolist(), labels):
+            members[label].append(triangle)
+        polygons, diagonals = [], set()
+        for triangles in members:
+            edges = Counter(tuple(sorted(pair)) for triangle in triangles for pair in combinations(triangle, 2))
+            diagonals.update(edge for edge, uses in edges.items() if uses == 2)
+            polygons.append((sorted({point for triangle in triangles for point in triangle}),
+                             [edge for edge, uses in edges.items() if uses == 1]))
+        return polygons, diagonals
 
     def _within_cell(self, sites):
         uv = np.round(sites[:, :2] @ self.inverse, decimals=8)
@@ -379,14 +455,13 @@ class _SurfaceSites:
         sites = {'ontop': self.ontop}
         if 'bridge' in site_types or 'hollow' in site_types:
             neighbors = self._neighboring_edges()
+            polygons, diagonals = self._hollows()
         if 'bridge' in site_types:
-            edges = np.array(sorted(neighbors), dtype=int).reshape(-1, 2)
+            edges = np.array(sorted(neighbors - diagonals), dtype=int).reshape(-1, 2)
             sites['bridge'] = self._within_cell(self.points[edges].mean(axis=1))
         if 'hollow' in site_types:
-            joined = [triangle for triangle in self.mesh.simplices if all(
-                tuple(sorted((int(a), int(b)))) in neighbors
-                for a, b in ((triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[0], triangle[2])))]
-            sites['hollow'] = self._within_cell(self.points[np.array(joined, dtype=int).reshape(-1, 3)].mean(axis=1))
+            centers = [self.points[vertices].mean(axis=0) for vertices, edges in polygons if neighbors.issuperset(edges)]
+            sites['hollow'] = self._within_cell(np.array(centers).reshape(-1, 3))
         return [(kind, point) for kind in site_types for point in sites[kind]]
 
     def random(self, rng):
@@ -480,10 +555,12 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
         maximum = integer(config['max_miller'], 'max_miller', minimum=1)
         families = _miller_families(source, maximum, tolerance)
     else:
-        millers = tuple(dict.fromkeys(_miller_index(values) for values in config['miller_indices']))
-        if not millers:
+        # A prepared slab isn't cut, so its index is a label, kept as given.
+        facets = tuple(dict.fromkeys(_reduced_index(values) if prepared else _facet(values, source, tolerance)
+                                     for values in config['miller_indices']))
+        if not facets:
             raise ValueError('At least one entry in miller_indices is required')
-        families = tuple((miller,) for miller in millers)
+        families = tuple((facet if prepared else _miller_index(facet),) for facet in facets)
 
     adsorbates, counts, sampling = prepare_adsorbates(config, master_directory, seed)
     inter_adsorbate_gap = finite_float(config.get('inter_adsorbate_gap_A', 0.1), 'inter_adsorbate_gap_A', minimum=0)
@@ -534,6 +611,9 @@ def _prepare_material(config, master_directory, seed, name=None, weight=1.0):
         slabs = _slabs(source, families, thickness, _in_plane_bounds(config),
                        _bond_cutoffs(config.get('protected_bonds', [])),
                        (max_atoms, reserved), automatic, (symmetry, tolerance), independent)
+        if not automatic:  # One group per facet, in order.
+            slabs = tuple(group if facet == planes else tuple(_opposite_facet(*cut) for cut in group)
+                          for group, facet, (planes,) in zip(slabs, facets, families, strict=True))
     return _Material(name, weight, source[0], charge, slabs, automatic, face, depth, vacuum,
                      cell_height, fixed_bottom_layers, fixed_bottom_depth, adsorbates, counts, sampling,
                      max_atoms, inter_adsorbate_gap, max_placement_attempts, max_arrangement_attempts,
@@ -662,6 +742,13 @@ def build_surface(moleculeid, builder_config, master_directory=None):
 
 def _placement_sites(slab, exposed, entry, surface_metadata, *, allow_empty=False):
     eligible = eligible_surface_atoms(slab, exposed, entry.surface_elements)
+    if entry.mode == 'binding_sites':
+        in_band = eligible.any()
+        eligible = eligible & _reachable_from_above(slab)
+        if in_band and not eligible.any() and not allow_empty:
+            raise ValueError(f'Higher atoms cover every exposed atom of surface_elements={list(entry.surface_elements)} '
+                             f'for {surface_metadata}; add the covering element to surface_elements, choose another '
+                             "termination, or use mode 'random'")
     if not eligible.any():
         if allow_empty:
             return None, []

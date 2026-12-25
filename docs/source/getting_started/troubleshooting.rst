@@ -74,8 +74,11 @@ Many structures fail to converge
    with ``--test_builder``, then raise the builder's minimum distance or lower its density before
    changing the QM settings.
 
-``Finite bootstrap: no seed gave a converged label ...``
-   Every bootstrap structure failed. Fix labeling with ``--test_qm`` first.
+``Bootstrap: none of its N labels converged ...``
+   Every bootstrap structure failed, and nothing was stored. Fix labeling with ``--test_qm``, then
+   run the same command again to label the bootstrap again. If the fix changes how labels are made,
+   such as the functional, the restart stops at the settings recorded for the failed labels. Delete
+   ``alf_label_settings.json`` from the label directory if no shards are stored there.
 
 ``ORCA needs QM_run_command naming the ORCA executable or a wrapper.``
    Set ``QM_run_command`` in the QM configuration. The command must work on the compute nodes.
@@ -97,6 +100,23 @@ Training
 ``possible_species is missing atomic numbers present in HDF5``
    The labels contain an element the model doesn't list. Add its atomic number to
    ``possible_species``.
+
+``... is periodic, but cell_key is not set ...``
+   The shards store a cell, and the HIPPYNN model would ignore it. Set ``cell_key`` to ``"cell"``. If the labels
+   describe isolated clusters, because the labeler ignored the box, keep ``cell_key: null`` and mark the frames as
+   nonperiodic. Work on copies of the shards:
+
+   .. code-block:: python
+
+      import sys
+      import h5py
+      import numpy as np
+
+      for path in sys.argv[1:]:
+          with h5py.File(path, "a") as shard:
+              for group in shard.values():
+                  if "cell" in group and "pbc" not in group:
+                      group["pbc"] = np.zeros((len(group["coordinates"]), 3), dtype=bool)
 
 Training runs out of memory
    Lower the batch size or the network size, or train on a GPU with more memory. See

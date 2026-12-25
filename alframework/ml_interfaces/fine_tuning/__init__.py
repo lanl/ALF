@@ -14,6 +14,9 @@ constructed with the validated settings and provides:
 - ``member_complete(member_dir)``: whether that copy finished;
 - ``identity()``: package name and version, recorded with each round.
 
+An adapter that lists the settings it reads in ``SETTINGS`` has the ``fine_tune`` block's names checked at startup
+(:func:`check_setting_names`).
+
 An adapter whose source is several files, such as a model directory, also provides
 ``fingerprint()``, returning each file's SHA-256 for the lineage.
 
@@ -22,6 +25,7 @@ The adapters are ``fine_tuning.hippynn.HippynnFineTuner``, ``fine_tuning.mace.Ma
 ``ase.Atoms``.
 """
 import concurrent.futures
+import difflib
 import json
 import os
 import queue
@@ -44,7 +48,21 @@ NTK_ROWS = ('energy', 'forces')
 SPLIT_FILE, BASIS_FILE = 'training_split.json', 'ntk_basis.npz'
 #: ``fine_tune.ntk`` defaults every family shares: scales in eV and eV/Å, sketch size, seed and ridge factor.
 NTK_DEFAULTS = dict(energy_scale=0.05, force_scale=0.1, sketch_dim=64, seed=0, ridge_factor=1e-3)
-
+#: Settings of the ``fine_tune`` block that every family takes.
+COMMON_SETTINGS = ('adapter', 'foundation_model', 'n_models', 'seed', 'device', 'E0s')
+#: One setting under the names the families give it, where a dot means a key of a nested block.
+SAME_SETTING = (
+    ('learning_rate', 'lr'),
+    ('max_num_epochs', 'epochs', 'controller_options.max_epochs'),
+    ('batch_size', 'controller_options.batch_size'),
+    ('valid_fraction', 'valid_size'),
+    ('ema_decay', 'mace_options.ema_decay'),
+    ('weight_decay', 'mace_options.weight_decay'),
+    ('energy_dataset', 'energy_key'),
+    ('forces_dataset', 'force_key'),
+    ('stress_dataset', 'stress_key'),
+    ('freeze', 'freeze_backbone'),
+)
 
 
 def fine_tune_settings(ML_config, master_directory=None):
@@ -126,6 +144,34 @@ def run_ntk_fit(family, command, member_dir, device, environment):
         raise RuntimeError(f'{family} NTK preparation in {member_dir} failed: ' + ' | '.join(tail))
 
 
+def check_setting_names(block, adapter):
+    """Check the names in a ``fine_tune`` block against the ``SETTINGS`` its ``adapter`` class reads.
+
+    The families name some settings differently, such as ``lr`` for UMA and ``learning_rate`` for MACE, and one an
+    adapter doesn't read would leave its own at the default. A name that only another family reads is an error that
+    gives this family's name for it, and any other unread name is a warning. A null setting asks for nothing, and an
+    adapter without ``SETTINGS`` isn't checked.
+    """
+    own = getattr(adapter, 'SETTINGS', None)
+    if own is None:
+        return
+    from alframework.ml_interfaces.fine_tuning.hippynn import HippynnFineTuner
+    from alframework.ml_interfaces.fine_tuning.mace import MaceFineTuner
+    from alframework.ml_interfaces.fine_tuning.uma import UmaFineTuner
+    own, name = {*own, *COMMON_SETTINGS}, adapter.__name__
+    for key in (key for key, value in block.items() if key not in own and value is not None):
+        families = [family.__name__ for family in (HippynnFineTuner, MaceFineTuner, UmaFineTuner)
+                    if key in family.SETTINGS]
+        if families:
+            instead = next((other for names in SAME_SETTING if key in names for other in names
+                            if other.partition('.')[0] in own), None)
+            raise ValueError(f"fine_tune.{key} is a setting of {' and '.join(families)}, and {name} doesn't read it; "
+                             + (f'use fine_tune.{instead}.' if instead else 'remove it.'))
+        close = difflib.get_close_matches(key, sorted(own), n=1, cutoff=0.8)
+        print(f"Warning: {name} doesn't read fine_tune.{key}, so it has no effect"
+              + (f'; did you mean fine_tune.{close[0]}?' if close else '.'), flush=True)
+
+
 def load_adapter(settings):
     return load_module_from_string(settings['adapter'])(settings)
 
@@ -134,6 +180,7 @@ def validate_fine_tune_config(ML_config, master_config=None):
     """Check a fine-tuning configuration when ALF starts, rather than after the bootstrap is labeled."""
     master_config = master_config or {}
     settings = fine_tune_settings(ML_config, master_config.get('master_directory'))
+    check_setting_names(ML_config['fine_tune'], load_module_from_string(settings['adapter']))
     if not Path(settings['foundation_model']).exists():
         raise ValueError(f"Foundation model not found: {settings['foundation_model']}")
     load_adapter(settings).validate(master_config)
@@ -162,11 +209,13 @@ def _training_shards(settings, h5_dir, h5_path, current_h5_id):
 
 
 def split_frames(frames, fraction, seed):
-    """Training and validation frames, split with a copy's seed by :func:`alframework.tools.splits.random_split`."""
-    from alframework.tools.splits import random_split
+    """Training and validation frames, split with a copy's seed by :func:`alframework.tools.splits.random_split`, with
+    every element in training."""
+    from alframework.tools.splits import keep_elements_in_training, random_split
     if len(frames) < 2:
         raise ValueError(f'Fine-tuning with a recorded split needs at least 2 labeled structures, not {len(frames)}.')
-    train, valid, _ = random_split(len(frames), test_size=0, valid_size=fraction, seed=seed)
+    parts = random_split(len(frames), test_size=0, valid_size=fraction, seed=seed)
+    train, valid, _ = keep_elements_in_training(parts, [atoms.numbers for atoms in frames])
     return [frames[i] for i in train], [frames[i] for i in valid]
 
 

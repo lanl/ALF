@@ -168,6 +168,11 @@ class MLIAPEnsemble(MLIAPUnified):
         cutoffs = [getattr(member, 'ghost_neighbor_cutoff', None) for member in self.members]
         return None if None in cutoffs else max(float(cutoff) for cutoff in cutoffs)
 
+    @property
+    def needs_ghost_neighbors(self):
+        """Whether a member needs neighbors of ghost atoms even where KOKKOS exchanges features between layers."""
+        return any(getattr(member, 'needs_ghost_neighbors', False) for member in self.members)
+
     def compute_descriptors(self, data):
         pass
 

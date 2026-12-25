@@ -8,7 +8,11 @@ A random split can leave the validation or test set short of the few frames wher
 cross, which are the frames excited-state dynamics depends on most. A gap-stratified split ranks the frames
 by energy gap and distributes each held-out set across bins of similar gaps. The seed breaks ties and
 chooses which frames in each bin go into each split.
+
+Every trainer then calls :func:`keep_elements_in_training`, so that no element is only in held-out frames.
 """
+
+import warnings
 
 import numpy as np
 
@@ -56,6 +60,52 @@ def random_split(count, *, test_size, valid_size, seed):
     parts = order[:n_test], order[n_test:n_test + n_valid], order[n_test + n_valid:]
     test, valid, train = (np.sort(part) for part in parts)
     return train, valid, test
+
+
+def keep_elements_in_training(parts, numbers):
+    """Return the split ``parts``, position arrays ``(train, valid, test)`` of all frames, with every element in training.
+
+    A model's atomic energies are fitted to its training frames. An element found only in held-out frames has none,
+    and copies of a model that differ in this disagree by thousands of eV. For each such element, the first frame
+    that contains it moves to training, from the larger held-out set that has one. If that is the set's only frame,
+    a training frame whose elements the others cover takes its place. A split without such an element is unchanged.
+
+    Args:
+        parts (tuple): Position arrays, as :func:`random_split` and :func:`gap_stratified_split` return them.
+        numbers: Each frame's atomic numbers, as an array ``[frames, atoms]`` padded with 0, or one array per frame.
+    """
+    count = len(numbers)
+    if isinstance(numbers, np.ndarray) and numbers.ndim == 2:
+        frames, elements = np.repeat(np.arange(count), numbers.shape[1]), numbers.reshape(-1)
+    else:
+        frames, elements = np.repeat(np.arange(count), [len(frame) for frame in numbers]), np.concatenate(numbers)
+    present = np.zeros((count, int(elements.max()) + 1), dtype=bool)
+    present[frames, elements] = True
+    present[:, 0] = False
+    home = np.zeros(count, dtype=int)
+    for place, part in enumerate(parts):
+        home[part] = place
+    missing = np.flatnonzero(present.any(axis=0) & ~present[home == 0].any(axis=0))
+    if not len(missing):
+        return parts
+    for element in missing:
+        holders = np.flatnonzero(present[:, element])
+        if (home[holders] == 0).any():
+            continue  # A frame that moved for another element contains this one too.
+        sizes = np.bincount(home)
+        frame = max(holders, key=lambda holder: sizes[home[holder]])
+        if sizes[home[frame]] == 1:
+            training = np.flatnonzero(home == 0)
+            uses = present[training].sum(axis=0) + present[frame]
+            spare = [other for other in training if (uses[present[other]] > 1).all()]
+            if not spare:
+                warnings.warn(f"The element with atomic number {element} is only in a held-out frame, and the "
+                              f"{count} frames are too few to move it to training, so its atomic energy can't be "
+                              "fitted. Label more structures that contain it.", stacklevel=2)
+                continue
+            home[spare[0]] = home[frame]
+        home[frame] = 0
+    return tuple(np.flatnonzero(home == place) for place in range(len(parts)))
 
 
 def gap_stratified_split(gaps, *, test_size, valid_size, bins=20, seed=0):

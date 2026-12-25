@@ -261,6 +261,8 @@ molecule's scratch directory once its label has passed every check, with any ear
 were moved aside (``<molecule>.previous-N``); a failed label's directory is always kept for inspection. Turn it on for production runs whose calculators leave large files, such as VASP's
 ``CHGCAR`` and ``WAVECAR``.
 
+.. _qm-ase-moments:
+
 ``initial_magnetic_moments`` gives a starting moment, in Bohr magnetons, for each element:
 
 .. code-block:: json
@@ -358,6 +360,10 @@ Q-Chem
    interaction beyond CIS, ADC, EOM, RPA, CASSCF, double hybrids and an excited state's gradient
    (``cis_state_deriv``) stop at startup. The legacy task refuses the same methods in ``rem``.
 
+   ASE asks Q-Chem to keep the molecule's orientation with ``SYM_IGNORE``. A Q-Chem version that rotates the
+   molecule anyway gives forces in another frame, and ALF marks such a label unconverged; add
+   ``"no_reorient": "true"`` to ``input``.
+
 Charge, spin and units
    ALF copies the molecule's ``charge`` and ``mult`` metadata into the atoms given to the calculator; the
    configured ``charge`` and ``mult`` (``multiplicity`` for Q-Chem) apply when a molecule has none, and
@@ -370,6 +376,7 @@ Charge, spin and units
    Quantum ESPRESSO applies the charge and multiplicity too (see its section), and so does
    ``VASP_ase_calculator_task``. ASE's other calculators ignore ``atoms.info``, so they refuse a structure
    with a charge other than 0 or a multiplicity other than 1, rather than label it in the wrong state.
+   VASP in ``ase_calculator_task`` or a workflow stage runs the state its ``input`` sets; see `VASP`_.
    Calculators from other packages get both values in ``atoms.info`` and read them there, if at all.
 
    ASE gives energies in eV and forces in eV/Angstrom, so their multipliers in ``properties_list`` are
@@ -491,7 +498,8 @@ So ``input`` must not move the ions: leave ``nsw`` unset or 0, or set
 Set the top-level VASP QM option ``kpoint_spacing_A_inv`` to the maximum
 reciprocal spacing in Å⁻¹. For each structure the task divides the
 reciprocal vector lengths (including 2π) by this spacing and rounds up.
-It writes a Γ-centered mesh. The cell must be periodic along all three axes.
+It writes a Γ-centered mesh. The cell must be periodic along all three axes, or
+along none: a molecule in a box gets the Γ point alone.
 Structure metadata ``vacuum_axes`` can list any of ``"a"``, ``"b"``, and
 ``"c"`` to use a single point along those cell directions. The surface builder
 sets ``vacuum_axes`` to ``["c"]``, so one run can label both bulk cells and slabs.
@@ -517,6 +525,20 @@ and the stored structure keeps its own periodicity. It needs a full cell with
 vacuum on every side; a structure periodic in only some directions is refused
 before VASP starts.
 
+Each calculation starts in an empty directory. One left by an earlier attempt at
+the structure, with its ``CHGCAR`` and ``WAVECAR``, is moved to
+``<molecule>.previous-N``. To start VASP from a charge density or orbitals, use a
+workflow, described next.
+
+For several VASP calculations per label, use ``ase.calculators.vasp.Vasp`` in the
+stages of ``ase_workflow_task``. ``input`` then goes to VASP as it is, and none of the
+ALF options above apply. The final stage's ``charge`` or ``nelect``, and ``nupdown``,
+set the charge and multiplicity the label stores; without ``nupdown``, VASP finds its
+own magnetization, and no multiplicity is stored. ALF doesn't pass a structure's own
+charge or multiplicity to these stages. A structure whose state differs from the one a
+stage's ``input`` runs fails before VASP starts. The same applies to
+``ase_calculator_task``.
+
 To label stress (see :ref:`qm-stress-labels`), VASP must compute the full stress tensor, which it does
 for ``isif`` 2 or more; ``isif`` 1 gives only its trace. ``isif`` defaults to 0 with ``ibrion`` 0 or
 ``lhfcalc`` (hybrid functionals), and to 2 otherwise. With stress in ``properties_list``, ALF stops at
@@ -530,7 +552,9 @@ task sets ``LDIPOL``, ``IDIPOL=4`` and ``DIPOL`` at the middle of the cell,
 and labels a copy with the structure's center of mass moved there; energies
 and forces don't depend on where the molecule sits, and the stored geometry
 is unchanged. The molecule must fit inside its cell around the middle, with
-vacuum on every side, and charged molecules are allowed. Periodic cells and
+vacuum on every side. A charged molecule needs a cubic cell: VASP
+`stops otherwise <https://www.vasp.at/wiki/index.php/LDIPOL>`__, so ALF refuses
+it before VASP starts. Periodic cells and
 slabs are left alone, so one run can label both, and the correction is
 recorded in the provenance of the labels it applied to. Set
 ``molecule_dipole_correction: false`` to turn it off. An ``input`` that sets
@@ -539,7 +563,8 @@ its own ``ldipol``, ``idipol`` or ``dipol`` turns it off too, and setting
 
 Because these settings change the labels, ALF records the molecule correction,
 the slab correction, the k-point spacing option with its value, and the ``ispin``,
-``nupdown``, ``nelect``, ``charge`` and ``magmom`` tags of ``input`` in
+``nupdown``, ``nelect``, ``charge`` and ``magmom`` tags of ``input`` with any
+``initial_magnetic_moments`` in
 ``alf_label_settings.json``, beside the label shards. It refuses to start or
 restart a run whose settings differ from the record, and a configuration
 edited during a run that would change them is refused at reload, so the run
@@ -562,6 +587,10 @@ set ``nelect`` or the deprecated ``net_charge``. A multiplicity other than
 unpaired electrons, and can't be combined with ``ispin: 1`` or another
 ``nupdown``; a multiplicity of 1 leaves the configured spin settings alone, but
 can't be combined with a nonzero ``nupdown``. A structure's charge must be an integer.
+
+``initial_magnetic_moments`` (see :ref:`above <qm-ase-moments>`) sets the starting
+moments, and ASE then sets ``ISPIN=2`` for structures with a nonzero one. It can't
+be combined with ``ispin: 1`` or ``input.magmom``.
 
 A structure without its own charge or multiplicity is labeled with the state
 ``input`` sets, and its label stores that state, as ORCA and Q-Chem labels do:
@@ -656,15 +685,18 @@ Quantum ESPRESSO
      }
    }
 
-``pw.x`` settings go in ``input_data``, by namelist section, and ``pseudopotentials`` names a file in
-``pseudo_dir`` for each element. ALF labels single points, so ``calculation`` must be ``scf`` or unset.
+``pw.x`` settings go in ``input_data``, by namelist section, in any letter case, and ``pseudopotentials``
+names a file in ``pseudo_dir`` for each element. ALF labels single points, so ``calculation`` must be ``scf`` or unset.
+Hybrid functionals aren't supported, because ASE doesn't read the final energy ``pw.x`` prints for them. ALF stops at
+startup when ``input_dft`` names one, and fails the label when the pseudopotentials set one.
 For each structure, ALF adds:
 
 * ``tprnfor`` when ``properties_list`` asks for forces, and ``tstress`` when it asks for stress;
 * a Γ-centered mesh from ``kpoint_spacing_A_inv``, as for VASP: one point along each axis the builder
   lists in ``vacuum_axes``, and enough along the others to meet the spacing;
 * the structure's own ``charge`` and multiplicity, when the builder gives them, as ``tot_charge``, and
-  ``nspin: 2`` with ``tot_magnetization``. ``input_data`` can't set these to other values. A
+  ``nspin: 2`` with ``tot_magnetization``. ``input_data`` can't set these to other values: a
+  structure with ``mult`` 1 fails if ``tot_magnetization`` is configured as anything but 0. A
   structure without its own is labeled with the ``tot_charge`` and ``tot_magnetization`` that
   ``input_data`` sets, which must be whole numbers, and its label stores that charge and the
   multiplicity ``tot_magnetization`` + 1.
@@ -769,10 +801,17 @@ for each structure.
    * - ``xc``, ``basis``
      - ``pbe``, ``def2-svp``
      - Functional and, for molecules, basis set.
+   * - ``ecp``
+     - ``null``
+     - Effective core potential for molecules, passed to PySCF: one name for every element that has it, such
+       as ``"def2-svp"``, or a name per element, such as ``{"I": "def2-svp"}``. A basis set's name doesn't add
+       the potential it was made for. The def2 sets need theirs from Rb on. Periodic cells use
+       ``periodic.pseudo``.
    * - ``charge``, ``multiplicity``
      - ``0``, ``1``
      - Fallbacks for :ref:`charge and spin <pyscf-electronic-state>`. Open shells use UKS.
-       Periodic cells must be neutral.
+       Periodic cells must be neutral. A periodic structure's multiplicity is that of one cell, at any
+       ``kpts``.
    * - ``density_fit``, ``auxbasis``
      - ``true``, ``null``
      - Density fitting for molecules.
@@ -814,7 +853,13 @@ The ``periodic`` block:
    * - ``smearing_eV``
      - ``null``
      - Fermi smearing width. The energy is then the free energy ``E - σS``, whose gradient the forces
-       are. Useful for metals, or when the SCF won't converge.
+       are. Useful for metals, or when the SCF won't converge. An open-shell cell keeps the unpaired
+       electrons its multiplicity asks for, since each spin has its own Fermi level.
+
+For periodic cells, choose a functional without a dispersion suffix, such as ``pbe`` rather than ``pbe-d3bj``.
+PySCF adds the dispersion to a periodic energy but leaves it out of the ``fftdf`` forces and of the stress, so the
+labels would disagree with each other. Molecules, and ``multigrid`` cells on the CPU, have it in both energy and
+forces.
 
 What each backend gives. The GPU column follows GPU4PySCF 1.9's release notes:
 
@@ -921,6 +966,8 @@ That is, E = E(CCSD(T)/DZ) + [E(CCSD/TZ) − E(CCSD/DZ)] + [E(MP2/QZ) − E(MP2/
    * - ``method``, ``basis``
      - The base term: ``"mp2"``, ``"ccsd"`` or ``"ccsd(t)"`` (default), and a PySCF basis set name
        (default ``"cc-pvdz"``).
+   * - ``ecp``
+     - Effective core potential for every term, as for ``pyscf_task`` (default ``null``).
    * - ``corrections``
      - A list of ``{"method", "basis", "from_basis"}``, each adding the method's energy and forces in
        ``basis`` minus those in ``from_basis``. ``max_force_eV_A`` refuses a structure whose correction has a
@@ -1020,7 +1067,9 @@ must select ``"mode": "native"``:
    * - ``method``
      - Semiempirical method. The default is ``AM1``.
    * - ``scf_eps``, ``scf_converger``
-     - SCF settings. The defaults are ``1e-8`` and ``[2]``.
+     - SCF settings, passed to PySEQM. The defaults are ``1e-8`` and ``[2]``, Pulay DIIS.
+       PySEQM has no DIIS for unrestricted solves, so without a ``scf_converger``, those use
+       PySEQM's own default.
    * - ``pyseqm_parameters``
      - Optional extra PySEQM parameters, applied on top of these fields.
    * - ``device``
@@ -1078,6 +1127,12 @@ value, gives an unconverged label with the reason in ``error``. With ``store_pat
 the output and error streams are kept there. The task reads the SCF energy and gradient,
 so it refuses the methods the ASE Q-Chem labeler refuses, and it labels nonperiodic
 molecules only.
+
+Q-Chem rotates molecules to its standard nuclear orientation by default, and prints forces and multipole moments in
+that frame. Add ``NO_REORIENT TRUE`` to ``rem`` to keep the structure's own. Where your Q-Chem version lacks it, use
+``SYM_IGNORE TRUE`` (Q-Chem 5 and 6.0) or ``POINT_GROUP_SYMMETRY FALSE``. ALF compares the orientation Q-Chem prints
+with the structure it sent, and a label with forces, a dipole or a quadrupole in another frame is unconverged. A
+quadrupole, and the dipole of a charged molecule, also need the same origin.
 
 .. _qm-interfaces-layout:
 

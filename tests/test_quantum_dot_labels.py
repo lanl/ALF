@@ -43,7 +43,6 @@ def test_vasp_labels_a_periodic_gamma_copy_with_the_dot_charge(tmp_path, monkeyp
             np.testing.assert_allclose(atoms.get_center_of_mass(), original.cell.array.sum(axis=0) / 2)
             shift = atoms.positions - original.positions
             np.testing.assert_allclose(shift, np.broadcast_to(shift[0], shift.shape))  # A rigid move.
-            self.directory.mkdir()
             (self.directory / 'OUTCAR').write_text('aborting loop because EDIFF is reached\n')
             self.results = {'energy': 0., 'forces': np.zeros((len(atoms), 3))}
 
@@ -60,7 +59,6 @@ def test_vasp_returns_the_dot_nonperiodic(tmp_path, monkeypatch):
             self.directory = Path(directory)
 
         def calculate(self, atoms, properties):
-            self.directory.mkdir()
             (self.directory / 'OUTCAR').write_text('aborting loop because EDIFF is reached\n')
             self.results = {'energy': 0., 'forces': np.zeros((len(atoms), 3))}
 

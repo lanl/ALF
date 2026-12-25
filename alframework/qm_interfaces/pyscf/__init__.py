@@ -87,9 +87,14 @@ def pyscf_label_settings(QM_config):
     :mod:`alframework.tools.label_settings`: a restart or a reload can't change them within one run. Their defaults have never changed, so they count as
     given explicitly."""
     from alframework.qm_interfaces.pyscf.calculator import validate_pyscf_settings
+    from alframework.qm_interfaces.pyscf.gpu4pyscf import ecp_setting
 
     options = validate_pyscf_settings(_settings(QM_config))
     method = {key: options[key] for key in ("xc", "basis", "density_fit", "auxbasis", "grids_level", "periodic")}
+    method.update(ecp_setting(options))
+    if options["periodic"]["smearing_eV"] is not None and options["multiplicity"] != 1:
+        # Labels made before ALF held the spin of open-shell cells lack this, so a run can't mix the two.
+        method["smearing_spin"] = "fixed"
     # The coordinator gives QM tasks no sampler configuration, so the offset is the QM configuration's or 0.
     offset, _ = _offset(QM_config, None)
     return {"pyscf_method": method, "energy_offset_eV": offset}, {"pyscf_method", "energy_offset_eV"}
@@ -145,7 +150,7 @@ def _label_atoms(molecule_object):
 
 def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_config=None, gpus_per_node=None):
     """Label one structure, or mark it unconverged with the reason."""
-    from alframework.qm_interfaces.pyscf.gpu4pyscf import select_gpu4pyscf_device
+    from alframework.qm_interfaces.pyscf.gpu4pyscf import ecp_setting, select_gpu4pyscf_device
     from alframework.qm_interfaces.pyscf.calculator import PySCFCalculator
 
     if not isinstance(molecule_object, MoleculesObject):
@@ -190,7 +195,8 @@ def label_pyscf_molecule(molecule_object, QM_config, properties_list, sampler_co
     molecule_object.set_converged_flag(True)
     molecular = calculator.metadata["qm_system"] == "molecule"
     source = pyscf_label_source("pyscf_task", options, basis=options["basis"] if molecular else options["periodic"],
-                                offset=offset, offset_source=offset_source)
+                                offset=offset, offset_source=offset_source,
+                                **(ecp_setting(options) if molecular else {}))
     molecule_object.update_metadata({
         LABEL_SOURCE: source,
         **calculator.metadata, "qm_scf_converged": True, "qm_tda_converged": True if options["nroots"] else None,

@@ -198,6 +198,15 @@ def check_sampler_udd(task, config, *, n_models=None):
             sampler_udd({**config, **window}, allow_legacy=legacy, n_models=n_models)
 
 
+def check_trained_models(sampler_config, ML_config):
+    """Ask a multi-trajectory sampler's engine whether it can run the models ``ML_config`` trains, before any are."""
+    from alframework.samplers.engines.factory import engine_class
+    engine = driver_settings(sampler_config)['engine']
+    validate = getattr(engine_class(engine), 'validate_training', None)
+    if validate is not None:
+        validate(sampler_config, ML_config)
+
+
 class SamplerCoordinator(BatchedSubmitter):
     """Submit sampler work; ``queue`` replaces ``sampler_task_queue``.
 

@@ -114,12 +114,19 @@ def test_only_converged_frames_are_saved(tmp_path):
     atoms = Atoms(
         "OH2",
         positions=[[0.0, 0.0, 0.0], [0.0, 0.7, 0.7], [0.0, -0.7, 0.7]],
-        cell=np.eye(3) * 8.0,
+        cell=[[8.0, 0.0, 0.0], [2.0, 9.0, 0.0], [1.0, 3.0, 10.0]],
         pbc=True,
     )
     molecule = MoleculesObject(atoms, "water-0")
     molecule.store_results({"energy": -1.5, "forces": np.arange(9).reshape(3, 3)})
     molecule.set_converged_flag(True)
+
+    # A second frame joins the first one's group, in a skewed cell of its own.
+    other_cell = np.array([[8.5, 0.0, 0.0], [-1.0, 9.5, 0.0], [2.5, 0.5, 10.5]])
+    second = MoleculesObject(atoms.copy(), "water-1")
+    second.get_atoms().set_cell(other_cell)
+    second.store_results({"energy": -2.5, "forces": np.arange(9, 18).reshape(3, 3)})
+    second.set_converged_flag(True)
 
     unconverged = MoleculesObject(atoms.copy(), "skip-me")
     unconverged.store_results({"energy": 0.0, "forces": np.zeros((3, 3))})
@@ -128,7 +135,7 @@ def test_only_converged_frames_are_saved(tmp_path):
     h5_path = tmp_path / "data.h5"
     store_current_data(
         str(h5_path),
-        [molecule, unconverged],
+        [molecule, second, unconverged],
         {"energy": ["energy", "system", 2.0], "forces": ["forces", "atomic", 0.5]},
     )
 
@@ -136,12 +143,13 @@ def test_only_converged_frames_are_saved(tmp_path):
         assert list(h5.keys()) == ["H02_O01"]
         group = h5["H02_O01"]
         assert [item.decode("utf-8") for item in group["species"][()]] == ["H", "H", "O"]
-        assert [item.decode("utf-8") for item in group["_id"][()]] == ["water-0"]
-        np.testing.assert_allclose(group["energy"][()], [-3.0])
+        assert [item.decode("utf-8") for item in group["_id"][()]] == ["water-0", "water-1"]
+        np.testing.assert_allclose(group["energy"][()], [-3.0, -5.0])
         # Atoms are stored sorted (H, H, O); positions and forces move with them, and forces take their multiplier.
         np.testing.assert_allclose(group["coordinates"][0], atoms.positions[[1, 2, 0]])
         np.testing.assert_allclose(group["forces"][0], 0.5 * np.arange(9).reshape(3, 3)[[1, 2, 0]])
-        np.testing.assert_allclose(group["cell"][0], np.eye(3) * 8.0)
+        np.testing.assert_allclose(group["forces"][1], 0.5 * np.arange(9, 18).reshape(3, 3)[[1, 2, 0]])
+        np.testing.assert_allclose(group["cell"][()], [atoms.cell.array, other_cell])  # Rows are lattice vectors.
 
 
 def test_store_current_data_returns_only_converged_structures(tmp_path):
@@ -260,20 +268,22 @@ def test_shards_without_charge_or_spin_metadata_are_unchanged(tmp_path):
         assert sorted(handle["H02_O01"]) == ["_id", "coordinates", "energy", "forces", "species"]
 
 
-def test_hippynn_reads_shards_with_and_without_charge_and_spin(tmp_path):
+def test_hippynn_reads_shards_that_differ_in_charge_spin_and_topology_columns(tmp_path):
     pytest.importorskip("hippynn")
     from alframework.ml_interfaces.hippynn.interface import ALFPyAniDirectoryDB
     from alframework.tools.data_shards import store_current_data
 
     store_current_data(str(tmp_path / "data-0000.h5"), [charged(f"w{i}", WATER_MOLECULE) for i in range(3)],
                        STATE_PROPERTIES)
-    store_current_data(str(tmp_path / "data-0001.h5"), [charged(f"c{i}", WATER_MOLECULE, charge=0, mult=1)
-                                                         for i in range(3)], STATE_PROPERTIES)
+    described = [charged(f"c{i}", WATER_MOLECULE, charge=0, mult=1) for i in range(3)]
+    for molecule in described:
+        molecule.get_atoms().set_array("topology_atom_ids", np.arange(3))
+    store_current_data(str(tmp_path / "data-0001.h5"), described, STATE_PROPERTIES)
     schema = dict(species_key="species", coordinates_key="coordinates", atom_keys=("coordinates", "forces"))
     database = ALFPyAniDirectoryDB(directory=str(tmp_path), allow_unfound=True, quiet=True, seed=0, inputs=None,
                                    targets=None, **schema)
     assert len(database.arr_dict["energy"]) == 6
-    assert "total_charge" not in database.arr_dict, "structure state isn't a training target"
+    assert not {"total_charge", "topology_atom_ids"} & set(database.arr_dict), "they aren't training targets"
 
 
 def git_checkout(path):

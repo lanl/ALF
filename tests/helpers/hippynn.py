@@ -90,10 +90,13 @@ TINY_NETWORK = dict(possible_species=[0, 1, 8], n_features=4, n_sensitivities=4,
                     n_atom_layers=1, dist_soft_min=0.4, dist_soft_max=2.0, dist_hard_max=3.0)
 
 
-def write_water_shard(directory, frames=16, excited=False, charges=False, cell=None, energy_shift=0.0, stress=False):
+def write_water_shard(directory, frames=16, excited=False, charges=False, cell=None, energy_shift=0.0, stress=False,
+                      hydroxyl=False):
     """Write ``directory/data.h5``: perturbed waters with quadratic energies plus ``energy_shift`` (eV), or two states
-    when ``excited``, and per-atom ``charges`` when ``charges``; with ``cell``, an edge length in Angstrom, in that
-    periodic cube, and with ``stress``, a Voigt ``stress`` near 1e-3 eV/Å³ in each frame."""
+    when ``excited``, and per-atom ``charges`` when ``charges``, with their ``dipole`` (e·Å) and their ``quadrupole``
+    (e·Å²), a 3x3 tensor that keeps its trace, as QM codes print it; with ``cell``, an edge length in angstroms, in
+    that periodic cube, and with ``stress``, a Voigt ``stress`` near 1e-3 eV/Å³ in each frame. With ``hydroxyl``, a
+    second group holds as many hydroxyls, with energies and forces alone."""
     import h5py
     import numpy as np
 
@@ -116,27 +119,38 @@ def write_water_shard(directory, frames=16, excited=False, charges=False, cell=N
             group["energy"] = energies
             group["forces"] = -2 * coordinates
         if charges:
-            group["charges"] = np.tile([-0.8, 0.4, 0.4], (frames, 1)) + rng.normal(0.0, 0.01, (frames, 3))
+            values = np.tile([-0.8, 0.4, 0.4], (frames, 1)) + rng.normal(0.0, 0.01, (frames, 3))
+            group["charges"] = values
+            group["dipole"] = np.einsum("fa,fai->fi", values, coordinates)
+            group["quadrupole"] = np.einsum("fa,fai,faj->fij", values, coordinates, coordinates)
         if cell is not None:
             group["cell"] = np.tile(np.eye(3) * cell, (frames, 1, 1))
         if stress:
             group["stress"] = 1e-3 * (np.arange(1.0, 7.0) + rng.normal(0.0, 0.1, (frames, 6)))
+        if hydroxyl:
+            group = handle.create_group("hydroxyl")
+            group["species"] = np.array(["O", "H"], dtype="S")
+            group["coordinates"] = coordinates[:, :2]
+            group["energy"] = (coordinates[:, :2]**2).sum(axis=(1, 2)) + energy_shift
+            group["forces"] = -2 * coordinates[:, :2]
 
 
 def train_tiny_member(directory, hipnn_order="scalar", epochs=3, fraction_train_eval=1.0, energy_key="energy",
-                      electrostatics=False, cell=None, energy_shift=0.0, stress=False, **options):
+                      electrostatics=False, cell=None, energy_shift=0.0, stress=False, hydroxyl=False, **options):
     """Train one tiny water member through ALF's ground-state trainer, on CPU, and return its directory.
 
     ``energy_shift`` (eV) is added to every training energy; ``options`` go to ``train_HIPNN_model``.
     With ``electrostatics``, the member also predicts charges (``charges``) and adds their screened Coulomb energy.
     With ``cell``, an edge length in Angstrom, the waters are in that periodic cube and the member is periodic.
-    With ``stress`` as well, the member also trains on the shard's ``stress``.
+    With ``stress`` as well, the member also trains on the shard's ``stress``. With ``hydroxyl``, it also trains on
+    hydroxyls, so the frames have two sizes.
     """
     from alframework.ml_interfaces.hippynn import interface as ml
 
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    write_water_shard(directory / "data", charges=electrostatics, cell=cell, energy_shift=energy_shift, stress=stress)
+    write_water_shard(directory / "data", charges=electrostatics, cell=cell, energy_shift=energy_shift, stress=stress,
+                      hydroxyl=hydroxyl)
     if energy_key != "energy":
         import h5py
         with h5py.File(directory / "data" / "data.h5", "a") as handle:

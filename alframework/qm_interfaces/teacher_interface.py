@@ -24,10 +24,11 @@ gets ``settings["compute_stress"]`` true, and ``evaluate`` returns each periodic
 list. Every labeled molecule records the teacher as its
 ``label_source``, which storage writes onto the HDF5 shard; see :mod:`alframework.tools.label_sources`.
 """
+import functools
 import json
 import math
 import threading
-from importlib import metadata
+from importlib import metadata, util
 from pathlib import Path
 
 import numpy as np
@@ -70,14 +71,22 @@ def teacher_settings(QM_config, master_directory=None):
 
 
 def _identity(source):
-    """What must match for two labels to come from the same teacher."""
+    """What must match, with the head, for two labels to come from the same teacher."""
     return (source.get("checkpoint_sha256"), source.get("task"), source.get("loader"))
 
 
+def _head(source):
+    """The model head ``options.head`` names in a label source or in teacher settings, or ``None``."""
+    return (source.get("options") or {}).get("head")
+
+
 def teacher_label_settings(QM_config, master_config=None):
-    """The teacher's label settings (:mod:`alframework.tools.label_settings`): its checkpoint hash, task and loader,
-    so a restart or a reload can't switch teachers within one run. With ``allow_mixed_labels`` the run may mix
-    labelers, and records that instead."""
+    """The teacher's label settings (:mod:`alframework.tools.label_settings`): its checkpoint hash, task, loader and
+    head, so a restart or a reload can't switch teachers within one run. With ``allow_mixed_labels`` the run may mix
+    labelers, and records that instead.
+
+    The head has its own key: a run recorded without one is checked against its shards' label sources instead
+    (:func:`_refuse_mixed_labels`)."""
     from alframework.tools.label_settings import LABELER, MIXED
 
     settings = teacher_settings(QM_config, (master_config or {}).get("master_directory"))
@@ -85,7 +94,7 @@ def teacher_label_settings(QM_config, master_config=None):
         return {LABELER: MIXED}, {LABELER}
     identity = dict(zip(("checkpoint_sha256", "task", "loader"),
                         (cached_sha256(settings["checkpoint"]), settings.get("task"), settings["loader"])))
-    return {"teacher": identity}, {"teacher"}
+    return {"teacher": identity, "teacher_head": _head(settings)}, {"teacher", "teacher_head"}
 
 
 def validate_teacher_config(QM_config, master_config=None):
@@ -156,6 +165,9 @@ def _refuse_mixed_labels(settings, h5_dir):
     from alframework.tools.restarts import shard_frames
 
     expected = (cached_sha256(settings["checkpoint"]), settings.get("task"), settings["loader"])
+    # The head a source's options stand for, where the loader can tell: naming a model's default head changes nothing.
+    resolve = getattr(load_module_from_string(settings["loader"]), "resolve_head", lambda settings, head: head)
+    head = resolve(settings, _head(settings))
     for path in discover_label_shards(h5_dir):
         sources = read_label_sources(path)
         if not sources and not shard_frames(path):
@@ -165,6 +177,14 @@ def _refuse_mixed_labels(settings, h5_dir):
                      else "labels from another source, such as QM or another teacher")
             raise ValueError(f"{path} holds {found}, so a student would train on mixed reference levels. "
                              "Use a new h5_dir, or set teacher.allow_mixed_labels to true.")
+        heads = [resolve(settings, _head(source)) for source in sources]
+        stored = next((other for other in heads if other != head), head)
+        if stored != head:
+            stored, current = ("the teacher's default head" if name is None else f"the teacher's head {name!r}"
+                               for name in (stored, head))
+            raise ValueError(f"{path} holds labels from {stored}, but this configuration uses {current}, which may be "
+                             "another level of theory. Set teacher.options.head to the stored labels' head, use a new "
+                             "h5_dir, or set teacher.allow_mixed_labels to true.")
 
 
 def _device(settings, gpus_per_node):
@@ -265,16 +285,80 @@ def _torch_dtype(settings):
 
 
 def load_mace_teacher(settings, device):
-    """A MACE model, through MACE's own TorchSim interface. MACE models assume neutral singlets."""
+    """A MACE model, through MACE's own TorchSim interface. MACE models assume neutral singlets. ``options.head``
+    picks the head of a model that has several."""
+    _refuse_mace_task(settings)
     import torch
     from mace.calculators.mace_torchsim import MaceTorchSimModel
 
     model = MaceTorchSimModel(settings["checkpoint"], device=torch.device(device), dtype=_torch_dtype(settings),
                               compute_forces=True, **_model_options(settings))
+    _require_mace_head(settings, getattr(model.model, "heads", None))
     return TorchSimTeacher(model, "mace-torch", supported_numbers=model.z_table.zs, stress=settings["compute_stress"])
 
 
 load_mace_teacher.supports_stress = True
+
+
+def _refuse_mace_task(settings):
+    if settings.get("task") is not None:
+        raise ValueError(f"teacher.task is {settings['task']!r}, but a MACE teacher takes no task. Remove it, and "
+                         "name the head of a model that has several in teacher.options.head.")
+
+
+def _require_mace_head(settings, heads):
+    """Refuse a model with several heads, each trained on another level of theory, unless the settings name one."""
+    head = _head(settings)
+    if head is not None and (isinstance(head, bool) or not isinstance(head, (str, int))):
+        raise ValueError(f"teacher.options.head must be a head's name or index, not {head!r}.")
+    if not heads:
+        return
+    if head is None and len(heads) > 1:
+        raise ValueError(f"The MACE model {settings['checkpoint']} has several heads, {list(heads)}, each trained on a "
+                         "different level of theory. Name one in teacher.options.head. Labels made without naming one "
+                         f"came from {_default_mace_head(heads)!r}.")
+    if (isinstance(head, str) and head not in heads) or (isinstance(head, int) and not 0 <= head < len(heads)):
+        raise ValueError(f"teacher.options.head is {head!r}, but the MACE model {settings['checkpoint']} has the heads "
+                         f"{list(heads)}.")
+
+
+def _default_mace_head(heads):
+    """The head MACE uses when none is named: one called "default", or else the first."""
+    return next((head for head in heads if head.lower() == "default"), heads[0])
+
+
+@functools.lru_cache(maxsize=1)
+def _read_mace_heads(checkpoint, sha256):
+    if util.find_spec("mace") is None or util.find_spec("torch") is None:
+        return None
+    import torch
+    try:
+        return tuple(getattr(torch.load(checkpoint, map_location="cpu", weights_only=False), "heads", None) or ())
+    except Exception:  # The worker that loads the model reports what is wrong with it.
+        return None
+
+
+def _mace_heads(settings):
+    """The heads of the checkpoint, or ``None`` where MACE isn't installed, as on some coordinators."""
+    return _read_mace_heads(settings["checkpoint"], cached_sha256(settings["checkpoint"]))
+
+
+def _check_mace_settings(settings):
+    """At startup, where MACE is installed; otherwise each worker checks the head as it loads the model."""
+    _refuse_mace_task(settings)
+    _require_mace_head(settings, _mace_heads(settings))
+
+
+def _resolve_mace_head(settings, head):
+    """The name of the head that ``head``, a name, an index or ``None``, picks, or ``head`` if the heads are unknown."""
+    heads = _mace_heads(settings)
+    if not heads:
+        return head
+    return _default_mace_head(heads) if head is None else heads[head] if isinstance(head, int) else head
+
+
+load_mace_teacher.validate_settings = _check_mace_settings
+load_mace_teacher.resolve_head = _resolve_mace_head
 
 
 def load_uma_teacher(settings, device):

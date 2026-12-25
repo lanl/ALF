@@ -156,7 +156,7 @@ class CohortPool:
 
     def _frame(self, cohort, candidate, rank):
         atoms = Atoms(numbers=candidate["numbers"], positions=candidate["positions"],
-                      cell=candidate["cell"], pbc=candidate["pbc"])
+                      cell=candidate["cell"], pbc=candidate["pbc"], info=copy.deepcopy(candidate.get("info")))
         metadata = candidate.get('metadata', {})
         if candidate.get('tags') is not None:
             atoms.set_tags(candidate['tags'])

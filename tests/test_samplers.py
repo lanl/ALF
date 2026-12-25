@@ -96,6 +96,9 @@ class _Rounds:
 def _reactive_molecule():
     reactant = Atoms("H2", positions=[[0, 0, 0], [0.74, 0, 0]], cell=[8.0] * 3)
     product = Atoms("H2", positions=[[0, 0, 0], [1.5, 0, 0]], cell=[8.0] * 3)
+    for atoms in (reactant, product):
+        atoms.info.update(charge=0, mult=3)
+        atoms.set_initial_magnetic_moments([1.0, 1.0])
     molecule = MoleculesObject(reactant.copy(), "reaction")
     molecule.update_metadata({"reactant": reactant, "product": product, "ts": product.copy()})
     return molecule
@@ -124,6 +127,9 @@ def test_reactive_sampler_checks_every_optimization_and_continues_its_path(monke
         reactive_sampling_method=method, Escut=1.0, Fscut=100.0)
     # Three rounds, three optimizations, and the third, the only one over the cutoff, gives the frame.
     assert rounds.optimizations == 3 and result.get_atoms() is not None
+    # The frame is labeled in the reaction's own charge and spin state.
+    assert result.get_atoms().info == {"charge": 0, "mult": 3}
+    np.testing.assert_array_equal(result.get_atoms().get_initial_magnetic_moments(), [1.0, 1.0])
     if method == "neb":
         # Every round's band, the first and those it continues, uses the same NEB method whatever ASE's default.
         assert methods == ["improvedtangent"] * 3
@@ -133,6 +139,47 @@ def test_reactive_sampler_checks_every_optimization_and_continues_its_path(monke
     for key, positions in before.items():
         np.testing.assert_array_equal(molecule.get_metadata()[key].positions, positions)
         assert molecule.get_metadata()[key].calc is None
+
+
+@pytest.mark.parametrize("uncertain", [0.74, 1.12, 1.5], ids=["reactant", "between", "product"])
+def test_neb_sampling_screens_the_whole_path_with_both_ends(monkeypatch, uncertain):
+    """An ensemble can disagree only on the reactant, which nothing else in the sampler would find."""
+    rounds = _Rounds(hot_round=0)
+
+    class SpreadAt(rounds.Spread):
+        def calculate(self, atoms=None, *args, **kwargs):
+            super().calculate(atoms, *args, **kwargs)
+            self.results["energy_stdev"] = 10.0 if abs(atoms.positions[1, 0] - uncertain) < 0.1 else 0.0
+
+    monkeypatch.setattr(reactive_sampler, "load_module_from_config", lambda *args: lambda path, device: [])
+    monkeypatch.setattr(reactive_sampler, "_reactive_device", lambda *args: "cpu")
+    monkeypatch.setattr(reactive_sampler, "MLMD_calculator", SpreadAt)
+    monkeypatch.setattr(reactive_sampler, "BFGS", lambda band: SimpleNamespace(run=lambda fmax, steps: None))
+    result = reactive_sampler.reactive_sampling.func(
+        _reactive_molecule(), {}, "model-{:04d}", 0, 0, "unused", N_neb=3, max_iter=1, neb_steps=5,
+        reactive_sampling_method="neb", Escut=1.0, Fscut=100.0)
+    assert result.get_atoms() is not None
+    np.testing.assert_allclose(result.get_atoms().positions[1], [uncertain, 0, 0], atol=1e-9)
+
+
+@pytest.mark.science
+@pytest.mark.parametrize("pbc", [True, False], ids=["periodic", "molecule"])
+def test_a_neb_path_crosses_a_periodic_boundary_the_short_way(monkeypatch, pbc):
+    monkeypatch.setattr(reactive_sampler, "load_module_from_config", lambda *args: lambda path, device: [])
+    monkeypatch.setattr(reactive_sampler, "_reactive_device", lambda *args: "cpu")
+    monkeypatch.setattr(reactive_sampler, "MLMD_calculator", _Rounds(hot_round=9).Spread)
+    monkeypatch.setattr(reactive_sampler, "BFGS", lambda band: SimpleNamespace(run=lambda fmax, steps: None))
+    cell = np.array([[8.0, 0, 0], [3.0, 7.0, 0], [0, 0, 9.0]])
+    start, step = np.array([5.0, 6.8, 1.0]), np.array([0.2, 0.4, 0.0])  # Ends past the second cell vector's face.
+    reactant = Atoms("CH", positions=[[1, 1, 1], start], cell=cell, pbc=pbc)
+    product = Atoms("CH", positions=[[1, 1, 1], start + step - cell[1]], cell=cell, pbc=pbc)
+    molecule = MoleculesObject(reactant.copy(), "reaction")
+    molecule.update_metadata({"reactant": reactant, "product": product})
+    images = reactive_sampler.neb_sampler(molecule, {}, "model-{:04d}", 0, 3, 5, 0)
+    path = np.array([image.positions[1] for image in images[:-1]])
+    whole = step if pbc else step - cell[1]
+    np.testing.assert_allclose(path, start + np.outer([0, 0.25, 0.5, 0.75], whole), atol=1e-9)
+    np.testing.assert_allclose([image.positions[0] for image in images], [[1, 1, 1]] * 5, atol=1e-12)
 
 
 def test_reactive_sampler_fails_without_a_gpu_unless_cpu_is_requested(monkeypatch):

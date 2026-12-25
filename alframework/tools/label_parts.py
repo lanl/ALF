@@ -13,6 +13,7 @@ from alframework.tools.label_hdf5 import (
     GROUP_BY, LABEL_PARTS, LABEL_UNITS, PROPERTY_SCHEMA, SCHEMA_VERSION, LabelH5Writer, label_schema_attributes,
     many_groups_warning, split_group_by, validate_label_parts,
 )
+from alframework.tools.molecules import MOLECULE_ID
 from alframework.tools.restarts import HeldLabels, shard_frames
 from alframework.tools.data_shards import (PAIR_INDEX_DATASET, STRUCTURE_STATE_DATASETS, layout_conflict,
                                           store_current_data, stored_group_layout)
@@ -29,7 +30,11 @@ def _static_names(columns):
     """The columns of a group stored once for the group: ``nac_pairs``, and ``species`` when it is one row of atoms
     (grouped by formula). Grouped by atom count, ``species`` has a row per frame and is a column like the others."""
     return {key for key in STATIC.intersection(columns) if not (key == 'species' and columns[key].ndim > 1)}
+
+
 STATE_DEFAULTS = dict(zip(STRUCTURE_STATE_DATASETS, (0, 1)))
+#: Columns a part stores only if one of its labels has them, and what they hold for the labels that don't.
+OPTIONAL_DEFAULTS = {**STATE_DEFAULTS, MOLECULE_ID: b''}
 REJECTED_IDS = 'alf_rejected_label_ids'
 
 
@@ -181,12 +186,12 @@ def merge_label_parts(job):
             for formula, merged in groups.items():
                 pieces = merged['pieces']
                 keys = set().union(*pieces)
-                if any(set(piece) - STATE_DEFAULTS.keys() != keys - STATE_DEFAULTS.keys() for piece in pieces):
+                if any(set(piece) - OPTIONAL_DEFAULTS.keys() != keys - OPTIONAL_DEFAULTS.keys() for piece in pieces):
                     raise ValueError(f'{formula} has different datasets in different worker parts.')
                 data = dict(merged['static'])
                 for key in sorted(keys):
                     data[key] = np.concatenate([
-                        piece[key] if key in piece else np.full(len(piece['_id']), STATE_DEFAULTS[key])
+                        piece[key] if key in piece else np.full(len(piece['_id']), OPTIONAL_DEFAULTS[key])
                         for piece in pieces])
                 stored += len(data['_id'])
                 packer.store_data(formula, **data)
@@ -220,13 +225,15 @@ def _merge_and_lay_out(job):
     return target, part_layout(target)
 
 
-def hold_ready(take_one_part, waiting, batch_size, *, drain=False, seconds=HOLD_SECONDS, clock=None):
+def hold_ready(take_one_part, waiting, batch_size, *, drain=False, seconds=HOLD_SECONDS, drain_seconds=None,
+               clock=None):
     """Write label parts until enough are written for this loop pass; returns how many were written.
 
     ``take_one_part()`` holds up to ``batch_size`` finished labels; ``waiting()`` counts the finished labels still
     in the queue. A pass writes one part, then more while a full part is waiting, for up to ``seconds``, so finished
     labels don't wait in memory while the loop writes one part per pass (at large scale a pass takes seconds).
-    ``drain`` writes everything. Without a ``batch_size`` (unbounded storage) one call holds everything at once.
+    ``drain`` writes everything, or what it can in ``drain_seconds``. Without a ``batch_size`` (unbounded storage) one
+    call holds everything at once.
     """
     import time
     clock = clock or time.monotonic
@@ -235,7 +242,8 @@ def hold_ready(take_one_part, waiting, batch_size, *, drain=False, seconds=HOLD_
         take_one_part()
         written += 1
         left = waiting() if batch_size is not None else 0
-        if not left or (not drain and (left < batch_size or clock() - started >= seconds)):
+        limit = drain_seconds if drain else seconds
+        if not left or (not drain and left < batch_size) or (limit is not None and clock() - started >= limit):
             return written
 
 
@@ -464,6 +472,10 @@ class HDF5HeldLabels(HeldLabels):
         self._ids = None  # The merged parts now hold what the receipts described.
         return len(jobs)
 
+    def discard_all(self):
+        super().discard_all()
+        self.manifest().unlink(missing_ok=True)  # Worker parts it named are orphans, which the next start removes.
+
     def commit(self, snapshot, properties, attributes):
         if json.dumps(properties, sort_keys=True) != self.schema:
             raise ValueError('Label properties and units must stay fixed while a generation is being written.')
@@ -525,8 +537,9 @@ def publish_snapshot(path, parts, attributes, layouts=None):
                 raise ValueError(f'{part}:{formula} has inconsistent species or pair ordering.')
             segments.append((relative, size, columns))
 
-    write_state = any(STATE_DEFAULTS.keys() & columns.keys()
-                      for _, segments in groups.values() for _, _, columns in segments)
+    # A column that one part has is written for every group, as in a shard stored at once.
+    optional = {name for _, segments in groups.values() for _, _, columns in segments
+                for name in OPTIONAL_DEFAULTS.keys() & columns.keys()}
     many_groups_warning(path, len(groups), frames, attributes.get(GROUP_BY, 'formula'))
     segments = sum(len(group_segments) for _, group_segments in groups.values())
     if segments > MANY_SEGMENTS:
@@ -538,7 +551,7 @@ def publish_snapshot(path, parts, attributes, layouts=None):
                 group = handle.create_group(formula)
                 for name, data in static.items():
                     group.create_dataset(name, data=data)
-                _write_virtual_columns(group, segments, write_state)
+                _write_virtual_columns(group, segments, optional)
             handle.attrs.update(attributes)
             handle.attrs[LABEL_PARTS] = json.dumps(relative_paths)
             write_shard_label_sources(handle, list(sources.values()))
@@ -546,23 +559,23 @@ def publish_snapshot(path, parts, attributes, layouts=None):
     return frames
 
 
-def _write_virtual_columns(group, segments, write_state):
-    keys = set(segments[0][2]) - STATE_DEFAULTS.keys()
+def _write_virtual_columns(group, segments, optional):
+    keys = set(segments[0][2]) - OPTIONAL_DEFAULTS.keys()
     frames = sum(size for _, size, _ in segments)
-    if any(columns.keys() - STATE_DEFAULTS.keys() != keys for _, _, columns in segments):
+    if any(columns.keys() - OPTIONAL_DEFAULTS.keys() != keys for _, _, columns in segments):
         raise ValueError(f'{group.name} has inconsistent data columns across label parts.')
-    if write_state:
-        keys.update(STATE_DEFAULTS)
+    keys |= optional
     for name in sorted(keys):
         shapes = {columns[name][1][1:] for _, _, columns in segments if name in columns}
         if len(shapes) > 1:
             raise ValueError(f'{group.name}/{name} has inconsistent shapes across label parts.')
         shape = next(iter(shapes), ())
         dtypes = [columns[name][0] for _, _, columns in segments if name in columns]
-        dtype = np.result_type(*dtypes) if dtypes else np.int64
         if not dtypes:
-            group.create_dataset(name, shape=(frames,), dtype=dtype, fillvalue=STATE_DEFAULTS[name])
+            fill = np.array(OPTIONAL_DEFAULTS[name])
+            group.create_dataset(name, shape=(frames,), dtype=fill.dtype, fillvalue=fill[()])
             continue
+        dtype = np.result_type(*dtypes)
         # The mappings h5py's VirtualLayout and VirtualSource make, through the low-level API, which a snapshot with
         # one formula group per label spends a third less time creating: each part's rows as a hyperslab of the
         # virtual dataset, mapped from all of the part's dataset.
@@ -580,8 +593,7 @@ def _write_virtual_columns(group, segments, write_state):
                 rows.select_hyperslab((offset,) + (0,) * len(shape), (size, *shape))
                 dcpl.set_virtual(rows, os.fsencode(source), dataset_name, h5py.h5s.create_simple(source_shape))
             offset += size
-        fill = STATE_DEFAULTS.get(name)
-        if fill is not None:
-            dcpl.set_fill_value(np.array([fill]))
+        if name in STATE_DEFAULTS:  # HDF5 fills text with b'', molecule_id's default, by itself.
+            dcpl.set_fill_value(np.array([STATE_DEFAULTS[name]]))
         h5py.h5d.create(group.id, name.encode(), h5py.h5t.py_create(np.dtype(dtype), logical=1),
                         h5py.h5s.create_simple(full), dcpl=dcpl).close()

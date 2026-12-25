@@ -319,7 +319,9 @@ with the ``fine_tune`` settings, and it provides:
   GPU;
 * ``member_complete(member_dir)``, whether that copy finished;
 * ``identity()``, the package name and version, recorded in the lineage;
-* optionally ``fingerprint()``, each source file's SHA-256, when the source is more than one file.
+* optionally ``fingerprint()``, each source file's SHA-256, when the source is more than one file;
+* optionally ``SETTINGS``, a class attribute with the names of the ``fine_tune`` settings the adapter reads beyond
+  those every family takes. ALF then checks the block's names at startup.
 
 Sampling also needs a loader for the copies; see :doc:`ml_interfaces`. :doc:`fine_tuning` describes
 what a round does around the adapter. Follow the family's own

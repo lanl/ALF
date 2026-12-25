@@ -40,6 +40,7 @@ from ase.calculators.calculator import all_changes
 from ase.data import chemical_symbols
 
 from alframework.qm_interfaces.pyscf.calculator import _ElectronicStateCalculator, _molecule_state
+from alframework.qm_interfaces.pyscf.gpu4pyscf import checked_ecp, ecp_setting
 from alframework.tools.config import finite_float, integer
 
 METHODS = ("mp2", "ccsd", "ccsd(t)")
@@ -47,7 +48,7 @@ REFERENCES = ("unrestricted", "restricted")
 PROPERTIES = ("energy", "free_energy", "forces")
 RESTRICTED_CHECK_DEFAULTS = {"enabled": True, "energy_window_eV": 0.1, "max_force_difference_eV_A": 1.0}
 DEFAULT_SETTINGS = {
-    "method": "ccsd(t)", "basis": "cc-pvdz", "corrections": [], "reference": "unrestricted",
+    "method": "ccsd(t)", "basis": "cc-pvdz", "ecp": None, "corrections": [], "reference": "unrestricted",
     "frozen_core": True, "stability_max_follow": 10, "max_spin_contamination_difference": 0.1,
     "restricted_check": RESTRICTED_CHECK_DEFAULTS, "charge": 0, "multiplicity": 1,
     "scf_conv_tol": 1.0e-10, "scf_max_cycle": 200, "cc_conv_tol": 1.0e-8, "cc_conv_tol_normt": 1.0e-6,
@@ -89,6 +90,7 @@ def validate_coupled_cluster_settings(settings: dict[str, Any] | None) -> dict[s
     options.update(deepcopy(settings or {}))
     options["method"] = _method(options["method"], "method")
     options["basis"] = _basis(options["basis"], "basis")
+    options["ecp"] = checked_ecp(options["ecp"])
     if options["reference"] not in REFERENCES:
         raise ValueError(f"reference must be one of {list(REFERENCES)}, not {options['reference']!r}.")
     corrections = options["corrections"]
@@ -289,7 +291,7 @@ def term_results(atoms, charge, mult, options, *, restricted, want_forces):
     terms, references, base = {}, {}, None
     for basis in bases:
         mol = pyscf.M(atom=atom, basis=basis, charge=charge, spin=mult - 1, unit="Angstrom",
-                      verbose=options["verbosity"],
+                      verbose=options["verbosity"], **ecp_setting(options),
                       **({"max_memory": options["max_memory_mb"]} if options["max_memory_mb"] else {}))
         if restricted:
             mf, follows = _converged(_scf(scf.RHF(mol), options), f"RHF reference in {basis}"), 0

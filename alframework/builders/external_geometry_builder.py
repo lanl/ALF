@@ -1,6 +1,7 @@
 """Import unlabeled geometries without inheriting a source calculation."""
 
 import bisect
+import functools
 import hashlib
 import re
 from collections.abc import Sequence
@@ -12,7 +13,9 @@ import numpy as np
 from ase import Atoms
 from ase.io import read
 
+from alframework.builders.rng import seeded_rng
 from alframework.tools.atom_order import TOPOLOGY_ATOM_IDS, validated_atom_ids
+from alframework.tools.config import integer
 from alframework.tools.data_shards import STATE_METADATA, STRUCTURE_STATE_DATASETS
 from alframework.tools.elements import atomic_numbers_of, symbol_text
 from alframework.tools.files import cached_sha256, file_key, resolve_path
@@ -22,6 +25,9 @@ from alframework.tools.tasks import alf_task
 
 
 _text = symbol_text
+
+#: How ``selection_mode`` turns a molecule ID into a frame number.
+SELECTION_MODES = ('deterministic_hash', 'shuffled', 'sequential', 'sequential_interleave')
 
 
 class GeometryManifest(Sequence):
@@ -131,10 +137,36 @@ def _h5_frame(group, index):
     return atoms, source_id
 
 
-def build_external_geometries(moleculeids, builder_config, master_directory=None):
+@functools.lru_cache(maxsize=2)
+def _shuffled_frames(frames, seed, repeat):
+    """The order in which pass number ``repeat`` over ``frames`` frames visits them."""
+    order = seeded_rng(seed, f'shuffled|{repeat}').permutation(frames)
+    order.setflags(write=False)
+    return order
+
+
+def _checked_selection(builder_config):
+    """The configured ``selection_mode``, after checking it and ``keep_stored_state``."""
+    if not isinstance(builder_config.get('keep_stored_state', True), bool):
+        raise ValueError(f"builder_config.keep_stored_state must be true or false, not "
+                         f"{builder_config['keep_stored_state']!r}.")
+    mode = builder_config.get('selection_mode', 'deterministic_hash')
+    if mode not in SELECTION_MODES:
+        raise ValueError(f"selection_mode must be one of {', '.join(SELECTION_MODES)}; received {mode!r}.")
+    return mode
+
+
+def validate_external_geometry_config(config, master_config=None):
+    """Check ``external_geometry_builder_task``'s selection settings at startup. The files are read by the builder."""
+    _checked_selection(config)
+
+
+def build_external_geometries(moleculeids, builder_config, master_directory=None, earlier_molecule_ids=0):
     """Stateless ID-to-frame mapping; returned objects contain no labels.
 
     ``sequential`` uses the trailing integer of an ID and raises on exhaustion.
+    ``shuffled`` adds that integer to ``earlier_molecule_ids``, the IDs used before the run last restarted its
+    numbering, and takes that place in a shuffled order. Each pass over the frames has an order of its own.
     ``deterministic_hash`` samples with replacement using the ID and seed.
     Positions are in Angstrom, as in ASE and ALF HDF5 storage.
     """
@@ -143,38 +175,48 @@ def build_external_geometries(moleculeids, builder_config, master_directory=None
         raise ValueError('Nonempty string molecule IDs are required')
     if len(ids) != len(set(ids)):
         raise ValueError('Duplicate molecule IDs in one builder task')
-    if not isinstance(builder_config.get('keep_stored_state', True), bool):
-        raise ValueError(f"builder_config.keep_stored_state must be true or false, not "
-                         f"{builder_config['keep_stored_state']!r}.")
+    mode = _checked_selection(builder_config)
     manifest = geometry_manifest(builder_config, master_directory)
-    mode = builder_config.get('selection_mode', 'deterministic_hash')
-    if mode not in {'sequential', 'sequential_interleave', 'deterministic_hash'}:
-        raise ValueError('selection_mode must be sequential, sequential_interleave, or deterministic_hash')
     if mode == 'sequential_interleave' and len({block[3] for block in manifest._blocks}) != 1:
         raise ValueError('sequential_interleave requires an equal number of frames per geometry group')
     outputs = []
     with ExitStack() as stack:
         handles = {}
         for moleculeid in ids:
-            outputs.append(_build_one(moleculeid, manifest, mode, builder_config, handles, stack))
+            outputs.append(_build_one(moleculeid, manifest, mode, builder_config, handles, stack,
+                                      earlier_molecule_ids))
     return outputs
 
 
-def _build_one(moleculeid, manifest, mode, builder_config, handles, stack):
+def _stored_state(info, path, frame):
+    """The ``charge`` and ``mult`` of an extended XYZ frame's comment line, for those it has."""
+    return {key: integer(info[key], f'{path}, frame {frame}: {key}', minimum=minimum)
+            for key, minimum in zip(STATE_METADATA, (None, 1)) if key in info}
+
+
+def _trailing_number(moleculeid, mode):
+    if moleculeid == 'test_builder':  # ALF's --test_builder / --test_qm probe
+        return 0
+    match = re.search(r'(\d+)$', moleculeid)
+    if match is None:
+        raise ValueError(f'selection_mode {mode} requires a trailing integer in each ID; received {moleculeid!r}.')
+    return int(match.group(1))
+
+
+def _build_one(moleculeid, manifest, mode, builder_config, handles, stack, earlier_molecule_ids):
     """Build one molecule, opening each HDF5 source once per task through ``handles``."""
+    selection = {}
     if mode in {'sequential', 'sequential_interleave'}:
-        match = re.search(r'(\d+)$', moleculeid)
-        if moleculeid == 'test_builder':  # ALF's --test_builder / --test_qm probe
-            selected = 0
-        elif match is None:
-            raise ValueError('Sequential selection requires a trailing integer in each ID')
-        else:
-            selected = int(match.group(1))
+        selected = _trailing_number(moleculeid, mode)
         if selected >= len(manifest):
             raise IndexError(f'Geometry source exhausted at {selected}; {len(manifest)} frames available')
         if mode == 'sequential_interleave':
             frame_index, block_index = divmod(selected, len(manifest._blocks))
             selected = manifest._starts[block_index] + frame_index
+    elif mode == 'shuffled':
+        repeat, place = divmod(earlier_molecule_ids + _trailing_number(moleculeid, mode), len(manifest))
+        selected = int(_shuffled_frames(len(manifest), int(builder_config.get('selection_seed', 0)), repeat)[place])
+        selection = dict(geometry_repeat=repeat)
     else:
         key = f'{moleculeid}|{int(builder_config.get("selection_seed", 0))}'.encode()
         selected = int.from_bytes(hashlib.sha256(key).digest()[:8], 'big') % len(manifest)
@@ -184,6 +226,8 @@ def _build_one(moleculeid, manifest, mode, builder_config, handles, stack):
         source = read(path, index=frame, parallel=False)
         source_id = source.info.get('_id', source.info.get('id'))
         identity = source.info.get(MOLECULE_ID)
+        if builder_config.get('keep_stored_state', True):
+            state = _stored_state(source.info, path, frame)
     else:
         if path not in handles:
             handles[path] = stack.enter_context(h5py.File(path, 'r'))
@@ -214,7 +258,7 @@ def _build_one(moleculeid, manifest, mode, builder_config, handles, stack):
     molecule.update_metadata(state)
     molecule.update_metadata(dict(geometry_source=path, geometry_source_sha256=fingerprint,
                                   geometry_group=group, geometry_frame=frame,
-                                  geometry_source_id=source_id, geometry_index=selected))
+                                  geometry_source_id=source_id, geometry_index=selected, **selection))
     return molecule
 
 
@@ -236,12 +280,12 @@ def molecular_collection_builder_task(moleculeid=None, moleculeids=None, builder
     return result if moleculeids is not None else result[0]
 
 
-@alf_task('builder')
+@alf_task('builder', validate_config=validate_external_geometry_config)
 def external_geometry_builder_task(moleculeid=None, moleculeids=None,
-                                   builder_config=None, master_directory=None):
+                                   builder_config=None, master_directory=None, earlier_molecule_ids=0):
     """Builder compatible with ALF's single and multi-structure dispatch."""
     # ALF supplies both arguments for multi-structure builders; plural wins.
     plural = moleculeids is not None
     result = build_external_geometries(moleculeids if plural else [moleculeid],
-                                       builder_config or {}, master_directory)
+                                       builder_config or {}, master_directory, earlier_molecule_ids)
     return result if plural else result[0]

@@ -8,12 +8,14 @@ import ast
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import h5py
 import numpy as np
 import pytest
+from parsl import python_app
 
-from alframework.tools import files, restarts
+from alframework.tools import files, restarts, training_results
 from alframework.tools.data_shards import store_current_data
 from alframework.tools.label_hdf5 import LabelH5Writer
 from alframework.tools.label_sources import LABEL_SOURCE, write_label_sources
@@ -579,10 +581,93 @@ def test_finite_bootstrap_sends_a_partial_full_only_batch_once_every_seed_is_bui
 
 @pytest.mark.integration
 @pytest.mark.slow
-def test_finite_bootstrap_without_a_converged_label_stops(tmp_path, monkeypatch):
-    with pytest.raises(RuntimeError, match="no seed gave a converged label"):
-        run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, [], unconverged=range(8)),
-                       **dict(LOOP, finite_bootstrap=True, bootstrap_spares=2), timeout=30)
+def test_a_bootstrap_sends_partial_full_only_batches_that_hold_its_builders_back(tmp_path, monkeypatch):
+    """Periodic and nonperiodic structures never share a batch. One of each fills target_queued_QM, so nothing more is
+    built, and neither batch can fill."""
+    from ase import Atoms
+    from parsl import python_app
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        crystal = Atoms("Ne", cell=[4.0, 4.0, 4.0], pbc=True)
+        return MoleculesObject(crystal if int(moleculeid[-1]) % 2 else WATER.copy(), moleculeid)
+
+    result = run_alf_driver(tmp_path, monkeypatch, **dict(restart_tasks(tmp_path, []), builder=builder),
+                            qm_config=FULL_ONLY_QM, timeout=30, **LOOP,
+                            stop_when=lambda status: status["current_model_id"] >= 0)
+    assert len(bootstrap_shard_ids(tmp_path)) >= LOOP["bootstrap_set"]
+    assert result.status["current_model_id"] == 0
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.parametrize("storage", [{}, {"label_storage_batch_size": 2}], ids=["pieces", "bounded-parts"])
+@pytest.mark.parametrize("finite, failures", [({}, 6), ({"finite_bootstrap": True, "bootstrap_spares": 2}, 8)],
+                         ids=["ordinary", "finite"])
+def test_a_bootstrap_whose_labels_all_failed_stores_nothing_and_a_restart_labels_it_again(
+        tmp_path, monkeypatch, capsys, finite, failures, storage):
+    settings = dict(LOOP, **finite, **storage)
+    with pytest.raises(RuntimeError, match=r"none of its \d+ labels converged"):
+        run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, [], unconverged=range(50)), **settings,
+                       timeout=30)
+    assert not list((tmp_path / "h5").glob("*.h5")), "an empty shard would end the bootstrap for every restart"
+
+    built = []
+    capsys.readouterr()
+    result = run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, built), **settings, timeout=30)
+    [discarded] = [line for line in capsys.readouterr().out.splitlines() if "bootstrap labels converged" in line]
+    assert discarded.startswith("Restart: none of the ") and int(discarded.split()[4]) >= failures
+    assert len(bootstrap_shard_ids(tmp_path)) >= 6 and bootstrap_shard_ids(tmp_path) <= set(built)
+    if finite:
+        assert bootstrap_shard_ids(tmp_path) == boot(*range(6)), "the same seeds, and no spares"
+    assert result.status["current_model_id"] >= 0
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.parametrize("stage", ["builder", "qm"])
+def test_an_ordinary_bootstrap_whose_tasks_all_crash_stops(tmp_path, monkeypatch, stage):
+    """It replaces each failure, so without a limit it would build and lose structures forever."""
+    from parsl import python_app
+
+    built = []
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        built.append(moleculeid)
+        raise RuntimeError("the program is not installed on this node")
+
+    tasks = restart_tasks(tmp_path, built)
+    tasks = dict(tasks, builder=builder) if stage == "builder" else failing_seeds(tmp_path, built, raises=range(1000))
+    with pytest.raises(RuntimeError, match=r"none of its \d+ labels converged"):
+        run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, timeout=30)
+    assert 6 <= len(built) <= 10, "six failures, and what was running or waiting when the sixth was counted"
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_an_ordinary_bootstrap_waits_for_the_labels_still_running_before_it_stops(tmp_path, monkeypatch):
+    """A node that loses its tasks at once can fail more of them than bootstrap_set while a good one labels."""
+    import threading
+
+    from parsl import python_app
+
+    built, lost, crashed = [], [], threading.Event()
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        if molecule_object.get_moleculeid() in boot(0):
+            assert crashed.wait(20)
+        elif len(lost) < LOOP["bootstrap_set"]:
+            lost.append(molecule_object.get_moleculeid())
+            if len(lost) == LOOP["bootstrap_set"]:
+                crashed.set()
+            raise RuntimeError("worker lost")
+        return fixed_label(molecule_object)
+
+    result = run_alf_driver(tmp_path, monkeypatch, **dict(restart_tasks(tmp_path, built), qm=qm), **LOOP, timeout=60)
+    assert len(lost) == 6 and result.status["current_model_id"] >= 0
+    assert boot(0) < bootstrap_shard_ids(tmp_path) and not bootstrap_shard_ids(tmp_path) & set(lost)
 
 
 @pytest.mark.integration
@@ -619,6 +704,91 @@ def test_labels_finished_during_training_survive_a_crash(tmp_path, monkeypatch):
 
     run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, built, release), **LOOP,
                    stop_when=lambda status: status["current_h5_id"] >= 3)
+    assert kept <= assert_stored_once(tmp_path)
+
+
+STORAGE = pytest.mark.parametrize("storage", [{}, {"label_storage_batch_size": 2}], ids=["pieces", "bounded-parts"])
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@STORAGE
+def test_a_stopped_run_keeps_the_labels_and_the_model_that_finished_since_the_last_poll(tmp_path, monkeypatch, capsys,
+                                                                                         storage):
+    import threading
+    import time
+
+    monkeypatch.setattr(restarts.HeldLabels, "PIECE_SIZE", 1)  # So saving takes several parts.
+    waiting, finished, release = [], [], threading.Event()
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        if (tmp_path / "models" / "model-0001").exists():  # Labels computed during the second training wait with it.
+            waiting.append(molecule_object.get_moleculeid())
+            release.wait(30)
+        finished.append(molecule_object.get_moleculeid())
+        return fixed_label(molecule_object)
+
+    def stopped_between_polls(status):
+        if len(waiting) < 2 or status["current_model_id"] != 0:
+            return False
+        release.set()
+        time.sleep(0.5)  # The labels and the training finish, and the coordinator doesn't poll again.
+        return True
+
+    tasks = dict(restart_tasks(tmp_path, [], release), qm=qm)
+    run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, **storage, stop_when=stopped_between_polls, killed=False)
+    late = len(waiting)
+    status = json.loads((tmp_path / "status.json").read_text())
+    assert (status["current_model_id"], status["current_training_id"]) == (1, 2)
+    assert f"Stopped: saved {late} labels and model 0001 that finished since the last poll." in capsys.readouterr().out
+
+    kept = set(finished)
+    run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, **storage,
+                   stop_when=lambda status: status["current_h5_id"] >= 3)
+    assert kept <= assert_stored_once(tmp_path)
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@STORAGE
+def test_a_run_stopped_right_after_publishing_a_shard_keeps_the_labels_that_finish_then(tmp_path, monkeypatch, storage):
+    """The published shard lists the held files it replaced, and a restart deletes files with those names. Labels
+    saved while stopping must not take one of them."""
+    import time
+
+    from alframework.tools import data_shards, label_parts
+
+    finished, kept = [], set()
+
+    def stop_after_publishing(publish):
+        def published(path, *args, **kwargs):
+            result = publish(path, *args, **kwargs)
+            if Path(path).name == "data-0001.h5":
+                time.sleep(0.5)  # Labels still running finish.
+                kept.update(finished)
+                time.sleep(0.05)  # The last of them reach the queue. Labels that finish later may be lost.
+                raise SystemExit(143)
+            return result
+        return published
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        time.sleep(0.1)
+        finished.append(molecule_object.get_moleculeid())
+        return fixed_label(molecule_object)
+
+    tasks = dict(restart_tasks(tmp_path, []), qm=qm)
+    loop = dict(LOOP, parallel_samplers=6, target_queued_QM=6, **storage)
+    with monkeypatch.context() as stop:
+        stop.setattr(data_shards, "store_current_data", stop_after_publishing(data_shards.store_current_data))
+        stop.setattr(label_parts, "publish_snapshot", stop_after_publishing(label_parts.publish_snapshot))
+        with pytest.raises(SystemExit):
+            run_alf_driver(tmp_path, monkeypatch, **tasks, **loop, killed=False)
+    assert json.loads((tmp_path / "status.json").read_text())["current_h5_id"] == 2, "the shard is counted"
+    assert kept - set(stored_ids(tmp_path / "h5")), "labels finished after the shard was published"
+
+    run_alf_driver(tmp_path, monkeypatch, **tasks, **loop, stop_when=lambda status: status["current_h5_id"] >= 3)
     assert kept <= assert_stored_once(tmp_path)
 
 
@@ -780,6 +950,74 @@ def test_budget_stop_stores_the_labels_it_holds(tmp_path, monkeypatch, capsys):
     stopped = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Stopping:")]
     assert f"including {len(at_stop)} finished labels stored at the stop without training" in stopped[0]
     assert len(ids) > 8
+
+
+def budget_tasks(tmp_path, outcomes):
+    """Tasks for a run whose label budget is met by its first retraining. ``outcomes`` maps a training ID to its
+    members' results, or to an exception; ``trained`` in the returned namespace maps each to the labels it saw."""
+    from parsl import python_app
+
+    trained = {}
+
+    @python_app(executors=["alf_ML_executor"])
+    def ml(current_training_id):
+        (tmp_path / "models" / f"model-{current_training_id:04d}").mkdir(parents=True)
+        trained[current_training_id] = set(stored_ids(tmp_path / "h5"))
+        outcome = outcomes.get(current_training_id, [True, True])
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome, current_training_id
+
+    return SimpleNamespace(tasks=dict(restart_tasks(tmp_path, []), ml=ml), trained=trained)
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_a_restart_repeats_the_last_training_that_a_stop_interrupted_after_the_label_budget(tmp_path, monkeypatch,
+                                                                                            capsys):
+    run = budget_tasks(tmp_path, {})
+    settings = dict(LOOP, finite_bootstrap=True, maximum_stored_labels=8)  # Six labels, then at least three.
+    # Training 1 meets the budget. The first process stops before it collects that training.
+    collect = training_results.collect_trainings
+    with monkeypatch.context() as patch:
+        patch.setattr(training_results, "collect_trainings",
+                      lambda queue, status: 0 if status["current_training_id"] == 2 else collect(queue, status))
+        run_alf_driver(tmp_path, patch, **run.tasks, **settings,
+                       stop_when=lambda status: status["current_training_id"] == 2 and status["current_h5_id"] == 2)
+    assert json.loads((tmp_path / "status.json").read_text())["current_model_id"] == 0
+
+    run_alf_driver(tmp_path, monkeypatch, **run.tasks, **settings, stop_when=lambda status: False)
+    assert "The label budget is met, but training 0001 gave no model" in capsys.readouterr().out
+    saved = json.loads((tmp_path / "status.json").read_text())
+    assert (saved["current_model_id"], saved["current_training_id"]) == (2, 3)
+    assert run.trained[2] == assert_stored_once(tmp_path), "the final model must see every stored label"
+
+    # A run that has its final model starts nothing when it is started again.
+    run_alf_driver(tmp_path, monkeypatch, **run.tasks, **settings, stop_when=lambda status: False)
+    assert sorted(run.trained) == [0, 1, 2]
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.parametrize("outcome, reason", [([True, False], "ensemble member 1 of 2 did not complete"),
+                                             (RuntimeError("out of memory"), "its task raised the error logged above")],
+                         ids=["one-member", "whole-task"])
+def test_a_failed_last_training_ends_the_run_with_an_error_and_a_restart_repeats_it(tmp_path, monkeypatch, capsys,
+                                                                                   outcome, reason):
+    run = budget_tasks(tmp_path, {1: outcome})
+    settings = dict(LOOP, finite_bootstrap=True, maximum_stored_labels=8)  # Six labels, then at least three.
+    with pytest.raises(SystemExit) as stopped:
+        run_alf_driver(tmp_path, monkeypatch, **run.tasks, **settings, stop_when=lambda status: False)
+    out = capsys.readouterr().out
+    assert stopped.value.code == 1
+    assert f"Training 0001 failed: {reason}. Sampling keeps model 0000. Failed trainings so far: 1." in out
+    assert "The last training, 0001, failed, so the newest model is 0000" in out
+    assert sorted(run.trained) == [0, 1], "one start must not repeat the training"
+
+    run_alf_driver(tmp_path, monkeypatch, **run.tasks, **settings, stop_when=lambda status: False)
+    saved = json.loads((tmp_path / "status.json").read_text())
+    assert saved["current_model_id"] == 2 and saved["lifetime_failed_ML_tasks"] == 1
+    assert run.trained[2] == assert_stored_once(tmp_path)
 
 
 @pytest.mark.integration

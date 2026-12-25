@@ -23,12 +23,15 @@ import sys
 from pathlib import Path
 import numpy as np
 import argparse
+import copy
 np.set_printoptions(threshold=np.inf)
 
 import parsl
 from alframework.tools.config import build_input_dict, coordinator_poll_interval, load_module_from_string, load_workflow_configs
 from alframework.tools.data_shards import store_current_data
-from alframework.tools.parsl_tasks import ParslTaskQueue, release_allocations_at_exit, stop_if_executor_failed
+from alframework.tools.parsl_tasks import (
+    ParslTaskQueue, interrupts_deferred, release_allocations_at_exit, save_at_exit, stop_if_executor_failed,
+)
 from alframework.tools.serialization import use_data_serializer
 from alframework.tools.files import hold_lock
 from alframework.tools import label_settings, memory_sampler, provenance
@@ -36,18 +39,21 @@ from alframework.tools.memory import coordinator_huge_pages
 from alframework.tools.progress_plots import ProgressPlots
 from alframework.tools.h5_parallel import read_shard
 from alframework.tools.molecules import MoleculesObject
-from alframework.tools.bootstrap import harvest_bootstrap_builders, next_bootstrap_ids
+from alframework.tools.bootstrap import harvest_bootstrap_builders, lost_with_worker, next_bootstrap_ids
 from alframework.tools.restarts import (
     STORED_AT_BUDGET_STOP, StatusFile, describe_shard, find_empty_directory, open_held_labels, reconcile_status,
     write_status,
 )
 from alframework.tools.label_validation import screen_labels
 from alframework.tools.label_parts import LabelReceipt, hold_ready, remove_orphan_worker_parts
-from alframework.tools.preflight import check_workflow, reapply_settings
+from alframework.tools.preflight import (
+    MasterStartupSettings, check_loop_settings, check_reloaded_stages, check_workflow, reapply_settings,
+)
 from alframework.tools.retraining import (
     SAMPLED_WITHOUT_LABEL, TrajectoryCounts, ready_to_retrain, retraining_settings,
 )
 from alframework.tools.scaling import SCALING
+from alframework.tools.training_results import collect_trainings, failed_members, newest_training_has_no_model
 from alframework.tools.builder_outputs import builder_outputs, builder_width
 from alframework.tools.builder_preview import preview_builder
 from alframework.tools.sampled_frames import SampledFrame
@@ -79,6 +85,7 @@ configs = load_workflow_configs(args.master, required=not builder_preview)
 if builder_preview:
     sys.exit(preview_builder(configs, count=args.builder_count or 1, output_dir=args.builder_output_dir))
 
+checked_files = copy.deepcopy(configs)  # The files as last read and accepted, to tell when one was edited.
 master_config, builder_config, sampler_config = configs.master, configs.builder, configs.sampler
 QM_config, ML_config = configs.QM, configs.ML
 
@@ -187,16 +194,20 @@ def end_loop_pass(loop, delay):
         loop_timer.end_pass(loop, delay)
 
 
-def hold_finished_labels(*, drain=False):
+def hold_finished_labels(*, drain=False, drain_seconds=None):
     """Move finished QM work out of memory, so a crash can't lose it. With bounded storage, a pass writes as
-    many full parts as are waiting, within a time limit (``label_parts.hold_ready``); ``drain`` writes them all."""
+    many full parts as are waiting, within a time limit (``label_parts.hold_ready``); ``drain`` writes them all, or
+    those it can in ``drain_seconds``."""
     properties = held.properties if storage_batch_size is not None else master_config['properties_list']
+    # Unbounded storage writes everything at once, unless a time limit needs somewhere to stop.
+    batch_size = held.PIECE_SIZE if storage_batch_size is None and drain_seconds is not None else storage_batch_size
 
+    @interrupts_deferred()  # Between leaving the queue and reaching the disk, a result exists only here.
     def take_one_part():
         if frame_retirement is None:
-            results, failed = QM_task_queue.get_task_results(max_items=storage_batch_size)
+            results, failed = QM_task_queue.get_task_results(max_items=batch_size)
         else:
-            results, failed, succeeded_files, failed_files = labeling.take_finished_with_references(storage_batch_size)
+            results, failed, succeeded_files, failed_files = labeling.take_finished_with_references(batch_size)
         receipts = [result for result in results if isinstance(result, LabelReceipt)]
         if receipts:
             results = [result for result in results if not isinstance(result, LabelReceipt)]
@@ -211,7 +222,32 @@ def hold_finished_labels(*, drain=False):
         if frame_retirement is not None:
             frame_retirement.labels_held(succeeded_files, failed_files, durable=storage_batch_size is not None)
 
-    hold_ready(take_one_part, QM_task_queue.get_completed_number, storage_batch_size, drain=drain)
+    hold_ready(take_one_part, QM_task_queue.get_completed_number, batch_size, drain=drain,
+               drain_seconds=drain_seconds)
+
+
+#: How long a stopped run writes finished labels before it releases its nodes. Slurm by default sends SIGKILL 30 s
+#: after SIGTERM, and a coordinator killed before then would leave its jobs running.
+SAVE_SECONDS = 10
+
+
+def save_finished_work():
+    """Keep the labels and the training that finished since the last poll, when the run is stopped or fails."""
+    if os.path.exists(master_config['h5_path'].format(status['current_h5_id'])):
+        # Stopped after a shard was published and before status counted it. Move past it first, as a restart would:
+        # the shard lists the held files it replaced, and a restart deletes any file with one of those names.
+        reconcile_status(status, master_config, held)
+        held.select_snapshot(master_config['h5_path'].format(status['current_h5_id']))
+    before, model = held.successful(), status['current_model_id']
+    hold_finished_labels(drain=True, drain_seconds=SAVE_SECONDS)
+    collect_trainings(ML_task_queue, status)
+    status_file.write(master_config['status_path'], status)
+    saved, left = held.successful() - before, QM_task_queue.get_completed_number()
+    trained = ' and model {:04d}'.format(status['current_model_id']) if status['current_model_id'] != model else ''
+    if saved or left or trained:
+        print(f'Stopped: saved {saved} labels{trained} that finished since the last poll.', flush=True)
+    if left:
+        print(f'{left} more finished QM tasks did not fit in {SAVE_SECONDS} s and are lost.', flush=True)
 
 
 def submit_builder(moleculeids):
@@ -355,7 +391,9 @@ if args.test_ml:
     
 if testing:
     exit()
-    
+
+save_at_exit(parsl.dfk(), save_finished_work)
+
 ########################
 # Step 5: Bootstraping #
 ########################
@@ -377,17 +415,28 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
     # Seeds held by each running builder task, and seeds whose builder task was lost in this process.
     bootstrap_builder_seeds = {}
     lost_builder_seeds = 0
+    expired_builder_seeds = 0  # Those among them whose worker or allocation ended.
 
     def bootstrap_failures():
         """Seeds that didn't give a converged label: unconverged results, and QM and builder tasks lost in
         this process."""
         return held.successful() - held.converged() + held.failed_since_store + lost_builder_seeds
 
+    def bootstrap_failing():
+        """As many failures as the bootstrap needs labels, and not one label: the cause is likely in the inputs or
+        the environment, and an ordinary bootstrap, which replaces every failure, would never end. It builds nothing
+        more unless a label that is still running converges. Builders that ended with their worker don't count,
+        since an expired allocation can take many of them at once and the next one replaces them."""
+        return (not finite_bootstrap and held.converged() == 0
+                and bootstrap_failures() - expired_builder_seeds >= master_config['bootstrap_set'])
+
     def bootstrap_seeds_exhausted():
         """No more seeds can be built now, so a waiting partial batch will never fill."""
-        return (finite_bootstrap
-                and status['current_molecule_id'] >= master_config['bootstrap_set'] + min(spare_seeds, bootstrap_failures())
-                and builder_task_queue.get_number() == 0)
+        if builder_task_queue.get_number() > 0:
+            return False
+        if not finite_bootstrap:
+            return bootstrap_failing()
+        return status['current_molecule_id'] >= master_config['bootstrap_set'] + min(spare_seeds, bootstrap_failures())
 
     def spares_handed_out():
         return max(0, status['current_molecule_id'] - master_config['bootstrap_set'])
@@ -398,15 +447,16 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
         if (bootstrap_seeds_exhausted()
                 and QM_task_queue.get_number() == 0
                 and not (getattr(labeling, 'buffer', None) and len(labeling.buffer))):
-            if held.converged() == 0:
-                raise RuntimeError('Finite bootstrap: no seed gave a converged label, so there is nothing to train on; '
-                                   'inspect failed work')
-            print('Finite bootstrap: {} of {} spare seeds used and {} seeds failed, so it trains on {} labels, fewer '
-                  'than bootstrap_set ({})'.format(spares_handed_out(), spare_seeds, bootstrap_failures(),
-                                                    held.converged(), master_config['bootstrap_set']), flush=True)
+            if held.converged() > 0:
+                print('Finite bootstrap: {} of {} spare seeds used and {} seeds failed, so it trains on {} labels, '
+                      'fewer than bootstrap_set ({})'.format(spares_handed_out(), spare_seeds, bootstrap_failures(),
+                                                              held.converged(), master_config['bootstrap_set']),
+                      flush=True)
             break
         with loop_timer.phase('builders'):
-            if QM_task_queue.get_queued_number() < master_config['target_queued_QM']:
+            qm_room = (QM_task_queue.get_queued_number() < master_config['target_queued_QM']
+                       and not bootstrap_failing())
+            if qm_room:
                 # IDs per builder task: maximum_builder_structures for a builder that takes a list, else one.
                 width = builder_width(builder_task, master_config)
                 while builder_task_queue.get_number() * width < master_config['parallel_samplers']:
@@ -416,6 +466,7 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                     if not moleculeids:
                         break
                     bootstrap_builder_seeds[submit_builder(moleculeids)] = len(moleculeids)
+            builders_idle = builder_task_queue.get_number() == 0
 
         with loop_timer.phase('builder_harvest'):
             if harvest_bootstrap_builders(builder_task_queue, master_config['minimum_QM'],
@@ -424,6 +475,8 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                 status['lifetime_failed_builder_tasks'] = status['lifetime_failed_builder_tasks'] + failed
                 # A lost builder's seeds count as failed, so spares can replace them.
                 lost_builder_seeds += sum(bootstrap_builder_seeds.get(task, 0) for task in builder_task_queue.last_failed)
+                expired_builder_seeds += sum(bootstrap_builder_seeds.get(task, 0)
+                                             for task in builder_task_queue.last_failed if lost_with_worker(task))
                 bootstrap_builder_seeds = {task: seeds for task, seeds in bootstrap_builder_seeds.items()
                                            if any(task is running for running in builder_task_queue.task_list)}
                 for result in builder_results:
@@ -431,8 +484,11 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                         labeling.submit(structure, [{"QM_config": QM_config}, *all_configs, status])
                 builder_results = result = structure = None
         with loop_timer.phase('qm_submit'):
-            # Once every seed is built, a partial batch can't fill, so send it ("full_only" would wait forever).
-            labeling.submit_ready([{"QM_config": QM_config}, *all_configs, status], flush=bootstrap_seeds_exhausted())
+            # A partial batch can't fill once every seed is built, or while waiting batches (such as one of periodic
+            # and one of nonperiodic structures) hold the builders back, so send it: "full_only" would wait forever.
+            labeling.submit_ready([{"QM_config": QM_config}, *all_configs, status],
+                                  flush=bootstrap_seeds_exhausted()
+                                  or (builders_idle and not qm_room and labeling.only_waiting()))
         with loop_timer.phase('hold'):
             hold_finished_labels()
 
@@ -460,6 +516,13 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
         print("Finite bootstrap finished: {} of {} labels converged, {} seeds failed, {} spare seeds handed out".format(
             held.converged(), master_config['bootstrap_set'], bootstrap_failures(),
             spares_handed_out()), flush=True)
+    hold_finished_labels(drain=True)
+    if held.converged() == 0 and bootstrap_failures():
+        # An empty shard would end the bootstrap, and every restart would train on it. Without one, a restart labels
+        # the bootstrap again (reconcile_status).
+        raise RuntimeError('Bootstrap: none of its {} labels converged, so there is nothing to train on. Nothing was '
+                           'stored. Fix the cause and run the same command again; it labels the bootstrap again.'
+                           .format(bootstrap_failures()))
     print("Saving Bootstrap and training model")
     store_held_labels()
     
@@ -470,7 +533,7 @@ if status['current_model_id'] < 0:
     if all(network[0]):
         status['current_model_id'] = network[1]
     else:
-        print("Bootstrap network failed to train")
+        print("Bootstrap network failed to train: ensemble " + failed_members(network[0]))
         print("User Investigation Required")
         sys.exit(1)
 
@@ -479,13 +542,16 @@ if status['current_model_id'] < 0:
 ## Step 6: Begin Active Learning #
 ##################################
 master_loop_iter = 1
+master_startup = MasterStartupSettings(master_config)
 scaling_edit_reported = False
 completed_limit_reported = False
+newest_training_failed = False  # In this process, so a run past its budget doesn't repeat it.
 while True:
     with loop_timer.phase('reload_config'):
         #Re-load configurations, but watch for stupid errors
         try:
             reloaded = load_workflow_configs(args.master)
+            files = copy.deepcopy(reloaded)
             if reloaded.master.get(SCALING) != scaling_settings and not scaling_edit_reported:
                 print(f'The master configuration\'s {SCALING} block changed; it is read when the coordinator starts, '
                       'so the run keeps its starting settings.', flush=True)
@@ -493,26 +559,33 @@ while True:
             # The sizing and scaling blocks were read at startup: their settings apply to every reload, and an edit to
             # either waits for a restart.
             reapply_settings(reloaded, scaling_settings, sizing_derived)
+            # Settings read once keep their starting values.
+            reloaded.master = master_startup.restore(reloaded.master)
+            reloaded.sampler = sampling.keep_startup_settings(reloaded.sampler)
+            reloaded.QM = labeling.keep_startup_settings(reloaded.QM)
             # Edits the running coordinators couldn't work with are refused, as they would be at startup.
+            check_loop_settings(reloaded.master)
             sampling.check_reloaded(reloaded.master)
             labeling.check_reloaded(reloaded.master)
             # An edit that would change what labels mean is refused, as it is at startup.
-            label_settings.check_task(reloaded.master, qm_task, labeling.keep_startup_settings(reloaded.QM))
+            label_settings.check_task(reloaded.master, qm_task, reloaded.QM)
             label_settings.check_references(reloaded.master, reloaded.ML)
             builder_width(builder_task, reloaded.master)
             retraining_new = retraining_settings(reloaded.master)
             poll_interval_new = coordinator_poll_interval(reloaded.master)
+            if files != checked_files:
+                check_reloaded_stages(reloaded, builder_task, sampler_task, qm_task, ml_task, status)
         except Exception as e:
             print("Failed to re-load configuration files; the run keeps its previous configuration:")
             print(e)
         else:
+            checked_files = files
             master_config = reloaded.master
             poll_interval = poll_interval_new
             retraining = retraining_new
             builder_config = reloaded.builder
-            sampler_config = sampling.apply_window(sampling.keep_startup_settings(reloaded.sampler),
-                                                   status.get('lifetime_stored_labels', 0))
-            QM_config = labeling.keep_startup_settings(reloaded.QM)
+            sampler_config = sampling.apply_window(reloaded.sampler, status.get('lifetime_stored_labels', 0))
+            QM_config = reloaded.QM
             ML_config = reloaded.ML
             all_configs = [master_config, builder_config, sampler_config, QM_config, ML_config]
 
@@ -609,13 +682,7 @@ while True:
     # Update Model
     with loop_timer.phase('ml'):
         if ML_task_queue.get_completed_number() > 0:
-            output, failed = ML_task_queue.get_task_results()
-            status['lifetime_failed_ML_tasks'] = status['lifetime_failed_ML_tasks'] + failed
-            for network in output:
-                if all(network[0]) and (network[1] > status['current_model_id']):
-                    print('New Model: {:04d}'.format(network[1]))
-                    status['current_model_id'] = network[1]
-                    status['current_molecule_id'] = 0
+            newest_training_failed = collect_trainings(ML_task_queue, status) > 0
 
     # Construct analysis plots
     with loop_timer.phase('plots'):
@@ -648,10 +715,23 @@ while True:
     with loop_timer.phase('executor_check'):
         stop_if_executor_failed(parsl.dfk())
 
-    if not admitting and ML_task_queue.get_number() == 0:
-        # Finished labels were paid for, so keep them, although no model trained on them.
+    if (not admitting and ML_task_queue.get_number() == 0 and newest_training_has_no_model(status)
+            and not newest_training_failed):
+        # An earlier process stopped during its last training, or that training failed. No later one replaces it.
+        print("The label budget is met, but training {:04d} gave no model. Training again, on every stored label."
+              .format(status['current_training_id'] - 1), flush=True)
         with loop_timer.phase('store'):
-            beyond_budget = store_held_labels(**{STORED_AT_BUDGET_STOP: 'true'}) if held.successful() else 0
+            if held.successful():
+                store_held_labels()
+            submit_training()
+        status_file.write(master_config['status_path'], status)
+
+    if not admitting and ML_task_queue.get_number() == 0:
+        # Finished labels were paid for, so keep them, although no model trained on them. After a failed training,
+        # the next start trains on them.
+        attributes = {} if newest_training_has_no_model(status) else {STORED_AT_BUDGET_STOP: 'true'}
+        with loop_timer.phase('store'):
+            beyond_budget = store_held_labels(**attributes) if held.successful() else 0
         status_file.write(master_config['status_path'], status)
         print("Stopping: stored {} labels (maximum_stored_labels is {}), including {} finished labels stored at the "
               "stop without training. Dropped {} builder, {} sampler, and {} unfinished QM structures.".format(
@@ -669,4 +749,9 @@ while True:
 # Release the allocations; a run without a label budget never reaches this.
 parsl.dfk().cleanup()
 sampling.cleanup_frames()
+if newest_training_has_no_model(status):
+    print("The last training, {:04d}, failed, so the newest model is {:04d}, which has not trained on the newest "
+          "labels. Fix the cause and run the same command again to repeat the training.".format(
+              status['current_training_id'] - 1, status['current_model_id']), flush=True)
+    sys.exit(1)
 	

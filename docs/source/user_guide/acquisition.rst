@@ -79,9 +79,9 @@ Two settings also apply, whichever terms you choose:
 
 * ``min_time``: frames aren't checked until this simulation time, in picoseconds.
   The default is ``0``.
-* ``distcut``: a frame with two atoms closer than this distance, in Angstroms, is
-  rejected and ends its trajectory, however uncertain it is. The default for
-  ``mlmd_trajectories_task`` is ``1.2``. To label such frames instead, set
+* ``distcut``: a frame with two atoms closer than this distance, in angstroms, is
+  rejected and ends its trajectory, however uncertain it is. The default is ``1.2``,
+  which rejects most bonds to hydrogen; see :doc:`samplers`. To label such frames instead, set
   ``acquisition.distcut_frames`` (see Selection below).
 
 .. _acquisition-named-terms:
@@ -193,6 +193,11 @@ signal is divided by its cutoff.
    * - ``"largest"``
      - The largest of the run's ``eligibility`` terms, which suits a run whose
        terms are its own.
+   * - ``"random"``
+     - A reproducible pseudorandom number from ``random_seed``, the trajectory ID
+       and the step. Every frame that passes ``min_time`` and ``distcut`` is
+       eligible, whatever its uncertainty, so it takes no ``eligibility`` terms.
+       Use it as a baseline for the other strategies.
 
 .. code-block:: json
 
@@ -213,6 +218,9 @@ affects ranking but doesn't trigger labeling.
 
 Equal scores are ordered by trajectory ID and then step, so results don't depend
 on the order in which tasks finish.
+
+A trajectory whose predicted energies, forces or positions become infinite or NaN
+fails at its next check, and that frame isn't labeled.
 
 Selection
 ---------

@@ -13,6 +13,8 @@ A class can also define:
 
 - ``validate_settings(sampler_config, strategy)``, a static or class method that raises ``ValueError`` for sampler
   settings the engine doesn't support. The coordinator calls it before any task runs.
+- ``validate_training(sampler_config, ML_config)``, a static or class method that raises ``ValueError`` for models
+  the engine couldn't run once trained. The coordinator calls it at startup.
 - ``load_models(model_directory, device, sampler_config)``, a static or class method that returns the ``models``
   argument in place of the ensemble that ``ase_calculator`` or ``batched_calculator`` loads.
 - ``attach_directory(index, path)``, which the sampler calls for each trajectory before dynamics when ``meta_dir`` is

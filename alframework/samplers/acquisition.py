@@ -421,6 +421,10 @@ def assess_frame(signals, min_distance, time_ps, sampler_config, settings, *, tr
         "label" includes a ``distcut`` violation), or ``"continue"``; plus
         the uncertainty flags, ``distcrit``, and, for eligible frames,
         ``ranking_score``.
+
+    Raises:
+        FloatingPointError: The ensemble's spread or the distance between atoms is not a number, so the trajectory
+            has failed and its frames can't be labeled.
     """
     if all(key in sampler_config for key in SPREAD_CUTOFFS) and all(key in signals for key in ("Es", "Fs", "Fsmax")):
         flags = uncertainty_flags(signals, sampler_config["Escut"], sampler_config["Fscut"])
@@ -432,6 +436,10 @@ def assess_frame(signals, min_distance, time_ps, sampler_config, settings, *, tr
         score_term(term, signals, sampler_config)  # Validate the requested signal.
         signal, cutoffs[term] = term_signal_and_cutoff(term, sampler_config)
         trigger_flags[term] = bool(signals[signal] > cutoffs[term])
+    # The terms check only the signals they use, and "random" has none.
+    broken = [key for key in ("Es", "Fs", "Fsmax") if key in signals and not np.isfinite(signals[key])]
+    if broken or np.isnan(min_distance):
+        raise FloatingPointError(f"The frame's {', '.join(broken) or 'atom positions'} are not finite.")
     flags['uncertain'] = any(trigger_flags.values())
     flags['acquisition_trigger_flags'] = trigger_flags
     flags['acquisition_cutoffs'] = cutoffs

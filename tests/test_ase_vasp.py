@@ -28,7 +28,6 @@ def test_vasp_labels_converge_only_on_one_ediff_message_and_use_the_molecule_s_k
 
         def calculate(self, atoms, properties):
             assert properties == ["energy", "forces"]
-            self.directory.mkdir(parents=True)
             (self.directory / "OUTCAR").write_text("aborting loop because EDIFF is reached\n" * matches)
             self.results = {"energy": -7.25, "forces": FORCES[:len(atoms)].copy()}
 
@@ -142,6 +141,17 @@ def test_adaptive_spacing_rejects_invalid_structure_inputs(h2_atoms, tmp_path, c
         result.reraise()
 
 
+@pytest.mark.parametrize('pbc, mesh', [(False, [1, 1, 1]), (True, [5, 4, 3])])
+def test_vasp_spacing_gives_a_molecule_in_a_box_one_kpoint_and_a_crystal_its_mesh(h2_atoms, pbc, mesh):
+    """One run can label both: 2π / (0.18 Å⁻¹ × 7, 9 and 12 Å) is 4.99, 3.88 and 2.91."""
+    from alframework.qm_interfaces.ase.vasp import vasp_input_for_structure
+
+    h2_atoms.set_cell([7, 9, 12])
+    h2_atoms.pbc = pbc
+    inputs = vasp_input_for_structure(h2_atoms, {'input': {}, 'kpoint_spacing_A_inv': 0.18}, {})
+    assert (inputs['kpts'], inputs['gamma']) == (mesh, True)
+
+
 def _fake_vasp(monkeypatch, seen, neutral_electrons=2.0):
     """A stand-in for ASE's Vasp that records its options and atoms, and converges."""
     class FakeVasp:
@@ -157,7 +167,6 @@ def _fake_vasp(monkeypatch, seen, neutral_electrons=2.0):
 
             check_atoms(atoms)  # ASE's own check, which real VASP runs go through.
             seen['atoms'] = atoms.copy()
-            self.directory.mkdir(parents=True)
             (self.directory / 'OUTCAR').write_text('aborting loop because EDIFF is reached\n')
             self.results = {'energy': 0., 'forces': np.zeros((len(atoms), 3))}
 
@@ -207,6 +216,45 @@ def test_molecule_dipole_correction_centers_a_molecule_in_its_box(h2_atoms, tmp_
     np.testing.assert_allclose(seen['atoms'].get_center_of_mass(), [5, 5, 5])
     np.testing.assert_array_equal(molecule.get_atoms().positions, h2_atoms.positions)  # The stored geometry stays.
     assert molecule.get_metadata()['label_source']['molecule_dipole_correction'] is True
+
+
+CUBE, TALL, SHEARED = [10, 10, 10], [10, 10, 12], [[10, 0, 0], [2, 9.8, 0], [0, 0, 10]]
+
+
+@pytest.mark.parametrize('cell, metadata, config, refused', [
+    (TALL, {'charge': 1, 'mult': 2}, {}, True), (SHEARED, {'charge': -1, 'mult': 2}, {}, True),
+    (TALL, {}, {'input': {'charge': 1}}, True),
+    (TALL, {'charge': 1}, {'input': {'ldipol': True, 'idipol': 4}}, True),
+    (CUBE, {'charge': 1}, {}, False), (TALL, {'charge': 0}, {}, False), (TALL, {}, {}, False),
+    (TALL, {'charge': 1}, {'molecule_dipole_correction': False}, False),
+    (TALL, {'charge': 0}, {'input': {'charge': 1}}, False),  # A structure's own charge takes precedence.
+], ids=['tall', 'sheared', 'configured_charge', 'own_tags', 'cube', 'neutral', 'no_charge', 'uncorrected',
+        'own_neutral'])
+def test_a_charged_molecule_in_a_box_vasp_cannot_correct_is_refused_before_launching(
+        h2_atoms, tmp_path, monkeypatch, cell, metadata, config, refused):
+    """VASP stops on LDIPOL for a charged cell that isn't cubic."""
+    seen = {}
+    _fake_vasp(monkeypatch, seen)
+    h2_atoms.set_cell(cell)
+    if refused:
+        with pytest.raises(ValueError, match='charge of [+-]1 .*cubic.*molecule_dipole_correction'):
+            _label(tmp_path, h2_atoms.copy(), metadata, **config)
+        assert 'atoms' not in seen
+    else:
+        assert _label(tmp_path, h2_atoms.copy(), metadata, **config).check_convergence()
+
+
+def test_the_slab_dipole_correction_refuses_a_slab_with_its_own_charge():
+    from ase import Atoms
+
+    from alframework.qm_interfaces.ase.vasp import vasp_input_for_structure
+
+    slab = Atoms('Cu', positions=[[0, 0, 5]], cell=[3, 3, 30], pbc=True)
+    config = {'slab_dipole_correction': True, 'input': {}}
+    metadata = {'surface_builder': {}, 'vacuum_axes': ['c']}
+    assert vasp_input_for_structure(slab, config, {**metadata, 'charge': 0})['idipol'] == 3
+    with pytest.raises(ValueError, match='slab_dipole_correction requires neutral slabs, but this one has charge -1'):
+        vasp_input_for_structure(slab, config, {**metadata, 'charge': -1})
 
 
 @pytest.mark.parametrize('options, refused', [
@@ -381,3 +429,156 @@ def test_a_vasp_restart_keeps_its_spin_and_charge_tags(tmp_path):
     validate_vasp_config(config, master)
     with pytest.raises(ValueError, match='records vasp_electronic_state'):
         validate_vasp_config(dict(config, input={'ispin': 2, 'nupdown': 0}), master)
+    # The record names initial moments only where they're set, so runs without them resume unchanged.
+    assert vasp_label_settings(config)[0]['vasp_electronic_state'] == config['input']
+    with pytest.raises(ValueError, match='records vasp_electronic_state'):
+        validate_vasp_config(dict(config, initial_magnetic_moments={'Fe': 2.2}), master)
+
+
+@pytest.mark.parametrize('moments, options, match', [
+    ({'Fe': 'large'}, {}, 'moment for Fe must be a finite number'),
+    ({'Fe': 2.2}, {'magmom': [2.2]}, 'not both'),
+    ({'Fe': 2.2}, {'ispin': 1}, 'input.ispin is 1'),
+], ids=['not_a_number', 'magmom', 'nonmagnetic'])
+def test_vasp_initial_magnetic_moments_it_cannot_use_stop_at_startup(moments, options, match):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    with pytest.raises(ValueError, match=match):
+        validate_vasp_config({'input': options, 'initial_magnetic_moments': moments})
+
+
+#: Stands in for the ``vasp`` executable: a converged run of whatever POSCAR and INCAR it finds, with the output
+#: ASE's reader needs.
+VASP_EXECUTABLE = '''
+from pathlib import Path
+
+lines = Path("POSCAR").read_text().splitlines()
+symbols = [s for s, n in zip(lines[5].split(), lines[6].split()) for _ in range(int(n))]
+spin = 2 if "ISPIN = 2" in Path("INCAR").read_text() else 1
+def rows(name, value, n=3):
+    return f'<varray name="{name}">' + f"<v>{value} 0.0 0.0</v>" * n + "</varray>"
+def structure(name):
+    return (f'<structure name="{name}"><crystal>{rows("basis", 1.0)}</crystal>'
+            f'{rows("positions", 0.0, len(symbols))}</structure>')
+energy = '<energy><i name="e_fr_energy">-7.5</i><i name="e_wo_entrp">-7.25</i><i name="e_0_energy">-7.25</i></energy>'
+atoms = "".join(f"<rc><c>{s}</c><c>1</c></rc>" for s in symbols)
+Path("vasprun.xml").write_text(
+    '<?xml version="1.0"?><modeling><generator><i name="version" type="string">6.4.2</i></generator>'
+    f'<kpoints>{rows("kpointlist", 0.0, 1)}<varray name="weights"><v>1.0</v></varray></kpoints>'
+    f'<parameters><separator name="electronic"><i type="int" name="ISPIN">{spin}</i></separator></parameters>'
+    f'<atominfo><atoms>{len(symbols)}</atoms><array name="atoms"><set>{atoms}</set></array></atominfo>'
+    f'{structure("initialpos")}<calculation><scstep>{energy}</scstep>{structure("")}'
+    f'{rows("forces", 0.5, len(symbols))}{rows("stress", 0.0)}{energy}</calculation>{structure("finalpos")}</modeling>')
+Path("CONTCAR").write_text(Path("POSCAR").read_text())
+Path("OUTCAR").write_text(" vasp.6.4.2\\n NBANDS=  8\\n number of electron   20.0 magnetization 0.0\\n"
+                          "------ aborting loop because EDIFF is reached -----\\n")
+'''
+
+
+@pytest.fixture
+def fe2o(tmp_path, monkeypatch):
+    """An Fe2O cell with stand-in potentials: 8 valence electrons per Fe and 6 for O, 22 in all."""
+    from ase import Atoms
+
+    for symbol, valence in (('Fe', 8), ('O', 6)):
+        potential = tmp_path / 'potentials' / 'potpaw_PBE' / symbol
+        potential.mkdir(parents=True)
+        (potential / 'POTCAR').write_text(f'  PAW_PBE {symbol} 01Jan2000\n {valence}.0\n'
+                                          f'   TITEL  = PAW_PBE {symbol} 01Jan2000\n   LULTRA = F\n   IUNSCR = 1\n'
+                                          f'   RPACOR = .0\n   POMASS = 1.0; ZVAL   = {valence}.0    mass and valenz\n'
+                                          ' End of Dataset\n')
+    monkeypatch.setenv('VASP_PP_PATH', str(tmp_path / 'potentials'))
+    return Atoms('OFe2', positions=[[0, 0, 0], [1.8, 0, 0], [0, 1.8, 0]], cell=[5, 6, 7], pbc=True)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('metadata, config, written, absent', [
+    ({}, {'initial_magnetic_moments': {'Fe': 2.2}}, ['ISPIN = 2', 'MAGMOM = 1*0.0 2*2.2'], []),
+    ({}, {'input': {'ispin': 2}}, ['ISPIN = 2'], ['MAGMOM']),
+    ({'charge': 0}, {}, [], ['ISPIN', 'MAGMOM', 'NELECT']),
+    ({'charge': 1}, {}, ['NELECT = 21'], []),
+    ({'mult': 3}, {}, ['ISPIN = 2', 'NUPDOWN = 2'], ['MAGMOM']),
+], ids=['moments', 'polarized', 'neutral', 'cation', 'triplet'])
+def test_ase_writes_and_reads_vasp_files_for_each_electronic_state(tmp_path, fe2o, metadata, config, written, absent):
+    """ASE's own VASP calculator, with only the executable replaced."""
+    import re
+
+    from tests.helpers.ase_qm import executable
+
+    config = {'QM_run_command': executable(tmp_path, VASP_EXECUTABLE), **config}
+    config['input'] = {'xc': 'PBE', **config.get('input', {})}
+    molecule = _label(tmp_path / 'scratch', fe2o, metadata, **config)
+
+    assert molecule.check_convergence() and molecule.get_results()['energy'] == -7.25
+    incar = (tmp_path / 'scratch' / 'molecule' / 'INCAR').read_text()
+    incar = re.sub(r'(\d\.\d)0+\b', r'\1', incar)
+    assert [line for line in written if line not in incar] == [], incar
+    assert [tag for tag in absent if tag in incar] == [], incar
+    # The stored structure keeps its own moments, and the label says which ones VASP started from.
+    assert not molecule.get_atoms().get_initial_magnetic_moments().any()
+    assert (molecule.get_metadata()['label_source'].get('initial_magnetic_moments')
+            == config.get('initial_magnetic_moments'))
+
+
+def _staged(tmp_path, atoms, metadata, options):
+    """One final stage after a neutral, spin-restricted one, both through ASE's own VASP calculator."""
+    from alframework.qm_interfaces.ase.workflow import label_workflow
+    from tests.helpers.ase_qm import executable
+
+    stage = {'ASE_calculator': 'ase.calculators.vasp.Vasp', 'QM_run_command': executable(tmp_path, VASP_EXECUTABLE)}
+    molecule = MoleculesObject(atoms, 'molecule')
+    molecule.update_metadata(metadata)
+    return label_workflow(molecule, {'stages': [dict(stage, name='density', input={'xc': 'PBE'}),
+                                                dict(stage, name='final', input={'xc': 'PBE', **options})]},
+                          str(tmp_path / 'scratch'), {'energy': ['energy', 'system', 1.0]})
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('metadata, options, state', [
+    ({}, {'charge': 1, 'ispin': 2, 'nupdown': 3}, {'charge': 1, 'mult': 4}),
+    ({}, {'nelect': 23}, {'charge': -1}),
+    ({}, {'ispin': 2, 'nupdown': -1}, {}),
+    ({'charge': 0, 'mult': 1}, {'ispin': 2}, {'charge': 0, 'mult': 1}),
+], ids=['cation', 'nelect', 'free_spin', 'own_state'])
+def test_a_staged_vasp_label_stores_the_charge_and_spin_its_input_runs(tmp_path, fe2o, metadata, options, state):
+    molecule = _staged(tmp_path, fe2o, metadata, options)
+    assert molecule.check_convergence(), molecule.metadata
+    assert {key: molecule.metadata[key] for key in ('charge', 'mult') if key in molecule.metadata} == state
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('metadata, options, match', [
+    ({'charge': 0}, {'charge': 1}, 'has charge 0, but the VASP input runs charge 1. Change charge'),
+    ({'charge': 0}, {'nelect': 21}, 'has charge 0, but the VASP input runs charge 1'),
+    ({'mult': 1}, {'ispin': 2, 'nupdown': 2}, 'has multiplicity 1, but the VASP input runs multiplicity 3'),
+], ids=['charge', 'nelect', 'nupdown'])
+def test_a_staged_vasp_stage_refuses_a_state_other_than_the_structure_s_before_launching(tmp_path, fe2o, metadata,
+                                                                                         options, match):
+    molecule = _staged(tmp_path, fe2o, metadata, options)
+    assert not molecule.check_convergence() and match in molecule.metadata['qm_error']
+    assert molecule.metadata['qm_failed_stage'] == 'final:construction'
+    assert not list((tmp_path / 'scratch' / 'molecule' / 'final').iterdir())
+
+
+@pytest.mark.parametrize('options, match', [({'charge': 0.5}, 'input.charge must be an integer'),
+                                            ({'nupdown': 0.5}, 'nupdown 0.5 must be a nonnegative whole number')])
+def test_a_staged_vasp_state_no_label_could_record_stops_at_startup(options, match):
+    from alframework.qm_interfaces.ase.workflow import validate_ase_workflow_config
+
+    with pytest.raises(ValueError, match=match):
+        validate_ase_workflow_config({'stages': [{'name': 'final', 'ASE_calculator': 'ase.calculators.vasp.Vasp',
+                                                  'QM_run_command': 'vasp', 'input': options}]})
+
+
+@pytest.mark.slow
+def test_a_vasp_run_that_writes_nothing_never_stores_an_earlier_attempt_s_label(tmp_path, fe2o):
+    """A restarted bootstrap builds another structure under the same ID, and a launcher can hide VASP's failure."""
+    from tests.helpers.ase_qm import executable
+
+    config = {'QM_run_command': executable(tmp_path, VASP_EXECUTABLE), 'input': {'xc': 'PBE'}}
+    assert _label(tmp_path / 'scratch', fe2o, {}, **config).check_convergence()
+    moved = fe2o.copy()
+    moved.positions[1, 0] += 0.2
+    with pytest.raises(FileNotFoundError, match='OUTCAR'):
+        _label(tmp_path / 'scratch', moved, {}, **dict(config, QM_run_command='true'))
+    assert (tmp_path / 'scratch' / 'molecule.previous-0' / 'OUTCAR').is_file()

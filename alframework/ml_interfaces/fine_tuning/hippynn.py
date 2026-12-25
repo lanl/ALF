@@ -54,6 +54,8 @@ class HippynnFineTuner:
 
     #: Settings that name files inside each source member's directory, not paths from the master directory.
     MODEL_FILES = ('structure_file', 'checkpoint_file')
+    #: The ``fine_tune`` settings this adapter reads, beside ``fine_tuning.COMMON_SETTINGS``.
+    SETTINGS = frozenset(DEFAULTS)
 
     def __init__(self, settings):
         settings = {**DEFAULTS, **dict(settings)}
@@ -293,7 +295,8 @@ def clean_arrays(database, db_info, settings, cell_key=None):
         arrays[energy + 'peratom'] = arrays[energy] / arrays[species].to(torch.bool).to(torch.int32).sum(dim=1)
     quadrupole = settings['quadrupole_key']
     if quadrupole is not None and quadrupole in arrays:
-        arrays[quadrupole] = arrays[quadrupole].reshape(-1, 9)
+        from alframework.ml_interfaces.hippynn.interface import packed_quadrupoles
+        arrays[quadrupole] = packed_quadrupoles(arrays[quadrupole], quadrupole)
     for key, value in list(arrays.items()):
         if value.dtype == torch.float64:
             arrays[key] = value.to(torch.float32)
@@ -312,8 +315,9 @@ def clean_arrays(database, db_info, settings, cell_key=None):
         database.remove_high_property(force, True, species_key=species, cut=settings['remove_high_forces_cut'],
                                       std_factor=settings['remove_high_forces_std'])
     if energy in arrays:
-        database.remove_high_property(energy, False, species_key=species, cut=settings['remove_high_energy_cut'],
-                                      std_factor=settings['remove_high_energy_std'])
+        from alframework.ml_interfaces.hippynn.interface import remove_energy_outliers
+        remove_energy_outliers(database, energy, species, cut=settings['remove_high_energy_cut'],
+                               std_factor=settings['remove_high_energy_std'])
 
 
 def refit_e0s(model, database, settings, device):
@@ -365,7 +369,8 @@ def fine_tune_hippynn_member(arguments):
     from alframework.tools.files import logged_output, working_directory
 
     from alframework.ml_interfaces.hippynn.interface import (ALFPyAniDirectoryDB, check_train_eval_fraction,
-                                                             make_held_out_splits, use_separate_test_set)
+                                                             make_held_out_splits, require_finite_parameters,
+                                                             use_separate_test_set)
 
     settings, seed = arguments['settings'], int(arguments['seed'])
     record_split = settings.get('record_ntk_training_split', False)
@@ -457,6 +462,7 @@ def fine_tune_hippynn_member(arguments):
                                             **controller_options)
             setup_and_train(training_modules=training_modules, database=database,
                             setup_params=SetupParams(controller=controller, device=device))
+            require_finite_parameters(training_modules.model)
             if record_split:
                 write_training_split(split)
 

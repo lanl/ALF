@@ -262,6 +262,24 @@ def test_lammps_needs_an_observer_for_members_other_than_hippynn():
     LammpsEngine.validate_settings({}, "single")
 
 
+@pytest.mark.parametrize("sampler, ml, refused", [
+    ({"lammps": {"kokkos": True}}, {}, True), ({"device": "cuda:1"}, {}, True), ({"device": "cpu"}, {}, False),
+    ({}, {}, False), ({"device": "cuda"}, {"cell_key": None}, False),
+    ({"device": "cuda"}, {"electrostatics_flag": False}, False),
+])
+def test_lammps_refuses_at_startup_to_train_periodic_charge_models_it_would_run_with_kokkos(sampler, ml, refused):
+    from alframework.tools.sampler_coordinator import check_trained_models
+
+    sampler = {"driver": {"strategy": "single", "engine": "lammps"}, **sampler}
+    ml = {"electrostatics_flag": True, "cell_key": "cell", **ml}
+    if not refused:
+        check_trained_models(sampler, ml)
+        return
+    with pytest.raises(ValueError, match="electrostatics_flag.*periodic data.*without lammps.kokkos"):
+        check_trained_models(sampler, ml)
+    check_trained_models({**sampler, "driver": {"strategy": "single", "engine": "ase"}, "lammps": None}, ml)
+
+
 @pytest.mark.base_only
 @pytest.mark.slow
 def test_lammps_passes_scoring_and_force_atoms_to_its_child(free_flight):

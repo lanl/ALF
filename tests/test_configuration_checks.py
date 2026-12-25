@@ -9,7 +9,9 @@ import numpy as np
 import pytest
 
 from alframework.tools.config import finite_float, integer, value_range
+from alframework.tools.bootstrap import check_bootstrap_settings
 from alframework.tools.config_keys import describe, read_names, unread_keys
+from alframework.tools.preflight import check_run_paths
 
 
 def custom_task_module(tmp_path, monkeypatch, name, source, helper=''):
@@ -20,6 +22,45 @@ def custom_task_module(tmp_path, monkeypatch, name, source, helper=''):
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.delitem(sys.modules, name, raising=False)
     return importlib.import_module(name)
+
+
+def run_paths(directory, **settings):
+    return {'status_path': str(directory / 'status.json'), 'h5_path': str(directory / 'h5/data-{:04d}.h5'),
+            'model_path': str(directory / 'models/model-{:04d}'), **settings}
+
+
+@pytest.mark.parametrize('name, path, message', [
+    ('model_path', None, 'needs model_path, the path of the trained models'),
+    ('status_path', '', 'needs status_path, the path of the file that records'),
+    ('model_path', '/run/models/model', r"model_path is '/run/models/model'\. It must hold one field for the number"),
+    ('h5_path', '/run/{a}/data-{:04d}.h5', 'h5_path .* no other braces')])
+def test_a_run_path_that_is_missing_or_unnumbered_is_named(tmp_path, name, path, message):
+    check_run_paths(run_paths(tmp_path))
+    with pytest.raises(ValueError, match=message):
+        check_run_paths(run_paths(tmp_path, **{name: path}))
+
+
+@pytest.mark.parametrize('settings, message', [
+    ({}, 'needs bootstrap_set, the number of structures to label before'),
+    ({'bootstrap_set': '6'}, "bootstrap_set must be a positive number of structures; received '6'"),
+    ({'bootstrap_set': 0}, 'bootstrap_set must be a positive number of structures; received 0'),
+    ({'bootstrap_set': 6.5, 'finite_bootstrap': True}, r'bootstrap_set must be a positive integer; received 6\.5'),
+    ({'bootstrap_set': 6, 'finite_bootstrap': 'false'}, "finite_bootstrap must be true or false; received 'false'")])
+def test_a_bootstrap_that_cannot_run_is_refused(tmp_path, settings, message):
+    with pytest.raises(ValueError, match=message):
+        check_bootstrap_settings(run_paths(tmp_path, **settings))
+
+
+@pytest.mark.parametrize('made', ['status.json', 'h5/data-0000.h5', 'models/model-0000/member'])
+def test_a_run_with_labels_or_a_model_needs_no_bootstrap_set(tmp_path, made):
+    file = tmp_path / made
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text('{"current_h5_id": 3, "current_model_id": 1}')
+    check_bootstrap_settings(run_paths(tmp_path))
+    if made == 'status.json':  # A run stopped during its bootstrap still needs it.
+        file.write_text('{"current_h5_id": 0, "current_model_id": -1}')
+        with pytest.raises(ValueError, match='needs bootstrap_set'):
+            check_bootstrap_settings(run_paths(tmp_path))
 
 
 def test_a_misspelled_sampler_key_is_named_with_the_setting_it_resembles():

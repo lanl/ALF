@@ -8,7 +8,8 @@ random, up to ``maxInt``, ``maxRep`` and ``maxVac``, and records these inputs in
 """
 
 import numpy as np
-import ase
+import ase.build
+import ase.io
 from ase.data import atomic_masses, atomic_numbers
 from ase import geometry
 import random as r

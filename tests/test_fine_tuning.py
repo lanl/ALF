@@ -72,6 +72,30 @@ def test_settings_leave_hippynn_model_file_names_inside_the_member_directory(tmp
     assert (settings["structure_file"], settings["checkpoint_file"]) == ("experiment_structure.pt",
                                                                          "last_checkpoint.pt")
 
+@pytest.mark.parametrize("adapter, setting, message", [
+    ("UMA", dict(learning_rate=1e-4), r"learning_rate is a setting of HippynnFineTuner and MaceFineTuner.*use fine_tune.lr\."),
+    ("MACE", dict(lr=1e-4), r"use fine_tune.learning_rate\."),
+    ("MACE", dict(ema_decay=0.99), r"use fine_tune.mace_options.ema_decay\."),
+    ("HIPPYNN", dict(batch_size=8), r"use fine_tune.controller_options.batch_size\."),
+    ("HIPPYNN", dict(stress_dataset="stress"), r"use fine_tune.stress_key\."),
+    ("UMA", dict(replay_file="replay.xyz"), r"replay_file is a setting of MaceFineTuner, .* remove it\."),
+], ids=["uma_lr", "mace_lr", "mace_ema", "hippynn_batch", "hippynn_stress", "uma_replay"])
+def test_a_setting_of_another_model_family_stops_the_run_and_names_the_right_one(run, adapter, setting, message):
+    adapter = dict(HIPPYNN=HIPPYNN, MACE=MACE, UMA=UMA)[adapter]
+    with pytest.raises(ValueError, match=message):
+        validate_fine_tune_config(ml_config(run / "foundation.model", adapter=adapter, **setting))
+
+
+def test_a_misspelled_fine_tune_setting_is_named_with_the_one_it_resembles(run, capsys):
+    config = ml_config(run / "foundation.model", adapter=MACE, E0s="estimated", valid_fracton=0.2, lr=None)
+    validate_fine_tune_config(config, {"properties_list": PROPERTIES})
+    assert "doesn't read fine_tune.valid_fracton, so it has no effect; did you mean fine_tune.valid_fraction?" \
+        in capsys.readouterr().out
+    # An adapter that doesn't list its settings, such as this stand-in, isn't checked.
+    validate_fine_tune_config(ml_config(run / "foundation.model", lr=1e-4, failing_seeds=[]))
+    assert "Warning" not in capsys.readouterr().out
+
+
 def test_settings_take_the_ml_configs_reader_count(tmp_path):
     block = dict(adapter=FAKE, foundation_model="base.model")
     assert fine_tune_settings({"fine_tune": block, "h5_read_workers": 4}, str(tmp_path))["h5_read_workers"] == 4
@@ -281,6 +305,9 @@ def test_mace_defaults_follow_maces_own_fine_tuning_advice(tmp_path):
     replay = arguments(mace(tmp_path, replay_file="replay.xyz").command("train.xyz", "member", 0, "cpu",
                                                                         "valid.xyz"))
     assert (replay["lr"], replay["max_num_epochs"], replay["ema_decay"]) == ("0.0001", "20", "0.9999")
+    # Without the flag, MACE puts its own learning rate and decay in place of these.
+    assert (replay["force_mh_ft_lr"], replay["loss"]) == ("True", "universal")
+    assert "force_mh_ft_lr" not in naive and "loss" not in naive
     chosen = arguments(mace(tmp_path, learning_rate=5e-4, max_num_epochs=3, batch_size=8,
                             mace_options={"ema_decay": 0.99, "weight_decay": 1e-6}).command("t.xyz", "m", 0, "cpu",
                                                                                             "valid.xyz"))
@@ -305,6 +332,48 @@ def test_mace_command_turns_on_replay_freezing_and_extra_options(tmp_path):
     assert args["swa"] is True and "ema" not in args and args["patience"] == "5"
 
 
+def test_mace_command_gives_true_or_false_options_the_form_maces_parser_reads(tmp_path):
+    """MACE's switches take no value, and its other true-or-false arguments need one."""
+    options = {"pin_memory": False, "foundation_model_elements": True, "save_cpu": True, "wandb": False}
+    args = arguments(mace(tmp_path, mace_options=options).command("train.xyz", "member", 0, "cpu", "valid.xyz"))
+    assert (args["pin_memory"], args["foundation_model_elements"], args["save_cpu"]) == ("False", "True", True)
+    assert "wandb" not in args
+
+
+def test_mace_replay_file_needs_labels_under_the_names_mace_reads(tmp_path):
+    from ase.calculators.singlepoint import SinglePointCalculator
+    from ase.io import write
+
+    plain, unlabeled = WATER.copy(), WATER.copy()
+    plain.calc = SinglePointCalculator(plain, energy=-14.0, forces=np.zeros((3, 3)))
+    renamed = WATER.copy()
+    renamed.info["REF_energy"], renamed.arrays["REF_forces"] = -14.0, np.zeros((3, 3))
+    write(tmp_path / "replay.xyz", [plain, plain], format="extxyz")
+    replay = dict(replay_file="replay.xyz")
+    with pytest.raises(ValueError, match="no labels MACE can read.* REF_energy .* REF_forces"):
+        mace(tmp_path, **replay).validate({"properties_list": PROPERTIES})
+    # With pseudolabel_replay, MACE labels the replay structures with the foundation model.
+    mace(tmp_path, **replay, mace_options={"pseudolabel_replay": True}).validate({"properties_list": PROPERTIES})
+    write(tmp_path / "replay.xyz", [unlabeled, renamed], format="extxyz")
+    mace(tmp_path, **replay).validate({"properties_list": PROPERTIES})
+
+
+def test_mace_options_are_checked_by_maces_own_parser_at_startup(tmp_path):
+    pytest.importorskip("mace")
+    from mace.tools import build_default_arg_parser
+
+    from alframework.ml_interfaces.fine_tuning.mace import SWITCHES
+
+    for options, message in (({"pateince": 5}, r"unrecognized arguments: --pateince=5"),
+                             ({"patience": "long"}, r"--patience: invalid int value: 'long'")):
+        with pytest.raises(ValueError, match=message):
+            mace(tmp_path, mace_options=options).validate({"properties_list": PROPERTIES})
+    switches = {name[2:] for action in build_default_arg_parser()._actions
+                if action.nargs == 0 and action.dest != "help"
+                for name in action.option_strings if name.startswith("--")}
+    assert switches == SWITCHES
+
+
 def test_mace_trains_on_stress_only_with_stress_dataset(tmp_path):
     plain = arguments(mace(tmp_path).command("train.xyz", "member", 0, "cpu", "valid.xyz"))
     assert "stress_key" not in plain and "loss" not in plain and "stress_weight" not in plain
@@ -313,6 +382,9 @@ def test_mace_trains_on_stress_only_with_stress_dataset(tmp_path):
     chosen = arguments(mace(tmp_path, stress_dataset="sigma", mace_options={"loss": "huber", "stress_weight": 5.0})
                        .command("train.xyz", "member", 0, "cpu", "valid.xyz"))
     assert (chosen["loss"], chosen["stress_weight"]) == ("huber", "5.0")
+    replay = arguments(mace(tmp_path, stress_dataset="sigma", replay_file="replay.xyz")
+                       .command("train.xyz", "member", 0, "cpu", "valid.xyz"))
+    assert (replay["stress_key"], replay["loss"]) == ("REF_stress", "universal")
 
 
 def test_mace_command_turns_on_lora(tmp_path):
@@ -340,12 +412,16 @@ def test_mace_command_turns_on_lora(tmp_path):
     (dict(mace_options={"stress_key": "stress"}), r"may not set \['stress_key'\]"),
     (dict(stress_dataset="sigma", mace_options={"loss": "weighted"}),
      r"mace_options.loss is 'weighted', which leaves out the stress.*\('stress', 'huber', 'universal'\)"),
+    (dict(replay_file="replay.xyz", mace_options={"loss": "huber"}),
+     "loss is 'huber', but with a replay_file MACE always trains on its 'universal' loss"),
+    (dict(replay_file="replay.xyz", E0s="average"), "E0s is 'average', which .* with a replay_file refuses"),
+    (dict(mace_options={"amsgrad": False}), "amsgrad is false, but .* no argument that turns it off"),
     (dict(max_num_epochs=4, mace_options={"swa": True, "start_swa": 4}),
      "start_swa is 4, but .*max_num_epochs is 4"),
     (dict(max_num_epochs=1, mace_options={"stage_two": True}), "start_swa is 1, but .*max_num_epochs is 1"),
 ], ids=["no_E0s", "lora", "lora_rank", "lora_option", "bad_E0s", "dtype", "learning_rate", "freeze",
          "valid_fraction", "managed_options", "ntk_key", "ntk_sketch", "ntk_parameters", "ntk_lora", "stress_key",
-         "stress_loss", "late_second_stage", "no_room_for_a_second_stage"])
+         "stress_loss", "replay_loss", "replay_E0s", "amsgrad", "late_second_stage", "no_room_for_a_second_stage"])
 def test_mace_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     if settings.get("E0s", "") is None:
         block = dict(adapter=MACE, foundation_model="x")
@@ -1121,6 +1197,21 @@ def test_hippynn_uses_a_separate_test_set(tmp_path, pretrained, monkeypatch):
 def test_hippynn_refuses_an_unknown_stopping_key(tmp_path, pretrained):
     with pytest.raises(ValueError, match=r"stopping_key 'Loss-Error' is not one of the model's validation losses, \['Loss'\]"):
         fine_tune_in_process(tmp_path, hippynn_tuner(pretrained, stopping_key="Loss-Error"))
+
+
+@pytest.mark.slow
+def test_hippynn_copy_with_nonfinite_parameters_fails(tmp_path, pretrained, monkeypatch):
+    """HIPPYNN keeps a first epoch whose loss is NaN as the best one, and still logs that training completed."""
+    import hippynn.experiment
+    import torch
+
+    def diverged(training_modules, **_):
+        with torch.no_grad():
+            next(p for p in training_modules.model.parameters() if p.is_floating_point()).fill_(float("nan"))
+
+    monkeypatch.setattr(hippynn.experiment, "setup_and_train", diverged)
+    with pytest.raises(RuntimeError, match="nonfinite model parameters"):
+        fine_tune_in_process(tmp_path, hippynn_tuner(pretrained))
 
 
 @pytest.mark.parametrize("settings, message", [

@@ -54,6 +54,8 @@ class HippynnFineTuner:
 
     #: Settings that name files inside each source member's directory, not paths from the master directory.
     MODEL_FILES = ('structure_file', 'checkpoint_file')
+    #: The ``fine_tune`` settings this adapter reads, beside ``fine_tuning.COMMON_SETTINGS``.
+    SETTINGS = frozenset(DEFAULTS)
 
     def __init__(self, settings):
         settings = {**DEFAULTS, **dict(settings)}
@@ -366,7 +368,8 @@ def fine_tune_hippynn_member(arguments):
     from alframework.tools.files import logged_output, working_directory
 
     from alframework.ml_interfaces.hippynn.interface import (ALFPyAniDirectoryDB, check_train_eval_fraction,
-                                                             make_held_out_splits, use_separate_test_set)
+                                                             make_held_out_splits, require_finite_parameters,
+                                                             use_separate_test_set)
 
     settings, seed = arguments['settings'], int(arguments['seed'])
     record_split = settings.get('record_ntk_training_split', False)
@@ -458,6 +461,7 @@ def fine_tune_hippynn_member(arguments):
                                             **controller_options)
             setup_and_train(training_modules=training_modules, database=database,
                             setup_params=SetupParams(controller=controller, device=device))
+            require_finite_parameters(training_modules.model)
             if record_split:
                 write_training_split(split)
 

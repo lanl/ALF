@@ -72,6 +72,17 @@ Breaking Changes
   than a neutral singlet, set ``charge`` and ``spin`` in
   ``batched_calculator_options``. Most MACE foundation models take neither
   and are unaffected.
+- **Rename** ``fine_tune`` **settings that belong to another model family.**
+  A setting the chosen adapter doesn't read had no effect. With
+  ``learning_rate`` set for UMA, which calls it ``lr``, copies trained at the
+  default rate. Such a setting stops the run at startup, and the error names
+  the one to use. To keep what earlier rounds did, remove the setting.
+- **Check MACE copies fine-tuned with a** ``replay_file``. MACE replaced
+  ``learning_rate``, ``ema_decay`` and ``mace_options.loss`` with 1e-4,
+  0.99999 and ``"universal"``. The first two settings apply now, and the
+  default decay is the documented 0.9999. Any other ``loss`` stops the run.
+  To reproduce earlier copies, remove ``learning_rate`` and ``loss``, and set
+  ``mace_options.ema_decay`` to ``0.99999``.
 - **Refit older HIPPYNN NTK bases.** The model check now includes distance
   cutoffs that were missing from saved model identities. For prepared bases,
   choose a new ``--basis-file`` and pass that filename as ``basis_file`` when loading.
@@ -378,6 +389,14 @@ Bug Fixes
   starts. VASP stops on the dipole correction for these, so every such label
   failed after its job had launched. Use a cubic box, or set
   ``molecule_dipole_correction`` to ``false``.
+- MACE arguments in ``fine_tune.mace_options`` that need a value of true or
+  false, such as ``foundation_model_elements`` and ``pin_memory``, accept
+  JSON ``true`` and ``false``. ``true`` stopped training, and ``false`` was
+  ignored. ``amsgrad: false``, which MACE can't do, is refused. At startup,
+  ALF also checks the labels of a ``replay_file`` and, where MACE is
+  installed, the names and values in ``mace_options``.
+- A HIPPYNN copy whose fine-tuning diverged to NaN parameters counts as
+  failed. It counted as complete, and its round's model was used.
 - Fine-tuning a HIPPYNN model trained with ``electrostatics_flag`` accepts
   ``"E0s": "average"``, which previously stopped with a ``KeyError``. The
   fit compares the labels with the model's total energy, including its

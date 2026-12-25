@@ -7,6 +7,8 @@ loads the copies for the TorchSim and ALCHEMI sampling engines.
 
 Nothing here imports MACE or Torch until it's used, so ALF runs without them installed.
 """
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -32,16 +34,28 @@ MANAGED = {'name', 'seed', 'train_file', 'valid_file', 'valid_fraction', 'founda
            'energy_key', 'forces_key', 'stress_key', 'lr', 'max_num_epochs', 'batch_size', 'valid_batch_size', 'device',
            'default_dtype', 'multiheads_finetuning', 'pt_train_file', 'freeze', 'lora', 'lora_rank', 'lora_alpha',
            'model_dir', 'work_dir', 'log_dir', 'checkpoints_dir', 'results_dir'}
+# The other settings' defaults. Those of learning_rate and max_num_epochs depend on replay_file, below.
+DEFAULTS = dict(batch_size=2, valid_fraction=0.1, dtype='float64', freeze=None, lora=False, lora_rank=4, lora_alpha=1.0,
+                replay_file=None, energy_dataset='energy', forces_dataset='forces', stress_dataset=None,
+                mace_options={}, ntk=None)
+#: ``mace_run_train`` arguments that take no value: naming one turns it on. MACE's other true-or-false arguments take
+#: ``True`` or ``False``.
+SWITCHES = {'distributed', 'pair_repulsion', 'disallow_random_padding_pt', 'amsgrad', 'swa', 'stage_two', 'lbfgs', 'ema',
+            'keep_checkpoints', 'save_all_checkpoints', 'restart_latest', 'save_cpu', 'dry_run', 'wandb'}
 # Defaults from MACE's own fine-tuning guidance (mace-docs, "Fine-tuning foundation models"), which
 # mace_options can override: plain (naive) fine-tuning, and multihead fine-tuning with replay.
 GUIDE = 'https://mace-docs.readthedocs.io/en/latest/guide/finetuning.html'
 NAIVE = dict(learning_rate=1e-3, max_num_epochs=6, options=dict(
     ema=True, ema_decay=0.999, amsgrad=True, clip_grad=1.0, weight_decay=0.0, energy_weight=10.0, forces_weight=10.0,
     scaling='rms_forces_scaling'))
-REPLAY = dict(learning_rate=1e-4, max_num_epochs=20, options=dict(NAIVE['options'], ema_decay=0.9999))
+# With replay, MACE always trains on its universal loss, and without force_mh_ft_lr it replaces the learning rate, ema
+# and ema_decay with its own.
+REPLAY_LOSS = 'universal'
+REPLAY = dict(learning_rate=1e-4, max_num_epochs=20, options=dict(NAIVE['options'], ema_decay=0.9999, loss=REPLAY_LOSS,
+                                                                  force_mh_ft_lr=True))
 #: Where ``shard_atoms`` puts a frame's charge and spin multiplicity, and where MACE's reader looks for them.
 STATE_KEYS = (('charge', 'total_charge'), ('spin', 'total_spin'))
-#: MACE losses that include stress; with ``stress_dataset``, ``mace_options.loss`` defaults to the first.
+#: MACE losses that include stress; with ``stress_dataset`` and no replay, ``mace_options.loss`` defaults to the first.
 STRESS_LOSSES = ('stress', 'huber', 'universal')
 
 
@@ -63,6 +77,20 @@ def reads_charge_and_spin(model):
             or any(key in (getattr(model, 'embedding_specs', None) or ()) for _, key in STATE_KEYS))
 
 
+def require_replay_labels(path):
+    """Refuse an extended XYZ replay file with neither energies nor forces under the names MACE is told to read.
+
+    ASE reads a file's plain ``energy`` and ``forces`` into a calculator, where MACE doesn't look. MACE's reader takes
+    the file if any frame has either label, and so does this."""
+    if Path(path).suffix.lower() not in ('.xyz', '.extxyz'):
+        return
+    from ase.io import iread
+    if not any(ENERGY_KEY in atoms.info or FORCES_KEY in atoms.arrays for atoms in iread(str(path), index=':')):
+        raise ValueError(f'fine_tune.replay_file {path} has no labels MACE can read. Store each frame\'s energy (eV) as '
+                         f'{ENERGY_KEY} and its forces (eV/Å) as {FORCES_KEY}; the fine-tuning guide for MACE shows '
+                         'how to rename them.')
+
+
 class MaceFineTuner:
     """Fine-tune a MACE foundation model with MACE's own training. Settings come from ``fine_tune``.
 
@@ -71,7 +99,8 @@ class MaceFineTuner:
     ``"estimated"``; ``"foundation"`` only for labels at the foundation model's level of theory; and
     not ``"average"``. Without ``replay_file``, copies are fine-tuned on ALF's labels alone; with it,
     MACE's multihead fine-tuning also trains on that local sample of the foundation model's data, to
-    limit forgetting. The other defaults follow MACE's guidance for each of the two.
+    limit forgetting. Its energies and forces are read as ``REF_energy`` and ``REF_forces``. The other defaults follow
+    MACE's guidance for each of the two.
 
     ``lora`` (with ``lora_rank``, default 4, and ``lora_alpha``, default 1) freezes the foundation model and
     trains low-rank adapters in it, through MACE's own ``--lora``. MACE merges them into the model's
@@ -85,29 +114,19 @@ class MaceFineTuner:
 
     ``stress_dataset`` names the shard dataset of reference stress (eV/Å³, in ASE's Voigt order and sign) to train
     on as well, through MACE's stress loss: ``mace_options.loss`` defaults to ``"stress"``, and may be
-    ``"huber"`` or ``"universal"``; ``mace_options.stress_weight`` sets its weight, MACE's own default otherwise.
+    ``"huber"`` or ``"universal"``, the only loss MACE uses with replay; ``mace_options.stress_weight`` sets its
+    weight, MACE's own default otherwise.
 
     With ``mace_options.swa``, the copy to sample is the second stage's model (:func:`member_model`).
     """
 
+    #: The ``fine_tune`` settings this adapter reads, beside ``fine_tuning.COMMON_SETTINGS``.
+    SETTINGS = frozenset((*DEFAULTS, 'learning_rate', 'max_num_epochs'))
+
     def __init__(self, settings):
-        settings = dict(settings)
         recipe = REPLAY if settings.get('replay_file') else NAIVE
-        settings.setdefault('learning_rate', recipe['learning_rate'])
-        settings.setdefault('max_num_epochs', recipe['max_num_epochs'])
-        settings.setdefault('batch_size', 2)
-        settings.setdefault('valid_fraction', 0.1)
-        settings.setdefault('dtype', 'float64')
-        settings.setdefault('freeze', None)
-        settings.setdefault('lora', False)
-        settings.setdefault('lora_rank', 4)
-        settings.setdefault('lora_alpha', 1.0)
-        settings.setdefault('replay_file', None)
-        settings.setdefault('energy_dataset', 'energy')
-        settings.setdefault('forces_dataset', 'forces')
-        settings.setdefault('stress_dataset', None)
-        settings.setdefault('mace_options', {})
-        settings.setdefault('ntk', None)
+        settings = {**DEFAULTS, 'learning_rate': recipe['learning_rate'], 'max_num_epochs': recipe['max_num_epochs'],
+                    **settings}
         if 'E0s' not in settings:
             raise ValueError("fine_tune.E0s is required, because it depends on the labels' level of theory: "
                              f"one of {E0_CHOICES}, a dictionary from atomic number to energy, or a .json file.")
@@ -116,6 +135,9 @@ class MaceFineTuner:
             settings['E0s'] = str({int(z): float(energy) for z, energy in e0s.items()})
         elif not (isinstance(e0s, str) and (e0s.lower() in E0_CHOICES or e0s.endswith('.json'))):
             raise ValueError(f'fine_tune.E0s must be one of {E0_CHOICES}, a dictionary, or a .json file, not {e0s!r}.')
+        elif recipe is REPLAY and e0s.lower() == 'average':
+            raise ValueError("fine_tune.E0s is 'average', which MACE's training with a replay_file refuses; give "
+                             "isolated-atom energies or use 'estimated'.")
         finite_float(settings['learning_rate'], 'fine_tune.learning_rate', positive=True)
         integer(settings['max_num_epochs'], 'fine_tune.max_num_epochs', minimum=1)
         integer(settings['batch_size'], 'fine_tune.batch_size', minimum=1)
@@ -136,6 +158,12 @@ class MaceFineTuner:
         clash = sorted(MANAGED & set(options))
         if clash:
             raise ValueError(f'fine_tune.mace_options may not set {clash}; ALF sets them from fine_tune settings.')
+        if options.get('amsgrad') is False:
+            raise ValueError('fine_tune.mace_options.amsgrad is false, but MACE uses AMSGrad by default and has no '
+                             'argument that turns it off; remove amsgrad.')
+        if recipe is REPLAY and options.get('loss', REPLAY_LOSS) != REPLAY_LOSS:
+            raise ValueError(f"fine_tune.mace_options.loss is {options['loss']!r}, but with a replay_file MACE always "
+                             f'trains on its {REPLAY_LOSS!r} loss; remove loss, or remove replay_file.')
         if _second_stage(options):
             epochs = settings['max_num_epochs']
             # MACE's default is three quarters of the way through. A stage that starts too late never runs.
@@ -145,7 +173,7 @@ class MaceFineTuner:
                                  f"{epochs}, so MACE's second stage (swa) would never run. Start it earlier, train "
                                  'for more epochs, or remove swa.')
         if settings['stress_dataset'] is not None:
-            options = {'loss': STRESS_LOSSES[0], **options}
+            options = {'loss': recipe['options'].get('loss', STRESS_LOSSES[0]), **options}
             if options['loss'] not in STRESS_LOSSES:
                 raise ValueError(f"fine_tune.mace_options.loss is {options['loss']!r}, which leaves out the stress "
                                  f'that fine_tune.stress_dataset asks for; use one of {STRESS_LOSSES}, or remove '
@@ -181,9 +209,29 @@ class MaceFineTuner:
         replay = self.settings['replay_file']
         if replay is not None and not Path(replay).is_file():
             raise ValueError(f'fine_tune.replay_file not found: {replay}')
+        if replay is not None and not self.settings['mace_options'].get('pseudolabel_replay'):
+            require_replay_labels(replay)
+        self.check_arguments()
         if str(self.settings['E0s']).lower() == 'average':
             print("Warning: fine_tune.E0s is 'average', which MACE's fine-tuning guidance advises against. It "
                   f"recommends isolated-atom energies, or 'estimated'; see {GUIDE}.", flush=True)
+
+    def check_arguments(self):
+        """Where MACE is installed, have its own parser read the training arguments, so a misspelled option or a value
+        of the wrong kind in ``mace_options`` stops the run at startup instead of in training."""
+        try:
+            from mace.tools import build_default_arg_parser
+        except ImportError:
+            return
+        messages = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(messages):
+                build_default_arg_parser().parse_args(
+                    self.command('train.xyz', '.', 0, self.settings['device'], 'valid.xyz')[3:])
+        except SystemExit:
+            reason = messages.getvalue().strip().rpartition('error: ')[2]
+            raise ValueError(f"MACE's training refuses its arguments ({reason}); check fine_tune.mace_options."
+                             ) from None
 
     def identity(self):
         from importlib.metadata import PackageNotFoundError, version
@@ -234,8 +282,8 @@ class MaceFineTuner:
         arguments.update(s['mace_options'])
         command = [sys.executable, '-m', 'mace.cli.run_train']
         for key, value in arguments.items():
-            if isinstance(value, bool) and key != 'multiheads_finetuning':
-                if value:  # A switch, such as --swa.
+            if key in SWITCHES and isinstance(value, bool):
+                if value:
                     command.append(f'--{key}')
             else:
                 command.append(f'--{key}={value}')

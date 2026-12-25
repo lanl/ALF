@@ -47,6 +47,9 @@ class UmaFineTuner:
     ``stress_coefficient`` (default 1, the template's).
     """
 
+    #: The ``fine_tune`` settings this adapter reads, beside ``fine_tuning.COMMON_SETTINGS``.
+    SETTINGS = frozenset((*DEFAULTS, 'task'))
+
     def __init__(self, settings):
         settings = {**DEFAULTS, **dict(settings)}
         if settings.get('task') not in TASKS:

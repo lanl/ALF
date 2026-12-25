@@ -152,6 +152,10 @@ Bug Fixes
   between identical single-precision predictions.
 - HIPPYNN ensembles reject elements missing from a member's one-hot
   encoder. A zero-radius well now gives zero force at its origin.
+- The density schedule (``end_dens``) works with ``driver.engine: lammps``.
+  Most trajectories stopped at the first check after the cell changed. The
+  few that continued through a large compression used incomplete periodic
+  images, so their forces were wrong. Rerun those.
 - LAMMPS retains the UDD energy below the bias force threshold and
   rejects nonfinite values in its initial model consistency check.
 - With ``compile_networks``, a new batch size no longer compiles HIPPYNN

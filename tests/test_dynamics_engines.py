@@ -2145,7 +2145,11 @@ def test_lammps_matches_hippynn_in_a_triclinic_cell_and_keeps_fixed_atoms(traine
 
 
 @pytest.mark.slow
-def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodic_ensemble, lammps_library):
+@pytest.mark.parametrize("factors", [(1.08,), (0.999, 1.001, 1.0), (0.94, 0.94, 0.94)],
+                         ids=["one-expansion", "small-steps", "compression"])
+def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodic_ensemble, lammps_library, factors):
+    """Small steps leave every atom within the neighbor skin, and a compression brings in periodic images that the
+    starting cell didn't need."""
     from alframework.samplers.engines._lammps_worker import Worker
     from alframework.samplers.engines.lammps import LammpsEnsemble
 
@@ -2155,16 +2159,18 @@ def test_lammps_scales_a_triclinic_cell_for_the_density_schedule(trained_periodi
     try:
         worker.initialize(atoms.copy(), LammpsEnsemble.from_directory(trained_periodic_ensemble).members,
                           _worker_settings())
-        worker.scale_cell(1.08)
-        positions, _ = worker.advance(3)  # The box check accepts ALF's own change.
         scaled = atoms.copy()
-        scaled.set_cell(atoms.cell.array * 1.08, scale_atoms=True)
-        np.testing.assert_allclose(worker.atoms.cell.array, scaled.cell.array)
-        moved = scaled.copy()
-        moved.set_positions(positions)
-        np.testing.assert_allclose(worker._gather("f"), reference.predict([moved])["forces"][0].mean(axis=0),
-                                   atol=1e-4)
-        assert np.abs(positions - scaled.positions).max() < 0.5  # Scaled with the cell, then moved a little.
+        for factor in factors:
+            worker.scale_cell(factor)
+            scaled.set_cell(scaled.cell.array * factor, scale_atoms=True)
+            positions, _ = worker.advance(3)  # The box check accepts ALF's own change.
+            np.testing.assert_allclose(worker.atoms.cell.array, scaled.cell.array)
+            moved = scaled.copy()
+            moved.set_positions(positions)
+            np.testing.assert_allclose(worker._gather("f"), reference.predict([moved])["forces"][0].mean(axis=0),
+                                       atol=1e-4)
+            assert np.abs(positions - scaled.positions).max() < 0.5  # Scaled with the cell, then moved a little.
+            scaled = moved
     finally:
         _close_worker(worker, lammps_library)
 

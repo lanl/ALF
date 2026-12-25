@@ -8,9 +8,13 @@ must be ``scf``.
 ASE reads ``pw.x``'s total energy, which with smearing is the free energy the forces are derivatives of, as both
 ``energy`` and ``free_energy``. ASE reads the last results in the output whether or not the SCF converged, and
 discards the geometry it prints, so :func:`check_completed` checks both.
+
+Hybrid functionals are refused. ``pw.x`` repeats the SCF around each update of the exact exchange and prints the final
+energy on a line that starts with ``!!``, which ASE's reader doesn't recognize; ASE would return an inner SCF's energy.
 """
 from copy import deepcopy
 from pathlib import Path
+import re
 
 import numpy as np
 from ase.calculators.calculator import CalculationFailed
@@ -29,6 +33,15 @@ SECTIONS = {'control', 'system', 'electrons', 'ions', 'cell', 'fcp', 'rism'}
 #: ``control`` settings that name files and directories or set output, not what ``pw.x`` computes.
 EXECUTION_CONTROL = ('outdir', 'prefix', 'pseudo_dir', 'wfcdir', 'verbosity', 'disk_io', 'max_seconds', 'iprint',
                      'title')
+
+
+#: ``input_dft`` names, and the terms of a sum such as ``sla+pw+hse+pbc``, that include exact exchange in ``pw.x``
+#: (``Modules/funct.f90`` and ``XClib/qe_dft_list.f90`` in its source).
+HYBRID_FUNCTIONALS = {
+    'pbe0', 'b86bpbex', 'bhahlyp', 'bhandhlyp', 'hse', 'gaup', 'gaupbe', 'b3lyp', 'b3lyp-v1r', 'x3lyp', 'scan0', 'cam',
+    'campbe', 'pbe-ah', 'pbesol-ah', 'vdw-df-cx0', 'vdw-df-cx0p', 'vdw-df-ahcx', 'vdw-df-c090', 'vdw-df2-0',
+    'vdw-df2-br0', 'vdw-df2-ah', 'vdw-df2-ahbr', 'hf', 'oep', 'pb0x', 'b3lp', 'x3lp', 'sca0', 'ahcx', 'ahf2', 'ahpb',
+    'ahps', 'ahbr'}
 
 
 def _lower_names(settings, where='input_data'):
@@ -85,6 +98,12 @@ def validate_config(options, command, properties=None):
     calculation = _setting(input_data, 'control', 'calculation')
     if calculation not in (None, 'scf'):
         raise ValueError("ALF labels single points, so input_data calculation must be 'scf'.")
+    functional = _setting(input_data, 'system', 'input_dft')
+    if functional is not None and HYBRID_FUNCTIONALS & {str(functional).strip().lower(),
+                                                        *re.split(r'[+\s]+', str(functional).lower())}:
+        raise ValueError(f"ALF can't label with Quantum ESPRESSO's hybrid functionals, such as input_dft "
+                         f"{functional!r}: ASE doesn't read the final energy pw.x prints for them. Use a functional "
+                         'without exact exchange, or another code, such as VASP or PySCF.')
     pseudopotentials = options.get('pseudopotentials')
     if (not isinstance(pseudopotentials, dict) or not pseudopotentials
             or any(symbol not in chemical_symbols[1:] for symbol in pseudopotentials)
@@ -181,6 +200,9 @@ def check_completed(calc, atoms):
     text = path.read_text()
     if 'JOB DONE' not in text:
         raise CalculationFailed(f'{path} lacks JOB DONE: pw.x did not finish.')
+    if 'EXX self-consistency reached' in text:
+        raise CalculationFailed(f"{path} is for a hybrid functional, whose final energy ASE doesn't read. The "
+                                'pseudopotentials or input_dft set it; use a functional without exact exchange.')
     if 'convergence NOT achieved' in text:
         raise CalculationFailed(f'{path}: the SCF did not converge.')
     converged = text.count('convergence has been achieved')

@@ -97,15 +97,17 @@ def _moved(obj):
     (SCF_OUTPUT.replace("JOB DONE.", ""), fe2h(), "JOB DONE"),
     (SCF_OUTPUT.replace("convergence has been achieved in  23 iterations", ""), fe2h(), "holds 0 SCF calculations"),
     (pw_output_text + _END, fe2h(), "holds 2 SCF calculations"),
+    (SCF_OUTPUT.replace("JOB DONE.", "EXX self-consistency reached\n     JOB DONE."), fe2h(), "hybrid functional"),
     (SCF_OUTPUT, _moved(fe2h()), "positions"),
     (SCF_OUTPUT, fe2h(stretch=1.02), "cell"),
     (SCF_OUTPUT, fe2h(symbols="Co2H"), "species"),
-], ids=["unconverged", "truncated", "no-converged-scf", "relaxation", "moved-atom", "other-cell", "other-species"])
+], ids=["unconverged", "truncated", "no-converged-scf", "relaxation", "hybrid", "moved-atom", "other-cell",
+        "other-species"])
 def test_a_quantum_espresso_output_must_be_one_converged_scf_on_the_requested_structure(
         tmp_path, output, structure, message):
     """Synthetic pw.x outputs: an SCF that didn't converge, a run cut short, one that finished without reporting a
-    converged SCF, a relaxation with an earlier converged SCF, and outputs for another geometry, cell or element than
-    the structure sent."""
+    converged SCF, a relaxation with an earlier converged SCF, a hybrid set by the pseudopotentials, and outputs for
+    another geometry, cell or element than the structure sent."""
     settings = config(tmp_path, output)
     settings["input"]["pseudopotentials"]["Co"] = "Co.upf"
     obj = label_with_ase(structure, settings, str(tmp_path / "scratch"), PROPERTIES)
@@ -210,6 +212,23 @@ def test_a_missing_pseudopotential_fails_that_label(tmp_path):
 def test_bad_quantum_espresso_settings_stop_at_startup(tmp_path, change, message):
     with pytest.raises(ValueError, match=message):
         interface.validate_ase_config(dict(config(tmp_path), **change), {"properties_list": PROPERTIES})
+
+
+@pytest.mark.parametrize("system", [{"input_dft": "HSE"}, {"INPUT_DFT": "b3lyp"}, {"input_dft": "vdw-df2-ahbr"},
+                                    {"input_dft": "sla+pw+gaup+pbc"}])
+def test_a_quantum_espresso_hybrid_stops_at_startup(tmp_path, system):
+    """ASE would return the energy of an inner SCF, so every label would fail after pw.x ran."""
+    settings = config(tmp_path)
+    settings["input"]["input_data"]["system"].update(system)
+    with pytest.raises(ValueError, match="hybrid functionals, such as input_dft"):
+        interface.validate_ase_config(settings, {"properties_list": PROPERTIES})
+
+
+@pytest.mark.parametrize("functional", ["PBE", "vdw-df2-b86r", "b86bpbe", "sla+pw+pbx+pbc", "rvv10", None])
+def test_a_quantum_espresso_functional_without_exact_exchange_is_accepted(tmp_path, functional):
+    settings = config(tmp_path)
+    settings["input"]["input_data"]["system"]["input_dft"] = functional
+    interface.validate_ase_config(settings, {"properties_list": PROPERTIES})
 
 
 def test_profile_and_k_point_settings_need_a_calculator_that_uses_them():

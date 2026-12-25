@@ -204,6 +204,20 @@ def _slab_dipole_center(atoms, metadata):
     return [0.5, 0.5, float(center % 1)]
 
 
+def _require_cubic_cell_for_charge(atoms, inputs):
+    """Refuse a charged structure VASP would stop on: LDIPOL corrects charged cells only when they are cubic
+    (https://www.vasp.at/wiki/index.php/LDIPOL)."""
+    charge = inputs.get('charge') or 0
+    lengths, angles = np.split(atoms.cell.cellpar(), 2)
+    if not charge or not inputs.get('ldipol') or (np.allclose(lengths, lengths[0], rtol=1e-5)
+                                                  and np.allclose(angles, 90, rtol=0, atol=1e-3)):
+        return
+    raise ValueError(f'VASP stops on LDIPOL for a structure with a charge of {int(charge):+d} unless its cell is '
+                     f'cubic, and this cell has edges of {", ".join(f"{length:g}" for length in lengths)} Å and angles of '
+                     f'{", ".join(f"{angle:g}" for angle in angles)}°. Give charged structures a cubic box, or turn '
+                     'the correction off with molecule_dipole_correction: false (or by leaving ldipol out of input).')
+
+
 def _spacing_kpoints(atoms, setting, spacing, vacuum_axes):
     return spacing_kpoints(atoms, setting, spacing, vacuum_axes, perpendicular_c=setting == _SLAB_SPACING)
 
@@ -213,7 +227,7 @@ def _molecule_dipole_applies(atoms, qm_config):
 
 
 def vasp_input_for_structure(atoms, qm_config, metadata):
-    """Apply the labeler's per-structure spin, reciprocal mesh and dipole settings."""
+    """Apply the labeler's per-structure spin, charge, reciprocal mesh and dipole settings."""
     inputs = qm_config['input'].copy()
     setting, spacing = _kpoint_spacing(qm_config)
     if _molecule_dipole_applies(atoms, qm_config):
@@ -236,6 +250,7 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
             # ASE gives net_charge the opposite sign of charge, and 3.29 no longer reads it.
             raise ValueError("A structure with its own charge can't also set the deprecated VASP net_charge")
         inputs['charge'] = integer(metadata['charge'], 'charge')
+    _require_cubic_cell_for_charge(atoms, inputs)
     if 'quantum_dot_builder' in metadata:
         if (qm_config.get(_SLAB_SPACING) is not None or _slab_dipole_enabled(qm_config)
                 or inputs.get('idipol') in (1, 2, 3)):
@@ -254,6 +269,9 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
     elif 'kpoints' in metadata:
         inputs['kpts'] = metadata['kpoints']
     if _slab_dipole_enabled(qm_config) and 'surface_builder' in metadata:
+        if inputs.get('charge'):
+            raise ValueError('slab_dipole_correction requires neutral slabs, but this one has charge '
+                             f'{inputs["charge"]}. Label charged slabs without the correction, in a separate run.')
         inputs.update(ldipol=True, idipol=3, dipol=_slab_dipole_center(atoms, metadata))
     return inputs
 

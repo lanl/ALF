@@ -206,6 +206,11 @@ Bug Fixes
   structures with a charge, even 0, or a multiplicity, and ``ispin: 2``
   without moments starts nonmagnetic. If you have 3.30.0, install 3.29.0
   and check spin-polarized VASP labels made with it.
+- ``VASP_ase_calculator_task`` refuses a charged molecule in a box that isn't
+  cubic, and a charged slab with ``slab_dipole_correction``, before VASP
+  starts. VASP stops on the dipole correction for these, so every such label
+  failed after its job had launched. Use a cubic box, or set
+  ``molecule_dipole_correction`` to ``false``.
 - Fine-tuning a HIPPYNN model trained with ``electrostatics_flag`` accepts
   ``"E0s": "average"``, which previously stopped with a ``KeyError``. The
   fit compares the labels with the model's total energy, including its

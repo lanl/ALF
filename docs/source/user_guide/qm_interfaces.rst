@@ -532,7 +532,9 @@ task sets ``LDIPOL``, ``IDIPOL=4`` and ``DIPOL`` at the middle of the cell,
 and labels a copy with the structure's center of mass moved there; energies
 and forces don't depend on where the molecule sits, and the stored geometry
 is unchanged. The molecule must fit inside its cell around the middle, with
-vacuum on every side, and charged molecules are allowed. Periodic cells and
+vacuum on every side. A charged molecule needs a cubic cell: VASP
+`stops otherwise <https://www.vasp.at/wiki/index.php/LDIPOL>`__, so ALF refuses
+it before VASP starts. Periodic cells and
 slabs are left alone, so one run can label both, and the correction is
 recorded in the provenance of the labels it applied to. Set
 ``molecule_dipole_correction: false`` to turn it off. An ``input`` that sets

@@ -625,6 +625,53 @@ def test_a_bootstrap_whose_labels_all_failed_stores_nothing_and_a_restart_labels
 
 @pytest.mark.integration
 @pytest.mark.slow
+@pytest.mark.parametrize("stage", ["builder", "qm"])
+def test_an_ordinary_bootstrap_whose_tasks_all_crash_stops(tmp_path, monkeypatch, stage):
+    """It replaces each failure, so without a limit it would build and lose structures forever."""
+    from parsl import python_app
+
+    built = []
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        built.append(moleculeid)
+        raise RuntimeError("the program is not installed on this node")
+
+    tasks = restart_tasks(tmp_path, built)
+    tasks = dict(tasks, builder=builder) if stage == "builder" else failing_seeds(tmp_path, built, raises=range(1000))
+    with pytest.raises(RuntimeError, match=r"none of its \d+ labels converged"):
+        run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, timeout=30)
+    assert 6 <= len(built) <= 10, "six failures, and what was running or waiting when the sixth was counted"
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_an_ordinary_bootstrap_waits_for_the_labels_still_running_before_it_stops(tmp_path, monkeypatch):
+    """A node that loses its tasks at once can fail more of them than bootstrap_set while a good one labels."""
+    import threading
+
+    from parsl import python_app
+
+    built, lost, crashed = [], [], threading.Event()
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        if molecule_object.get_moleculeid() in boot(0):
+            assert crashed.wait(20)
+        elif len(lost) < LOOP["bootstrap_set"]:
+            lost.append(molecule_object.get_moleculeid())
+            if len(lost) == LOOP["bootstrap_set"]:
+                crashed.set()
+            raise RuntimeError("worker lost")
+        return fixed_label(molecule_object)
+
+    result = run_alf_driver(tmp_path, monkeypatch, **dict(restart_tasks(tmp_path, built), qm=qm), **LOOP, timeout=60)
+    assert len(lost) == 6 and result.status["current_model_id"] >= 0
+    assert boot(0) < bootstrap_shard_ids(tmp_path) and not bootstrap_shard_ids(tmp_path) & set(lost)
+
+
+@pytest.mark.integration
+@pytest.mark.slow
 def test_restarted_bootstrap_keeps_counting_failed_seeds(tmp_path, monkeypatch):
     built = []
     finite = dict(LOOP, finite_bootstrap=True, bootstrap_spares=2)

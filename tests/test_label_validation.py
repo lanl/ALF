@@ -211,7 +211,8 @@ def test_a_coupling_must_have_one_vector_per_atom_and_pair():
 def test_the_startup_checks_include_the_properties_list(tmp_path):
     from alframework.tools.preflight import check_workflow
     master = {"properties_list": dict(PROPERTIES, forces=["forces", "system", 1.0]), "h5_dir": str(tmp_path / "h5"),
-              "h5_path": str(tmp_path / "h5" / "data-{:04d}.h5")}
+              "h5_path": str(tmp_path / "h5" / "data-{:04d}.h5"), "status_path": str(tmp_path / "status.json"),
+              "model_path": str(tmp_path / "model-{:04d}")}
     with pytest.raises(ValueError, match="holds forces, so its scope is atomic"):
         check_workflow(master, {}, {}, {}, {})
 

@@ -140,7 +140,10 @@ How much work the loop keeps in flight, when it retrains, and when it stops.
      - Queue-depth controls for the active-learning loop. These count structures,
        including when tasks are batched. Finished sampler tasks are collected once
        more than ``minimum_QM`` have finished, or once every running one has. See
-       :doc:`batching`.
+       :doc:`batching`. ``target_queued_QM`` and ``parallel_samplers`` must be above 0
+       at startup. Setting either to 0 during active learning pauses the run: work
+       already running finishes, and no new structures are built. A bootstrap stops
+       with an error once ``bootstrap_set`` structures have failed and none has a label.
    * - ``retraining``
      - When to retrain: ``{"after": N}`` once N new converged labels are held, or with
        ``"counts": "sampled"``, once N sampled structures are resolved, whether or not
@@ -149,7 +152,8 @@ How much work the loop keeps in flight, when it retrains, and when it stops.
    * - ``finite_bootstrap``
      - Optional. ``true`` is for a builder reading a fixed list of seeds: the bootstrap
        labels seeds in order until ``bootstrap_set`` labels have converged. The default
-       is ``false``, which keeps building until enough labeling tasks have finished.
+       is ``false``, which keeps building until ``bootstrap_set`` labeling tasks have
+       finished, converged or not.
    * - ``bootstrap_spares``
      - Optional, with ``finite_bootstrap``. The number of extra seeds after the first
        ``bootstrap_set``, default ``0``. Each failed label, unconverged or lost with its

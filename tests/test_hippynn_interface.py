@@ -395,30 +395,34 @@ def test_hippynn_stress_targets_are_full_tensors_of_right_handed_cells():
         ml.full_stress_targets({"stress": torch.zeros(2, 3, 3), "cell": cells}, "stress", "cell")
 
 
+def training_modules_and_data(directory, monkeypatch, **options):
+    """What ALF's ground-state trainer hands HIPPYNN for a tiny water member: the assembled model and losses, and the
+    prepared database. It stops there, so no optimizer steps or checkpoint are needed."""
+    import hippynn.experiment
+
+    from tests.helpers.hippynn import train_tiny_member
+
+    class Prepared(Exception):
+        pass
+
+    def capture(training_modules, database, **_):
+        raise Prepared(training_modules, database)
+
+    monkeypatch.setattr(hippynn.experiment, "setup_and_train", capture)
+    with pytest.raises(Prepared) as result:
+        train_tiny_member(directory, **options)
+    return result.value.args
+
+
 @pytest.mark.real_model
 @pytest.mark.science
 def test_hippynn_trains_with_both_stress_loss_weights(tmp_path, monkeypatch):
     """The stress weights must affect the optimized loss and its gradient, even if validation logs both metrics."""
     pytest.importorskip("hippynn")
     import torch
-    from hippynn.experiment import assembly
 
-    from tests.helpers.hippynn import train_tiny_member
-
-    # Stop after building the actual training graph. No optimizer steps or checkpoint are needed.
-    class Assembled(Exception):
-        pass
-
-    assemble = assembly.assemble_for_training
-
-    def capture(*args, **kwargs):
-        modules, _ = assemble(*args, **kwargs)
-        raise Assembled(modules)
-
-    monkeypatch.setattr(assembly, "assemble_for_training", capture)
-    with pytest.raises(Assembled) as result:
-        train_tiny_member(tmp_path, cell=6.0, stress=True, stress_mae_loss_weight=9.0, stress_rmse_loss_weight=15.0)
-    [modules] = result.value.args
+    modules, _ = training_modules_and_data(tmp_path, monkeypatch, cell=6.0, stress=True, stress_mae_loss_weight=9.0,
+                                           stress_rmse_loss_weight=15.0)
     [stress] = [node for node in modules.model.nodes_to_compute if node.db_name == "stress"]
     # Set all other errors and regularizers to zero. The nine stress entries have MAE 7/9 and RMSE 5/3.
     predicted = torch.diag(torch.tensor([3.0, -4.0, 0.0]))[None].requires_grad_()
@@ -429,6 +433,96 @@ def test_hippynn_trains_with_both_stress_loss_weights(tmp_path, monkeypatch):
     assert loss.item() == pytest.approx(7.0 + 25.0)
     [gradient] = torch.autograd.grad(loss, predicted)
     torch.testing.assert_close(gradient, torch.diag(torch.tensor([4.0, -5.0, 0.0]))[None])
+
+
+def assert_a_zero_error_has_a_zero_gradient(loss, species, shapes):
+    """``loss``, a HIPPYNN loss graph, is minimal where every prediction equals its label, for one frame of
+    ``species``. ``shapes`` gives the shape of each dataset's labels; everything else in the loss is one zero."""
+    import torch
+
+    predictions, inputs = {}, []
+    for node in loss.input_nodes:
+        name = node.origin_node.db_name
+        value = torch.tensor([species]) if name == "species" else torch.zeros(shapes.get(name, (1, 1)))
+        if name in shapes and node is node.origin_node.pred:
+            if name == "charges":
+                value = value.reshape(-1, 1)  # HIPPYNN predicts one row per atom.
+            predictions[name] = value.requires_grad_()
+        inputs.append(value)
+    assert set(predictions) == set(shapes)
+    [total] = loss(*inputs)
+    assert abs(total.item()) < 1e-6
+    total.backward()
+    for name, value in predictions.items():
+        torch.testing.assert_close(value.grad, torch.zeros_like(value), msg=f"{name} gradient: {value.grad}")
+
+
+@pytest.mark.real_model
+@pytest.mark.science
+def test_a_batch_a_hippynn_member_already_fits_exactly_has_a_finite_gradient(tmp_path, monkeypatch):
+    """The derivative of a square root is infinite at zero, so one exact batch would make every parameter NaN. A
+    batch of one frame gets there: single precision rounds a large total energy to steps of about 1e-3 eV."""
+    pytest.importorskip("hippynn")
+    modules, _ = training_modules_and_data(tmp_path, monkeypatch, cell=6.0, stress=True, electrostatics=True,
+                                           dipole_key="dipole", quadrupole_key="quadrupole")
+    assert_a_zero_error_has_a_zero_gradient(modules.loss, [8, 1, 1], {
+        "energy": (1, 1), "energyperatom": (1, 1), "forces": (1, 3, 3), "stress": (1, 3, 3), "charges": (1, 3),
+        "dipole": (1, 3), "quadrupole": (1, 9)})
+
+
+@pytest.mark.real_model
+@pytest.mark.science
+def test_hippynn_fits_the_stored_quadrupole_component_by_component(tmp_path, monkeypatch):
+    """HIPPYNN predicts the traceless quadrupole of its charges as nine numbers and compares them with six stored ones,
+    in its own order. A member that predicts the labels' charges has no quadrupole error, in the split of the shards
+    and in a separate test set."""
+    pytest.importorskip("hippynn")
+    import torch
+
+    from tests.helpers.hippynn import write_water_shard
+
+    write_water_shard(tmp_path / "heldout", frames=6, charges=True, energy_shift=1.0)
+    with h5py.File(tmp_path / "heldout" / "data.h5", "a") as handle:
+        handle["water/coordinates"][...] += 0.1 * np.arange(9.0).reshape(3, 3)
+        charges, positions = handle["water/charges"][()], handle["water/coordinates"][()]
+        # A flattened tensor is accepted too.
+        del handle["water/quadrupole"]
+        handle["water/quadrupole"] = np.einsum("fa,fai,faj->fij", charges, positions, positions).reshape(-1, 9)
+    modules, database = training_modules_and_data(
+        tmp_path, monkeypatch, electrostatics=True, quadrupole_key="quadrupole", h5_test_dir=str(tmp_path / "heldout"))
+    evaluator = modules.evaluator
+    for name in ("train", "test"):
+        split = database.splits[name]
+        charges, positions = split["charges"].double(), split["coordinates"].double()
+        tensor = torch.einsum("fa,fai,faj->fij", charges, positions, positions)
+        traceless = tensor - torch.eye(3) * torch.einsum("fii->f", tensor)[:, None, None] / 3
+        if name == "test":
+            assert traceless.abs().amax(dim=0).min() > 0.02, "every component must count"
+        predicted = traceless.reshape(-1, 9).float()
+
+        def quadrupole_mae(predicted):
+            values = {"quadrupole": predicted, "charges": split["charges"].reshape(-1, 1)}
+            inputs = []
+            for item in evaluator.loss.input_nodes:
+                key = item.origin_node.db_name
+                value = split.get(key, torch.zeros(1, 1))
+                inputs.append(values.get(key, value) if item is item.origin_node.pred else value)
+            return evaluator.loss(*inputs)[evaluator.loss_names.index("QuadrupoleMAE")].item()
+
+        assert quadrupole_mae(predicted) < 1e-6
+        predicted[:, [1, 3]] += 0.9  # XY and YX: two of nine components
+        assert quadrupole_mae(predicted) == pytest.approx(0.2, abs=1e-5)
+
+
+def test_a_quadrupole_that_isnt_a_tensor_is_refused():
+    torch = pytest.importorskip("torch")
+    tensor = torch.tensor([[[1.0, 2.0, 3.0], [2.0, 4.0, 5.0], [3.0, 5.0, 10.0]]])
+    # XX, YY, ZZ, XY, XZ, YZ, with a third of the trace, 5, off the diagonal's three.
+    expected = torch.tensor([[-4.0, -1.0, 5.0, 2.0, 3.0, 5.0]])
+    torch.testing.assert_close(ml.packed_quadrupoles(tensor, "quadrupole"), expected)
+    torch.testing.assert_close(ml.packed_quadrupoles(tensor.reshape(1, 9), "quadrupole"), expected)
+    with pytest.raises(ValueError, match=r"quadrupole_key 'moments' .*\(frames, 3, 3\).*shape \(1, 6\)"):
+        ml.packed_quadrupoles(torch.zeros(1, 6), "moments")
 
 
 @pytest.fixture(scope="module", params=[
@@ -1647,6 +1741,24 @@ def test_hippynn_four_state_network_predicts_finite_outputs(choice, monkeypatch)
     assert len(results) == 8
     assert all(torch.isfinite(value).all() for value in results)
     assert all(value.shape == (1, 3, 3) for value in results[4:])
+
+
+@pytest.mark.real_model
+@pytest.mark.science
+def test_a_batch_an_excited_state_member_already_fits_exactly_has_a_finite_gradient():
+    """As for a ground-state member, for each state's energies and forces and for their gap."""
+    hippynn = pytest.importorskip("hippynn")
+    network, positions = _small_shared_network()
+    properties = _properties(with_gap=True)
+    table = ml.validate_excited_state_training_config(
+        _config(gap_targets={"enabled": True, "pairs": [[0, 1]], "weight": 0.5}), properties)
+    gaps = derive_gap_property_table(properties, gap_config={"pairs": [[0, 1]]}, require_properties=True)
+    _, _, total_loss, validation = ml.build_excited_state_training_graph(
+        network, positions, table, gap_table=gaps, n_atoms=3, energy_weight=1.0, force_weight=1.0, gap_weight=0.5,
+        l2_weight=2.0e-5)
+    modules, _ = hippynn.experiment.assemble_for_training(total_loss, validation)
+    assert_a_zero_error_has_a_zero_gradient(modules.loss, [1, 1, 1], {
+        "E0": (1, 1), "E1": (1, 1), "dE01": (1, 1), "F0": (1, 3, 3), "F1": (1, 3, 3)})
 
 
 @pytest.mark.real_model

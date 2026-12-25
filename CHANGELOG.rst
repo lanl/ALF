@@ -58,6 +58,17 @@ Breaking Changes
   trajectories shows their temperature, and their labels remain valid. To
   reproduce them, set ``friction_per_fs`` to 0 and add ``fix langevin`` with
   ``zero yes`` to ``lammps.commands``.
+- **Set ``cell_key`` to train HIPPYNN on periodic data.** Without it,
+  ground-state training and fine-tuning stop at the first periodic frame.
+  They used to fit the labels of a periodic structure to an isolated cluster
+  of its atoms. Set ``cell_key`` to ``"cell"`` and retrain. To fine-tune on
+  periodic data, start from a model trained with ``cell_key``. If your labels
+  do describe clusters, because the labeler ignored the box, the
+  troubleshooting page shows how to mark the frames as nonperiodic.
+- **Retrain HIPPYNN models trained with ``quadrupole_key``.** ALF gave
+  HIPPYNN the nine components of the quadrupole where it expects six in its
+  own order, so most were compared with the wrong one. ALF now passes them in
+  that order, without the trace, which HIPPYNN's quadrupole doesn't have.
 - **Check the location of ``udd_bias_weight``.** The single-structure and
   multi-trajectory MLMD tasks reject a top-level weight that they previously
   ignored. Remove it to reproduce an unbiased run or put it under
@@ -193,6 +204,13 @@ Bug Fixes
   after ``termination_patience`` + 1 epochs even while still improving, or
   56 epochs with the defaults. Retrain members whose
   ``training_summary.json`` shows that number of epochs.
+- A batch that a HIPPYNN model already fits exactly no longer makes its
+  parameters NaN. The derivative of a root mean square error is infinite at
+  zero. This happened most easily with one structure in the last batch and
+  large total energies, which single precision rounds to steps of about
+  1e-3 eV, and ALF kept the best model from before it. Other losses are
+  unchanged. A fine-tuned copy keeps the loss its source model was saved
+  with, so sources trained by an earlier ALF can still show this.
 - With ``compile_networks``, a new batch size no longer compiles HIPPYNN
   networks again. HIPPYNN can time two orders of summation for each batch
   size, and switching between them could trigger another compilation.

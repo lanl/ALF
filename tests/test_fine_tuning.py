@@ -852,6 +852,27 @@ def test_hippynn_fine_tuning_keeps_training_a_model_on_its_stress(tmp_path, stre
             fine_tune_in_process(tmp_path / str(index), hippynn_tuner(source, stress_key=key), stress=True)
 
 
+@pytest.mark.slow
+def test_hippynn_fine_tuning_refuses_periodic_data_for_a_model_trained_without_a_cell(tmp_path, pretrained):
+    with pytest.raises(ValueError, match="water frame 0 is periodic, but cell_key is not set.*start from a model trained"):
+        fine_tune_in_process(tmp_path, hippynn_tuner(pretrained), stress=True)
+
+
+def test_hippynn_fine_tuning_gives_quadrupoles_the_form_the_loss_reads():
+    """XX, YY, ZZ, XY, XZ, YZ without the trace, as ALF's trainer does."""
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from alframework.ml_interfaces.fine_tuning.hippynn import clean_arrays
+
+    tensor = [[1.0, 2.0, 3.0], [2.0, 4.0, 5.0], [3.0, 5.0, 10.0]]
+    database = SimpleNamespace(remove_high_property=lambda *args, **kwargs: None, arr_dict={
+        "species": torch.tensor([[8, 1, 1]]), "energy": torch.tensor([-1.0]), "moments": torch.tensor([tensor])})
+    clean_arrays(database, {"inputs": ["species"], "targets": ["energy", "moments"]},
+                 hippynn_tuner("unused", quadrupole_key="moments").settings)
+    torch.testing.assert_close(database.arr_dict["moments"], torch.tensor([[-4.0, -1.0, 5.0, 2.0, 3.0, 5.0]]))
+
+
 def test_hippynn_source_is_one_model_or_each_member_in_turn(tmp_path):
     # Source selection and fingerprinting only need the files' names and bytes.
     for member in ("model-00", "model-01"):

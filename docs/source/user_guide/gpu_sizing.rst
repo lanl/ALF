@@ -33,6 +33,12 @@ it, the benchmark says so and reads the settings as written. It uses the run's
 ``--atoms``), ``cpp6`` to ``cpp12`` from a clone, or any file ASE reads. ``--profiles`` compares
 networks, for example ``--profiles run hipnn100 hiphop64``.
 
+A file's cell and periodic boundary are used in training and sampling, because an atom in a periodic cell
+has more neighbors than one in an isolated cluster, so a step takes longer and more memory. For a run on
+periodic cells, give a periodic structure of the size you'll train on; the ``water`` system is an
+isolated cluster. A structure must be periodic in all three directions or in none, and with several
+electronic states it can't be periodic, as in training.
+
 What It Measures
 ----------------
 
@@ -79,5 +85,6 @@ What It Doesn't Measure
 
 * QM labeling, whose cost depends on the QM code and its settings.
 * Communication between GPUs when one member trains on several.
-* The integrator and screens of a full MD step, which cost little next to the model.
+* The integrator and screens of a full MD step, which cost little next to the model, and the neighbor
+  search of a periodic system, which the sampler repeats every several steps as atoms move.
 * Accuracy: a faster network or a larger batch may train differently.

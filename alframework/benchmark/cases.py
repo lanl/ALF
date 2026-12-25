@@ -40,18 +40,31 @@ def properties(states):
             for state in range(states) for kind in 'EF'}
 
 
+def check_boundary(atoms, states):
+    """Refuse a structure whose boundary ALF's HIPPYNN trainers and samplers don't accept."""
+    if atoms.pbc.any() and not atoms.pbc.all():
+        raise ValueError(f'The structure has pbc {atoms.pbc.tolist()}, but HIPPYNN models take structures periodic in '
+                         'all three directions or in none. For a slab, make all three periodic, with vacuum in it.')
+    if atoms.pbc.any() and states > 1:
+        raise ValueError(f'The structure is periodic, but models with {states} states train on molecules only. '
+                         'Use --states 1, or a structure without periodic boundaries.')
+
+
 def _graph(atoms, choice, params, states):
+    """The nodes of ALF's training graph: its inputs, energies and forces, and its loss and validation losses. For a
+    periodic structure, the cell is the third input and the pairs include periodic images."""
     from hippynn.graphs import inputs
     from alframework.ml_interfaces.hippynn.interface import (
         _build_shared_network, build_excited_state_training_graph, validate_excited_state_training_properties)
     species = inputs.SpeciesNode(db_name='species')
     positions = inputs.PositionsNode(db_name='coordinates')
     positions.requires_grad = True
-    network = _build_shared_network(species, positions, network_choice=choice, network_params=params)
+    cell = inputs.CellNode(db_name='cell') if atoms.pbc.any() else None
+    network = _build_shared_network(species, positions, network_choice=choice, network_params=params, cell_node=cell)
     table = validate_excited_state_training_properties(properties(states))
     energies, forces, loss, validation = build_excited_state_training_graph(
         network, positions, table, n_atoms=len(atoms), energy_weight=1.0, force_weight=1.0, l2_weight=0.0)
-    return species, positions, energies, forces, loss, validation
+    return [species, positions] + ([] if cell is None else [cell]), energies, forces, loss, validation
 
 
 def _copies(atoms, count, seed=0):
@@ -90,24 +103,26 @@ def _timed(step, steps, warmup, torch, cuda):
 def training_case(case, atoms, torch):
     from hippynn.graphs import GraphModule
     choice, params = case['network_choice'], case['network_params']
-    species, positions, energies, forces, _, _ = _graph(atoms, choice, params, case['states'])
+    nodes, energies, forces, _, _ = _graph(atoms, choice, params, case['states'])
     device, batch, states = torch.device(case['device']), case['batch'], case['states']
-    model = GraphModule([species, positions], [n for _, n in energies] + [n for _, n in forces]).to(device)
+    model = GraphModule(nodes, [n for _, n in energies] + [n for _, n in forces]).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4)
     z = torch.tensor(np.tile(atoms.numbers, (batch, 1)), dtype=torch.long, device=device)
     r = torch.tensor(np.stack([a.positions for a in _copies(atoms, batch)]), dtype=torch.float32, device=device)
+    cell = [torch.tensor(np.tile(atoms.cell.array, (batch, 1, 1)), dtype=torch.float32, device=device)
+            ] if atoms.pbc.any() else []
     e_true, f_true = torch.randn(batch, 1, device=device), torch.randn(batch, len(atoms), 3, device=device)
     cuda = device.type == 'cuda'
 
     def train():
-        out = model(z, r.clone().requires_grad_(True))
+        out = model(z, r.clone().requires_grad_(True), *cell)
         optimizer.zero_grad()
         loss = sum(((e - e_true) ** 2).mean() for e in out[:states]) + sum(((f - f_true) ** 2).mean() for f in out[states:])
         loss.backward()
         optimizer.step()
 
     def evaluate():
-        model(z, r.clone().requires_grad_(True))
+        model(z, r.clone().requires_grad_(True), *cell)
 
     model.train()
     train_step = _timed(train, case['steps'], case['warmup'], torch, cuda)
@@ -147,9 +162,10 @@ def sampling_case(case, atoms, torch):
             numbers = torch.as_tensor(np.concatenate([a.numbers for a in structures]), device=device)
             positions = torch.as_tensor(np.concatenate([a.positions for a in structures]), dtype=torch.float32,
                                         device=device)
-            cells = torch.zeros((len(structures), 3, 3), device=device)
+            cells = torch.as_tensor(np.stack([a.cell.array for a in structures]), dtype=torch.float32, device=device)
+            pbc = atoms.pbc.tolist()
             counts = [len(a) for a in structures]
-            predict = lambda: ensemble.evaluate(numbers, positions, cells, [False] * 3, counts)
+            predict = lambda: ensemble.evaluate(numbers, positions, cells, pbc, counts)
         else:
             ensemble = ml.load_hippynn_excited_state_ensemble(directory, device, properties(states),
                                                               case.get('hippynn_kernel', 'auto'))

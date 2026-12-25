@@ -679,7 +679,9 @@ binding sites.
 Fractional coverage requires atop sites and a common ``surface_elements``
 filter across the ligand pool. It is mutually exclusive with ``count``,
 ``min_count``, and ``max_count``. The builder counts unique periodic
-atop sites on the selected face, draws a uniform target for ranged
+atop sites on the selected face, one for each eligible atom that an
+adsorbate can reach (see `Placement`_), so on a metal facet the fraction is
+molecules per surface atom. It draws a uniform target for ranged
 coverage, and rounds the resulting ligand count to the nearest integer
 with ties rounded up. The achieved fraction can fall outside the
 configured bounds after rounding. Zero ligands gives a pristine slab.
@@ -700,11 +702,18 @@ Optional ``surface_elements`` restricts site finding within the exposed
 band. An adsorbate's ``mode`` chooses how it is placed: ``random`` samples
 lateral points across the face. ``binding_sites`` samples geometric sites and accepts
 ``site_types`` to restrict placement to a subset of ``ontop``, ``bridge``,
-and ``hollow``. Bridge and hollow sites join only neighboring eligible
+and ``hollow``. Binding sites use only the exposed atoms that an adsorbate
+can reach from above: a carbon atom bonded straight above one must stay
+farther than 1.2 times the summed covalent radii from every higher atom. This
+leaves out the second layer of open facets such as fcc(100), which lies
+within ``surface_depth_A``, and keeps a lower cation with room above it. If
+higher atoms cover every atom of ``surface_elements``, the build raises an
+error. Bridge and hollow sites join only neighboring eligible
 atoms, which are within 1.2 times their summed covalent radii or both
 that close to one shared atom. With ``surface_elements`` set to the cation
 of a binary compound, for example, each bridge spans one cation–anion–cation
-step. Both modes vary each molecule's rotation and tilt, as described
+step. A hollow is the center of all the atoms around it, three on fcc(111)
+and four on fcc(100). Both modes vary each molecule's rotation and tilt, as described
 below, and use a clearance ``gap_A`` beyond covalent contact (default 0.1 Å). These are initial geometries for
 relaxation. The builder records the cut, face, and placement in
 ``surface_builder`` metadata and tags interior, exposed, and adsorbate

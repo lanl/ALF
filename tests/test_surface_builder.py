@@ -6,12 +6,13 @@ import pickle
 import sys
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import h5py
 import numpy as np
 import pytest
 from ase import Atoms
-from ase.build import bulk, molecule
+from ase.build import bcc100, bulk, fcc100, fcc110, fcc111, fcc211, molecule, surface
 from ase.data import covalent_radii
 from ase.geometry import find_mic
 from ase.io import read, write
@@ -20,7 +21,7 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
 from alframework.builders.external_geometry_builder import build_external_geometries
-from alframework.builders.surface_builder import build_surface, surface_builder_task
+from alframework.builders.surface_builder import _placement_sites, build_surface, surface_builder_task
 from alframework.testing import check_builder_task
 from alframework.tools.capabilities import validate_task_config
 from alframework.tools.data_shards import store_current_data
@@ -166,10 +167,8 @@ def test_mapi_cleavage_keeps_wrapped_methylammonium_intact():
                for m in unprotected)
 
 
-@pytest.mark.parametrize('mode', ['random', 'binding_sites'])
-def test_mp_mapi_builds_co_on_the_smaller_unit_cell(mode):
+def test_mp_mapi_builds_co_on_the_smaller_unit_cell():
     config = json.loads((EXAMPLE / 'builder_config.json').read_text())
-    config['adsorbates'][0]['mode'] = mode
     cutoffs = {(x, y): r for x, y, r in config['protected_bonds']}
     for index in range(16):
         sample = build_surface(f'preview-{index}', config, EXAMPLE)
@@ -179,6 +178,26 @@ def test_mp_mapi_builds_co_on_the_smaller_unit_cell(mode):
         np.testing.assert_allclose(sample.atoms.cell.lengths()[:2], [12.87672, 12.98422], atol=0.001)
         assert _organic_components(substrate, cutoffs) == [{'C': 1, 'N': 1, 'H': 6}] * 8
         _check_cell(sample.atoms, 20)
+
+
+def test_mapi_binds_co_atop_lead_only_where_no_iodide_covers_it():
+    """The lead iodide termination leaves Pb open. On the other one, an iodide sits straight above each Pb."""
+    config = json.loads((EXAMPLE / 'builder_config.json').read_text())
+    config['adsorbates'][0].update(mode='binding_sites', site_types=['ontop'])
+    built, covered = 0, 0
+    for index in range(16):
+        try:
+            sample = build_surface(f'preview-{index}', config, EXAMPLE)
+        except ValueError as error:
+            assert 'Higher atoms cover every exposed atom of' in str(error)
+            covered += 1
+            continue
+        built += 1
+        offsets = sample.atoms.positions[:-2] - sample.get_metadata()['surface_builder']['site']
+        sideways = find_mic(offsets * [1, 1, 0], sample.atoms.cell, pbc=(True, True, False))[1]
+        above = sample.atoms[:-2][(sideways < 1) & (offsets[:, 2] > -0.1)]
+        assert above.get_chemical_symbols() == ['Pb']
+    assert built and covered
 
 
 def test_mp_pool_builds_all_four_saved_materials():
@@ -1072,6 +1091,47 @@ def test_site_fraction_counts_periodically_equivalent_atop_positions_once(tmp_pa
     assert coverage['achieved_fraction'] == 1
 
 
+@pytest.mark.science
+@pytest.mark.parametrize('slab, per_layer', [
+    (fcc111('Cu', (4, 4, 4), vacuum=8), 16), (fcc100('Cu', (4, 4, 4), vacuum=8), 16),
+    (fcc110('Cu', (4, 4, 4), vacuum=8), 16), (bcc100('Fe', (4, 4, 4), vacuum=8), 16),
+    # Each step edge and the terrace atom below it, but not the atom at the foot of the next step.
+    (fcc211('Pt', (3, 4, 4), vacuum=8), 8),
+], ids=['Cu111', 'Cu100', 'Cu110', 'Fe100', 'Pt211'])
+def test_site_fraction_counts_only_atoms_an_adsorbate_can_reach(tmp_path, slab, per_layer):
+    """The 2 angstrom depth band also holds the second layer of the open facets, whose atoms sit below hollows."""
+    slab.pbc = True
+    write(tmp_path / 'slab.extxyz', slab)
+    config = dict(slab_file='slab.extxyz', miller_indices=[[0, 0, 1]], min_slab_thickness_A=2,
+                  adsorbates=[UPRIGHT_ONTOP_CO],
+                  adsorbate_sampling=dict(site_fraction=0.25))
+    built = build_surface('coverage', config, tmp_path)
+    coverage = built.get_metadata()['surface_builder']['site_coverage']
+    assert (coverage['eligible_sites'], coverage['placed_count']) == (per_layer, per_layer // 4)
+    substrate = built.atoms[built.atoms.get_tags() != 2]
+    for site in (np.array(entry['site']) for entry in placed(built)):
+        sideways = find_mic((substrate.positions - site) * [1, 1, 0], substrate.cell, pbc=(True, True, False))[1]
+        assert substrate.positions[sideways < 0.1, 2].max() == pytest.approx(site[2])
+
+
+def test_a_lower_cation_with_room_above_it_is_a_binding_site(tmp_path):
+    """Wurtzite CdSe(10-10) exposes a Cd 1.2 angstroms below its outermost atoms, in the open. The Se beside it is
+    covered."""
+    slab = surface(bulk('CdSe', 'wurtzite', a=4.3, c=7.01), (1, 0, 0), 3, vacuum=8).repeat((2, 2, 1))
+    slab.pbc = True
+    write(tmp_path / 'slab.extxyz', slab)
+    sites = {}
+    for element in ('Cd', 'Se'):
+        config = dict(slab_file='slab.extxyz', miller_indices=[[1, 0, 0]], min_slab_thickness_A=2,
+                      adsorbates=[dict(UPRIGHT_ONTOP_CO, surface_elements=[element])],
+                      adsorbate_sampling=dict(site_fraction=0))
+        sites[element] = build_surface('rough', config, tmp_path).get_metadata()['surface_builder']['site_coverage']
+    heights = slab.positions[:, 2].max() - slab.positions[:, 2]
+    assert {element: np.count_nonzero((heights < 2) & (slab.symbols == element)) for element in sites} == {
+        'Cd': 8, 'Se': 8}
+    assert {element: coverage['eligible_sites'] for element, coverage in sites.items()} == {'Cd': 8, 'Se': 4}
+
+
 def test_half_coverage_places_four_butylamines_on_eight_exposed_cd_sites():
     pytest.importorskip('rdkit')
     root = EXAMPLE.parent / 'surface_training'
@@ -1237,6 +1297,39 @@ def cadmium_bridges(tmp_path):
     entry = dict(smiles='CN', anchor_elements=['N'], surface_elements=['Cd'], mode='binding_sites',
                  site_types=['bridge'])
     return dict(bulk_file='CdSe.extxyz', miller_indices=[[1, 1, 0]], adsorbates=[entry])
+
+
+@pytest.mark.science
+@pytest.mark.parametrize('slab, bridges, hollows, corners, radius', [
+    (fcc111('Cu', (3, 3, 4), a=3.6, vacuum=8), 3, 2, 3, 3.6 / np.sqrt(6)),
+    (fcc100('Cu', (3, 3, 4), a=3.6, vacuum=8), 2, 1, 4, 3.6 / 2),
+    (fcc110('Cu', (3, 3, 4), a=3.6, vacuum=8), 2, 1, 4, 3.6 * np.sqrt(3 / 8)),
+    (bcc100('Fe', (3, 3, 4), a=2.9, vacuum=8), 2, 1, 4, 2.9 / np.sqrt(2)),
+], ids=['fcc111', 'fcc100', 'fcc110', 'bcc100'])
+def test_metal_facets_have_the_textbook_bridge_and_hollow_sites(slab, bridges, hollows, corners, radius):
+    """Bridges and hollows per surface atom, and each hollow's number of atoms and distance from them, sideways. The
+    diagonal across a four-fold hollow is not a bridge."""
+    entry = SimpleNamespace(mode='binding_sites', site_types=('bridge', 'hollow'), surface_elements=())
+    height = slab.positions[:, 2].max() - slab.positions[:, 2]
+    slab.pbc = True
+    _, sites = _placement_sites(slab, height < 2, entry, {})
+    assert Counter(kind for kind, _ in sites) == {'bridge': 9 * bridges, 'hollow': 9 * hollows}
+    top = slab.positions[height < 0.01]
+    for kind, site in sites:
+        sideways = np.sort(find_mic((top - site) * [1, 1, 0], slab.cell, pbc=(True, True, False))[1])
+        count = corners if kind == 'hollow' else 2
+        np.testing.assert_allclose(sideways[:count], radius if kind == 'hollow' else sideways[0], atol=1e-6)
+        assert sideways[count] > sideways[0] + 0.1
+
+
+def test_a_slightly_distorted_square_keeps_its_four_fold_hollows():
+    slab = fcc100('Cu', (3, 3, 4), a=3.6, vacuum=8)
+    slab.pbc = True
+    slab.positions += np.random.default_rng(0).normal(0, 0.03, slab.positions.shape)
+    entry = SimpleNamespace(mode='binding_sites', site_types=('bridge', 'hollow'), surface_elements=())
+    exposed = slab.positions[:, 2] > slab.positions[:, 2].max() - 2
+    _, sites = _placement_sites(slab, exposed, entry, {})
+    assert Counter(kind for kind, _ in sites) == {'bridge': 18, 'hollow': 9}
 
 
 def test_bridge_sites_lie_between_cadmium_atoms_that_share_a_selenium(cadmium_bridges, tmp_path):

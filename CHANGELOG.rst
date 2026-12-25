@@ -41,6 +41,18 @@ Breaking Changes
 - **UMA workers need a separate environment.** FairChem 2.27 requires
   PyTorch 2.13. Install ``teacher-uma`` in the environment that runs UMA
   and keep ``full`` in the HIPPYNN environment.
+- **Check adsorbate coverage and binding sites on open facets.** The surface
+  builder counted second-layer atoms within ``surface_depth_A`` as binding
+  sites. ``site_fraction`` then gave twice the requested coverage on
+  fcc(100), fcc(110) and bcc(100), and about half of the ``ontop``
+  molecules there sat over a buried atom. Only atoms an adsorbate can reach
+  from above count now. On square and rectangular facets, ``hollow`` is the
+  center of the four atoms; it was off center, and the true hollow was
+  labeled ``bridge``. A build fails if higher atoms cover every atom of
+  ``surface_elements``. Finish runs in progress first, or start a separate
+  label directory. Existing labels remain valid for their structures, but
+  recompute coverages from the atoms rather than ``site_coverage``. Sites on
+  fcc(111) and bcc(110), and ``mode: random``, are unchanged.
 - **Retrain UMA copies fine-tuned for fewer than about 5,000 steps.** The
   sampler loads a running average of each copy's weights. fairchem's fixed
   decay, 0.999, left much of the model after the first step in it, whose

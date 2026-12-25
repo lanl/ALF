@@ -180,6 +180,28 @@ def test_molten_salt_composition_is_the_same_in_every_process_for_the_same_seed(
     assert len(outputs) == 1
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize("module,call", [
+    ("reactive_builder", "load_reactive_task.func('mol-0', dict(N_reactions=1, molecule_library_dir='.', "
+                         "r_files='structure.xyz', ts_files='structure.xyz', p_files='structure.xyz'))"),
+    ("defect_crystal_builder", "defect_cell_builder_task.func('mol-0', './', maxAt=64)"),
+])
+def test_a_file_reading_builder_runs_in_a_process_that_imported_only_its_module(tmp_path, module, call):
+    """A Parsl worker starts this way: nothing else has loaded the ASE submodules the builder uses."""
+    crystal = Atoms("NaCl", positions=[[0, 0, 0], [2.8, 0, 0]], cell=[5.6, 4, 4], pbc=True)
+    write(tmp_path / "structure.xyz", crystal)
+    write(tmp_path / "structure.cfg", crystal)
+    script = (f"from alframework.builders import {module} as builder\n"
+              f"result = builder.{call}\n"
+              "getattr(result, 'reraise', lambda: None)()\n"
+              "print(len(result.get_atoms()))\n")
+    root = str(Path(__file__).resolve().parents[1])
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [root, os.environ.get("PYTHONPATH")]))}
+    result = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert int(result.stdout.split()[-1]) >= len(crystal)
+
+
 def test_molten_salt_builder_adds_neutral_species_without_balancing_with_them():
     system = create_atomic_system({"Na": 1, "Cl": -1, "Ar": 0}, 30, rng=np.random.default_rng(0))
 

@@ -134,6 +134,9 @@ Bug Fixes
 - Prepared packed HIPPYNN inference checks atomic numbers and periodicity
   together once per evaluation. The single-structure MLMD sampler accepts
   missing or null calculator options as an empty dictionary.
+- The reactive and defect-crystal builders run on Parsl workers again. They
+  relied on another module to load ``ase.io`` and ``ase.build``, so every
+  task failed in a fresh worker while ``--test_builder`` passed.
 - PySEQM checks each molecule's ``charge`` and ``mult`` before labeling.
   Use an integer charge and a positive integer multiplicity consistent
   with the electron count. Invalid metadata fails only that molecule,

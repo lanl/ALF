@@ -9,7 +9,7 @@ where :func:`alframework.samplers.reactive_sampler.reactive_sampling` reads them
 import random
 import numpy as np
 
-import ase
+import ase.io
 
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task

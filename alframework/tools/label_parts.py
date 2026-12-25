@@ -220,13 +220,15 @@ def _merge_and_lay_out(job):
     return target, part_layout(target)
 
 
-def hold_ready(take_one_part, waiting, batch_size, *, drain=False, seconds=HOLD_SECONDS, clock=None):
+def hold_ready(take_one_part, waiting, batch_size, *, drain=False, seconds=HOLD_SECONDS, drain_seconds=None,
+               clock=None):
     """Write label parts until enough are written for this loop pass; returns how many were written.
 
     ``take_one_part()`` holds up to ``batch_size`` finished labels; ``waiting()`` counts the finished labels still
     in the queue. A pass writes one part, then more while a full part is waiting, for up to ``seconds``, so finished
     labels don't wait in memory while the loop writes one part per pass (at large scale a pass takes seconds).
-    ``drain`` writes everything. Without a ``batch_size`` (unbounded storage) one call holds everything at once.
+    ``drain`` writes everything, or what it can in ``drain_seconds``. Without a ``batch_size`` (unbounded storage) one
+    call holds everything at once.
     """
     import time
     clock = clock or time.monotonic
@@ -235,7 +237,8 @@ def hold_ready(take_one_part, waiting, batch_size, *, drain=False, seconds=HOLD_
         take_one_part()
         written += 1
         left = waiting() if batch_size is not None else 0
-        if not left or (not drain and (left < batch_size or clock() - started >= seconds)):
+        limit = drain_seconds if drain else seconds
+        if not left or (not drain and left < batch_size) or (limit is not None and clock() - started >= limit):
             return written
 
 

@@ -23,7 +23,9 @@ from parsl import python_app
 
 from alframework.tools import parsl_tasks
 from alframework.tools.molecules import MoleculesObject
-from alframework.tools.parsl_tasks import cancel_blocks, release_allocations_at_exit, stop_if_executor_failed
+from alframework.tools.parsl_tasks import (
+    cancel_blocks, interrupts_deferred, release_allocations_at_exit, save_at_exit, stop_if_executor_failed,
+)
 from tests.helpers.driver import fixed_label, run_alf_driver
 from tests.helpers.molecules import WATER
 
@@ -72,6 +74,15 @@ def scf_fails(molecule_object):
     molecule_object.set_converged_flag(False)
     molecule_object.update_metadata({'qm_error': 'SCF did not converge in 1 cycles.', 'qm_failed_stage': 'scf'})
     return molecule_object
+
+@python_app(executors=['alf_QM_executor'])
+def labels(molecule_object):
+    import time
+    from tests.helpers.driver import fixed_label
+    time.sleep(0.1)  # The pass that submitted it has ended.
+    with open(os.path.join(root, 'labeled.txt'), 'a') as record:
+        record.write(molecule_object.get_moleculeid() + '\\n')
+    return fixed_label(molecule_object)
 
 @python_app(executors=['alf_ML_executor'])
 def fails_to_train(current_training_id): return [True, False], current_training_id
@@ -345,6 +356,33 @@ def test_coordinator_ctrl_c_in_a_terminal_releases_everything(tmp_path, real_coo
     assert not _workers_for(tmp_path), "the worker pool outlived the coordinator:\n" + output[-2000:]
 
 
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGINT], ids=["sigterm", "ctrl-c"])
+def test_a_stopped_coordinator_saves_the_labels_that_finished_since_its_last_poll(tmp_path, stop):
+    """The labels finish soon after a poll, and the run is stopped seconds before the next one."""
+    from alframework.tools.restarts import HeldLabels
+
+    coordinator = start_coordinator(
+        tmp_path, "trains", trained_labels=False, builder="water", sampler="unchanged", qm="labels",
+        master_extra={"bootstrap_set": 4, "parallel_samplers": 4, "target_queued_QM": 4, "poll_interval": 4,
+                      "finite_bootstrap": True})
+    record, deadline = tmp_path / "labeled.txt", time.monotonic() + 120
+    try:
+        while not (record.exists() and len(record.read_text().split()) == 4):
+            assert coordinator.poll() is None and time.monotonic() < deadline, coordinator.communicate()[0]
+            time.sleep(0.01)
+        time.sleep(0.3)
+        coordinator.send_signal(stop)
+        output = coordinator.communicate(timeout=60)[0]
+    finally:
+        coordinator.kill()
+    assert coordinator.returncode in (128 + stop, -stop), output
+    assert HeldLabels(tmp_path / "h5_held").molecule_ids() == set(record.read_text().split())
+    assert output.count("Stopped: saved ") == 1, output
+    assert_cleaned_up(tmp_path)
+
+
 # The handler itself.
 
 
@@ -406,6 +444,53 @@ def test_release_allocations_turns_sigterm_into_a_normal_exit(registered_handler
     with pytest.raises(SystemExit) as stopped:
         signal.raise_signal(signal.SIGTERM)
     assert stopped.value.code == 128 + signal.SIGTERM
+
+
+@pytest.mark.parametrize("stop, raised", [(signal.SIGTERM, SystemExit), (signal.SIGINT, KeyboardInterrupt)],
+                         ids=["sigterm", "ctrl-c"])
+def test_a_stop_waits_until_a_deferred_block_ends(registered_handler, stop, raised):
+    """Results taken from a queue exist only in memory until they're written, so a stop must not fall in between."""
+    release_allocations_at_exit(FakeDataFlowKernel())
+    written = []
+
+    @interrupts_deferred()
+    def write():
+        signal.raise_signal(stop)
+        written.append("label")
+
+    for _ in range(2):  # The handlers are back in place after each block.
+        with pytest.raises(raised):
+            write()
+    assert written == ["label", "label"]
+    with pytest.raises(raised):
+        signal.raise_signal(stop)
+
+
+def test_finished_work_is_saved_before_the_allocations_are_released(registered_handler, capsys):
+    dfk, order = FakeDataFlowKernel(), []
+    release_allocations_at_exit(dfk)
+    save_at_exit(dfk, lambda: order.append(dfk.calls))
+    for function in reversed(registered_handler):  # The order in which Python runs them.
+        function()
+    assert order == [0] and dfk.calls == 1
+
+
+def test_a_failed_save_is_reported_and_the_allocations_are_still_released(registered_handler, capsys):
+    def full_disk():
+        raise OSError("no space left on device")
+
+    dfk = FakeDataFlowKernel()
+    release_allocations_at_exit(dfk)
+    save_at_exit(dfk, full_disk)
+    for function in reversed(registered_handler):
+        function()
+    assert "finished since the last poll: OSError: no space left on device" in capsys.readouterr().out
+    assert dfk.calls == 1
+
+
+def test_a_run_that_ended_by_itself_saves_nothing_at_exit(registered_handler):
+    save_at_exit(FakeDataFlowKernel(cleanup_called=True), lambda: pytest.fail("the run had finished"))
+    registered_handler[0]()
 
 
 def test_release_allocations_cancels_the_blocks_when_parsl_cleanup_hangs(registered_handler, capsys):

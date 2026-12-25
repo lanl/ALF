@@ -29,7 +29,9 @@ np.set_printoptions(threshold=np.inf)
 import parsl
 from alframework.tools.config import build_input_dict, coordinator_poll_interval, load_module_from_string, load_workflow_configs
 from alframework.tools.data_shards import store_current_data
-from alframework.tools.parsl_tasks import ParslTaskQueue, release_allocations_at_exit, stop_if_executor_failed
+from alframework.tools.parsl_tasks import (
+    ParslTaskQueue, interrupts_deferred, release_allocations_at_exit, save_at_exit, stop_if_executor_failed,
+)
 from alframework.tools.serialization import use_data_serializer
 from alframework.tools.files import hold_lock
 from alframework.tools import label_settings, memory_sampler, provenance
@@ -192,16 +194,20 @@ def end_loop_pass(loop, delay):
         loop_timer.end_pass(loop, delay)
 
 
-def hold_finished_labels(*, drain=False):
+def hold_finished_labels(*, drain=False, drain_seconds=None):
     """Move finished QM work out of memory, so a crash can't lose it. With bounded storage, a pass writes as
-    many full parts as are waiting, within a time limit (``label_parts.hold_ready``); ``drain`` writes them all."""
+    many full parts as are waiting, within a time limit (``label_parts.hold_ready``); ``drain`` writes them all, or
+    those it can in ``drain_seconds``."""
     properties = held.properties if storage_batch_size is not None else master_config['properties_list']
+    # Unbounded storage writes everything at once, unless a time limit needs somewhere to stop.
+    batch_size = held.PIECE_SIZE if storage_batch_size is None and drain_seconds is not None else storage_batch_size
 
+    @interrupts_deferred()  # Between leaving the queue and reaching the disk, a result exists only here.
     def take_one_part():
         if frame_retirement is None:
-            results, failed = QM_task_queue.get_task_results(max_items=storage_batch_size)
+            results, failed = QM_task_queue.get_task_results(max_items=batch_size)
         else:
-            results, failed, succeeded_files, failed_files = labeling.take_finished_with_references(storage_batch_size)
+            results, failed, succeeded_files, failed_files = labeling.take_finished_with_references(batch_size)
         receipts = [result for result in results if isinstance(result, LabelReceipt)]
         if receipts:
             results = [result for result in results if not isinstance(result, LabelReceipt)]
@@ -216,7 +222,32 @@ def hold_finished_labels(*, drain=False):
         if frame_retirement is not None:
             frame_retirement.labels_held(succeeded_files, failed_files, durable=storage_batch_size is not None)
 
-    hold_ready(take_one_part, QM_task_queue.get_completed_number, storage_batch_size, drain=drain)
+    hold_ready(take_one_part, QM_task_queue.get_completed_number, batch_size, drain=drain,
+               drain_seconds=drain_seconds)
+
+
+#: How long a stopped run writes finished labels before it releases its nodes. Slurm by default sends SIGKILL 30 s
+#: after SIGTERM, and a coordinator killed before then would leave its jobs running.
+SAVE_SECONDS = 10
+
+
+def save_finished_work():
+    """Keep the labels and the training that finished since the last poll, when the run is stopped or fails."""
+    if os.path.exists(master_config['h5_path'].format(status['current_h5_id'])):
+        # Stopped after a shard was published and before status counted it. Move past it first, as a restart would:
+        # the shard lists the held files it replaced, and a restart deletes any file with one of those names.
+        reconcile_status(status, master_config, held)
+        held.select_snapshot(master_config['h5_path'].format(status['current_h5_id']))
+    before, model = held.successful(), status['current_model_id']
+    hold_finished_labels(drain=True, drain_seconds=SAVE_SECONDS)
+    collect_trainings(ML_task_queue, status)
+    status_file.write(master_config['status_path'], status)
+    saved, left = held.successful() - before, QM_task_queue.get_completed_number()
+    trained = ' and model {:04d}'.format(status['current_model_id']) if status['current_model_id'] != model else ''
+    if saved or left or trained:
+        print(f'Stopped: saved {saved} labels{trained} that finished since the last poll.', flush=True)
+    if left:
+        print(f'{left} more finished QM tasks did not fit in {SAVE_SECONDS} s and are lost.', flush=True)
 
 
 def submit_builder(moleculeids):
@@ -360,7 +391,9 @@ if args.test_ml:
     
 if testing:
     exit()
-    
+
+save_at_exit(parsl.dfk(), save_finished_work)
+
 ########################
 # Step 5: Bootstraping #
 ########################

@@ -515,7 +515,9 @@ Releasing Allocations
 
 When ALF exits, it stops Parsl's interchange and cancels its blocks. This includes the end of a
 stage-test command such as ``--test_ml``, an error, Ctrl-C, and ``SIGTERM`` from ``scancel`` or a job's
-time limit. ``SIGKILL`` can't be handled, and neither can a kill that arrives before cleanup finishes.
+time limit. A run that is stopped first :ref:`saves its finished labels <configuration-restarts>`, for
+about 10 seconds at most.
+``SIGKILL`` can't be handled, and neither can a kill that arrives before cleanup finishes.
 After either one, the interchange can keep running and keep nodes allocated until walltime, so check
 ``squeue`` and cancel any leftover blocks yourself.
 

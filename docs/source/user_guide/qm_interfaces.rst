@@ -663,15 +663,16 @@ Quantum ESPRESSO
      }
    }
 
-``pw.x`` settings go in ``input_data``, by namelist section, and ``pseudopotentials`` names a file in
-``pseudo_dir`` for each element. ALF labels single points, so ``calculation`` must be ``scf`` or unset.
+``pw.x`` settings go in ``input_data``, by namelist section, in any letter case, and ``pseudopotentials``
+names a file in ``pseudo_dir`` for each element. ALF labels single points, so ``calculation`` must be ``scf`` or unset.
 For each structure, ALF adds:
 
 * ``tprnfor`` when ``properties_list`` asks for forces, and ``tstress`` when it asks for stress;
 * a Γ-centered mesh from ``kpoint_spacing_A_inv``, as for VASP: one point along each axis the builder
   lists in ``vacuum_axes``, and enough along the others to meet the spacing;
 * the structure's own ``charge`` and multiplicity, when the builder gives them, as ``tot_charge``, and
-  ``nspin: 2`` with ``tot_magnetization``. ``input_data`` can't set these to other values. A
+  ``nspin: 2`` with ``tot_magnetization``. ``input_data`` can't set these to other values: a
+  structure with ``mult`` 1 fails if ``tot_magnetization`` is configured as anything but 0. A
   structure without its own is labeled with the ``tot_charge`` and ``tot_magnetization`` that
   ``input_data`` sets, which must be whole numbers, and its label stores that charge and the
   multiplicity ``tot_magnetization`` + 1.

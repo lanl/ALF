@@ -285,6 +285,10 @@ def test_a_pass_stops_writing_parts_after_its_time_limit():
     written = hold_ready(queue.take_one_part, lambda: queue.waiting, 8, drain=True, seconds=3,
                          clock=lambda: next(ticks))
     assert written == 97 and queue.waiting == 0, "a drain ignores the limit"
+    queue = _Queue(waiting=8 * 100, batch=8)
+    written = hold_ready(queue.take_one_part, lambda: queue.waiting, 8, drain=True, drain_seconds=5,
+                         clock=lambda: next(ticks))
+    assert written == 5 and queue.waiting == 8 * 95, "a drain with its own limit stops there"
 
 
 def test_without_bounded_storage_one_call_holds_everything():

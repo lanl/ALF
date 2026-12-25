@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import h5py
 import numpy as np
 import pytest
+from parsl import python_app
 
 from alframework.tools import files, restarts, training_results
 from alframework.tools.data_shards import store_current_data
@@ -620,6 +621,90 @@ def test_labels_finished_during_training_survive_a_crash(tmp_path, monkeypatch):
 
     run_alf_driver(tmp_path, monkeypatch, **restart_tasks(tmp_path, built, release), **LOOP,
                    stop_when=lambda status: status["current_h5_id"] >= 3)
+    assert kept <= assert_stored_once(tmp_path)
+
+
+STORAGE = pytest.mark.parametrize("storage", [{}, {"label_storage_batch_size": 2}], ids=["pieces", "bounded-parts"])
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@STORAGE
+def test_a_stopped_run_keeps_the_labels_and_the_model_that_finished_since_the_last_poll(tmp_path, monkeypatch, capsys,
+                                                                                         storage):
+    import threading
+    import time
+
+    monkeypatch.setattr(restarts.HeldLabels, "PIECE_SIZE", 1)  # So saving takes several parts.
+    waiting, finished, release = [], [], threading.Event()
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        if (tmp_path / "models" / "model-0001").exists():  # Labels computed during the second training wait with it.
+            waiting.append(molecule_object.get_moleculeid())
+            release.wait(30)
+        finished.append(molecule_object.get_moleculeid())
+        return fixed_label(molecule_object)
+
+    def stopped_between_polls(status):
+        if len(waiting) < 2 or status["current_model_id"] != 0:
+            return False
+        release.set()
+        time.sleep(0.5)  # The labels and the training finish, and the coordinator doesn't poll again.
+        return True
+
+    tasks = dict(restart_tasks(tmp_path, [], release), qm=qm)
+    run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, **storage, stop_when=stopped_between_polls, killed=False)
+    late = len(waiting)
+    status = json.loads((tmp_path / "status.json").read_text())
+    assert (status["current_model_id"], status["current_training_id"]) == (1, 2)
+    assert f"Stopped: saved {late} labels and model 0001 that finished since the last poll." in capsys.readouterr().out
+
+    kept = set(finished)
+    run_alf_driver(tmp_path, monkeypatch, **tasks, **LOOP, **storage,
+                   stop_when=lambda status: status["current_h5_id"] >= 3)
+    assert kept <= assert_stored_once(tmp_path)
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@STORAGE
+def test_a_run_stopped_right_after_publishing_a_shard_keeps_the_labels_that_finish_then(tmp_path, monkeypatch, storage):
+    """The published shard lists the held files it replaced, and a restart deletes files with those names. Labels
+    saved while stopping must not take one of them."""
+    import time
+
+    from alframework.tools import data_shards, label_parts
+
+    finished = []
+
+    def stop_after_publishing(publish):
+        def published(path, *args, **kwargs):
+            result = publish(path, *args, **kwargs)
+            if Path(path).name == "data-0001.h5":
+                time.sleep(0.5)  # Labels still running finish.
+                raise SystemExit(143)
+            return result
+        return published
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        time.sleep(0.1)
+        finished.append(molecule_object.get_moleculeid())
+        return fixed_label(molecule_object)
+
+    tasks = dict(restart_tasks(tmp_path, []), qm=qm)
+    loop = dict(LOOP, parallel_samplers=6, target_queued_QM=6, **storage)
+    with monkeypatch.context() as stop:
+        stop.setattr(data_shards, "store_current_data", stop_after_publishing(data_shards.store_current_data))
+        stop.setattr(label_parts, "publish_snapshot", stop_after_publishing(label_parts.publish_snapshot))
+        with pytest.raises(SystemExit):
+            run_alf_driver(tmp_path, monkeypatch, **tasks, **loop, killed=False)
+    assert json.loads((tmp_path / "status.json").read_text())["current_h5_id"] == 2, "the shard is counted"
+    kept = set(finished)
+    assert kept - set(stored_ids(tmp_path / "h5")), "labels finished after the shard was published"
+
+    run_alf_driver(tmp_path, monkeypatch, **tasks, **loop, stop_when=lambda status: status["current_h5_id"] >= 3)
     assert kept <= assert_stored_once(tmp_path)
 
 

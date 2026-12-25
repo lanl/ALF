@@ -482,6 +482,10 @@ editing.
   trainings, so that every ensemble member trains on the same data. Until then,
   finished labels are held in ``held_labels_dir`` or private HDF5 parts, depending
   on the storage mode. A restart includes those labels in the next shard.
+  ALF collects finished labels at each poll (``poll_interval``). When it's
+  stopped by Ctrl-C or ``SIGTERM``, or ends with an error, it also keeps the
+  labels and the training that finished since the last poll, writing for about
+  10 seconds at most before it releases its nodes.
 * **Status catches up with disk.** A shard stored just before the crash is
   counted and kept, a model ID that started training is never reused, and
   molecule IDs skip ahead past any used after status was last saved. ALF prints
@@ -502,9 +506,10 @@ editing.
 What a crash still costs: a training that was running is lost, and a later
 training replaces it. Once ``maximum_stored_labels`` is met there is no later one, so
 the restart runs it again. Work on builders and samplers, and QM calculations that
-hadn't finished, start again. After ``SIGKILL`` or a lost node, ALF can't release
-its allocations itself; the scheduler ends them, or cancel them with
-``scancel``. A ``SIGTERM`` lets ALF release them before it exits.
+hadn't finished, start again. ``SIGKILL`` or a lost node also costs the labels that
+finished since the last poll. ALF can't release its allocations itself then; the
+scheduler ends them, or cancel them with ``scancel``. A ``SIGTERM`` lets ALF
+release them before it exits.
 
 Common Run Lifecycle
 --------------------

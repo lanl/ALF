@@ -246,6 +246,10 @@ Bug Fixes
   molecules. ALF had no way to set one, so basis sets made for a potential,
   such as def2 from Rb on, ran without it. Check earlier labels of molecules
   with these elements. Runs that leave ``ecp`` out are unchanged.
+- A run stopped by Ctrl-C, ``SIGTERM`` or an error keeps the labels and the
+  training that finished since its last poll. They were lost, and with
+  ``poll_interval`` at its default of 60 seconds that could be a minute of
+  finished QM work.
 - When reusing a PySCF or coupled-cluster ASE calculator at fixed geometry,
   changing the charge or spin multiplicity triggers a fresh calculation.
   Check labels from earlier runs that changed only the electronic state

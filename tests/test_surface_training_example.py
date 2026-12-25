@@ -62,7 +62,6 @@ def test_example_stores_vasp_free_energy_and_periodic_cells(tmp_path, monkeypatc
     class ExampleVasp(ase.calculators.vasp.Vasp):
         def __init__(self, directory, command, **options):
             super().__init__(directory=directory, command=command, **options)
-            Path(directory).mkdir()
             assert options['xc'] == 'RPBE' and options['nsw'] == 0
             assert options['ediff'] == 1e-7 and options['nelm'] == 200
 

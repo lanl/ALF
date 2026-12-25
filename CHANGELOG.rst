@@ -129,6 +129,15 @@ Breaking Changes
   trajectories shows their temperature, and their labels remain valid. To
   reproduce them, set ``friction_per_fs`` to 0 and add ``fix langevin`` with
   ``zero yes`` to ``lammps.commands``.
+- **Check multi-stage VASP labels with** ``charge``, ``nelect`` **or**
+  ``nupdown`` **in** ``input``. ``ase_workflow_task`` and
+  ``ase_calculator_task`` didn't store the charge or multiplicity these set,
+  so the shards read as neutral singlets. Energies and forces are unaffected.
+  The labels store the state VASP ran. If a model reads charge or spin, or a
+  dataset mixes states, relabel these structures in a separate label
+  directory. A structure whose own charge or multiplicity differs from the one
+  ``input`` runs fails before VASP starts; change ``input`` to match, or use
+  ``VASP_ase_calculator_task``.
 - **Check polar surfaces built from a negative Miller index.** The surface
   builder dropped the overall sign of each ``miller_indices`` entry, so
   ``[0, 0, -1]`` built the (0 0 1) face. The sign now chooses the exposed
@@ -431,6 +440,13 @@ Bug Fixes
   structures with a charge, even 0, or a multiplicity, and ``ispin: 2``
   without moments starts nonmagnetic. If you have 3.30.0, install 3.29.0
   and check spin-polarized VASP labels made with it.
+- ``VASP_ase_calculator_task`` starts each calculation in an empty directory
+  and moves an earlier attempt to ``<molecule>.previous-N``. If VASP failed
+  without an error status, the earlier attempt's ``OUTCAR`` was stored as the
+  new label, even for another geometry with the same ID.
+- With ``kpoint_spacing_A_inv``, ``VASP_ase_calculator_task`` labels molecules
+  in a box at the Γ point, so one run can label them beside crystals and
+  slabs. These structures failed.
 - ``VASP_ase_calculator_task`` refuses a charged molecule in a box that isn't
   cubic, and a charged slab with ``slab_dipole_correction``, before VASP
   starts. VASP stops on the dipole correction for these, so every such label

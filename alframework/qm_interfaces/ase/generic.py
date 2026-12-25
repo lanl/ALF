@@ -48,8 +48,8 @@ def _state(atoms, charge, mult):
 def _check_state_reaches(calculator_class, backend, atoms):
     """Refuse a charged or open-shell structure for one of ASE's own calculators, which ignore ``atoms.info``.
 
-    ALF's backends (ORCA, Q-Chem, Quantum ESPRESSO) apply the structure's state; other packages'
-    calculators get it in ``atoms.info`` and may read it there.
+    ALF's backends apply the structure's state (ORCA, Q-Chem, Quantum ESPRESSO) or compare it with the one ``input``
+    runs (VASP); other packages' calculators get it in ``atoms.info`` and may read it there.
     """
     if backend is not None or not calculator_class.__module__.startswith('ase.calculators.'):
         return
@@ -61,7 +61,7 @@ def _check_state_reaches(calculator_class, backend, atoms):
 
 
 def _backend(calculator_class):
-    """ALF's settings module for ASE's own ORCA or Q-Chem class, or None.
+    """ALF's settings module for ASE's own ORCA, Q-Chem, Quantum ESPRESSO or VASP class, or None.
 
     Only those exact classes get ALF's settings; a subclass is someone's own calculator and is left alone.
     """
@@ -80,6 +80,11 @@ def _backend(calculator_class):
         if calculator_class is Espresso:
             from . import espresso
             return espresso
+    if calculator_class.__module__ == 'ase.calculators.vasp.vasp':
+        from ase.calculators.vasp import Vasp
+        if calculator_class is Vasp:
+            from . import vasp
+            return vasp
     return None
 
 
@@ -226,7 +231,7 @@ def _configuration(QM_config, properties=None):
         raise TypeError('ASE_calculator must be an ASE BaseCalculator subclass.')
     if properties is not None:
         _check_properties(properties, calculator_class)
-    # ORCA and Q-Chem get ALF's checks; any other class may provide its own.
+    # A class ALF has a backend for gets ALF's checks; any other class may provide its own.
     backend = _backend(calculator_class)
     if getattr(backend, 'SPIN_FROM_MULTIPLICITY', False) and moments is not None:
         raise ValueError('ORCA and Q-Chem take the spin state from the multiplicity, not initial_magnetic_moments.')
@@ -471,7 +476,7 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
         results = _checked_results(calc, atoms, molecule_object, properties_list)
     except Exception as error:
         return record_failure(molecule_object, error, stage)
-    # ORCA and Q-Chem record the charge and multiplicity they used, so the shard stores the same state.
+    # ORCA, Q-Chem and VASP record the charge and multiplicity they used, so the shard stores the same state.
     metadata = getattr(calc, 'metadata', None)
     metadata = deepcopy(metadata) if isinstance(metadata, dict) else {}
     # The configured settings, the same for every label; per-structure settings follow from them.

@@ -1,0 +1,7 @@
+alframework.tools.label\_sources module
+=======================================
+
+.. automodule:: alframework.tools.label_sources
+   :members:
+   :show-inheritance:
+   :undoc-members:

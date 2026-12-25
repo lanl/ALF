@@ -1,0 +1,7 @@
+alframework.tools.label\_parts module
+=====================================
+
+.. automodule:: alframework.tools.label_parts
+   :members:
+   :show-inheritance:
+   :undoc-members:

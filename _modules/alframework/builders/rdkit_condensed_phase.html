@@ -1,0 +1,230 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>alframework.builders.rdkit_condensed_phase &mdash; ALF 0.1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=eaec28dc" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=38b66d78"></script>
+      <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            ALF
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../getting_started/what_is_alf.html">What Is ALF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../getting_started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../getting_started/quickstart.html">Quickstart</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guide</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../user_guide/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user_guide/units.html">Units And Property Conversion</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user_guide/builders.html">Builders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user_guide/samplers.html">Samplers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user_guide/ml_interfaces.html">ML Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user_guide/qm_interfaces.html">QM Interfaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user_guide/parsl.html">Parsl And HPC Execution</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../examples/simple_water.html">Simple Water</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../examples/seeded_active_learning.html">Seeded Active Learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../examples/fine_tuning.html">Fine-Tuning Existing Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../examples/molten_salt.html">Molten Salts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../examples/il.html">Ionic Liquids</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../examples/uo2.html">Periodic Solids (UO2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../examples/reactive_sampling.html">Reactive Sampling</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../api_documentation/modules.html">alframework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">ALF</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">alframework.builders.rdkit_condensed_phase</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for alframework.builders.rdkit_condensed_phase</h1><div class="highlight"><pre>
+<span></span><span class="c1"># The builder code goes here</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">glob</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">parsl</span><span class="w"> </span><span class="kn">import</span> <span class="n">python_app</span><span class="p">,</span> <span class="n">bash_app</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">ase</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase</span><span class="w"> </span><span class="kn">import</span> <span class="n">Atoms</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase</span><span class="w"> </span><span class="kn">import</span> <span class="n">neighborlist</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase.geometry.cell</span><span class="w"> </span><span class="kn">import</span> <span class="n">complete_cell</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">cfg</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase.io</span><span class="w"> </span><span class="kn">import</span> <span class="n">read</span><span class="p">,</span> <span class="n">write</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">chemical_symbols</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ase</span><span class="w"> </span><span class="kn">import</span> <span class="n">units</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">alframework.tools.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">random_rotation_matrix</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">alframework.tools.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">build_input_dict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">alframework.tools.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">system_checker</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">copy</span><span class="w"> </span><span class="kn">import</span> <span class="n">deepcopy</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">rdkit</span><span class="w"> </span><span class="kn">import</span> <span class="n">Chem</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">rdkit.Chem</span><span class="w"> </span><span class="kn">import</span> <span class="n">AllChem</span>
+
+<span class="c1">#def ASEfromSMILES(SMILES):</span>
+<span class="c1">#    ps = AllChem.ETKDGv2()</span>
+<span class="c1">#    ps.useRandomCoords = True </span>
+<span class="c1">#    m = Chem.MolFromSmiles(SMILES)</span>
+<span class="c1">#    m = Chem.AddHs(m)</span>
+<span class="c1">#    specString=''</span>
+<span class="c1">#    for a in m.GetAtoms():</span>
+<span class="c1">#        specString = specString + chemical_symbols[a.GetAtomicNum()]</span>
+<span class="c1">#    AllChem.EmbedMolecule(m,ps)</span>
+<span class="c1">#    positions = m.GetConformer().GetPositions()</span>
+<span class="c1">#    aseAtoms = Atoms(specString,positions=positions)</span>
+<span class="c1">#    return(aseAtoms)</span>
+
+<div class="viewcode-block" id="ASEfromSMILES">
+<a class="viewcode-back" href="../../../api_documentation/alframework.builders.rdkit_condensed_phase.html#alframework.builders.rdkit_condensed_phase.ASEfromSMILES">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">ASEfromSMILES</span><span class="p">(</span><span class="n">SMILES</span><span class="p">,</span><span class="n">elongate</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span><span class="n">maxD</span><span class="o">=</span><span class="mi">300</span><span class="p">,</span><span class="n">dD</span><span class="o">=</span><span class="mi">10</span><span class="p">):</span>
+    <span class="c1">#elongate can either be False, True, or number indicies</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">Chem</span><span class="o">.</span><span class="n">MolFromSmiles</span><span class="p">(</span><span class="n">SMILES</span><span class="p">)</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">Chem</span><span class="o">.</span><span class="n">AddHs</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+    <span class="n">mLen</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">GetAtoms</span><span class="p">())</span>
+    <span class="n">specString</span><span class="o">=</span><span class="s1">''</span>
+    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">m</span><span class="o">.</span><span class="n">GetAtoms</span><span class="p">():</span>
+        <span class="n">specString</span> <span class="o">=</span> <span class="n">specString</span> <span class="o">+</span> <span class="n">chemical_symbols</span><span class="p">[</span><span class="n">a</span><span class="o">.</span><span class="n">GetAtomicNum</span><span class="p">()]</span>
+    <span class="n">AllChem</span><span class="o">.</span><span class="n">EmbedMolecule</span><span class="p">(</span><span class="n">m</span><span class="p">,</span><span class="n">useRandomCoords</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span><span class="n">ETversion</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span><span class="n">maxAttempts</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+    <span class="n">positions</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">GetConformer</span><span class="p">()</span><span class="o">.</span><span class="n">GetPositions</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">elongate</span><span class="o">!=</span><span class="kc">False</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span> 
+            <span class="k">for</span> <span class="n">curD</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">dD</span><span class="p">,</span><span class="n">maxD</span><span class="p">,</span><span class="n">dD</span><span class="p">):</span>
+                <span class="n">coordMap</span><span class="o">=</span><span class="p">{</span><span class="mi">0</span><span class="p">:</span><span class="n">Geometry</span><span class="o">.</span><span class="n">Point3D</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">),</span><span class="n">mLen</span><span class="o">-</span><span class="mi">1</span><span class="p">:</span><span class="n">Geometry</span><span class="o">.</span><span class="n">Point3D</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">curD</span><span class="p">),</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">)}</span>
+                <span class="n">AllChem</span><span class="o">.</span><span class="n">EmbedMolecule</span><span class="p">(</span><span class="n">m</span><span class="p">,</span><span class="n">ETversion</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span><span class="n">coordMap</span><span class="o">=</span><span class="n">coordMap</span><span class="p">)</span>
+                <span class="n">positions</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">GetConformer</span><span class="p">()</span><span class="o">.</span><span class="n">GetPositions</span><span class="p">()</span>
+        <span class="k">except</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="s2">"Failed at </span><span class="si">{:.1f}</span><span class="s2"> distance"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">curD</span><span class="p">)))</span>
+    <span class="n">aseAtoms</span> <span class="o">=</span> <span class="n">Atoms</span><span class="p">(</span><span class="n">specString</span><span class="p">,</span><span class="n">positions</span><span class="o">=</span><span class="n">positions</span><span class="p">)</span>
+    <span class="k">return</span><span class="p">(</span><span class="n">aseAtoms</span><span class="p">)</span></div>
+
+
+<span class="nd">@python_app</span><span class="p">(</span><span class="n">executors</span><span class="o">=</span><span class="p">[</span><span class="s1">'alf_sampler_executor'</span><span class="p">])</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">rdkit_condensed_phase_builder_task</span><span class="p">(</span><span class="n">moleculeid</span><span class="p">,</span><span class="n">builder_config</span><span class="p">,</span><span class="n">cell_range</span><span class="p">,</span><span class="n">Rrange</span><span class="p">,</span><span class="n">solute_molecule_options</span><span class="p">,</span><span class="n">solvent_molecules</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Elements in  builder parameters</span>
+<span class="sd">        molecule_library_path: path to library of molecular fragments to read in</span>
+<span class="sd">        solute_molecule_options: listof lists detailing sets of solutes</span>
+<span class="sd">        solvent_molecules: list or dictionary of solvent molecules. If dictionary, corresponding value is relative weight of solvent</span>
+<span class="sd">        cell_range: 3X2 list with x, y, and z ranges for cell size </span>
+<span class="sd">        Rrange: density range</span>
+<span class="sd">        min_dist: minimum contact distance between fragments</span>
+<span class="sd">        max_patience: How many attempts to  make before giving up on build</span>
+<span class="sd">        center_first_molecule: Boolian,  if true first solute is centered in box and not rotated (useful for large molecules)</span>
+<span class="sd">        shake: Distance to displace initial configurations</span>
+<span class="sd">        print_attempt: Boolian,controls printing (set to False)</span>
+<span class="sd">    """</span>
+    
+    <span class="n">cell_shape</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="n">dim</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span><span class="n">dim</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="k">for</span> <span class="n">dim</span> <span class="ow">in</span> <span class="n">cell_range</span><span class="p">]</span>
+    
+    <span class="n">empty_system</span> <span class="o">=</span> <span class="p">[{</span><span class="s1">'moleculeid'</span><span class="p">:</span><span class="n">moleculeid</span><span class="p">},</span><span class="n">Atoms</span><span class="p">(</span><span class="n">cell</span><span class="o">=</span><span class="n">cell_shape</span><span class="p">,</span><span class="n">pbc</span><span class="o">=</span><span class="kc">True</span><span class="p">),{}]</span>
+        
+    <span class="n">solute_molecules</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span><span class="n">solute_molecule_options</span><span class="p">)</span>
+    
+    <span class="n">molecule_library</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">curSMILES</span> <span class="ow">in</span> <span class="p">(</span><span class="n">solute_molecules</span> <span class="o">+</span> <span class="n">solvent_molecules</span><span class="p">):</span>
+        <span class="n">molecule_library</span><span class="p">[</span><span class="n">curSMILES</span><span class="p">]</span> <span class="o">=</span> <span class="n">ASEfromSMILES</span><span class="p">(</span><span class="n">curSMILES</span><span class="p">)</span>
+
+    <span class="n">feed_parameters</span> <span class="o">=</span> <span class="p">{}</span>
+    
+    <span class="n">feed_parameters</span><span class="p">[</span><span class="s1">'solute_molecules'</span><span class="p">]</span> <span class="o">=</span> <span class="n">solute_molecules</span>
+    <span class="n">feed_parameters</span><span class="p">[</span><span class="s1">'density'</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="n">Rrange</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span><span class="n">Rrange</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+    
+    <span class="n">input_parameters</span> <span class="o">=</span> <span class="n">build_input_dict</span><span class="p">(</span><span class="n">condensed_phase_builder</span><span class="p">,[{</span><span class="s2">"start_system"</span><span class="p">:</span><span class="n">empty_system</span><span class="p">,</span><span class="s2">"molecule_library"</span><span class="p">:</span><span class="n">molecule_library</span><span class="p">,</span><span class="s2">"solute_molecules"</span><span class="p">:</span><span class="n">solute_molecules</span><span class="p">,</span><span class="s2">"density"</span><span class="p">:</span><span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="n">Rrange</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span><span class="n">Rrange</span><span class="p">[</span><span class="mi">1</span><span class="p">])},</span><span class="n">builder_config</span><span class="p">])</span>
+    <span class="n">system</span> <span class="o">=</span> <span class="n">condensed_phase_builder</span><span class="p">(</span><span class="o">**</span><span class="n">input_parameters</span><span class="p">)</span>
+    <span class="n">system_checker</span><span class="p">(</span><span class="n">system</span><span class="p">)</span>
+    <span class="k">return</span><span class="p">(</span><span class="n">system</span><span class="p">)</span>
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, ALF Team.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

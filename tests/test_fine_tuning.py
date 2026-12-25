@@ -925,6 +925,7 @@ def test_hippynn_E0_refit_fits_only_the_labels_offset_from_the_model(request, en
     fit to their total energies would count the composition-linear part of the interaction energy twice. With
     charges, the model's own energies include the Coulomb energy."""
     torch = pytest.importorskip("torch")
+    pytest.importorskip("hippynn")
     from types import SimpleNamespace
 
     from hippynn.graphs import Predictor

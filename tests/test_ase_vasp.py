@@ -381,3 +381,88 @@ def test_a_vasp_restart_keeps_its_spin_and_charge_tags(tmp_path):
     validate_vasp_config(config, master)
     with pytest.raises(ValueError, match='records vasp_electronic_state'):
         validate_vasp_config(dict(config, input={'ispin': 2, 'nupdown': 0}), master)
+    # The record names initial moments only where they're set, so runs without them resume unchanged.
+    assert vasp_label_settings(config)[0]['vasp_electronic_state'] == config['input']
+    with pytest.raises(ValueError, match='records vasp_electronic_state'):
+        validate_vasp_config(dict(config, initial_magnetic_moments={'Fe': 2.2}), master)
+
+
+@pytest.mark.parametrize('moments, options, match', [
+    ({'Fe': 'large'}, {}, 'moment for Fe must be a finite number'),
+    ({'Fe': 2.2}, {'magmom': [2.2]}, 'not both'),
+    ({'Fe': 2.2}, {'ispin': 1}, 'input.ispin is 1'),
+], ids=['not_a_number', 'magmom', 'nonmagnetic'])
+def test_vasp_initial_magnetic_moments_it_cannot_use_stop_at_startup(moments, options, match):
+    from alframework.qm_interfaces.ase.vasp import validate_vasp_config
+
+    with pytest.raises(ValueError, match=match):
+        validate_vasp_config({'input': options, 'initial_magnetic_moments': moments})
+
+
+#: Stands in for the ``vasp`` executable: a converged run of whatever POSCAR and INCAR it finds, with the output
+#: ASE's reader needs.
+VASP_EXECUTABLE = '''
+from pathlib import Path
+
+lines = Path("POSCAR").read_text().splitlines()
+symbols = [s for s, n in zip(lines[5].split(), lines[6].split()) for _ in range(int(n))]
+spin = 2 if "ISPIN = 2" in Path("INCAR").read_text() else 1
+def rows(name, value, n=3):
+    return f'<varray name="{name}">' + f"<v>{value} 0.0 0.0</v>" * n + "</varray>"
+def structure(name):
+    return (f'<structure name="{name}"><crystal>{rows("basis", 1.0)}</crystal>'
+            f'{rows("positions", 0.0, len(symbols))}</structure>')
+energy = '<energy><i name="e_fr_energy">-7.5</i><i name="e_wo_entrp">-7.25</i><i name="e_0_energy">-7.25</i></energy>'
+atoms = "".join(f"<rc><c>{s}</c><c>1</c></rc>" for s in symbols)
+Path("vasprun.xml").write_text(
+    '<?xml version="1.0"?><modeling><generator><i name="version" type="string">6.4.2</i></generator>'
+    f'<kpoints>{rows("kpointlist", 0.0, 1)}<varray name="weights"><v>1.0</v></varray></kpoints>'
+    f'<parameters><separator name="electronic"><i type="int" name="ISPIN">{spin}</i></separator></parameters>'
+    f'<atominfo><atoms>{len(symbols)}</atoms><array name="atoms"><set>{atoms}</set></array></atominfo>'
+    f'{structure("initialpos")}<calculation><scstep>{energy}</scstep>{structure("")}'
+    f'{rows("forces", 0.5, len(symbols))}{rows("stress", 0.0)}{energy}</calculation>{structure("finalpos")}</modeling>')
+Path("CONTCAR").write_text(Path("POSCAR").read_text())
+Path("OUTCAR").write_text(" vasp.6.4.2\\n NBANDS=  8\\n number of electron   20.0 magnetization 0.0\\n"
+                          "------ aborting loop because EDIFF is reached -----\\n")
+'''
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('metadata, config, written, absent', [
+    ({}, {'initial_magnetic_moments': {'Fe': 2.2}}, ['ISPIN = 2', 'MAGMOM = 1*0.0 2*2.2'], []),
+    ({}, {'input': {'ispin': 2}}, ['ISPIN = 2'], ['MAGMOM']),
+    ({'charge': 0}, {}, [], ['ISPIN', 'MAGMOM', 'NELECT']),
+    ({'charge': 1}, {}, ['NELECT = 21'], []),
+    ({'mult': 3}, {}, ['ISPIN = 2', 'NUPDOWN = 2'], ['MAGMOM']),
+], ids=['moments', 'polarized', 'neutral', 'cation', 'triplet'])
+def test_ase_writes_and_reads_vasp_files_for_each_electronic_state(tmp_path, monkeypatch, metadata, config, written,
+                                                                   absent):
+    """ASE's own VASP calculator, with only the executable replaced: 8 valence electrons per Fe and 6 for O."""
+    import re
+
+    from ase import Atoms
+
+    from tests.helpers.ase_qm import executable
+
+    for symbol, valence in (('Fe', 8), ('O', 6)):
+        potential = tmp_path / 'potentials' / 'potpaw_PBE' / symbol
+        potential.mkdir(parents=True)
+        (potential / 'POTCAR').write_text(f'  PAW_PBE {symbol} 01Jan2000\n {valence}.0\n'
+                                          f'   TITEL  = PAW_PBE {symbol} 01Jan2000\n   LULTRA = F\n   IUNSCR = 1\n'
+                                          f'   RPACOR = .0\n   POMASS = 1.0; ZVAL   = {valence}.0    mass and valenz\n'
+                                          ' End of Dataset\n')
+    monkeypatch.setenv('VASP_PP_PATH', str(tmp_path / 'potentials'))
+    atoms = Atoms('OFe2', positions=[[0, 0, 0], [1.8, 0, 0], [0, 1.8, 0]], cell=[5, 6, 7], pbc=True)
+    config = {'QM_run_command': executable(tmp_path, VASP_EXECUTABLE), **config}
+    config['input'] = {'xc': 'PBE', **config.get('input', {})}
+    molecule = _label(tmp_path / 'scratch', atoms, metadata, **config)
+
+    assert molecule.check_convergence() and molecule.get_results()['energy'] == -7.25
+    incar = (tmp_path / 'scratch' / 'molecule' / 'INCAR').read_text()
+    incar = re.sub(r'(\d\.\d)0+\b', r'\1', incar)
+    assert [line for line in written if line not in incar] == [], incar
+    assert [tag for tag in absent if tag in incar] == [], incar
+    # The stored structure keeps its own moments, and the label says which ones VASP started from.
+    assert not molecule.get_atoms().get_initial_magnetic_moments().any()
+    assert (molecule.get_metadata()['label_source'].get('initial_magnetic_moments')
+            == config.get('initial_magnetic_moments'))

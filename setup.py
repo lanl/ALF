@@ -12,7 +12,9 @@ with open("alframework/__init__.py") as fh:
 # Required Dependencies
 install_requirements=[
     "parsl",
-    "ase",
+    # ASE 3.30.0 fails on VASP labels with a charge or a multiplicity, and starts ispin 2 without moments nonmagnetic.
+    # test_ase_writes_and_reads_vasp_files_for_each_electronic_state checks a newer release.
+    "ase<3.30",
     "matplotlib",
     "h5py",
     "pandas",

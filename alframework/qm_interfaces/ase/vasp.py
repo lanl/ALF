@@ -9,7 +9,7 @@ from alframework.tools.geometry import periodic_gaps
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
-from .generic import ase_label_source
+from .generic import ase_label_source, configured_moments, set_element_moments
 from .kpoints import CELL_SPACING as _CELL_SPACING, spacing_kpoints
 
 
@@ -38,6 +38,7 @@ def validate_vasp_config(QM_config, master_config=None):
     _require_single_point(QM_config)
     _require_stress_tensor(QM_config, (master_config or {}).get('properties_list'))
     _check_configured_state(QM_config)
+    _initial_moments(QM_config)
     _kpoint_spacing(QM_config)
     _slab_dipole_enabled(QM_config)
     _molecule_dipole_enabled(QM_config)
@@ -55,19 +56,21 @@ def validate_vasp_config(QM_config, master_config=None):
 def vasp_label_settings(QM_config):
     """The settings that change what a VASP label means: whether molecules in a box get IDIPOL=4, whether slabs get
     the slab dipole correction, the per-structure k-point spacing policy (the setting and its value, not the
-    mesh it gives each structure), the spin and charge tags in ``input``, and its other tags but those that set
-    parallelization, start-up and output (``vasp_method``).
+    mesh it gives each structure), the spin and charge tags in ``input`` with any ``initial_magnetic_moments``, and
+    its other tags but those that set parallelization, start-up and output (``vasp_method``).
 
     The molecule correction counts as set explicitly when ``molecule_dipole_correction`` is given, or when the input
     sets its own dipole tags: it's on by default, unlike ALF main. The slab correction, the spacing, the electronic
     state and the method always count as explicit, since their defaults (off, no spacing, VASP's own) are what main
     did."""
     setting, spacing = _kpoint_spacing(QM_config)
+    moments = _initial_moments(QM_config)
     settings = {'vasp_molecule_dipole_correction': _molecule_dipole_enabled(QM_config),
                 'vasp_slab_dipole_correction': _slab_dipole_enabled(QM_config),
                 'vasp_kpoint_spacing': None if setting is None else {setting: spacing},
                 'vasp_electronic_state': {key: QM_config['input'][key] for key in _STATE_TAGS
-                                          if QM_config['input'].get(key) is not None},
+                                          if QM_config['input'].get(key) is not None}
+                | ({} if moments is None else {'initial_magnetic_moments': moments}),
                 'vasp_method': json.loads(json.dumps(
                     {key: value for key, value in QM_config['input'].items()
                      if key.lower() not in _EXECUTION_TAGS + _STATE_TAGS}, sort_keys=True, default=str))}
@@ -161,6 +164,15 @@ def _periodic_for_vasp(atoms):
     atoms = atoms.copy()
     atoms.pbc = True
     return atoms
+
+
+def _initial_moments(config):
+    """``initial_magnetic_moments``, which need a spin-polarized run."""
+    moments = configured_moments(config, config['input'])
+    if moments is not None and config['input'].get('ispin') == 1:
+        raise ValueError('initial_magnetic_moments needs a spin-polarized run, but input.ispin is 1; set it to 2 or '
+                         'remove one of them.')
+    return moments
 
 
 def _slab_dipole_enabled(config):
@@ -284,8 +296,8 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     Args:
         molecule_object (MoleculesObject): An object from the class MoleculesObject.
         QM_config (dict): The QM configuration: ``QM_run_command``, the VASP calculator's ``input`` settings,
-                          and optional ``kpoint_spacing_A_inv``, ``slab_dipole_correction`` and
-                          ``molecule_dipole_correction``.
+                          and optional ``initial_magnetic_moments``, ``kpoint_spacing_A_inv``,
+                          ``slab_dipole_correction`` and ``molecule_dipole_correction``.
         QM_scratch_dir (str): Directory under which each molecule gets its own calculation directory.
         properties_list (dict): Dict whose keys are the properties that we would like ASE to extract from the OUTCAR
                                 file and that will be stored in the database.
@@ -313,6 +325,10 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
         # Fixed layers constrain sampling. A static label includes the forces on those sites.
         atoms = atoms.copy()
         atoms.set_constraint()
+    moments = _initial_moments(QM_config)
+    if moments is not None:
+        atoms = atoms.copy()
+        set_element_moments(atoms, moments)
     calc = calc_class(directory=directory, command=command, **calc_input)
 
     # Run the calculation
@@ -324,7 +340,8 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     with open(directory + '/OUTCAR','r') as handle:
         txt = handle.read()
     if len(convergedre.findall(txt)) == 1:
-        source = ase_label_source('VASP_ase_calculator_task', 'ase.calculators.vasp.Vasp', QM_config['input'])
+        source = ase_label_source('VASP_ase_calculator_task', 'ase.calculators.vasp.Vasp', QM_config['input'],
+                                  moments)
         setting, spacing = _kpoint_spacing(QM_config)
         if spacing is not None:
             source[setting] = spacing

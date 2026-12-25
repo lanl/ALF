@@ -261,6 +261,8 @@ molecule's scratch directory once its label has passed every check, with any ear
 were moved aside (``<molecule>.previous-N``); a failed label's directory is always kept for inspection. Turn it on for production runs whose calculators leave large files, such as VASP's
 ``CHGCAR`` and ``WAVECAR``.
 
+.. _qm-ase-moments:
+
 ``initial_magnetic_moments`` gives a starting moment, in Bohr magnetons, for each element:
 
 .. code-block:: json
@@ -539,7 +541,8 @@ its own ``ldipol``, ``idipol`` or ``dipol`` turns it off too, and setting
 
 Because these settings change the labels, ALF records the molecule correction,
 the slab correction, the k-point spacing option with its value, and the ``ispin``,
-``nupdown``, ``nelect``, ``charge`` and ``magmom`` tags of ``input`` in
+``nupdown``, ``nelect``, ``charge`` and ``magmom`` tags of ``input`` with any
+``initial_magnetic_moments`` in
 ``alf_label_settings.json``, beside the label shards. It refuses to start or
 restart a run whose settings differ from the record, and a configuration
 edited during a run that would change them is refused at reload, so the run
@@ -562,6 +565,10 @@ set ``nelect`` or the deprecated ``net_charge``. A multiplicity other than
 unpaired electrons, and can't be combined with ``ispin: 1`` or another
 ``nupdown``; a multiplicity of 1 leaves the configured spin settings alone, but
 can't be combined with a nonzero ``nupdown``. A structure's charge must be an integer.
+
+``initial_magnetic_moments`` (see :ref:`above <qm-ase-moments>`) sets the starting
+moments, and ASE then sets ``ISPIN=2`` for structures with a nonzero one. It can't
+be combined with ``ispin: 1`` or ``input.magmom``.
 
 A structure without its own charge or multiplicity is labeled with the state
 ``input`` sets, and its label stores that state, as ORCA and Q-Chem labels do:

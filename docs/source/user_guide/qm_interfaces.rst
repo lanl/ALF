@@ -835,7 +835,8 @@ The ``periodic`` block:
    * - ``smearing_eV``
      - ``null``
      - Fermi smearing width. The energy is then the free energy ``E - σS``, whose gradient the forces
-       are. Useful for metals, or when the SCF won't converge.
+       are. Useful for metals, or when the SCF won't converge. An open-shell cell keeps the unpaired
+       electrons its multiplicity asks for, since each spin has its own Fermi level.
 
 For periodic cells, choose a functional without a dispersion suffix, such as ``pbe`` rather than ``pbe-d3bj``.
 PySCF adds the dispersion to a periodic energy but leaves it out of the ``fftdf`` forces and of the stress, so the

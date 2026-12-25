@@ -21,6 +21,14 @@ Breaking Changes
   with too few unpaired electrons, or failed. ``mult`` is one cell's
   multiplicity at any ``periodic.kpts``. Closed-shell cells, Γ-point cells
   and molecules are unaffected. Start a separate label directory.
+- **Relabel open-shell periodic cells made by ``pyscf_task`` with
+  smearing.** With ``periodic.smearing_eV``, both spins shared one Fermi
+  level, so the SCF could settle on a different number of unpaired electrons
+  than ``mult`` or ``multiplicity`` asked for. Each spin has its own Fermi
+  level. A run whose configuration sets both ``multiplicity`` above 1 and
+  ``smearing_eV`` stops when it resumes. Start a separate label directory for
+  it, and for a run whose structures carry such a ``mult``. Closed-shell cells
+  and labels made without smearing are unaffected.
 - **Check forces from the legacy Q-Chem task.** Q-Chem rotates molecules to
   its standard orientation by default and prints forces, dipoles and
   quadrupoles in that frame. ``qchem_dft_calculator_task`` stored them beside
@@ -250,6 +258,10 @@ Bug Fixes
   training that finished since its last poll. They were lost, and with
   ``poll_interval`` at its default of 60 seconds that could be a minute of
   finished QM work.
+- Excited states from ``pyscf_task`` on the CPU converge more reliably.
+  ``tda_lindep`` defaults to ``1e-14`` there instead of ``1e-20``, which let
+  rounding noise into PySCF's solver, so valid structures could run through
+  every cycle and fail. The GPU default stays ``1e-20``.
 - When reusing a PySCF or coupled-cluster ASE calculator at fixed geometry,
   changing the charge or spin multiplicity triggers a fresh calculation.
   Check labels from earlier runs that changed only the electronic state

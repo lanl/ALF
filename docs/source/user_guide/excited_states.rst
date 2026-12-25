@@ -168,7 +168,9 @@ ground-state model or fine-tune on these labels, store them under the names thos
      - SCF convergence.
    * - ``tda_conv_tol``, ``tda_max_cycle``, ``tda_lindep``
      - ``1e-8``, ``200``, ``1e-20``
-     - TDA convergence.
+     - TDA convergence. ``tda_lindep`` is the squared norm below which the solver
+       drops a trial vector. ``pyscf_task`` on the CPU defaults to ``1e-14``, which
+       PySCF's solver needs to converge reliably.
    * - ``cphf_conv_tol``
      - ``1e-8``
      - Convergence of the coupled-perturbed equations for gradients.

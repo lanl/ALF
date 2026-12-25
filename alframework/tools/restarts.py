@@ -231,6 +231,10 @@ class HeldLabels:
         self.failed_since_store = 0
         self._successful = self._converged = self._ids = self._group_layouts = None
 
+    def discard_all(self):
+        """Remove every held result, so their structures are labeled again."""
+        self.discard(self.pieces())
+
     def commit(self, snapshot, properties, attributes):
         from alframework.tools.data_shards import store_current_data
 
@@ -293,6 +297,8 @@ def reconcile_status(status, master_config, held):
       pieces it holds, and move past it.
     - A model directory at ``current_training_id`` belongs to a training that started: never
       reuse its ID.
+    - A bootstrap whose finished labels all failed to converge has nothing to keep: discard them, so
+      they're labeled again. Counted, they would end the bootstrap with nothing to train on.
     - Molecule IDs may have been used after status was last saved. A finite bootstrap rebuilds
       exactly the IDs it doesn't hold, which give the same structures; otherwise IDs skip ahead
       by the most one loop iteration can use.
@@ -313,6 +319,10 @@ def reconcile_status(status, master_config, held):
     if status['current_training_id'] != first_training:
         changes.append(f'training IDs {first_training}-{status["current_training_id"] - 1} were already started; '
                        f'the next training is {status["current_training_id"]}')
+    if in_bootstrap(status) and held.successful() and not held.converged():
+        changes.append(f'none of the {held.successful()} finished bootstrap labels converged; labeling the bootstrap '
+                       'again')
+        held.discard_all()
     if in_bootstrap(status) and master_config.get('finite_bootstrap', False):
         status['current_molecule_id'] = 0
         changes.append(f'finite bootstrap: {held.successful()} labels are held ({held.converged()} converged); '

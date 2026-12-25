@@ -252,6 +252,15 @@ Bug Fixes
   while reusing a calculator. The PySCF tasks reject malformed gradients
   and stress tensors. GPU4PySCF reports a preloaded multi-GPU backend as
   a device configuration error.
+- A bootstrap whose labels all fail to converge stops before storing
+  anything, and a restart labels it again. ALF stored an empty shard, or
+  kept the failed results of a finite bootstrap, so every restart failed
+  too. To recover a run with an empty ``data-0000.h5``, delete that file and
+  set ``current_h5_id`` to 0 in the status file.
+- A bootstrap with ``"partial_policy": "full_only"`` QM batches no longer
+  stalls when periodic and nonperiodic structures wait in separate batches
+  that can't fill. ALF submits them partly filled, as it does in active
+  learning.
 - HIPPYNN NTK rejects unrecognized elements before they can be treated as
   padding. Prepared bases verify both checkpoint files on load, and models
   trained without force labels can supply forces for packed dynamics.

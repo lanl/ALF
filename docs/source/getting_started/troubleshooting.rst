@@ -74,8 +74,11 @@ Many structures fail to converge
    with ``--test_builder``, then raise the builder's minimum distance or lower its density before
    changing the QM settings.
 
-``Finite bootstrap: no seed gave a converged label ...``
-   Every bootstrap structure failed. Fix labeling with ``--test_qm`` first.
+``Bootstrap: none of its N labels converged ...``
+   Every bootstrap structure failed, and nothing was stored. Fix labeling with ``--test_qm``, then
+   run the same command again to label the bootstrap again. If the fix changes how labels are made,
+   such as the functional, the restart stops at the settings recorded for the failed labels. Delete
+   ``alf_label_settings.json`` from the label directory if no shards are stored there.
 
 ``ORCA needs QM_run_command naming the ORCA executable or a wrapper.``
    Set ``QM_run_command`` in the QM configuration. The command must work on the compute nodes.

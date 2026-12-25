@@ -580,10 +580,46 @@ def test_finite_bootstrap_sends_a_partial_full_only_batch_once_every_seed_is_bui
 
 @pytest.mark.integration
 @pytest.mark.slow
-def test_finite_bootstrap_without_a_converged_label_stops(tmp_path, monkeypatch):
-    with pytest.raises(RuntimeError, match="no seed gave a converged label"):
-        run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, [], unconverged=range(8)),
-                       **dict(LOOP, finite_bootstrap=True, bootstrap_spares=2), timeout=30)
+def test_a_bootstrap_sends_partial_full_only_batches_that_hold_its_builders_back(tmp_path, monkeypatch):
+    """Periodic and nonperiodic structures never share a batch. One of each fills target_queued_QM, so nothing more is
+    built, and neither batch can fill."""
+    from ase import Atoms
+    from parsl import python_app
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        crystal = Atoms("Ne", cell=[4.0, 4.0, 4.0], pbc=True)
+        return MoleculesObject(crystal if int(moleculeid[-1]) % 2 else WATER.copy(), moleculeid)
+
+    result = run_alf_driver(tmp_path, monkeypatch, **dict(restart_tasks(tmp_path, []), builder=builder),
+                            qm_config=FULL_ONLY_QM, timeout=30, **LOOP,
+                            stop_when=lambda status: status["current_model_id"] >= 0)
+    assert len(bootstrap_shard_ids(tmp_path)) >= LOOP["bootstrap_set"]
+    assert result.status["current_model_id"] == 0
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.parametrize("storage", [{}, {"label_storage_batch_size": 2}], ids=["pieces", "bounded-parts"])
+@pytest.mark.parametrize("finite, failures", [({}, 6), ({"finite_bootstrap": True, "bootstrap_spares": 2}, 8)],
+                         ids=["ordinary", "finite"])
+def test_a_bootstrap_whose_labels_all_failed_stores_nothing_and_a_restart_labels_it_again(
+        tmp_path, monkeypatch, capsys, finite, failures, storage):
+    settings = dict(LOOP, **finite, **storage)
+    with pytest.raises(RuntimeError, match=r"none of its \d+ labels converged"):
+        run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, [], unconverged=range(50)), **settings,
+                       timeout=30)
+    assert not list((tmp_path / "h5").glob("*.h5")), "an empty shard would end the bootstrap for every restart"
+
+    built = []
+    capsys.readouterr()
+    result = run_alf_driver(tmp_path, monkeypatch, **failing_seeds(tmp_path, built), **settings, timeout=30)
+    [discarded] = [line for line in capsys.readouterr().out.splitlines() if "bootstrap labels converged" in line]
+    assert discarded.startswith("Restart: none of the ") and int(discarded.split()[4]) >= failures
+    assert len(bootstrap_shard_ids(tmp_path)) >= 6 and bootstrap_shard_ids(tmp_path) <= set(built)
+    if finite:
+        assert bootstrap_shard_ids(tmp_path) == boot(*range(6)), "the same seeds, and no spares"
+    assert result.status["current_model_id"] >= 0
 
 
 @pytest.mark.integration

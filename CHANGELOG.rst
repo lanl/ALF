@@ -213,6 +213,17 @@ Bug Fixes
   VASP's defaults. A run whose configuration has it stops at a restart,
   because its stored labels were made without it. Remove the setting to
   continue the same way, or start a separate label directory to use it.
+- With Quantum ESPRESSO, a structure whose ``mult`` is 1 fails if
+  ``input_data`` sets a nonzero ``tot_magnetization``, as other conflicts
+  between a structure's state and ``input_data`` do. It ran with the
+  configured magnetization, and its label was stored as a singlet. Relabel
+  such structures.
+- Quantum ESPRESSO's ``CONTROL`` and ``SYSTEM`` sections in ``input_data``
+  work in any letter case. ALF dropped them unless they were lower case,
+  without a warning, so settings such as ``tefield`` never reached ``pw.x``.
+  A run whose configuration has an upper-case section stops at a restart,
+  because its stored labels were made without it. Use a separate label
+  directory.
 - ALF installs ASE below 3.30. With ASE 3.30.0, VASP labels fail for
   structures with a charge, even 0, or a multiplicity, and ``ispin: 2``
   without moments starts nonmagnetic. If you have 3.30.0, install 3.29.0

@@ -31,15 +31,35 @@ EXECUTION_CONTROL = ('outdir', 'prefix', 'pseudo_dir', 'wfcdir', 'verbosity', 'd
                      'title')
 
 
+def _lower_names(settings, where='input_data'):
+    """A copy of ``settings`` with lower-case section and setting names, which ``pw.x`` and ASE take in any case. ALF
+    looks settings up, and adds its own, under the lower-case names."""
+    lowered = {}
+    for name, value in settings.items():
+        key = name.lower()
+        if key in lowered:
+            raise ValueError(f'{where} gives {key!r} twice, in different letter case. Keep one.')
+        lowered[key] = _lower_names(value, f'{where} {key}') if isinstance(value, dict) else deepcopy(value)
+    return lowered
+
+
 def method_options(options):
-    """``options`` without the ``control`` settings in :data:`EXECUTION_CONTROL`, given nested or flat."""
-    input_data = deepcopy(options.get('input_data', {}))
+    """``options`` without the ``control`` settings in :data:`EXECUTION_CONTROL`, given nested or flat.
+
+    The names of the two sections ALF adds settings to are recorded in lower case. ALF once dropped ``CONTROL`` and
+    ``SYSTEM``, so a record that spells them so belongs to labels made without their settings."""
+    input_data = {name.lower() if name.lower() in ('control', 'system') else name: value
+                  for name, value in deepcopy(options.get('input_data', {})).items()}
     for key in EXECUTION_CONTROL:
         input_data.pop(key, None)
         nested = input_data.get('control')
         if isinstance(nested, dict):
             nested.pop(key, None)
     return {**options, 'input_data': input_data} if 'input_data' in options else options
+
+
+#: ``pw.x``'s own default for ``tot_magnetization``, which fixes nothing.
+UNSET_MAGNETIZATION = -10000
 
 
 def _setting(input_data, section, key):
@@ -58,8 +78,9 @@ def validate_config(options, command, properties=None):
     input_data = options.get('input_data', {})
     if not isinstance(input_data, dict):
         raise ValueError('input_data must be a dictionary of pw.x settings.')
+    input_data = _lower_names(input_data)
     for section, value in input_data.items():
-        if section.lower() in SECTIONS and not isinstance(value, dict):
+        if section in SECTIONS and not isinstance(value, dict):
             raise ValueError(f'input_data {section} must be a dictionary.')
     calculation = _setting(input_data, 'control', 'calculation')
     if calculation not in (None, 'scf'):
@@ -82,7 +103,7 @@ def options_for_structure(options, atoms, metadata, QM_config, properties):
         raise ValueError(f'pseudopotentials has no file for {sorted(missing)}.')
     if not atoms.cell.rank == 3:
         raise ValueError('Quantum ESPRESSO needs a full cell; give a nonperiodic structure a box with vacuum.')
-    input_data = options.setdefault('input_data', {})
+    input_data = options['input_data'] = _lower_names(options.get('input_data', {}))
     control = input_data.setdefault('control', {})
     if 'forces' in properties:
         control['tprnfor'] = True
@@ -104,14 +125,19 @@ def options_for_structure(options, atoms, metadata, QM_config, properties):
     system = input_data.setdefault('system', {})
     state = {}
     if 'charge' in atoms.info:
-        state['tot_charge'] = atoms.info['charge']
-    if atoms.info.get('mult', 1) != 1:
-        state.update(nspin=2, tot_magnetization=atoms.info['mult'] - 1)
-    for key, value in state.items():
+        state['tot_charge'] = ('charge', atoms.info['charge'])
+    if 'mult' in atoms.info:
+        state['tot_magnetization'] = ('mult', atoms.info['mult'] - 1)
+        if atoms.info['mult'] != 1:  # A singlet runs without spin, unless input_data sets nspin 2.
+            state['nspin'] = ('mult', 2)
+    for key, (name, value) in state.items():
         given = _setting(input_data, 'system', key)
-        if given is not None and given != value:
-            raise ValueError(f"The structure's charge and multiplicity set {key}, so input_data can't also set it.")
-        system[key] = value
+        if given is not None and given != value and not (key == 'tot_magnetization' and given <= UNSET_MAGNETIZATION):
+            raise ValueError(f"The structure's {name} is {atoms.info[name]}, which sets {key} to {value}, so "
+                             f"input_data can't set {key} to {given!r}. Remove it, or label structures without "
+                             f'their own {name}.')
+        if 'nspin' in state or key != 'tot_magnetization':
+            system[key] = value
     return options
 
 
@@ -129,7 +155,7 @@ def labeled_state(options, atoms):
                              'it. Give each structure its own charge instead.')
         state['charge'] = int(charge)
     magnetization = _setting(input_data, 'system', 'tot_magnetization')
-    if 'mult' not in atoms.info and magnetization is not None and magnetization > -10000:  # -10000: unset in pw.x
+    if 'mult' not in atoms.info and magnetization is not None and magnetization > UNSET_MAGNETIZATION:
         if isinstance(magnetization, bool) or not float(magnetization).is_integer():
             raise ValueError(f'input_data tot_magnetization {magnetization!r} must be a whole number, so that the '
                              'labels can record the multiplicity. Give each structure its own mult instead.')

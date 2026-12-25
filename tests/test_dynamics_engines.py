@@ -2148,12 +2148,6 @@ def test_lammps_ranks_without_local_atoms_keep_the_trajectory(trained_two_layer_
         pytest.skip("This test runs its four ranks on the CPU.")
     _require_coupling(kokkos)
     launcher = require_lammps_mpi()
-    if kokkos:
-        from tests.helpers.mliap import hippynn_exchanges_without_local_atoms
-
-        if not hippynn_exchanges_without_local_atoms():
-            pytest.skip("This HIPPYNN skips the feature exchange on KOKKOS ranks without local atoms, "
-                        "so the other ranks would wait forever.")
     water = Atoms("OH2", positions=[[1.0, 5.0, 5.0], [1.96, 5.0, 5.0], [0.76, 5.93, 5.0]], cell=[60, 10, 10], pbc=True)
     water.set_velocities(np.random.default_rng(0).normal(scale=0.02, size=(3, 3)))
     trajectories = {}

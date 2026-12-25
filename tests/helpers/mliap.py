@@ -76,11 +76,3 @@ def hippynn_member(seed):
     positions = inputs.PositionsNode(db_name="R")
     network = networks.Hipnn("hipnn", (species, positions), module_kwargs=dict(TINY_NETWORK, n_interaction_layers=2))
     return MLIAPInterface(targets.HEnergyNode("henergy", network), ["H", "O"])
-
-
-def hippynn_exchanges_without_local_atoms():
-    """Whether the installed HIPPYNN exchanges features under KOKKOS on a rank without local atoms, as the other ranks
-    wait for it to. Missing an exchange with more than one interaction layer can hang a multi-rank run."""
-    rank = KokkosRankWithoutLocalAtoms(ghosts=False)
-    hippynn_member(0).compute_forces(rank)
-    return bool(rank.exchanges)

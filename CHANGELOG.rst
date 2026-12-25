@@ -45,7 +45,14 @@ Breaking Changes
 - **HIPPYNN 0.1.3 is unsupported as a runtime.** The ``full`` extra uses Git
   to install a pinned HIPPYNN development revision that requires PyTorch
   2.15 or newer. If you call HIPPYNN directly, review the
-  `HIPPYNN API changes <https://github.com/lanl/hippynn/blob/8edb99ad204ca77da11b9f601db7b7e19b022c18/CHANGELOG.rst>`_.
+  `HIPPYNN API changes <https://github.com/lanl/hippynn/blob/cf978aacf4ff2f8e6e10b13c873d20fb7a63110b/CHANGELOG.rst>`_.
+- **Reinstall HIPPYNN if you followed ALF's development branch.** The
+  revision pinned by ``full`` moved from ``8edb99ad`` to ``cf978aac``.
+  Update the coordinator and every worker together, with
+  ``pip install -e ".[full]"``. Existing checkpoints load, predict and
+  fine-tune as before. Refit prepared NTK bases of models that predict
+  charges. New models with three or more interaction layers start training
+  from less strongly reduced readouts of the third and later layers.
 - **UMA workers need a separate environment.** FairChem 2.27 requires
   PyTorch 2.13. Install ``teacher-uma`` in the environment that runs UMA
   and keep ``full`` in the HIPPYNN environment.
@@ -282,16 +289,19 @@ Bug Fixes
   ``electrostatics_flag``, when a newer HIPPYNN than the one that saved them
   is installed. HIPPYNN's charge layer has since gained inputs, and it can't
   run the older models by itself. ALF adds the inputs on loading and keeps
-  the weights and predictions. The revision pinned by ``full``
-  (``8edb99ad``) is unaffected. With a newer revision, refit prepared NTK
-  bases for these models. To load a checkpoint in your own scripts, use
-  ``load_checkpoint`` from ``alframework.ml_interfaces.hippynn.compat``.
+  the weights and predictions. Refit prepared NTK bases for these models. To
+  load a checkpoint in your own scripts, use ``load_checkpoint`` from
+  ``alframework.ml_interfaces.hippynn.compat``.
+- LAMMPS runs with KOKKOS on several MPI ranks finish when a rank owns no
+  atoms, as in a slab with vacuum. With HIPPYNN models of more than one
+  interaction layer, that rank skipped an exchange the others waited for,
+  and the run hung. This needs the HIPPYNN revision pinned by ``full``.
 - LAMMPS ensembles count forces from pairs centered on ghost atoms once,
   including during uncertainty-driven dynamics. HIPPYNN versions that add
   these forces directly to ``data.f`` could cause a startup force mismatch
-  or incorrect dynamics on CPUs without KOKKOS. Rerun affected periodic
-  or multi-rank trajectories with the updated ALF. The HIPPYNN revision
-  pinned by ``full`` (``8edb99ad``) is unaffected. LAMMPS's per-atom
+  or incorrect dynamics on CPUs without KOKKOS. HIPPYNN ``8edb99ad`` and
+  earlier are unaffected. Rerun affected periodic or multi-rank
+  trajectories with the updated ALF. LAMMPS's per-atom
   stress leaves these pairs out with every LAMMPS release; the global
   pressure includes them.
 - ``pyscf_task``, ``gpu4pyscf_excited_state_task`` and the coupled cluster

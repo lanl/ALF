@@ -299,7 +299,7 @@ jobs:
       # runs on one machine, so shared memory and TCP are all it needs.
       UCX_TLS: self,sm,tcp
       # Temporary, for CI only: a HIPPYNN commit whose MLIAPInterface takes atom_properties.
-      ATOM_PROPERTIES_HIPPYNN: hippynn[full] @ git+https://github.com/pjlohr-LANL/hippynn@d1ab7e97e9c1f80eb709254a079179222de7b333
+      ATOM_PROPERTIES_HIPPYNN: hippynn[full] @ git+https://github.com/pjlohr-LANL/hippynn@45163cd29d8c4a52d8cc834918cf82fbc14ffcd0
     defaults:
       run:
         shell: bash -el {0}

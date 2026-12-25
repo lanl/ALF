@@ -1338,13 +1338,14 @@ def uma(tmp_path, **settings):
     (dict(batch_size=0), "batch_size"),
     (dict(lr=0), "lr must be a finite positive number"),
     (dict(valid_fraction=1.5), "valid_fraction"),
+    (dict(ema_decay=1), "ema_decay must be at least 0 and below 1"),
     (dict(freeze_backbone="true"), "freeze_backbone must be a boolean"),
     (dict(lora_rank=0), "lora_rank must be a positive integer"),
     (dict(ntk={}), "NTK requires freeze_backbone or lora"),
     (dict(lora=True, ntk={"sketch_dim": 0}), "sketch_dim must be a positive integer"),
     (dict(stress_coefficient=0), "stress_coefficient must be a finite positive number"),
     (dict(stress_dataset="stress"), "fine_tune.task 'omol' was trained on nonperiodic structures, which have no"),
-], ids=["no_task", "bad_task", "no_E0s", "mace_E0s", "neither", "both", "batch_size", "lr", "valid_fraction",
+], ids=["no_task", "bad_task", "no_E0s", "mace_E0s", "neither", "both", "batch_size", "lr", "valid_fraction", "ema_decay",
         "freeze_type", "lora_rank", "ntk_full", "ntk_sketch", "stress_coefficient", "omol_stress"])
 def test_uma_fine_tuner_names_each_invalid_setting(tmp_path, settings, message):
     from alframework.ml_interfaces.fine_tuning.uma import UmaFineTuner
@@ -1425,6 +1426,22 @@ def test_uma_defaults_follow_fairchems_template(tmp_path):
     settings = uma(tmp_path).settings
     assert (settings["epochs"], settings["steps"], settings["batch_size"], settings["lr"]) == (1, None, 2, 4e-4)
     assert (settings["weight_decay"], settings["max_neighbors"]) == (1e-3, 300)
+
+
+@pytest.mark.parametrize("length, frames, steps", [
+    (dict(epochs=1), 90, 45), (dict(epochs=3), 299, 450), (dict(epochs=None, steps=60), 5000, 60),
+    (dict(epochs=20), 2000, 20000)])
+def test_a_uma_copy_s_averaged_weights_forget_the_model_after_the_first_step(tmp_path, length, frames, steps):
+    """Its output head is still nearly random. A weight average with decay d keeps d ** (steps - 1) of it."""
+    from alframework.ml_interfaces.fine_tuning.uma import ema_decay, training_config
+
+    settings = uma(tmp_path, **length).settings
+    decay = ema_decay(settings, frames)
+    assert 0 < decay <= 0.999 and decay ** (steps - 1) < 1e-3
+    assert ema_decay(dict(settings, ema_decay=0.99), frames) == 0.99
+    config = training_config(dict(settings, ema_decay=decay), tmp_path / "train", tmp_path / "valid", [0.0] * 100,
+                             1.0, tmp_path / "runs", 0, "cpu")
+    assert config["runner"]["train_eval_unit"]["ema_decay"] == decay
 
 
 def test_uma_training_config_follows_fairchems_template(tmp_path):
@@ -1523,7 +1540,8 @@ def test_uma_training_database_matches_the_samplers_charge_and_spin(tmp_path, ta
 @pytest.mark.parametrize("lora", [False, True], ids=["full", "lora"])
 def test_uma_fine_tunes_a_tiny_checkpoint_on_stress(tmp_path, lora):
     """One small real fairchem run, from a tiny random UMA, in full or through ALF's LoRA model: it trains the stress
-    task ALF adds, and the copy keeps it."""
+    task ALF adds, and the copy keeps it. Over so few steps the averaged weights, which the sampler loads, are the
+    trained ones."""
     pytest.importorskip("fairchem.core")
     import torch
 
@@ -1543,6 +1561,9 @@ def test_uma_fine_tunes_a_tiny_checkpoint_on_stress(tmp_path, lora):
     checkpoint = torch.load(member / MODEL_NAME, map_location="cpu", weights_only=False)
     assert [task["name"] for task in checkpoint.tasks_config] == ["energy", "forces", "stress"]
     assert checkpoint.model_config["backbone"]["regress_stress"] is True
+    assert checkpoint.ema_state_dict["n_averaged"] > 1
+    for name, trained in checkpoint.model_state_dict.items():
+        torch.testing.assert_close(checkpoint.ema_state_dict[f"module.{name}"], trained)
 
 
 def test_uma_splits_differ_by_seed_and_keep_one_structure_aside(tmp_path):

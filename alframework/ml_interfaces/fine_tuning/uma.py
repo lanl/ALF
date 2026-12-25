@@ -28,9 +28,9 @@ LOG = 'train.log'
 LORA_FILE = 'uma_lora.pt'
 # As fairchem's template sets them; raise epochs for a small label set.
 DEFAULTS = dict(epochs=1, steps=None, batch_size=2, lr=4e-4, weight_decay=1e-3, max_neighbors=300,
-                valid_fraction=0.1, energy_dataset='energy', forces_dataset='forces', stress_dataset=None,
-                stress_coefficient=1.0, keep_training_checkpoints=False, freeze_backbone=False, lora=False, lora_rank=4,
-                lora_alpha=1.0, ntk=None)
+                ema_decay=None, valid_fraction=0.1, energy_dataset='energy', forces_dataset='forces',
+                stress_dataset=None, stress_coefficient=1.0, keep_training_checkpoints=False, freeze_backbone=False,
+                lora=False, lora_rank=4, lora_alpha=1.0, ntk=None)
 # fairchem's job config takes the enum's names.
 DEVICE_TYPES = {'cpu': 'CPU', 'cuda': 'CUDA'}
 
@@ -68,6 +68,10 @@ class UmaFineTuner:
                              f"{settings['task']!r} was trained on nonperiodic structures, which have no stress; use "
                              'a periodic task such as omat, or remove stress_dataset.')
         finite_float(settings['weight_decay'], 'fine_tune.weight_decay', minimum=0)
+        decay = settings['ema_decay']
+        if decay is not None and not 0 <= finite_float(decay, 'fine_tune.ema_decay') < 1:
+            raise ValueError(f"fine_tune.ema_decay must be at least 0 and below 1, or null to set it from the number "
+                             f"of training steps, not {decay!r}.")
         if not 0 < settings['valid_fraction'] < 1:
             raise ValueError('fine_tune.valid_fraction must be between 0 and 1.')
         for key in ('freeze_backbone', 'lora'):
@@ -148,6 +152,19 @@ def split(frames, fraction, seed):
     return split_frames(frames, fraction, seed)
 
 
+def ema_decay(settings, training_frames):
+    """The decay of the running average of the weights, which is what fairchem exports and the sampler loads.
+
+    fairchem starts the average at the model after the first step, whose output head is new and random, and that
+    model keeps a weight of ``decay ** (steps - 1)``. fairchem's fixed 0.999 suits its own long runs. A round of
+    active learning may take a few hundred steps, which would leave mostly that first model, so by default the
+    average covers about the last tenth of the run, up to fairchem's own."""
+    if settings['ema_decay'] is not None:
+        return float(settings['ema_decay'])
+    steps = settings['steps'] or settings['epochs'] * math.ceil(training_frames / settings['batch_size'])
+    return min(0.999, max(0.0, 1 - 10 / steps))
+
+
 def fitted_references(frames):
     """Per-element reference energies by least squares, and the force RMS, as fairchem's recipe fits them."""
     import numpy as np
@@ -184,7 +201,8 @@ def checkpoint_references(checkpoint, task):
 
 
 def training_config(settings, train_dir, valid_dir, references, normalizer_rmsd, run_dir, seed, device):
-    """fairchem's training configuration for one copy, as its UMA templates lay it out, in one file."""
+    """fairchem's training configuration for one copy, as its UMA templates lay it out, in one file.
+    ``settings['ema_decay']`` is a number here, from :func:`ema_decay`."""
     task = settings['task']
     dataset = dict(format='ase_db', transforms=dict(common_transform=dict(dataset_name='${data.dataset_name}'),
                                                     stress_reshape_transform=dict(dataset_name='${data.dataset_name}')))
@@ -248,7 +266,7 @@ def training_config(settings, train_dir, valid_dir, references, normalizer_rmsd,
             'cosine_lr_scheduler_fn': {'_target_': 'alframework.ml_interfaces.fine_tuning.uma.cosine_lr_scheduler',
                                        '_partial_': True, 'warmup_factor': 0.2, 'warmup_epochs': 0.01,
                                        'lr_min_factor': 0.01, 'epochs': '${epochs}', 'steps': '${steps}'},
-            'print_every': 10, 'clip_grad_norm': 100}
+            'print_every': 10, 'clip_grad_norm': 100, 'ema_decay': settings['ema_decay']}
     model = unit['model']
     model['overrides']['freeze_backbone'] = bool(settings.get('freeze_backbone') or settings.get('lora'))
     if settings.get('lora'):
@@ -373,6 +391,7 @@ def fine_tune_uma_member(arguments):
         references, rmsd = fitted_references(labeled)
     else:
         references, rmsd = checkpoint_references(settings['foundation_model'], settings['task'])
+    settings = dict(settings, ema_decay=ema_decay(settings, len(train)))
     config = training_config(settings, member_dir / 'data' / 'train', member_dir / 'data' / 'valid', references, rmsd,
                              member_dir / 'runs', seed, arguments['device'])
     if find_spec('fairchem.core.components.callbacks') is None:
@@ -380,7 +399,8 @@ def fine_tune_uma_member(arguments):
     # JSON is valid YAML, so Hydra reads it.
     (member_dir / CONFIG).write_text(json.dumps(config, indent=1) + '\n')
     print(f"Fine-tuning UMA task {settings['task']} from {settings['foundation_model']}: {len(train)} training and "
-          f"{len(valid)} validation structures, seed {seed}, E0s {settings['E0s']}.", flush=True)
+          f"{len(valid)} validation structures, seed {seed}, E0s {settings['E0s']}, "
+          f"ema_decay {settings['ema_decay']:.4g}.", flush=True)
     fairchem_main()(argparse.Namespace(config=str(member_dir / CONFIG)), [])
     final = member_dir / 'runs' / 'copy' / 'checkpoints' / 'final' / 'inference_ckpt.pt'
     if not final.is_file():

@@ -73,6 +73,12 @@ copies' input and output tensor precision; selecting ``float64`` does not increa
      - Defaults, from fairchem's template: 2, 4e-4, 1e-3, and 300. fairchem suggests the largest batch
        that fits, as long as a round still takes many steps, and notes that ``max_neighbors`` 100 is
        usually enough when memory is short.
+   * - ``ema_decay``
+     - Decay per step of the running average of the weights, which is the model fairchem exports and the
+       sampler and NTK load. fairchem gives each copy a new output head, and the average starts from the
+       model after the first step. The default, ``null``, sets the decay to 1 - 10 / steps, at most
+       fairchem's 0.999, so the average covers about the last tenth of training. A larger value averages
+       over more steps; in a short run it leaves much of the untrained head in the copy.
    * - ``valid_fraction``
      - The fraction of labels each copy keeps aside for validation, split with its own seed, so
        copies see different data. The default is 0.1, rounded to the nearest structure, as in

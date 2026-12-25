@@ -158,6 +158,15 @@ Bug Fixes
   networks again. HIPPYNN can time two orders of summation for each batch
   size, and switching between them could trigger another compilation.
   Predictions are unaffected.
+- ``VASP_ase_calculator_task`` applies ``initial_magnetic_moments``. It
+  ignored the setting without a warning, so magnetic structures started from
+  VASP's defaults. A run whose configuration has it stops at a restart,
+  because its stored labels were made without it. Remove the setting to
+  continue the same way, or start a separate label directory to use it.
+- ALF installs ASE below 3.30. With ASE 3.30.0, VASP labels fail for
+  structures with a charge, even 0, or a multiplicity, and ``ispin: 2``
+  without moments starts nonmagnetic. If you have 3.30.0, install 3.29.0
+  and check spin-polarized VASP labels made with it.
 - Fine-tuning a HIPPYNN model trained with ``electrostatics_flag`` accepts
   ``"E0s": "average"``, which previously stopped with a ``KeyError``. The
   fit compares the labels with the model's total energy, including its

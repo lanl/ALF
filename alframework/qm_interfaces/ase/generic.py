@@ -161,11 +161,12 @@ def _run_command(config):
     return command
 
 
-def _magnetic_moments(config):
+def configured_moments(config, options):
     """``initial_magnetic_moments``: a starting moment in Bohr magnetons for each listed element, or None.
 
     ASE calculators take initial moments per atom, so a fixed list only fits one structure size. ALF sets each
-    atom's moment from its element instead, and elements left out start at zero.
+    atom's moment from its element instead, and elements left out start at zero. ``options`` are the calculator's,
+    which can't give moments too.
     """
     moments = config.get('initial_magnetic_moments')
     if moments is None:
@@ -177,6 +178,9 @@ def _magnetic_moments(config):
             raise ValueError(f'initial_magnetic_moments has an unknown element: {symbol!r}.')
         if isinstance(moment, bool) or not isinstance(moment, (int, float)) or not np.isfinite(moment):
             raise ValueError(f'The initial magnetic moment for {symbol} must be a finite number.')
+    if options.get('magmom') is not None:
+        raise ValueError('Give initial magnetic moments per element in initial_magnetic_moments, '
+                         'or per atom in input magmom, not both.')
     return {symbol: float(moment) for symbol, moment in moments.items()}
 
 
@@ -215,11 +219,8 @@ def _configuration(QM_config, properties=None):
         raise ValueError('ASE_calculator must name a calculator class.')
     options = _calculator_options(config)
     command = _run_command(config)
-    moments = _magnetic_moments(config)
+    moments = configured_moments(config, options)
     _remove_scratch(config)
-    if moments is not None and 'magmom' in options:
-        raise ValueError('Give initial magnetic moments per element in initial_magnetic_moments, '
-                         'or per atom in input magmom, not both.')
     calculator_class = load_module_from_config(config, 'ASE_calculator')
     if not isinstance(calculator_class, type) or not issubclass(calculator_class, BaseCalculator):
         raise TypeError('ASE_calculator must be an ASE BaseCalculator subclass.')
@@ -326,6 +327,11 @@ def molecule_directory(molecule_object, scratch):
     return str(Path(scratch) / moleculeid)
 
 
+def set_element_moments(atoms, moments):
+    """Start each atom at its element's moment in Bohr magnetons, or at zero where ``moments`` doesn't list it."""
+    atoms.set_initial_magnetic_moments([moments.get(symbol, 0.0) for symbol in atoms.get_chemical_symbols()])
+
+
 def _working_atoms(molecule_object, moments=None):
     """A copy of the geometry to calculate on, carrying the molecule's charge, multiplicity and initial moments.
 
@@ -339,7 +345,7 @@ def _working_atoms(molecule_object, moments=None):
         if key in molecule_object.metadata:
             atoms.info[key] = deepcopy(molecule_object.metadata[key])
     if moments is not None:
-        atoms.set_initial_magnetic_moments([moments.get(symbol, 0.0) for symbol in atoms.get_chemical_symbols()])
+        set_element_moments(atoms, moments)
     return atoms
 
 

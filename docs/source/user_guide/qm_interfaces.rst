@@ -671,6 +671,8 @@ Quantum ESPRESSO
 
 ``pw.x`` settings go in ``input_data``, by namelist section, in any letter case, and ``pseudopotentials``
 names a file in ``pseudo_dir`` for each element. ALF labels single points, so ``calculation`` must be ``scf`` or unset.
+Hybrid functionals aren't supported, because ASE doesn't read the final energy ``pw.x`` prints for them. ALF stops at
+startup when ``input_dft`` names one, and fails the label when the pseudopotentials set one.
 For each structure, ALF adds:
 
 * ``tprnfor`` when ``properties_list`` asks for forces, and ``tstress`` when it asks for stress;

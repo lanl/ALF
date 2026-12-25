@@ -421,6 +421,9 @@ Bug Fixes
   between a structure's state and ``input_data`` do. It ran with the
   configured magnetization, and its label was stored as a singlet. Relabel
   such structures.
+- ALF stops at startup if ``input_dft`` names a Quantum ESPRESSO hybrid
+  functional, such as ``"hse"``. Every such label failed after ``pw.x`` had
+  finished, because ASE doesn't read the final energy of a hybrid run.
 - Quantum ESPRESSO's ``CONTROL`` and ``SYSTEM`` sections in ``input_data``
   work in any letter case. ALF dropped them unless they were lower case,
   without a warning, so settings such as ``tefield`` never reached ``pw.x``.

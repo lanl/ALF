@@ -917,17 +917,21 @@ def _pretrained_model(pretrained):
                                          map_location="cpu")["training_modules"].model
 
 
+@pytest.mark.real_model
 @pytest.mark.slow
-def test_hippynn_E0_refit_fits_only_the_labels_offset_from_the_model(pretrained):
+@pytest.mark.parametrize("ensemble", ["trained_ensemble", "trained_charge_ensemble"])
+def test_hippynn_E0_refit_fits_only_the_labels_offset_from_the_model(request, ensemble):
     """Labels that are the model's own energies plus a per-element shift are matched exactly after the refit; a
-    fit to their total energies would count the composition-linear part of the interaction energy twice."""
+    fit to their total energies would count the composition-linear part of the interaction energy twice. With
+    charges, the model's own energies include the Coulomb energy."""
     torch = pytest.importorskip("torch")
+    pytest.importorskip("hippynn")
     from types import SimpleNamespace
 
     from hippynn.graphs import Predictor
     from alframework.ml_interfaces.fine_tuning.hippynn import refit_e0s
 
-    model = _pretrained_model(pretrained)
+    model = _pretrained_model(request.getfixturevalue(ensemble))
     species = torch.tensor([[8, 1, 1], [1, 1, 0], [8, 8, 0], [8, 1, 0], [8, 1, 1]])
     coordinates = torch.tensor(WATER.positions, dtype=torch.float32).repeat(5, 1, 1)
     coordinates[1:4, 1, 0] += 0.3

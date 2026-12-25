@@ -2310,6 +2310,38 @@ def test_ground_state_ntk_uses_exact_training_rows_and_scores_at_checks(tmp_path
 
 
 @pytest.mark.slow
+def test_a_prepared_ntk_basis_loads_whichever_network_of_a_charge_model_comes_first_in_memory(
+        tmp_path, trained_charge_ensemble, monkeypatch):
+    """The networks for the charges and the energy share a name, and HIPPYNN lists nodes in the order of their memory
+    addresses before it sorts them by name. The worker that loads a basis may not have the order that prepared it."""
+    import torch
+    from hippynn import graphs
+
+    from alframework.ml_interfaces.hippynn import ntk_basis
+
+    get_subgraph = graphs.get_subgraph
+
+    def list_first(charge_network):
+        def listed(nodes):
+            return sorted(get_subgraph(nodes), reverse=charge_network,
+                          key=lambda node: any(child.name == "node_HCharge" for child in node.children))
+
+        for module in (graphs, sys.modules["hippynn.graphs.graph"]):
+            monkeypatch.setattr(module, "get_subgraph", listed)
+
+    path = str(tmp_path / "basis.npz")
+    list_first(charge_network=True)
+    prepared = ntk_basis.prepare_hippynn_ground_state_ntk(trained_charge_ensemble, energy_scale=0.2, force_scale=0.4,
+                                                          sketch_dim=8, basis_file=path)
+    assert [node.name for node in prepared.adapter.graph.names_dict].count("HIPNN") == 2
+    list_first(charge_network=False)
+    loaded = ntk_basis.load_hippynn_ground_state_ntk_estimator(trained_charge_ensemble, basis_file=path)
+    expected, scores = (estimator.predict(WATER, forces=True) for estimator in (prepared, loaded))
+    for key in ("energy", "energy_uncertainty_score", "force_uncertainty_score"):
+        torch.testing.assert_close(scores[key], expected[key])
+
+
+@pytest.mark.slow
 def test_excited_state_ntk_predicts_like_the_ensemble_and_caches_its_basis(two_state_ensemble, monkeypatch):
     import torch
     from alframework.ml_interfaces.hippynn.ntk import (NTK_BASIS_FILE, load_hippynn_excited_state_ntk,

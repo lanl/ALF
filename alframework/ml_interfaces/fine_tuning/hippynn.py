@@ -320,13 +320,16 @@ def refit_e0s(model, database, settings, device):
     """Shift the model's atomic energies (E0s) by a least-squares fit of the labels' offset from its predictions.
 
     Fitting the offset, rather than the labels' total energies, leaves the energy the interaction layers already
-    give in place: a total-energy fit would count again any part of it that is linear in composition. The E0s stay
-    fixed during training, as HIPPYNN keeps them. Returns the shift for each species."""
+    give in place: a total-energy fit would count again any part of it that is linear in composition. For the same
+    reason, the predictions of a model with charges include its Coulomb energy. The E0s stay fixed during training,
+    as HIPPYNN keeps them. Returns the shift for each species."""
     import torch
     from hippynn.graphs import Predictor, find_unique_relative
     from hippynn.graphs.nodes.tags import Encoder
     from hippynn.graphs.nodes.targets import HEnergyNode
     from hippynn.networks.hipnn import compute_hipnn_e0
+
+    from alframework.ml_interfaces.hippynn.interface import _target
 
     henergy = find_unique_relative(model.nodes_to_compute, HEnergyNode, why_desc='Refitting E0s')
     if henergy.torch_module.first_is_interacting:
@@ -337,7 +340,7 @@ def refit_e0s(model, database, settings, device):
     predictor = Predictor.from_graph(model, model_device=device, return_device=device)
     batch_size = settings['controller_options'].get('eval_batch_size', 64)
     predicted = predictor(node_values={node: train[node.db_name] for node in predictor.inputs},
-                          batch_size=batch_size)[henergy.main_output]
+                          batch_size=batch_size)[_target(model, settings['energy_key'])]
     labels = torch.as_tensor(train[settings['energy_key']]).to(device)
     species = torch.as_tensor(train[settings['species_key']]).to(device)
     encoder.to(device)

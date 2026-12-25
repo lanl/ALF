@@ -41,6 +41,14 @@ def test_limits_that_work_are_accepted():
                          "maximum_completed_QM": float("inf"), "update_plots_every": 5})
 
 
+@pytest.mark.parametrize("name", ["parallel_samplers", "target_queued_QM"])
+def test_a_limit_that_would_leave_a_new_run_idle_is_refused_at_startup_only(name):
+    check_loop_settings(LIMITS, starting=True)
+    with pytest.raises(ValueError, match=f"{name} is 0, so the run would never build a structure.*To pause a run"):
+        check_loop_settings({**LIMITS, name: 0}, starting=True)
+    check_loop_settings({**LIMITS, name: 0})
+
+
 def test_a_path_fixed_at_startup_keeps_the_directory_derived_from_it(capsys):
     """load_config_file derives h5_dir from h5_path, and trainers read h5_dir."""
     startup = MasterStartupSettings({"master_directory": "/run/", "h5_path": "/run/h5/data-{:04d}.h5",

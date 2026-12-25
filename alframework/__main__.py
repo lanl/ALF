@@ -39,7 +39,7 @@ from alframework.tools.memory import coordinator_huge_pages
 from alframework.tools.progress_plots import ProgressPlots
 from alframework.tools.h5_parallel import read_shard
 from alframework.tools.molecules import MoleculesObject
-from alframework.tools.bootstrap import harvest_bootstrap_builders, next_bootstrap_ids
+from alframework.tools.bootstrap import harvest_bootstrap_builders, lost_with_worker, next_bootstrap_ids
 from alframework.tools.restarts import (
     STORED_AT_BUDGET_STOP, StatusFile, describe_shard, find_empty_directory, open_held_labels, reconcile_status,
     write_status,
@@ -415,17 +415,28 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
     # Seeds held by each running builder task, and seeds whose builder task was lost in this process.
     bootstrap_builder_seeds = {}
     lost_builder_seeds = 0
+    expired_builder_seeds = 0  # Those among them whose worker or allocation ended.
 
     def bootstrap_failures():
         """Seeds that didn't give a converged label: unconverged results, and QM and builder tasks lost in
         this process."""
         return held.successful() - held.converged() + held.failed_since_store + lost_builder_seeds
 
+    def bootstrap_failing():
+        """As many failures as the bootstrap needs labels, and not one label: the cause is likely in the inputs or
+        the environment, and an ordinary bootstrap, which replaces every failure, would never end. It builds nothing
+        more unless a label that is still running converges. Builders that ended with their worker don't count,
+        since an expired allocation can take many of them at once and the next one replaces them."""
+        return (not finite_bootstrap and held.converged() == 0
+                and bootstrap_failures() - expired_builder_seeds >= master_config['bootstrap_set'])
+
     def bootstrap_seeds_exhausted():
         """No more seeds can be built now, so a waiting partial batch will never fill."""
-        return (finite_bootstrap
-                and status['current_molecule_id'] >= master_config['bootstrap_set'] + min(spare_seeds, bootstrap_failures())
-                and builder_task_queue.get_number() == 0)
+        if builder_task_queue.get_number() > 0:
+            return False
+        if not finite_bootstrap:
+            return bootstrap_failing()
+        return status['current_molecule_id'] >= master_config['bootstrap_set'] + min(spare_seeds, bootstrap_failures())
 
     def spares_handed_out():
         return max(0, status['current_molecule_id'] - master_config['bootstrap_set'])
@@ -443,7 +454,8 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                       flush=True)
             break
         with loop_timer.phase('builders'):
-            qm_room = QM_task_queue.get_queued_number() < master_config['target_queued_QM']
+            qm_room = (QM_task_queue.get_queued_number() < master_config['target_queued_QM']
+                       and not bootstrap_failing())
             if qm_room:
                 # IDs per builder task: maximum_builder_structures for a builder that takes a list, else one.
                 width = builder_width(builder_task, master_config)
@@ -463,6 +475,8 @@ if status['current_h5_id'] == 0 and status['current_model_id'] < 0:
                 status['lifetime_failed_builder_tasks'] = status['lifetime_failed_builder_tasks'] + failed
                 # A lost builder's seeds count as failed, so spares can replace them.
                 lost_builder_seeds += sum(bootstrap_builder_seeds.get(task, 0) for task in builder_task_queue.last_failed)
+                expired_builder_seeds += sum(bootstrap_builder_seeds.get(task, 0)
+                                             for task in builder_task_queue.last_failed if lost_with_worker(task))
                 bootstrap_builder_seeds = {task: seeds for task, seeds in bootstrap_builder_seeds.items()
                                            if any(task is running for running in builder_task_queue.task_list)}
                 for result in builder_results:

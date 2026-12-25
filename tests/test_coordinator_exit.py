@@ -124,6 +124,7 @@ def start_coordinator(tmp_path, ml_task, parsl_config="local", arguments=(), tra
         "model_path": "models/model-{:04d}",
         "h5_path": "h5/data-{:04d}.h5",
         "properties_list": {"energy": ["energy", "system", 1.0]},
+        "bootstrap_set": 2,
         "parallel_samplers": 2,
         "target_queued_QM": 2,
         "minimum_QM": 0,

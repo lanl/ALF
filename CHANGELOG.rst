@@ -300,6 +300,16 @@ Bug Fixes
   kept the failed results of a finite bootstrap, so every restart failed
   too. To recover a run with an empty ``data-0000.h5``, delete that file and
   set ``current_h5_id`` to 0 in the status file.
+- A bootstrap whose QM or builder tasks all crash stops after
+  ``bootstrap_set`` failures without one label. It built new structures
+  forever. It waits for running labels first, and doesn't count builders that
+  ended with their allocation.
+- ALF and ``--check_config`` refuse, before Parsl starts, a missing or
+  unusable ``bootstrap_set``, ``model_path``, ``h5_path`` or ``status_path``,
+  a ``finite_bootstrap`` other than true or false (``"false"`` turned it on),
+  a ``plotting_utility`` that doesn't load, and ``parallel_samplers`` or
+  ``target_queued_QM`` of 0 or less, which left a run idle. Setting either to
+  0 during active learning still pauses the run.
 - A bootstrap with ``"partial_policy": "full_only"`` QM batches no longer
   stalls when periodic and nonperiodic structures wait in separate batches
   that can't fill. ALF submits them partly filled, as it does in active

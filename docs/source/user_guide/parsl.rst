@@ -506,7 +506,9 @@ ALF harvests terminal builder failures even if every builder in a wave failed,
 so those failures free capacity for new builders during bootstrap and sampling.
 Transient states while Parsl is retrying aren't harvested as terminal failures.
 This keeps a lost allocation from leaving a full, failed builder queue that
-prevents replacement work from being submitted.
+prevents replacement work from being submitted. Builders lost with their worker or
+allocation also don't count toward the ``bootstrap_set`` failures that stop a bootstrap
+without a label; failed QM tasks do.
 
 .. _parsl-releasing-allocations:
 

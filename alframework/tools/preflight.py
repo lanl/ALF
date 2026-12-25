@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from alframework.samplers.acquisition import SINGLE_MEMBER, uses_spread
 from alframework.tools import config, config_keys, label_settings, memory
 from alframework.tools.batching import StartupSettings
-from alframework.tools.bootstrap import bootstrap_spare_count
+from alframework.tools.bootstrap import bootstrap_spare_count, check_bootstrap_settings
 from alframework.tools.builder_outputs import builder_width, builds_batches
 from alframework.tools.capabilities import require, validate_task_config
 from alframework.tools.capacity import capacity_report, check_member_gpus, task_slots
@@ -156,9 +156,31 @@ class MasterStartupSettings(StartupSettings):
         return {**super().restore(reloaded), **self._directories}
 
 
-def check_loop_settings(master):
+def check_run_paths(master):
+    """Refuse a missing path, or one without the number that tells a run's shards and models apart."""
+    for name, what in (('status_path', 'the file that records the run\'s progress'),
+                       ('h5_path', 'the label shards, such as h5/data-{:04d}.h5'),
+                       ('model_path', 'the trained models, such as models/model-{:04d}')):
+        path = master.get(name)
+        if not isinstance(path, str) or not path:
+            raise ValueError(f'The master configuration needs {name}, the path of {what}; received {path!r}.')
+        if name != 'status_path':
+            try:
+                numbered = path.format(0) != path.format(1)
+            except (IndexError, KeyError, ValueError):
+                numbered = False
+            if not numbered:
+                raise ValueError(f'{name} is {path!r}. It must hold one field for the number, such as {{:04d}}, and no '
+                                 f'other braces: it is the path of {what}.')
+
+
+def check_loop_settings(master, *, starting=False):
     """Refuse a missing or malformed limit that the coordinator compares with a count on each pass of its loop, where
-    it would end the run."""
+    it would end the run.
+
+    When ``starting``, refuse a limit that would leave the run idle too. An edit during the run may set one, to
+    pause it.
+    """
     for name in ('parallel_samplers', 'target_queued_QM', 'minimum_QM', 'maximum_completed_QM'):
         if name not in master:
             if name == 'maximum_completed_QM':
@@ -167,6 +189,9 @@ def check_loop_settings(master):
         value = master[name]
         if not isinstance(value, numbers.Real) or isinstance(value, bool) or value != value:
             raise ValueError(f'{name} must be a number of structures; received {value!r}.')
+        if starting and value <= 0 and name in ('parallel_samplers', 'target_queued_QM'):
+            raise ValueError(f'{name} is {value!r}, so the run would never build a structure. Set it above 0. To '
+                             'pause a run, set it to 0 during active learning.')
     config.finite_float(master.get('update_plots_every', 1000), 'update_plots_every', positive=True,
                         unit='of loop passes')
 
@@ -193,6 +218,7 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
     scaling = apply_scaling(master, sampler_config, ml_config)
     if scaling:
         print(describe_scaling(scaling), flush=True)
+    check_run_paths(master)
     poll_interval = config.coordinator_poll_interval(master)
     label_budget = config.stored_label_budget(master)
     trim_snapshot_memory = memory.snapshot_memory_trim(master)
@@ -207,6 +233,11 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
     h5_options = label_h5_options(master)
     check_label_grouping_for_ml(h5_options, master.get('ML_task'))
     serializer = data_serializer(master)
+    if master.get('plotting_utility') is not None:
+        try:
+            config.load_module_from_string(master['plotting_utility'])
+        except (ImportError, AttributeError) as error:
+            raise ValueError(f'plotting_utility {master["plotting_utility"]!r} does not load: {error}') from error
     config_key = 'parsl_debug_configuration' if debug and 'parsl_debug_configuration' in master else 'parsl_configuration'
     parsl_config = config.load_module_from_string(master[config_key])
     for former, current in relabel_executors(parsl_config.executors):
@@ -226,7 +257,8 @@ def check_workflow(master, builder_config, sampler_config, qm_config, ml_config,
         print(describe_sizing(sizing, derived), flush=True)
     retraining = retraining_settings(master, required=not debug)  # the test modes never retrain
     if not debug:
-        check_loop_settings(master)
+        check_loop_settings(master, starting=True)
+        check_bootstrap_settings(master)
     width = builder_width(builder, master)
     if not builds_batches(builder) and master.get('maximum_builder_structures', 1) > 1:
         print(f"Warning: maximum_builder_structures {master['maximum_builder_structures']:,} has no effect: "

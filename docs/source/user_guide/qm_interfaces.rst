@@ -769,10 +769,17 @@ for each structure.
    * - ``xc``, ``basis``
      - ``pbe``, ``def2-svp``
      - Functional and, for molecules, basis set.
+   * - ``ecp``
+     - ``null``
+     - Effective core potential for molecules, passed to PySCF: one name for every element that has it, such
+       as ``"def2-svp"``, or a name per element, such as ``{"I": "def2-svp"}``. A basis set's name doesn't add
+       the potential it was made for. The def2 sets need theirs from Rb on. Periodic cells use
+       ``periodic.pseudo``.
    * - ``charge``, ``multiplicity``
      - ``0``, ``1``
      - Fallbacks for :ref:`charge and spin <pyscf-electronic-state>`. Open shells use UKS.
-       Periodic cells must be neutral.
+       Periodic cells must be neutral. A periodic structure's multiplicity is that of one cell, at any
+       ``kpts``.
    * - ``density_fit``, ``auxbasis``
      - ``true``, ``null``
      - Density fitting for molecules.
@@ -921,6 +928,8 @@ That is, E = E(CCSD(T)/DZ) + [E(CCSD/TZ) − E(CCSD/DZ)] + [E(MP2/QZ) − E(MP2/
    * - ``method``, ``basis``
      - The base term: ``"mp2"``, ``"ccsd"`` or ``"ccsd(t)"`` (default), and a PySCF basis set name
        (default ``"cc-pvdz"``).
+   * - ``ecp``
+     - Effective core potential for every term, as for ``pyscf_task`` (default ``null``).
    * - ``corrections``
      - A list of ``{"method", "basis", "from_basis"}``, each adding the method's energy and forces in
        ``basis`` minus those in ``from_basis``. ``max_force_eV_A`` refuses a structure whose correction has a

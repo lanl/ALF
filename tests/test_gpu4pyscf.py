@@ -878,6 +878,7 @@ def test_backend_runs_rks_tda_for_every_state(fake_gpu_stack):
             "nroots": 2,
             "num_threads": 3,
             "auxbasis": "fake-jkfit",
+            "ecp": "fake-ecp",
         }
     )
 
@@ -890,6 +891,7 @@ def test_backend_runs_rks_tda_for_every_state(fake_gpu_stack):
     assert calls["device"] == [0]
     assert calls["threads"] == [3]
     assert calls["density_fit"] == {"auxbasis": "fake-jkfit"}
+    assert calls["molecule"]["ecp"] == "fake-ecp"
     assert calls["gradient_states"] == [1, 2]
     assert calls["tda"].nstates == 2
     assert calls["tda"].conv_tol == pytest.approx(1.0e-8)

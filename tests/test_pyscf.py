@@ -102,7 +102,57 @@ def test_impossible_multiplicity_is_refused():
         energy(radical, **MOLECULE)
 
 
+@needs_pyscf
+@pytest.mark.parametrize("ecp,electrons", [(None, 54), ("def2-svp", 26), ({"I": "def2-svp"}, 26)],
+                         ids=["none", "name", "per-element"])
+def test_an_effective_core_potential_replaces_the_core_electrons_of_its_elements(ecp, electrons):
+    """def2-svp's potential for I holds 28 electrons, and it has none for H."""
+    method = built(Atoms("HI", positions=[[0.0, 0.0, 0.0], [1.61, 0.0, 0.0]]), basis="def2-svp", ecp=ecp)
+    assert method.mol.nelectron == electrons
+
+
+@needs_pyscf
+@pytest.mark.parametrize("path", ["ground", "excited", "coupled_cluster"])
+def test_every_molecular_calculation_gives_pyscf_the_configured_ecp(monkeypatch, path):
+    import pyscf
+
+    from alframework.qm_interfaces.pyscf.coupled_cluster import CoupledClusterCalculator
+
+    seen = []
+
+    def molecule_without_scf(**settings):
+        seen.append(settings["ecp"])
+        raise RuntimeError("stop before the SCF")
+
+    monkeypatch.setattr(pyscf, "M", molecule_without_scf)
+    settings = {"basis": "def2-svp", "ecp": {"I": "def2-svp"}}
+    calculator = {"ground": lambda: PySCFCalculator(**settings),
+                  "excited": lambda: PySCFCalculator(**settings, nroots=1, density_fit=False),
+                  "coupled_cluster": lambda: CoupledClusterCalculator(**settings)}[path]()
+    with pytest.raises(Exception, match="stop before the SCF"):
+        calculator.calculate(Atoms("HI", positions=[[0.0, 0.0, 0.0], [1.61, 0.0, 0.0]]), ["energy"])
+    assert seen == [{"I": "def2-svp"}]
+
+
+def test_an_ecp_is_part_of_the_label_settings_only_where_it_is_set():
+    """Runs without one resume with the settings they recorded, and adding one is a change of method."""
+    recorded = [pi.pyscf_label_settings(dict(MOLECULE, **change))[0]["pyscf_method"]
+                for change in ({}, {"ecp": None}, {"ecp": "def2-svp"})]
+    assert "ecp" not in recorded[0] and recorded[0] == recorded[1]
+    assert recorded[2] == dict(recorded[0], ecp="def2-svp")
+
+
 # The calculator: periodic cells.
+
+
+@needs_pyscf
+@pytest.mark.parametrize("symbol,mult,electrons", [("O", 3, (8, 4)), ("N", 2, (6, 4))], ids=["triplet", "doublet"])
+def test_a_periodic_multiplicity_is_one_cell_s_at_any_k_point_mesh(symbol, mult, electrons):
+    """PySCF counts electrons over the mesh: over two k-points, twice the cell's 6 (O) or 5 (N) valence electrons."""
+    cell = Atoms(symbol, cell=[3.5, 3.6, 3.7], pbc=True)
+    method = built(cell, mult=mult, periodic={"basis": "gth-szv", "pseudo": "gth-pade", "df": "fftdf",
+                                              "kpts": [1, 1, 2]})
+    assert method.nelec == electrons
 
 
 @needs_pyscf
@@ -180,6 +230,8 @@ def test_charged_periodic_cell_is_refused():
     [
         ({"backend": "cuda"}, "backend"),
         ({"basis_set": "sto-3g"}, "Unknown PySCF settings"),
+        ({"ecp": True}, "ecp must be null, the name"),
+        ({"ecp": {"Iodine": "def2-svp"}}, "ecp must be null, the name"),
         ({"periodic": {"df": "pw"}}, "periodic.df"),
         ({"periodic": {"kpts": [2, 2]}}, "kpts"),
         ({"periodic": {"kpts": [2, 2, 2]}}, "Gamma point only"),

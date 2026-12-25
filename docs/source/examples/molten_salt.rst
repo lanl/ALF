@@ -48,7 +48,9 @@ This example uses:
 The builder reads ``builder_config.json`` and creates charge-neutral random
 atomic systems from the configured ``atom_charges``. The provided configuration
 targets 100 atoms, enforces a minimum interatomic distance, and samples a box
-length from ``box_length_range``. This is the right builder family for molten
+length in angstroms from ``box_length_range``. The provided range gives densities near those of the melts at
+ambient pressure. The sampler keeps each box as it was built, so if you change ``target_num_atoms`` or the
+elements, choose a range that surrounds the box length at the melt's density. This is the right builder family for molten
 salts or other ionic atomic systems that are not assembled from molecular
 fragments.
 

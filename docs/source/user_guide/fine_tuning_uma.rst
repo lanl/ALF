@@ -51,9 +51,14 @@ The sampler loads the copies for batched MD, with ``mlmd_trajectories_task`` as 
    "batched_calculator_options": {"task": "omol", "dtype": "float32", "charge": 0, "spin": 1},
    "driver": {"strategy": "batched", "engine": "torchsim"}
 
-As for the UMA teacher, fairchem-core 2.21 computes predictions in float32. ``dtype`` controls the
+As for the UMA teacher, fairchem-core's TorchSim interface computes predictions in float32. ``dtype`` controls the
 copies' input and output tensor precision; selecting ``float64`` does not increase prediction precision
 (see :doc:`teacher_student`).
+
+Each copy keeps the checkpoint's backbone and starts a new output head from random weights, as fairchem's
+fine-tuning recipe does. The first step's predictions are therefore poor even where the checkpoint is accurate,
+and a round with few steps can leave the copy worse than the checkpoint. Compare the errors in ``train.log``
+with the cutoffs before you rely on the first rounds, and train longer with ``steps`` when they are large.
 
 .. list-table::
    :header-rows: 1

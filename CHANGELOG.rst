@@ -167,6 +167,12 @@ Breaking Changes
   trajectories expanded the solid. ``end_dens`` in
   ``examples/UO2/mlmd_config.json`` is ``[10.0, 11.5]``. If you copied the
   file, set the range for your material and check the structures sampled.
+- **Check runs that started from the molten salt example.** Its boxes were
+  8.5 to 13 Å long for 100 atoms, about twice the density of the melts, and
+  the sampler keeps the box, so runs sampled highly compressed salts.
+  ``box_length_range`` in ``examples/molten_salt/builder_config.json`` is
+  ``[12.5, 15]``. The labels are valid, but add structures near your target
+  density.
 - **Check the location of ``udd_bias_weight``.** The single-structure and
   multi-trajectory MLMD tasks reject a top-level weight that they previously
   ignored. Remove it to reproduce an unbiased run or put it under

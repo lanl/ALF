@@ -152,6 +152,12 @@ Electrostatics
    (Ewald) part, so use ``screening_type: "Wolf"`` for periodic cells and keep
    ``r_coulomb_cut`` well below the shortest periodic repeat.
 
+   ``screening_type: null`` adds the full Coulomb energy of each pair up to
+   ``r_coulomb_cut`` and nothing beyond, so the energy jumps when a pair crosses that
+   distance, and MD doesn't conserve energy there. Use it only for molecules and clusters
+   that stay smaller than ``r_coulomb_cut``. With ``"Wolf"``, the energy goes to zero at
+   the cutoff.
+
    ``charges_key``, ``dipole_key`` and ``quadrupole_key`` name the HDF5 datasets the charges are fitted to, in e,
    e·Å and e·Å². HIPPYNN computes both moments about the coordinate origin, so labels need the same origin. Store
    the quadrupole as ``(frames, 3, 3)`` or as those nine components in a row. The model fits its traceless part,
@@ -417,9 +423,11 @@ More members cost more than training time:
 - Every member reads all of the training data, so the load on shared storage grows with both the
   ensemble and the dataset.
 - All members stay on the GPU during sampling, so check GPU memory before using a large ensemble.
-- Uncertainty cutoffs may need adjusting. ALF uses the population standard deviation, so the same
-  underlying spread reads about 14% higher with 40 members than with 4, and about 6% higher than with
-  8. Cutoffs chosen for a smaller ensemble trigger earlier with a larger one.
+- Uncertainty cutoffs may need adjusting. ALF uses the population standard deviation, which reads low
+  for a small ensemble. For the same underlying spread, ``Es`` and ``Fs`` are on average about 23%
+  higher with 40 members than with 4, and about 9% higher than with 8. Root-mean-square values such as
+  ``Fsrms`` are about 14% and 6% higher. Cutoffs chosen for a smaller ensemble trigger earlier with a
+  larger one.
 
 Adding New ML Architectures
 ---------------------------

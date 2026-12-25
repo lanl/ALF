@@ -485,6 +485,9 @@ class Worker:
         self.lmp.command(f'change_box all x final 0 {xx} y final 0 {yy} z final 0 {zz}{tilts} remap units box')
         self.frame.cell = cell
         self.atoms.set_cell(self.atoms.cell.array * scalar, scale_atoms=True)
+        # advance continues with pre no, which keeps the old cell's ghost atoms, neighbor list and forces. run 0
+        # sets them up again for the new cell.
+        self._run('run 0')
         self.box = self._box()
 
     def _box(self):

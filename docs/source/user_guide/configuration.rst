@@ -618,7 +618,8 @@ builder's normal batch width and finite bootstrap seed limit apply. The preview
 writes ``report.json`` and exports successful structures to ``structures.extxyz``
 before exiting. The exported frames keep the builder's tags and fixed atoms,
 which extended XYZ stores as a ``move_mask`` column. The report identifies requested IDs that returned no structure
-and gives the reason on a build failure. A failed build or a preview with zero
+and gives the reason on a build failure. For builders that take frames from files, it
+also counts the structures that repeat a frame. A failed build or a preview with zero
 valid structures exits with a nonzero status. The preview runs before ALF opens
 the campaign's status, model, or label stores, so you can inspect builder
 output before setting up a training checkpoint or labeler.

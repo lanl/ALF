@@ -615,6 +615,10 @@ while True:
                 if all(network[0]) and (network[1] > status['current_model_id']):
                     print('New Model: {:04d}'.format(network[1]))
                     status['current_model_id'] = network[1]
+                    # Molecule IDs count from 0 again for each model. A builder that hands out a finite set of
+                    # structures needs the number used before that.
+                    status['earlier_molecule_ids'] = (status.get('earlier_molecule_ids', 0)
+                                                      + status['current_molecule_id'])
                     status['current_molecule_id'] = 0
 
     # Construct analysis plots

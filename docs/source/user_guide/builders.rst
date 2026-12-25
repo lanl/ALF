@@ -346,15 +346,46 @@ These fields are used by ``external_geometry_builder_task``.
        sources run out of frames. ``"sequential_interleave"`` takes the sources'
        groups (each file, or each HDF5 group) in turn: number *n* is frame *n* // *G*
        of group *n* mod *G*, for *G* groups. Every group must hold the same number of
-       frames.
+       frames. ``"shuffled"`` takes the frames of all sources in a random order and uses
+       every frame once before repeating any. See :ref:`builders-repeated-frames`.
    * - ``selection_seed``
-     - Seed for ``"deterministic_hash"``. The default is ``0``.
+     - Seed for ``"deterministic_hash"`` and ``"shuffled"``. The default is ``0``.
    * - ``keep_stored_state``
      - Optional. With ``true``, the default, a frame from an HDF5 group with
        ``total_charge`` and ``spin_multiplicity``, as ALF writes for labels with a
        charge or multiplicity, keeps them as the structure's ``charge`` and ``mult``,
-       which labelers use in place of their configured ones. Set ``false`` to label
-       every frame with the QM configuration's charge and multiplicity instead.
+       which labelers use in place of their configured ones. A frame from an
+       ``.xyz`` or ``.extxyz`` file keeps ``charge`` (in units of *e*) and ``mult``
+       (2S + 1) from its comment line in the same way, as in ``charge=1 mult=2``. Set
+       ``false`` to label every frame with the QM configuration's charge and
+       multiplicity instead.
+
+.. _builders-repeated-frames:
+
+Repeated Frames
+~~~~~~~~~~~~~~~
+
+``"deterministic_hash"`` draws each frame independently, so some frames come up
+several times and others never: *N* draws from *N* frames reach about 63% of them.
+That suits starting points for dynamics. When the frames themselves are labeled,
+copies of one frame can land in both the training and the test set, which makes the
+test error look too low. Use ``"shuffled"`` there.
+
+``"shuffled"`` keeps count across the whole run, including the bootstrap and every
+later model. Once all frames are used it starts again in a new order, and
+``geometry_repeat`` in the molecule metadata counts the completed passes. Keep the
+list of sources fixed during a run, since the order depends on the number of frames.
+A restart can leave some frames out of a pass, because ALF skips molecule IDs that
+may have been used before the run stopped.
+
+``"sequential"`` and ``"sequential_interleave"`` use the number in the molecule ID
+alone. ALF starts those numbers from 0 again with each model after the first, so
+these modes return to the first frames.
+
+To see how often a configuration repeats frames, preview as many structures as the
+bootstrap will build, such as ``--test_builder --builder_count 500``. The preview
+prints the number of structures that repeat a frame and saves it in ``report.json``
+as ``repeated_source_frames``.
 
 Molecule metadata records where each frame came from, including the source's
 SHA-256. To return several structures from one task, set

@@ -359,15 +359,48 @@ def test_external_geometry_hash_selection_depends_only_on_id(geometry_sources):
         np.testing.assert_array_equal(x.atoms.positions, y.atoms.positions)
 
 
+def numbered_frames(path, count):
+    """An extended XYZ file whose frame ``n`` holds one He atom at x = n angstroms."""
+    write(path, [Atoms("He", positions=[[float(n), 0, 0]]) for n in range(count)], format="extxyz")
+
+
+def picked_frames(directory, ids, config, **options):
+    built = build_external_geometries(ids, dict(config, sources=["a.xyz", "b.xyz"]), str(directory), **options)
+    return [(Path(m.get_metadata()["geometry_source"]).name, int(m.atoms.positions[0, 0])) for m in built], built
+
+
+def test_shuffled_external_geometries_use_every_frame_once_before_repeating_one(tmp_path):
+    numbered_frames(tmp_path / "a.xyz", 12)
+    numbered_frames(tmp_path / "b.xyz", 8)
+    every_frame = {("a.xyz", n) for n in range(12)} | {("b.xyz", n) for n in range(8)}
+    config = dict(selection_mode="shuffled", selection_seed=3)
+    first, built = picked_frames(tmp_path, [f"mol-boot-{n:010d}" for n in range(20)], config)
+    assert len(first) == 20 and set(first) == every_frame
+    assert first != sorted(first) and {m.get_metadata()["geometry_repeat"] for m in built} == {0}
+
+    # The run counts from 0 again for a new model; the 20 IDs used before that move it to the second pass.
+    second, built = picked_frames(tmp_path, [f"mol-0001-{n:010d}" for n in range(20)], config,
+                                  earlier_molecule_ids=20)
+    assert set(second) == every_frame and second != first
+    assert {m.get_metadata()["geometry_repeat"] for m in built} == {1}
+
+    # An ID gives the same frame whichever task builds it, and another seed gives another order.
+    alone, _ = picked_frames(tmp_path, ["mol-0001-0000000007"], config, earlier_molecule_ids=20)
+    assert alone == [second[7]]
+    other, _ = picked_frames(tmp_path, [f"mol-boot-{n:010d}" for n in range(20)], dict(config, selection_seed=4))
+    assert set(other) == every_frame and other != first
+
+
 @pytest.mark.parametrize(
     "ids,mode,error,reason",
     [
         (["new-2"], "sequential", IndexError, "exhausted"),
         (["new"], "sequential", ValueError, "trailing integer"),
+        (["new"], "shuffled", ValueError, "trailing integer"),
         (["a", "a"], "deterministic_hash", ValueError, "Duplicate"),
         (["a"], "bad", ValueError, "selection_mode"),
     ],
-    ids=["past_the_end", "id_without_number", "duplicate_ids", "unknown_mode"],
+    ids=["past_the_end", "id_without_number", "shuffled_id_without_number", "duplicate_ids", "unknown_mode"],
 )
 def test_external_geometry_rejects_invalid_selection(geometry_sources, ids, mode, error, reason):
     with pytest.raises(error, match=reason):

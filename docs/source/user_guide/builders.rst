@@ -311,6 +311,13 @@ These fields are used by ``load_reactive_task``.
    * - ``rattle``
      - Whether to randomly displace the reactant, transition state and product: a boolean,
        or the string ``"true"`` or ``"false"``. The default is ``true``.
+   * - ``rattle_stdev_A``
+     - Standard deviation of the displacement of each atom along x, y and z, in
+       angstroms. The default is ``0.001``, which barely changes a structure. Set a
+       larger value, such as ``0.05``, to vary the starting structures.
+   * - ``seed``
+     - Integer that, with the molecule ID, sets the reaction, which of its three
+       structures is returned, and the displacements. The default is ``0``.
 
 External Geometry Builder
 -------------------------

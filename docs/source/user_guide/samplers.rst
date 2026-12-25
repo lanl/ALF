@@ -798,6 +798,13 @@ These fields are used by ``reactive_sampling``.
      - Multiplier applied to ``Fscut`` for maximum force uncertainty. The
        default is ``3.0``.
 
+For charged or open-shell reactions, set ``charge`` and ``mult`` in ``atoms.info``
+of the reactant, transition state and product, for example as ``charge=1 mult=2``
+in the comment line of an extended XYZ file. The frame to label keeps them, along
+with any initial magnetic moments: NEB images between the endpoints take the
+reactant's, and dimer frames the transition state's. ORCA, Q-Chem, PySCF and
+Quantum ESPRESSO read the state there.
+
 Related Examples
 ----------------
 

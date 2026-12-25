@@ -186,6 +186,12 @@ Bug Fixes
   Most trajectories stopped at the first check after the cell changed. The
   few that continued through a large compression used incomplete periodic
   images, so their forces were wrong. Rerun those.
+- Frames chosen by ``cohort_top_k`` and by ``reactive_sampling`` keep a
+  ``charge`` and ``mult`` set in ``atoms.info``. ALF dropped them, so a
+  labeler that reads them there used its configured state instead: triplet
+  O2 was labeled as a singlet. Check labels of charged or open-shell
+  structures from builders or reaction files that set the state this way.
+  States in ALF's metadata, where its own builders put them, were kept.
 - LAMMPS retains the UDD energy below the bias force threshold and
   rejects nonfinite values in its initial model consistency check.
 - HIPPYNN members trained with ``gpus_per_member`` above 1 train until

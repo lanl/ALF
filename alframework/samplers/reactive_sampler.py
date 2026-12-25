@@ -9,6 +9,8 @@ no such image, it searches from the transition state with the dimer method (:fun
 predates the ``_task`` convention and is kept so that configurations naming it keep working.
 """
 
+from copy import deepcopy
+
 from ase import Atoms
 
 from alframework.tools.config import load_module_from_config
@@ -34,8 +36,11 @@ def _over_cutoff(atoms, Escut, Fscut, Fmmult):
 
 
 def _unlabeled_copy(atoms):
+    """The structure to label, without its calculator, with the charge and multiplicity in its ``info`` and its
+    initial magnetic moments."""
+    magmoms = atoms.get_initial_magnetic_moments() if atoms.has('initial_magmoms') else None
     return Atoms(atoms.get_chemical_symbols(), positions=atoms.get_positions(wrap=True), cell=atoms.get_cell(),
-                 pbc=atoms.get_pbc())
+                 pbc=atoms.get_pbc(), magmoms=magmoms, info=deepcopy(atoms.info))
 
 
 @alf_task('sampler')

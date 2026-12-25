@@ -506,12 +506,14 @@ def _candidate(molecule, engine, index, signals, decision, time_ps, thermostat_t
             "tags": atoms.get_tags().copy() if atoms.has('tags') else None}
     if force_atom_array is not None:
         candidate["force_atom_mask"] = (force_atom_array, atoms.arrays[force_atom_array].copy())
-    # The rest of the structure's own per-atom data, such as initial magnetic moments, and its own constraints,
-    # without those MD adds: a frame a cohort selects reaches QM as a first-trigger frame would.
+    # The rest of the structure's own per-atom data, such as initial magnetic moments, its ``info``, where labelers
+    # look for a charge and multiplicity, and its own constraints, without those MD adds: a frame a cohort selects
+    # reaches QM as a first-trigger frame would.
     snapshot = getattr(engine, 'snapshot', None)
     own = snapshot(index) if callable(snapshot) else atoms
     carried = {'numbers', 'positions', 'momenta', 'tags', 'topology_atom_ids', force_atom_array}
     candidate["arrays"] = {name: values.copy() for name, values in own.arrays.items() if name not in carried}
+    candidate["info"] = copy.deepcopy(own.info)
     candidate["constraints"] = [_constraint_record(constraint, molecule.get_moleculeid())
                                 for constraint in own.constraints]
     return candidate

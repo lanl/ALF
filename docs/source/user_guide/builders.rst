@@ -1168,7 +1168,11 @@ file wraps across the c boundary is joined back together first.
 
 For chiral indices (n, m), the sheet vector C = n·a + m·b becomes the
 circumference, and the shortest sheet vector T perpendicular to C becomes the
-tube's repeat along its axis. Each atom keeps its height above the sheet's
+tube's repeat along its axis. The indices follow the usual convention, in which
+the vectors of a hexagonal sheet are 60° apart: (n, n) is armchair and (n, 0)
+zigzag for a honeycomb. If a sheet file gives equal vectors 120° apart, as many
+do, the builder uses a + b in place of b, which is the same lattice. Other sheets
+use the file's own a and b. Each atom keeps its height above the sheet's
 middle as a distance from the tube's middle radius, so a sheet several atoms
 thick keeps its layers.
 

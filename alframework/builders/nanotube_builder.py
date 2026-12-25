@@ -88,7 +88,21 @@ def load_sheet(builder_config, master_directory=None):
     sheet = Atoms(sheet.numbers, positions=sheet.positions, cell=cell, pbc=[True, True, False])
     if np.linalg.matrix_rank(cell) == 3:
         _rejoin_layer(sheet, filename)
+    _use_hexagonal_convention(sheet)
     return sheet
+
+
+def _use_hexagonal_convention(sheet):
+    """Describe a hexagonal sheet given with a 120° cell by vectors 60° apart, the same lattice with a + b for b.
+
+    Chiral indices are defined for vectors 60° apart, where (n, n) is armchair and (n, 0) zigzag for a honeycomb.
+    Structure files, ASE's among them, often use 120°. The tolerances also cover relaxed cells, so a sheet that is nearly hexagonal can't roll by the
+    other convention.
+    """
+    a, b, c = sheet.cell.array
+    lengths = np.linalg.norm([a, b], axis=1)
+    if abs(lengths[0] - lengths[1]) <= 0.01 * lengths.max() and abs(sheet.cell.angles()[2] - 120) <= 1:
+        sheet.set_cell([a, a + b, c])
 
 
 def _rejoin_layer(sheet, filename):

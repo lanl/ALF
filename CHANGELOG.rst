@@ -87,6 +87,13 @@ Breaking Changes
   periodic data, start from a model trained with ``cell_key``. If your labels
   do describe clusters, because the labeler ignored the box, the
   troubleshooting page shows how to mark the frames as nonperiodic.
+- **Check nanotubes rolled from a hexagonal ``sheet_file`` with a 120° cell.**
+  The nanotube builder applied (n, m) to the file's own vectors, though the
+  indices are defined for vectors 60° apart, so (6, 6) built a zigzag tube
+  of a bit over half the armchair tube's radius. It now follows the
+  convention. To build an earlier (n, m) tube again, ask for (n - m, m), or
+  for (n, m - n) if m is larger. ``honeycomb`` sheets, and files with a 60°
+  cell, are unaffected. Labels of earlier tubes remain valid.
 - **Retrain HIPPYNN models trained with ``quadrupole_key``.** ALF gave
   HIPPYNN the nine components of the quadrupole where it expects six in its
   own order, so most were compared with the wrong one. ALF now passes them in

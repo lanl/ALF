@@ -115,6 +115,13 @@ Breaking Changes
   periodic data, start from a model trained with ``cell_key``. If your labels
   do describe clusters, because the labeler ignored the box, the
   troubleshooting page shows how to mark the frames as nonperiodic.
+- **A run with a label budget needs its final model to succeed.** Once
+  ``maximum_stored_labels`` was met, ALF exited with code 0 even if its last
+  training had failed or been interrupted, so the newest model had not seen
+  the newest labels. Starting such a run again repeats that training, and a
+  failure exits with code 1. To check a finished run, compare
+  ``current_model_id`` in its status file with ``current_training_id`` minus
+  one; if it is lower, run the same command again.
 - **Check nanotubes rolled from a hexagonal ``sheet_file`` with a 120° cell.**
   The nanotube builder applied (n, m) to the file's own vectors, though the
   indices are defined for vectors 60° apart, so (6, 6) built a zigzag tube
@@ -191,6 +198,9 @@ Improvements
   on first use. Compilation is off by default. The optional
   ``warn_low_distances`` setting controls sensitivity warnings for this
   evaluator independently of compilation.
+- ALF names the ensemble members that failed when a retraining gives no
+  model, and counts it in ``lifetime_failed_ML_tasks``. Sampling continues
+  with the older model.
 - ``--check_config`` now catches missing arguments and misplaced options for
   built-in batched loaders before ALF submits sampling tasks. For local
   novelty, put the wrapped loader's options in ``base_options``.

@@ -8,12 +8,13 @@ import ast
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import h5py
 import numpy as np
 import pytest
 
-from alframework.tools import files, restarts
+from alframework.tools import files, restarts, training_results
 from alframework.tools.data_shards import store_current_data
 from alframework.tools.label_hdf5 import LabelH5Writer
 from alframework.tools.label_sources import LABEL_SOURCE, write_label_sources
@@ -780,6 +781,74 @@ def test_budget_stop_stores_the_labels_it_holds(tmp_path, monkeypatch, capsys):
     stopped = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Stopping:")]
     assert f"including {len(at_stop)} finished labels stored at the stop without training" in stopped[0]
     assert len(ids) > 8
+
+
+def budget_tasks(tmp_path, outcomes):
+    """Tasks for a run whose label budget is met by its first retraining. ``outcomes`` maps a training ID to its
+    members' results, or to an exception; ``trained`` in the returned namespace maps each to the labels it saw."""
+    from parsl import python_app
+
+    trained = {}
+
+    @python_app(executors=["alf_ML_executor"])
+    def ml(current_training_id):
+        (tmp_path / "models" / f"model-{current_training_id:04d}").mkdir(parents=True)
+        trained[current_training_id] = set(stored_ids(tmp_path / "h5"))
+        outcome = outcomes.get(current_training_id, [True, True])
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome, current_training_id
+
+    return SimpleNamespace(tasks=dict(restart_tasks(tmp_path, []), ml=ml), trained=trained)
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_a_restart_repeats_the_last_training_that_a_stop_interrupted_after_the_label_budget(tmp_path, monkeypatch,
+                                                                                            capsys):
+    run = budget_tasks(tmp_path, {})
+    settings = dict(LOOP, finite_bootstrap=True, maximum_stored_labels=8)  # Six labels, then at least three.
+    # Training 1 meets the budget. The first process stops before it collects that training.
+    collect = training_results.collect_trainings
+    with monkeypatch.context() as patch:
+        patch.setattr(training_results, "collect_trainings",
+                      lambda queue, status: 0 if status["current_training_id"] == 2 else collect(queue, status))
+        run_alf_driver(tmp_path, patch, **run.tasks, **settings,
+                       stop_when=lambda status: status["current_training_id"] == 2 and status["current_h5_id"] == 2)
+    assert json.loads((tmp_path / "status.json").read_text())["current_model_id"] == 0
+
+    run_alf_driver(tmp_path, monkeypatch, **run.tasks, **settings, stop_when=lambda status: False)
+    assert "The label budget is met, but training 0001 gave no model" in capsys.readouterr().out
+    saved = json.loads((tmp_path / "status.json").read_text())
+    assert (saved["current_model_id"], saved["current_training_id"]) == (2, 3)
+    assert run.trained[2] == assert_stored_once(tmp_path), "the final model must see every stored label"
+
+    # A run that has its final model starts nothing when it is started again.
+    run_alf_driver(tmp_path, monkeypatch, **run.tasks, **settings, stop_when=lambda status: False)
+    assert sorted(run.trained) == [0, 1, 2]
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.parametrize("outcome, reason", [([True, False], "ensemble member 1 of 2 did not complete"),
+                                             (RuntimeError("out of memory"), "its task raised the error logged above")],
+                         ids=["one-member", "whole-task"])
+def test_a_failed_last_training_ends_the_run_with_an_error_and_a_restart_repeats_it(tmp_path, monkeypatch, capsys,
+                                                                                   outcome, reason):
+    run = budget_tasks(tmp_path, {1: outcome})
+    settings = dict(LOOP, finite_bootstrap=True, maximum_stored_labels=8)  # Six labels, then at least three.
+    with pytest.raises(SystemExit) as stopped:
+        run_alf_driver(tmp_path, monkeypatch, **run.tasks, **settings, stop_when=lambda status: False)
+    out = capsys.readouterr().out
+    assert stopped.value.code == 1
+    assert f"Training 0001 failed: {reason}. Sampling keeps model 0000. Failed trainings so far: 1." in out
+    assert "The last training, 0001, failed, so the newest model is 0000" in out
+    assert sorted(run.trained) == [0, 1], "one start must not repeat the training"
+
+    run_alf_driver(tmp_path, monkeypatch, **run.tasks, **settings, stop_when=lambda status: False)
+    saved = json.loads((tmp_path / "status.json").read_text())
+    assert saved["current_model_id"] == 2 and saved["lifetime_failed_ML_tasks"] == 1
+    assert run.trained[2] == assert_stored_once(tmp_path)
 
 
 @pytest.mark.integration

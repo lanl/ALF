@@ -611,7 +611,7 @@ def test_coordinator_keeps_running_when_a_member_runs_out_of_retries(tmp_path, m
     run = run_alf_driver(tmp_path, monkeypatch, **coordinator_tasks(tmp_path), stop_when=stop_when, member_retries=0)
 
     assert 1 not in models, "an incomplete ensemble must not be promoted"
-    assert run.status["current_model_id"] == 2 and run.status["lifetime_failed_ML_tasks"] == 0
+    assert run.status["current_model_id"] == 2 and run.status["lifetime_failed_ML_tasks"] == 1
 
 
 @pytest.mark.integration

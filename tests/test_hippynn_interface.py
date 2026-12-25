@@ -465,6 +465,31 @@ def test_hippynn_trains_on_energies_per_real_atom_when_frames_differ_in_size(tmp
 
 
 @pytest.mark.real_model
+@pytest.mark.parametrize("option", [{"remove_high_energy_cut": 2.0}, {"remove_high_energy_std": 3.0}],
+                         ids=["cut", "std"])
+def test_hippynn_energy_filters_find_the_wrong_label_when_frames_differ_in_size(tmp_path, monkeypatch, option):
+    """Waters lie 20 eV below hydroxyls, and one hydroxyl is mislabeled by 5 eV, which leaves its total energy between
+    them: the closest to their mean."""
+    pytest.importorskip("hippynn")
+    from tests.helpers import hippynn as helpers
+
+    write = helpers.write_water_shard
+
+    def mislabeled(directory, **options):
+        write(directory, **options)
+        with h5py.File(directory / "data.h5", "a") as shard:
+            shard["water/energy"][:] -= 2080.0
+            shard["hydroxyl/energy"][:] -= 2060.0
+            shard["hydroxyl/energy"][3] -= 5.0
+
+    monkeypatch.setattr(helpers, "write_water_shard", mislabeled)
+    _, database = training_modules_and_data(tmp_path, monkeypatch, hydroxyl=True, **option)
+    [removed] = [name for name in database.splits if name.startswith("failed")]
+    np.testing.assert_allclose(database.splits[removed]["energy"].reshape(-1), [-2064.1], atol=0.3)
+    assert sum(len(database.splits[name]["energy"]) for name in ("train", "valid", "test")) == 31
+
+
+@pytest.mark.real_model
 @pytest.mark.science
 def test_hippynn_trains_with_both_stress_loss_weights(tmp_path, monkeypatch):
     """The stress weights must affect the optimized loss and its gradient, even if validation logs both metrics."""
@@ -2010,6 +2035,27 @@ def test_filters_match_upstream_hippynn(options):
     data["F0"][-2] = 20.0
     data["E0"][-3] = 8.0
     compare(data, options)
+
+
+@pytest.mark.parametrize("cut, std_factor", [(4.0, None), (None, 2.0), (4.0, 2.0)], ids=["cut", "std", "both"])
+def test_energy_filter_of_one_composition_is_hippynns_own(cut, std_factor):
+    torch = pytest.importorskip("torch")
+    Database = pytest.importorskip("hippynn.databases.database").Database
+    species = np.tile([8, 1, 1], (12, 1))
+    species[::2] = [1, 8, 1]  # The order of the atoms doesn't change the composition.
+    energies = np.linspace(-2080.5, -2079.5, 12)
+    energies[[2, 7]] += [30.0, -3.0]
+
+    def remaining(remove):
+        database = Database({"species": torch.as_tensor(species), "energy": torch.as_tensor(energies)},
+                            inputs=["species"], targets=["energy"], seed=1, quiet=True)
+        remove(database)
+        return database.arr_dict["indices"].tolist()
+
+    kept = remaining(lambda database: ml.remove_energy_outliers(database, "energy", "species", cut, std_factor))
+    assert kept == remaining(lambda database: database.remove_high_property(
+        "energy", False, species_key="species", cut=cut, std_factor=std_factor))
+    assert 2 not in kept and len(kept) >= 10
 
 
 @pytest.mark.parametrize(

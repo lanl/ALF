@@ -1036,7 +1036,9 @@ must select ``"mode": "native"``:
    * - ``method``
      - Semiempirical method. The default is ``AM1``.
    * - ``scf_eps``, ``scf_converger``
-     - SCF settings. The defaults are ``1e-8`` and ``[2]``.
+     - SCF settings, passed to PySEQM. The defaults are ``1e-8`` and ``[2]``, Pulay DIIS.
+       PySEQM has no DIIS for unrestricted solves, so without a ``scf_converger``, those use
+       PySEQM's own default.
    * - ``pyseqm_parameters``
      - Optional extra PySEQM parameters, applied on top of these fields.
    * - ``device``

@@ -29,6 +29,9 @@ METHANOL = Atoms(
     ],
 )
 WATER = Atoms("HOH", positions=[[0.96, 0.0, 0.0], [0.0, 0.0, 0.0], [-0.24, 0.93, 0.0]])
+# Radicals: the hydroxyl with its hydrogen first, and a methyl with three different bonds.
+HYDROXYL = Atoms("HO", positions=[[0.0, 0.0, 0.0], [0.97, 0.1, 0.0]])
+METHYL = Atoms("HCHH", positions=[[1.08, 0.0, 0.0], [0.0, 0.0, 0.0], [-0.56, 0.95, 0.0], [-0.52, -0.92, 0.1]])
 QM_CONFIG = {"method": "AM1", "scf_eps": 1e-8, "device": "cpu"}
 
 
@@ -141,6 +144,27 @@ def test_pyseqm_fails_an_open_shell_structure_that_UHF_false_would_label_as_a_si
     assert seen == [(False, [1.0])]
 
 
+@pytest.mark.parametrize("config, singlet, triplet", [
+    ({}, [2], None),  # None: left to PySEQM's own default.
+    ({"scf_converger": [0, 0.2]}, [0, 0.2], [0, 0.2]),
+    ({"pyseqm_parameters": {"scf_converger": [2]}}, [2], [2]),
+    ({"pyseqm_parameters": {"UHF": True}}, None, None),
+], ids=["default", "configured", "configured-in-parameters", "all-unrestricted"])
+def test_pyseqm_chooses_the_converger_of_an_unrestricted_solve_itself(config, singlet, triplet):
+    """ALF's default, Pulay DIIS, is one PySEQM refuses for unrestricted solves. A configured one is passed on."""
+    used = {}
+    run, _ = fake_runner()
+
+    def recording(coordinates, species, parameters, device, charges, mult):
+        used.update(dict.fromkeys(mult.tolist(), parameters.get("scf_converger")))
+        return run(coordinates, species, parameters, device, charges, mult)
+
+    open_shell, closed_shell = molecules(WATER, METHANOL)
+    open_shell.update_metadata({"mult": 3})
+    pyseqm.label_pyseqm_batch([open_shell, closed_shell], {"method": "AM1", **config}, runner=recording)
+    assert used == {1.0: singlet, 3.0: triplet}
+
+
 @pytest.mark.parametrize("charge, mult, reason", [
     (0, 2, "Multiplicity 2 is impossible with 10 electrons"),
     (0, 0, "mult must be a positive integer; received 0"),
@@ -185,13 +209,22 @@ def seqm():
 @pytest.mark.slow
 @pytest.mark.real_qm(backend="pyseqm")
 def test_batch_matches_individual_runs(seqm):
-    batch = pyseqm.label_pyseqm_batch(molecules(METHANOL, WATER, METHANOL), QM_CONFIG)
-    singles = [pyseqm.label_pyseqm_batch(molecules(atoms), QM_CONFIG)[0] for atoms in (METHANOL, WATER)]
-    assert len(batch) == 3 and all(mol.check_convergence() for mol in batch + singles)
-    for batched, single in zip(batch, singles + singles[:1], strict=True):
+    """Singlets run restricted and the two radicals unrestricted, each with ALF's default settings."""
+    structures = [METHANOL, WATER, HYDROXYL, METHANOL, METHYL]
+
+    def labeled(*indices):
+        chosen = molecules(*(structures[index] for index in indices))
+        for molecule, index in zip(chosen, indices):
+            molecule.update_metadata({"mult": 2 if index in (2, 4) else 1})
+        return pyseqm.label_pyseqm_batch(chosen, QM_CONFIG)
+
+    batch = labeled(*range(5))
+    singles = [labeled(index)[0] for index in range(5)]
+    assert len(batch) == 5 and all(mol.check_convergence() for mol in batch + singles)
+    for batched, single in zip(batch, singles, strict=True):
         assert batched.get_results()["energy"] == pytest.approx(single.get_results()["energy"], abs=1e-6)
         np.testing.assert_allclose(batched.get_results()["forces"], single.get_results()["forces"], atol=1e-5)
-    assert batch[1].get_results()["forces"].shape == (3, 3)
+    assert [mol.get_results()["forces"].shape for mol in batch] == [(6, 3), (3, 3), (2, 3), (6, 3), (4, 3)]
 
 
 def test_ground_state_task_works_with_native_batching():

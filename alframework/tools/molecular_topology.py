@@ -89,14 +89,39 @@ class TopologyValidationResult:
 
 
 def topology_enabled(sampler_config: dict[str, Any] | None) -> bool:
-    """Return whether fixed-topology checks are configured."""
+    """Return whether fixed-topology checks are configured. A misspelled option, or an ``enabled`` that isn't a
+    Boolean, is an error: ignoring either would leave the check off, or turn it on for ``"false"``."""
 
     raw = dict(sampler_config or {}).get("topology_check")
     if raw is None:
         return False
     if not isinstance(raw, dict):
         raise TypeError("topology_check must be a dictionary when provided.")
-    return bool(raw.get("enabled", False))
+    unknown = sorted(set(raw) - _TOPOLOGY_KEYS - {"references"})
+    if unknown:
+        raise ValueError(
+            "Unknown topology_check options: " + ", ".join(unknown) + ". The options are "
+            + ", ".join(sorted(_TOPOLOGY_KEYS | {"references"})) + "."
+        )
+    enabled = raw.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError(f"topology_check.enabled must be true or false; received {enabled!r}.")
+    return enabled
+
+
+def check_topology_settings(sampler_config: dict[str, Any] | None) -> bool:
+    """Check ``topology_check`` before a run starts and return whether it's on. Only the sampler workers need RDKit
+    and the reference files, so neither is loaded here."""
+
+    if not topology_enabled(sampler_config):
+        return False
+    raw = sampler_config["topology_check"]
+    _topology_limits(raw)
+    if not raw.get("references") and not raw.get("reference_conformer_path"):
+        raise ValueError(
+            "topology_check.reference_conformer_path is required when topology checking is enabled."
+        )
+    return True
 
 
 def _required_finite_float(
@@ -116,6 +141,24 @@ def _required_finite_float(
     if not math.isfinite(value):
         raise ValueError(f"topology_check.{key} must be a finite number.")
     return value
+
+
+def _topology_limits(settings: dict[str, Any]) -> tuple[float, float, float]:
+    """The bond-length window and the scale that counts as a new bond, checked."""
+
+    bond_min_scale = _required_finite_float(settings, "bond_min_scale")
+    bond_max_scale = _required_finite_float(settings, "bond_max_scale")
+    connectivity_scale = _required_finite_float(settings, "connectivity_scale")
+    if not (0.0 < bond_min_scale <= 1.0 <= bond_max_scale):
+        raise ValueError(
+            "topology_check bond scales must satisfy "
+            "0 < bond_min_scale <= 1 <= bond_max_scale."
+        )
+    if connectivity_scale <= 0.0:
+        raise ValueError(
+            "topology_check.connectivity_scale must be positive."
+        )
+    return bond_min_scale, bond_max_scale, connectivity_scale
 
 
 def _resolve_reference_path(
@@ -300,31 +343,10 @@ def load_reference_topology(
 ) -> ReferenceTopology | None:
     """Load and validate the configured reference topology."""
 
-    raw = dict(sampler_config or {}).get("topology_check")
-    if raw is None:
+    if not topology_enabled(sampler_config):
         return None
-    if not isinstance(raw, dict):
-        raise TypeError("topology_check must be a dictionary when provided.")
-    unknown = sorted(set(raw) - _TOPOLOGY_KEYS)
-    if unknown:
-        raise ValueError(
-            "Unknown topology_check options: " + ", ".join(unknown)
-        )
-    if not bool(raw.get("enabled", False)):
-        return None
-
-    bond_min_scale = _required_finite_float(raw, "bond_min_scale")
-    bond_max_scale = _required_finite_float(raw, "bond_max_scale")
-    connectivity_scale = _required_finite_float(raw, "connectivity_scale")
-    if not (0.0 < bond_min_scale <= 1.0 <= bond_max_scale):
-        raise ValueError(
-            "topology_check bond scales must satisfy "
-            "0 < bond_min_scale <= 1 <= bond_max_scale."
-        )
-    if connectivity_scale <= 0.0:
-        raise ValueError(
-            "topology_check.connectivity_scale must be positive."
-        )
+    raw = sampler_config["topology_check"]
+    bond_min_scale, bond_max_scale, connectivity_scale = _topology_limits(raw)
     path = _resolve_reference_path(
         raw.get("reference_conformer_path"),
         master_directory=master_directory,

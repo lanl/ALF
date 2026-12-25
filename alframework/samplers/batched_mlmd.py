@@ -918,7 +918,12 @@ def _batched_calculator_options(config):
 
 
 def _validate_batched_calculator(config, master_config):
+    from alframework.tools.molecular_topology import check_topology_settings
+    from alframework.tools.surface_screen import anomaly_check_settings
     sampler_udd(config)
+    # A mistake in either screen would otherwise fail every sampler task, or leave the screen off.
+    check_topology_settings(config)
+    anomaly_check_settings(config)
     _validate_loader_options(config.get('batched_calculator'), _batched_calculator_options(config))
 
 

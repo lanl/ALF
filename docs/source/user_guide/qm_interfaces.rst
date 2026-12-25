@@ -376,6 +376,7 @@ Charge, spin and units
    Quantum ESPRESSO applies the charge and multiplicity too (see its section), and so does
    ``VASP_ase_calculator_task``. ASE's other calculators ignore ``atoms.info``, so they refuse a structure
    with a charge other than 0 or a multiplicity other than 1, rather than label it in the wrong state.
+   VASP in ``ase_calculator_task`` or a workflow stage runs the state its ``input`` sets; see `VASP`_.
    Calculators from other packages get both values in ``atoms.info`` and read them there, if at all.
 
    ASE gives energies in eV and forces in eV/Angstrom, so their multipliers in ``properties_list`` are
@@ -497,7 +498,8 @@ So ``input`` must not move the ions: leave ``nsw`` unset or 0, or set
 Set the top-level VASP QM option ``kpoint_spacing_A_inv`` to the maximum
 reciprocal spacing in Å⁻¹. For each structure the task divides the
 reciprocal vector lengths (including 2π) by this spacing and rounds up.
-It writes a Γ-centered mesh. The cell must be periodic along all three axes.
+It writes a Γ-centered mesh. The cell must be periodic along all three axes, or
+along none: a molecule in a box gets the Γ point alone.
 Structure metadata ``vacuum_axes`` can list any of ``"a"``, ``"b"``, and
 ``"c"`` to use a single point along those cell directions. The surface builder
 sets ``vacuum_axes`` to ``["c"]``, so one run can label both bulk cells and slabs.
@@ -522,6 +524,20 @@ molecule or quantum dot in a box, is calculated as a periodic copy of its box,
 and the stored structure keeps its own periodicity. It needs a full cell with
 vacuum on every side; a structure periodic in only some directions is refused
 before VASP starts.
+
+Each calculation starts in an empty directory. One left by an earlier attempt at
+the structure, with its ``CHGCAR`` and ``WAVECAR``, is moved to
+``<molecule>.previous-N``. To start VASP from a charge density or orbitals, use a
+workflow, described next.
+
+For several VASP calculations per label, use ``ase.calculators.vasp.Vasp`` in the
+stages of ``ase_workflow_task``. ``input`` then goes to VASP as it is, and none of the
+ALF options above apply. The final stage's ``charge`` or ``nelect``, and ``nupdown``,
+set the charge and multiplicity the label stores; without ``nupdown``, VASP finds its
+own magnetization, and no multiplicity is stored. ALF doesn't pass a structure's own
+charge or multiplicity to these stages. A structure whose state differs from the one a
+stage's ``input`` runs fails before VASP starts. The same applies to
+``ase_calculator_task``.
 
 To label stress (see :ref:`qm-stress-labels`), VASP must compute the full stress tensor, which it does
 for ``isif`` 2 or more; ``isif`` 1 gives only its trace. ``isif`` defaults to 0 with ``ibrion`` 0 or

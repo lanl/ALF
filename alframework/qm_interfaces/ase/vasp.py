@@ -1,4 +1,9 @@
-"""Labeling with ASE's VASP calculator."""
+"""Labeling with ASE's VASP calculator.
+
+:func:`VASP_ase_calculator_task` applies ALF's own VASP settings to each structure. In ``ase_calculator_task`` and
+``ase_workflow_task``, ``input`` goes to ASE's ``Vasp`` as it is, and :func:`create_calculator` records the charge and
+multiplicity it runs.
+"""
 import json
 import re
 
@@ -9,7 +14,8 @@ from alframework.tools.geometry import periodic_gaps
 from alframework.tools.label_sources import LABEL_SOURCE
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.tasks import alf_task
-from .generic import ase_label_source, configured_moments, set_element_moments
+from .generic import (STATE_KEYS, ase_label_source, configured_moments, fresh_scratch_directory, molecule_directory,
+                      set_element_moments)
 from .kpoints import CELL_SPACING as _CELL_SPACING, spacing_kpoints
 
 
@@ -219,6 +225,8 @@ def _require_cubic_cell_for_charge(atoms, inputs):
 
 
 def _spacing_kpoints(atoms, setting, spacing, vacuum_axes):
+    if setting == _CELL_SPACING and not atoms.pbc.any():
+        return [1, 1, 1]  # A molecule in a box has no dispersion to sample.
     return spacing_kpoints(atoms, setting, spacing, vacuum_axes, perpendicular_c=setting == _SLAB_SPACING)
 
 
@@ -233,13 +241,13 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
     if _molecule_dipole_applies(atoms, qm_config):
         inputs.update(ldipol=True, idipol=4, dipol=[0.5, 0.5, 0.5])
     mult = integer(metadata.get('mult', 1), 'mult', minimum=1)
-    if mult == 1 and 'mult' in metadata and inputs.get('nupdown') not in (None, 0):
+    if mult == 1 and 'mult' in metadata and _nupdown(inputs) not in (None, 0):
         raise ValueError(f"A structure with multiplicity 1 can't use VASP nupdown {inputs['nupdown']}")
     if mult != 1:
         # A structure's own multiplicity fixes its spin, as in ALF's other labelers.
         if inputs.get('ispin') == 1:
             raise ValueError(f"A structure with multiplicity {mult} can't use VASP ispin 1")
-        if inputs.get('nupdown') is not None and inputs['nupdown'] != mult - 1:
+        if _nupdown(inputs) not in (None, mult - 1):
             raise ValueError(f"A structure with multiplicity {mult} can't also set VASP nupdown to another value")
         inputs.update(ispin=2, nupdown=mult - 1)
     if 'charge' in metadata:
@@ -276,18 +284,23 @@ def vasp_input_for_structure(atoms, qm_config, metadata):
     return inputs
 
 
+def _nupdown(inputs):
+    """The unpaired electrons ``nupdown`` fixes, or None where it's unset or VASP's own default of -1."""
+    return None if inputs.get('nupdown') == -1 else inputs.get('nupdown')
+
+
 def _check_configured_state(QM_config):
     """Refuse an ``input`` charge or ``nupdown`` that no stored charge or multiplicity could describe."""
     inputs = QM_config['input']
     if inputs.get('charge') is not None:
         integer(inputs['charge'], 'input.charge')
-    nupdown = inputs.get('nupdown')
+    nupdown = _nupdown(inputs)
     if nupdown is not None and (isinstance(nupdown, bool) or not float(nupdown).is_integer() or nupdown < 0):
         raise ValueError(f'input.nupdown {nupdown!r} must be a nonnegative whole number, so that the labels can '
                          'record the multiplicity VASP ran (nupdown + 1). Give each structure its own mult instead.')
 
 
-def labeled_state(calc, inputs, metadata):
+def vasp_state(calc, inputs, metadata):
     """The charge and multiplicity VASP labeled a structure with, for the shard to store, as ORCA and Q-Chem record
     theirs: what the structure's metadata doesn't give, ``inputs`` set. A charge comes from ``charge``, or from
     ``nelect`` against the neutral count of the POTCARs, and a multiplicity from ``nupdown``. Without ``nupdown``,
@@ -302,9 +315,39 @@ def labeled_state(calc, inputs, metadata):
                 raise ValueError(f'input.nelect {inputs["nelect"]!r} gives a charge of {charge:g}, which a label '
                                  'cannot record; give a whole number of electrons.')
             state['charge'] = int(charge)
-    if 'mult' not in metadata and inputs.get('nupdown') is not None:
+    if 'mult' not in metadata and _nupdown(inputs) is not None:
         state['mult'] = int(inputs['nupdown']) + 1
     return state
+
+
+def validate_config(options, command, properties=None):
+    """Check ``input`` of a generic or workflow task at startup, for
+    :func:`~alframework.qm_interfaces.ase.generic._configuration`."""
+    _check_configured_state({'input': options})
+
+
+def create_calculator(atoms, directory, options, command):
+    """ASE's ``Vasp`` for a generic or workflow task, with the state it runs in ``metadata``, which the label keeps.
+
+    ``input`` alone sets that state, so a structure with a charge or multiplicity of its own is refused unless
+    ``input`` runs the same one. A structure with multiplicity 1 may run without ``nupdown``, which leaves the
+    multiplicity to VASP.
+    """
+    from ase.calculators.vasp import Vasp
+
+    calc = Vasp(atoms=atoms, directory=directory, **options, **({} if command is None else {'command': command}))
+    if options.get('nelect') is not None:
+        calc.initialize(atoms)  # Finds the POTCARs, whose electron count nelect is compared with.
+    state = vasp_state(calc, options, {})
+    own = {key: atoms.info[key] for key in STATE_KEYS if key in atoms.info}
+    for key, name, tag, default in (('charge', 'charge', 'charge', 0), ('mult', 'multiplicity', 'nupdown', 1)):
+        if key in own and own[key] != state.get(key, default):
+            runs = f'runs {name} {state[key]}' if key in state else f'sets no {tag}'
+            raise ValueError(f'The structure has {name} {own[key]}, but the VASP input {runs}. Change {tag} in input '
+                             "to match, or label with VASP_ase_calculator_task, which gives VASP each structure's "
+                             'own charge and multiplicity.')
+    calc.metadata = {**own, **state}
+    return calc
 
 
 @alf_task('QM', validate_config=validate_vasp_config, label_settings=vasp_label_settings)
@@ -329,7 +372,7 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     assert isinstance(molecule_object, MoleculesObject), 'molecule_object must be an instance of MoleculesObject'
 
     command = QM_config['QM_run_command']
-    directory = QM_scratch_dir + '/' + molecule_object.get_moleculeid()
+    directory = molecule_directory(molecule_object, QM_scratch_dir)
     properties = list(properties_list.keys())
     atoms = molecule_object.get_atoms()
 
@@ -347,6 +390,8 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
     if moments is not None:
         atoms = atoms.copy()
         set_element_moments(atoms, moments)
+    # An earlier attempt's OUTCAR would pass for this structure's if VASP failed without an error.
+    fresh_scratch_directory(directory)
     calc = calc_class(directory=directory, command=command, **calc_input)
 
     # Run the calculation
@@ -367,7 +412,7 @@ def VASP_ase_calculator_task(molecule_object, QM_config, QM_scratch_dir, propert
             source['slab_dipole_correction'] = True
         if molecule_dipole:  # Recorded where it applied, so periodic labels keep their source.
             source['molecule_dipole_correction'] = True
-        molecule_object.update_metadata({LABEL_SOURCE: source, **labeled_state(calc, calc_input, metadata)})
+        molecule_object.update_metadata({LABEL_SOURCE: source, **vasp_state(calc, calc_input, metadata)})
         molecule_object.set_converged_flag(True)
     else:
         molecule_object.set_converged_flag(False)

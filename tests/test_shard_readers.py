@@ -84,7 +84,9 @@ def test_replay_refuses_a_virtual_shard_whose_part_is_missing(tmp_path):
 
 # Periodicity.
 
-CELL = np.tile(np.eye(3) * 8.0, (2, 1, 1))
+# Skewed, with a different cell per frame, so a transposed cell or another frame's shows. Rows are lattice vectors.
+CELL = np.array([[[8.0, 0.0, 0.0], [2.0, 9.0, 0.0], [1.0, 3.0, 10.0]],
+                 [[8.5, 0.0, 0.0], [-1.0, 9.5, 0.0], [2.5, 0.5, 10.5]]])
 
 
 @pytest.mark.parametrize("datasets, periodic", [
@@ -97,10 +99,10 @@ def test_replay_and_fine_tuning_agree_on_periodicity(tmp_path, datasets, periodi
     path = write_group(tmp_path / "frames.h5", **datasets)
     replayed = replay(tmp_path, "frames.h5").get_atoms()
     [first, second] = shard_atoms([path])
-    for atoms in (replayed, first, second):
+    for atoms, row in ((replayed, 0), (first, 0), (second, 1)):
         assert atoms.pbc.tolist() == [periodic] * 3
         if "cell" in datasets:
-            np.testing.assert_allclose(atoms.cell.array, np.eye(3) * 8.0)
+            np.testing.assert_allclose(atoms.cell.array, CELL[row])
 
 
 def test_fine_tuning_refuses_a_partly_periodic_frame(tmp_path):
@@ -110,8 +112,11 @@ def test_fine_tuning_refuses_a_partly_periodic_frame(tmp_path):
 
 
 def test_fine_tuning_reads_a_cell_stored_once_for_its_group(tmp_path):
-    path = write_group(tmp_path / "static.h5", cell=np.eye(3) * 8.0)
-    assert all(atoms.pbc.all() and atoms.cell.lengths()[0] == 8.0 for atoms in shard_atoms([path]))
+    frames = shard_atoms([write_group(tmp_path / "static.h5", cell=CELL[0])])
+    assert len(frames) == 2
+    for atoms in frames:
+        assert atoms.pbc.all()
+        np.testing.assert_allclose(atoms.cell.array, CELL[0])
 
 
 @pytest.mark.parametrize("datasets, refused", [

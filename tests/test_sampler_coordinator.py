@@ -1,7 +1,7 @@
 """Sampling through the real ALF coordinator, with local stand-ins for its tasks.
 
-Covers the full active learning loop, batching, cohorts, and finite bootstrap. TorchSim and ALCHEMI
-cases skip if not installed.
+Covers the full active learning loop, whether a round of it lowers the model's error, batching, cohorts, and
+finite bootstrap. TorchSim and ALCHEMI cases skip if not installed.
 """
 
 import json
@@ -18,6 +18,7 @@ from alframework.tools.parsl_tasks import ParslTaskQueue
 from alframework.tools.config import coordinator_poll_interval
 from alframework.tools.molecules import MoleculesObject
 from alframework.tools.sampler_coordinator import SamplerCoordinator, driver_settings
+from tests.helpers import fitted_potential
 from tests.helpers.driver import MODEL_PATTERN, fixed_label, loaded_parsl, run_alf_driver, stored_ids
 from tests.helpers.engines import require_engine
 from tests.helpers.molecules import SPRING_WATER
@@ -154,6 +155,73 @@ def test_active_learning_loop_completes_a_full_cycle(tmp_path, monkeypatch, driv
         assert set(sampler_widths) == {1}
     else:
         assert max(sampler_widths) > 1 and max(sampler_widths) <= 3
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.science
+def test_a_round_of_active_learning_lowers_the_force_error_on_the_frames_it_selected(tmp_path, monkeypatch):
+    """The labeler answers in a unit of its own, so the models learn only if its multiplier is applied once, and
+    atoms, forces and frames stay matched from the sampler to the trainer."""
+    unit = 27.0
+    labeled = {}
+
+    @python_app(executors=["alf_builder_executor"])
+    def builder(moleculeid):
+        atoms = SPRING_WATER.copy()
+        atoms.positions += np.random.default_rng(int(moleculeid.split("-")[-1])).normal(0.0, 0.01, (3, 3))
+        return MoleculesObject(atoms, moleculeid)
+
+    @python_app(executors=["alf_QM_executor"])
+    def qm(molecule_object):
+        energy, forces = fitted_potential.reference_label(molecule_object.get_atoms())
+        labeled[molecule_object.get_moleculeid()] = molecule_object.get_atoms().copy()
+        molecule_object.store_results({"energy": energy / unit, "forces": forces / unit})
+        molecule_object.set_converged_flag(True)
+        return molecule_object
+
+    @python_app(executors=["alf_ML_executor"])
+    def ml(current_training_id):
+        fitted_potential.train(tmp_path / "h5", tmp_path / MODEL_PATTERN.format(current_training_id),
+                               seed=current_training_id)
+        return [True] * 4, current_training_id
+
+    run = run_alf_driver(
+        tmp_path,
+        monkeypatch,
+        builder=builder,
+        sampler=batched_mlmd.mlmd_trajectories_task,
+        qm=qm,
+        ml=ml,
+        sampler_config=dict(SAMPLER, maxt=0.2, Escut=0.02, Fscut=0.1, distcut=0.4, srt_temp=[3000.0, 3000.0],
+                            end_temp=[3000.0, 3000.0], amp_temp=[0.0, 0.0], per_temp=[1.0, 1.0],
+                            ase_calculator="tests.helpers.fitted_potential.load", driver={"strategy": "batched"},
+                            batching={"batch_size": 3, "max_wait_seconds": 0.05}),
+        properties_list={"energy": ["energy", "system", unit], "forces": ["forces", "atomic", unit]},
+        bootstrap_set=8,
+        parallel_samplers=PARALLEL_SAMPLERS,
+        target_queued_QM=8,
+        save_h5_threshold=8,
+        gpus_per_node=0,
+        poll_interval=0.1,
+    )
+
+    assert run.status["lifetime_failed_sampler_tasks"] == 0 and run.status["lifetime_failed_QM_tasks"] == 0
+    selected = [name for name in stored_ids(tmp_path / "h5" / "data-0001.h5") if name.startswith("mol-0000-")]
+    assert len(selected) >= 4, "the sampler must select the frames of the second training"
+    before, after = (fitted_potential.load(tmp_path / MODEL_PATTERN.format(training)) for training in (0, 1))
+
+    def median_force_error(models):
+        errors = []
+        for name in selected:
+            _, expected = fitted_potential.reference_label(labeled[name])
+            predicted = np.mean([model.get_forces(labeled[name]) for model in models], axis=0)
+            errors.append(np.abs(predicted - expected).mean())
+        return np.median(errors)
+
+    # Fixed bounds in eV/Å: corrupted labels also make the first model far worse, so a ratio could still look good.
+    assert median_force_error(before) > 0.1
+    assert median_force_error(after) < 0.01
 
 
 # The full set of bad values is tested on finite_float() itself.

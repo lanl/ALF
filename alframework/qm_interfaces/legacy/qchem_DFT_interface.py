@@ -4,7 +4,8 @@
 it with ``QM_run_command``, and parses the requested properties. :func:`qchem_dft_calculator_task` runs one
 calculation per structure, in eV and Angstrom, with the charge and multiplicity from the structure's metadata (0 and
 1 when it records none). It reads the SCF energy and gradient, so it refuses a ``rem`` whose method gives another
-energy, and labels nonperiodic molecules only. See "Legacy Interfaces" in the QM guide.
+energy, and labels nonperiodic molecules only. Forces and moments count only if Q-Chem kept the structure's
+orientation (:func:`alframework.qm_interfaces.ase.qchem.require_input_frame`). See "Legacy Interfaces" in the QM guide.
 """
 
 import os
@@ -104,6 +105,10 @@ class qchemGenerator():
         if proc.returncode:
             return {'converged': False, 'error': f'Q-Chem command exited {proc.returncode}: {proc.stderr[-1000:]}'}
         try:
+            if {'forces', 'dipole', 'quadrupole'} & set(properties):
+                from alframework.qm_interfaces.ase.qchem import require_input_frame
+                require_input_frame(proc.stdout, molecule.get_positions(),
+                                    same_origin='quadrupole' in properties or bool(charge and 'dipole' in properties))
             return self.parse_output(proc.stdout, len(molecule), properties)
         except (ValueError, IndexError, StopIteration) as error:
             return {'converged': False, 'error': f'Invalid Q-Chem output: {error}'}

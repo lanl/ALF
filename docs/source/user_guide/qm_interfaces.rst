@@ -360,6 +360,10 @@ Q-Chem
    interaction beyond CIS, ADC, EOM, RPA, CASSCF, double hybrids and an excited state's gradient
    (``cis_state_deriv``) stop at startup. The legacy task refuses the same methods in ``rem``.
 
+   ASE asks Q-Chem to keep the molecule's orientation with ``SYM_IGNORE``. A Q-Chem version that rotates the
+   molecule anyway gives forces in another frame, and ALF marks such a label unconverged; add
+   ``"no_reorient": "true"`` to ``input``.
+
 Charge, spin and units
    ALF copies the molecule's ``charge`` and ``mult`` metadata into the atoms given to the calculator; the
    configured ``charge`` and ``mult`` (``multiplicity`` for Q-Chem) apply when a molecule has none, and
@@ -1097,6 +1101,12 @@ value, gives an unconverged label with the reason in ``error``. With ``store_pat
 the output and error streams are kept there. The task reads the SCF energy and gradient,
 so it refuses the methods the ASE Q-Chem labeler refuses, and it labels nonperiodic
 molecules only.
+
+Q-Chem rotates molecules to its standard nuclear orientation by default, and prints forces and multipole moments in
+that frame. Add ``NO_REORIENT TRUE`` to ``rem`` to keep the structure's own. Where your Q-Chem version lacks it, use
+``SYM_IGNORE TRUE`` (Q-Chem 5 and 6.0) or ``POINT_GROUP_SYMMETRY FALSE``. ALF compares the orientation Q-Chem prints
+with the structure it sent, and a label with forces, a dipole or a quadrupole in another frame is unconverged. A
+quadrupole, and the dipole of a charged molecule, also need the same origin.
 
 .. _qm-interfaces-layout:
 

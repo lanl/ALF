@@ -91,6 +91,19 @@ def test_a_failed_or_incomplete_orca_run_does_not_become_a_label(tmp_path, chang
     assert obj.metadata['qm_failed_stage'] == expected
 
 
+@pytest.mark.parametrize('rotated', [False, True])
+def test_qchem_through_ase_refuses_forces_in_a_frame_q_chem_rotated(tmp_path, rotated):
+    molecule = unlabeled_h2()
+    positions = molecule.get_atoms().positions
+    printed = positions[:, [1, 2, 0]] if rotated else positions
+    obj = label_with_ase(molecule, {'ASE_calculator': 'ase.calculators.qchem.QChem',
+                                    'QM_run_command': qchem_command(tmp_path, qchem_output(2, printed))},
+                         str(tmp_path / 'scratch'), PROPERTIES)
+    assert obj.check_convergence() is not rotated
+    if rotated:
+        assert 'Q-Chem rotated the molecule' in obj.get_metadata()['qm_error']
+
+
 @pytest.mark.parametrize('backend', ['orca', 'qchem'])
 def test_orca_and_qchem_refuse_periodic_structures_before_running(tmp_path, backend):
     config = {'ASE_calculator': f'ase.calculators.{backend}.' + ('ORCA' if backend == 'orca' else 'QChem')}

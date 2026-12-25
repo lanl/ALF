@@ -3,9 +3,15 @@
 import numpy as np
 
 
-def tiny_mace(atomic_numbers, seed=0, r_max=4.0, max_ell=2, num_interactions=2, avg_num_neighbors=6.0):
+#: MACE's settings for a model that takes each structure's total charge and spin multiplicity.
+CHARGE_AND_SPIN = {name: {"type": "categorical", "per": "graph", "num_classes": 9, "offset": 4, "emb_dim": 4}
+                   for name in ("total_charge", "total_spin")}
+
+
+def tiny_mace(atomic_numbers, seed=0, r_max=4.0, max_ell=2, num_interactions=2, avg_num_neighbors=6.0, **options):
     """A float64 ``ScaleShiftMACE`` for ``atomic_numbers`` with random weights from ``seed``, in eval mode.
 
+    ``options`` go to the model, such as ``embedding_specs=CHARGE_AND_SPIN``.
     Callers skip first when MACE isn't installed."""
     import torch
     # MACE allowlists e3nn's constants for torch.load, so import it before e3nn.
@@ -21,5 +27,5 @@ def tiny_mace(atomic_numbers, seed=0, r_max=4.0, max_ell=2, num_interactions=2, 
             hidden_irreps=o3.Irreps("4x0e + 4x1o"), MLP_irreps=o3.Irreps("4x0e"), gate=torch.nn.functional.silu,
             atomic_energies=np.zeros(len(atomic_numbers)), avg_num_neighbors=avg_num_neighbors,
             atomic_numbers=list(atomic_numbers), correlation=2, radial_type="bessel", atomic_inter_scale=1.0,
-            atomic_inter_shift=0.0,
+            atomic_inter_shift=0.0, **options,
         ).double().eval()

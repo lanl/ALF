@@ -1638,6 +1638,27 @@ def test_mace_ntk_refuses_a_basis_for_a_changed_copy(mace_model, tmp_path):
         load_mace_ntk_estimator(member)
 
 
+@pytest.mark.real_model
+def test_mace_ntk_of_a_model_that_reads_charge_and_spin_covers_neutral_singlets_only(tmp_path):
+    pytest.importorskip("mace")
+    from types import SimpleNamespace
+
+    from alframework.ml_interfaces.ntk.mace import load_mace_ntk, prepare_mace_ntk
+    from alframework.samplers.batched_mlmd import check_evaluator_state
+    from tests.helpers.mace import CHARGE_AND_SPIN, tiny_mace
+
+    aware = tiny_mace(MACE_SPECIES, embedding_specs=CHARGE_AND_SPIN)
+    neutral, cation = water(0.95), water(1.05)
+    cation.info.update(total_charge=1, total_spin=2)
+    with pytest.raises(ValueError, match=r"only neutral singlets .* \[\(0, 1\), \(1, 2\)\]"):
+        prepare_mace_ntk(mace_copy(tmp_path / "ions", aware, [neutral, cation]))
+    prepare_mace_ntk(mace_copy(tmp_path / "neutral" / "model-00", aware, [neutral]))
+    evaluator = load_mace_ntk(tmp_path / "neutral", device="cpu")
+    ion = SimpleNamespace(get_moleculeid=lambda: "ion", get_metadata=lambda: {"charge": 1, "mult": 2})
+    with pytest.raises(ValueError, match="evaluator applies charge 0 and spin multiplicity 1"):
+        check_evaluator_state(ion, evaluator)
+
+
 def test_mace_ntk_picks_the_head_fine_tuned_beside_the_replay_head():
     from types import SimpleNamespace
 

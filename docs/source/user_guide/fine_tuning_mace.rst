@@ -86,12 +86,23 @@ few large ones when Vesin is installed.
        0.9999 with replay), ``amsgrad``, ``clip_grad`` 1.0, ``weight_decay`` 0.0, ``energy_weight`` and
        ``forces_weight`` 10, and ``scaling`` ``rms_forces_scaling``. Values you give replace these;
        ``false`` turns a switch off. Settings ALF manages, such as ``lr`` or ``seed``, are refused here.
+       With ``swa``, MACE's second training stage, ALF samples the second stage's model. ``start_swa``, its
+       first epoch, must be below ``max_num_epochs``.
 
 MACE's guidance on E0s also notes that a high initial error, hundreds of meV per atom, usually
 means the reference energies don't match the labels. For a foundation model with several heads,
 such as MACE-MH, ALF passes no head choice to ``mace_run_train``, so MACE's own default applies.
 
-Each ``models/model-NNNN/model-NN`` holds ``mace.model``, which sampling loads; ``train.xyz``, the
+**Charge and spin.** Most MACE foundation models take neither, so ions and open-shell structures look
+like neutral singlets to them. Give such a model labels of one state. For a foundation model that reads
+total charge and spin, ALF passes on each label's ``total_charge`` and ``spin_multiplicity``, and labels
+without them count as neutral singlets. The multi-trajectory sampler applies one state to every
+structure, 0 and 1 unless ``batched_calculator_options`` sets ``charge`` and ``spin`` (the multiplicity),
+and refuses a seed whose metadata records another. Sample different states in separate runs. With
+``driver.engine: lammps`` and with ``ntk``, these models support neutral singlets only.
+
+Each ``models/model-NNNN/model-NN`` holds ``mace.model``, which sampling loads, or with ``swa``,
+``mace_stagetwo.model``, which it loads instead; ``train.xyz``, the
 round's labels as extended XYZ; ``train_split.xyz`` and ``valid_split.xyz``, the split MACE trained and
 validated on; and MACE's own ``train.log``, ``logs/``, ``results/``, and ``checkpoints/``.
 
@@ -128,7 +139,7 @@ the exposed substrate and adsorbates of slabs from the surface builder, with an 
 The copy scores molecules and periodic cells. The NTK sampler evaluates energies and forces with its
 own resident copy, so it doesn't need MACE's TorchSim interface. For projected whole-frame
 uncertainty, use ``force_score: "projected"`` and ``ntk_force_rms``. Keep ``training_split.json``,
-``ntk_train.xyz``, and ``ntk_basis.npz`` with ``mace.model``. For offline replay, call
+``ntk_train.xyz``, and ``ntk_basis.npz`` with the copy's model. For offline replay, call
 ``load_mace_ntk_estimator`` with the individual copy's directory.
 
 Example

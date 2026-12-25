@@ -38,6 +38,19 @@ Breaking Changes
   output head is new and nearly random: 96% after 45 steps, 41% after 900
   and 1% after 4,500. ``fine_tune.ema_decay`` defaults to a decay set from
   the number of steps. Set it to ``0.999`` to reproduce earlier copies.
+- **MACE copies fine-tuned with** ``swa`` **are sampled from their second
+  stage.** ALF loaded the first stage's ``mace.model`` and never used
+  ``mace_stagetwo.model``, the model MACE trains last. This also applies to
+  copies you already have. To keep sampling the first stage, move their
+  ``mace_stagetwo.model`` files away. If you use ``fine_tune.ntk`` with
+  ``swa``, refit each copy's basis with
+  ``python -m alframework.ml_interfaces.ntk.mace <copy's directory>``.
+- **Retrain copies of MACE models that read charge and spin.** Fine-tuning
+  dropped the charge and multiplicity stored with each label, so ions and
+  open-shell structures trained as neutral singlets. To sample another state
+  than a neutral singlet, set ``charge`` and ``spin`` in
+  ``batched_calculator_options``. Most MACE foundation models take neither
+  and are unaffected.
 - **Refit older HIPPYNN NTK bases.** The model check now includes distance
   cutoffs that were missing from saved model identities. For prepared bases,
   choose a new ``--basis-file`` and pass that filename as ``basis_file`` when loading.

@@ -131,6 +131,12 @@ Breaking Changes
   ignored. Remove it to reproduce an unbiased run or put it under
   ``MLMD_calculator_options`` to apply the bias. The dedicated
   ``simple_udd_sampling_task`` still accepts the top-level setting.
+- **Extended XYZ geometries keep their charge and multiplicity.**
+  ``external_geometry_builder_task`` read ``charge`` and ``mult`` from HDF5
+  sources and ignored them in ``.xyz`` and ``.extxyz`` files, whose frames
+  were labeled with the QM configuration's values. If your files have
+  either in their comment lines, labels change: start a separate label
+  directory, or set ``keep_stored_state: false`` to reproduce earlier ones.
 - **Check explicit null NTK force scales.** If ``fine_tune.ntk.rows`` includes
   forces or is omitted, ``force_scale: null`` previously produced an energy-only
   basis and now fails validation. Omit ``force_scale`` to use 0.1 eV/Å or
@@ -183,6 +189,11 @@ Improvements
 - ``--check_config`` now catches missing arguments and misplaced options for
   built-in batched loaders before ALF submits sampling tasks. For local
   novelty, put the wrapped loader's options in ``base_options``.
+- Set ``selection_mode: "shuffled"`` in the external geometry builder to use
+  every frame once before repeating any, across the bootstrap and all later
+  models. ``--test_builder`` reports how many structures repeat a source
+  frame. The default, ``"deterministic_hash"``, is unchanged and can repeat
+  frames.
 - Use ``python -m pytest -m "not real_qm and not real_model"`` to check
   ALF without solving a QM problem or running a neural network potential.
   The full suite retains real solver, training and checkpoint tests.

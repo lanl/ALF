@@ -141,6 +141,26 @@ def test_builder_preview_honors_the_finite_bootstrap_limit_for_a_sequential_sour
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("mode, repeated", [("deterministic_hash", 3), ("shuffled", 0)])
+def test_builder_preview_counts_structures_that_repeat_a_source_frame(tmp_path, monkeypatch, capsys, mode, repeated):
+    write(tmp_path / "source.extxyz", [Atoms("He", positions=[[n, 0, 0]]) for n in range(8)])
+    tasks = coordinator_builders(None) | {"builder": external_geometry_builder_task}
+    preview, code = run_preview(tmp_path, monkeypatch, tasks, ["--builder_count", "8"],
+                                builder_config=dict(sources=["source.extxyz"], selection_mode=mode))
+    used = {entry["metadata"]["geometry_index"] for entry in preview["structures"]}
+    assert code == 0 and preview["repeated_source_frames"] == 8 - len(used) == repeated
+    assert (f"{repeated} of 8 structures repeat a source frame" in capsys.readouterr().out) == bool(repeated)
+
+
+def test_a_misspelled_selection_mode_stops_before_the_builder_runs(tmp_path, monkeypatch):
+    write(tmp_path / "source.extxyz", Atoms("He"))
+    tasks = coordinator_builders(None) | {"builder": external_geometry_builder_task}
+    preview, code = run_preview(tmp_path, monkeypatch, tasks,
+                                builder_config=dict(sources=["source.extxyz"], selection_mode="shuffle"))
+    assert code == 1 and preview["requested_ids"] == []
+    assert "selection_mode must be one of" in preview["error"]["message"]
+
+
 def test_builder_preview_saves_earlier_structures_after_a_geometry_error(tmp_path, monkeypatch, capsys):
     def build(moleculeid):
         atoms = Atoms("H")
@@ -253,3 +273,47 @@ def test_a_single_id_builder_gets_every_id_once_whatever_maximum_builder_structu
     assert len(training) == 5
     learning = sorted(int(name.rsplit("-", 1)[1]) for name in calls if not name.startswith("mol-boot-"))
     assert learning and learning == list(range(learning[0], learning[0] + len(learning)))
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_shuffled_external_geometries_never_repeat_a_frame_from_one_model_to_the_next(tmp_path, monkeypatch):
+    """Molecule IDs count from 0 again for each newer model, so the coordinator tells builders how many came before."""
+    write(tmp_path / "source.extxyz", [Atoms("He", positions=[[n, 0, 0]]) for n in range(400)])
+    picked = []
+
+    @python_app(executors=["finite_executor"])
+    def builder(moleculeids, builder_config, master_directory, earlier_molecule_ids=0):
+        built = external_geometry_builder_task.func(moleculeids=moleculeids, builder_config=builder_config,
+                                                    master_directory=master_directory,
+                                                    earlier_molecule_ids=earlier_molecule_ids)
+        picked.extend((m.get_moleculeid(), m.get_metadata()["geometry_index"]) for m in built)
+        return built
+
+    @python_app(executors=["finite_executor"])
+    def sampler(molecule_object):
+        return molecule_object
+
+    @python_app(executors=["finite_executor"])
+    def label(molecule_objects):
+        for molecule in molecule_objects:
+            molecule.store_results(dict(energy=-1.0, forces=np.zeros((1, 3))))
+            molecule.set_converged_flag(True)
+        return molecule_objects
+
+    @python_app(executors=["finite_executor"])
+    def train(current_training_id):
+        return [True] * 4, current_training_id
+
+    run_alf_driver(tmp_path, monkeypatch, builder=builder, sampler=sampler, qm=label, ml=train,
+                   executors=("finite_executor",),
+                   builder_config=dict(sources=["source.extxyz"], selection_mode="shuffled"),
+                   qm_config={"batching": {"mode": "native", "batch_size": 4, "partial_policy": "timeout",
+                                           "max_wait_seconds": 0.001}},
+                   stop_when=lambda status: status["current_model_id"] >= 2, bootstrap_set=4,
+                   maximum_builder_structures=2, parallel_samplers=4, target_queued_QM=8, save_h5_threshold=4,
+                   gpus_per_node=0)
+    numbers = [int(name.rsplit("-", 1)[1]) for name, _ in picked]
+    assert len({name[:8] for name, _ in picked}) >= 3 and len(set(numbers)) < len(numbers) < 400
+    frames = [frame for _, frame in picked]
+    assert len(set(frames)) == len(frames)

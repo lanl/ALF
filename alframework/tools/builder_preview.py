@@ -79,6 +79,12 @@ def _preview_frame(structure):
     return frame, record
 
 
+def _repeated_frames(records):
+    """How many structures repeat a source frame another one uses, or None for a builder that doesn't record it."""
+    frames = [record['metadata'].get('geometry_index') for record in records]
+    return None if not frames or None in frames else len(frames) - len(set(frames))
+
+
 def preview_builder(configs, *, count, output_dir=None):
     """Build up to `count` requested bootstrap IDs and return a CLI exit status."""
     master = configs.master
@@ -143,11 +149,16 @@ def preview_builder(configs, *, count, output_dir=None):
     if frames:
         with replaced_atomically(directory / 'structures.extxyz') as temporary:
             write(temporary, frames, format='extxyz', columns=['symbols', 'positions', 'tags', 'move_mask'])
+    repeated = _repeated_frames(report['structures'])
+    if repeated is not None:
+        report['repeated_source_frames'] = repeated
     write_json_atomic(directory / 'report.json', report)
     print(f'Builder preview saved {len(frames)} structures from {len(report["requested_ids"])} requested IDs in '
           f'{directory}')
     for record in report['structures']:
         print(f'  {record["moleculeid"]}  {record["formula"]}  {record["atom_count"]} atoms')
+    if repeated:
+        print(f'{repeated} of {len(frames)} structures repeat a source frame that another one uses.')
     if report['missing_ids']:
         print(f'Builder returned no structure for {len(report["missing_ids"])} requested IDs. See report.json.')
     if error := report['error']:

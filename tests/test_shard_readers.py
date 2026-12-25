@@ -5,6 +5,7 @@ import h5py
 import numpy as np
 import pytest
 from ase import Atoms
+from ase.io import write
 
 from alframework.builders import external_geometry_builder
 from alframework.builders.external_geometry_builder import build_external_geometries
@@ -48,6 +49,29 @@ def test_replay_keeps_the_charge_and_multiplicity_a_label_was_made_in(tmp_path):
     assert (metadata["charge"], metadata["mult"]) == (1, 2)
     metadata = replay(tmp_path, "ions.h5", keep_stored_state=False).get_metadata()
     assert "charge" not in metadata and "mult" not in metadata
+
+
+def test_an_extxyz_frame_keeps_its_charge_and_multiplicity(tmp_path):
+    frames = [Atoms("H2", positions=[[0, 0, 0], [0.74, 0, 0]], info=info)
+              for info in ({"charge": -1, "mult": 2, "energy": -3.0}, {"charge": 1}, {})]
+    write(tmp_path / "ions.extxyz", frames)
+    config = {"sources": ["ions.extxyz"], "selection_mode": "sequential"}
+
+    def states(**settings):
+        built = build_external_geometries(["m-0", "m-1", "m-2"], config | settings, str(tmp_path))
+        return [{key: value for key, value in molecule.get_metadata().items() if key in ("charge", "mult")}
+                for molecule in built]
+
+    assert states() == [{"charge": -1, "mult": 2}, {"charge": 1}, {}]
+    assert states(keep_stored_state=False) == [{}, {}, {}]
+
+
+@pytest.mark.parametrize("info, named", [({"charge": 0.5}, "frame 0: charge must be an integer"),
+                                         ({"mult": 0}, "frame 0: mult must be a positive integer")])
+def test_an_impossible_state_in_an_extxyz_frame_names_the_file_and_frame(tmp_path, info, named):
+    write(tmp_path / "ions.extxyz", Atoms("H", info=info))
+    with pytest.raises(ValueError, match="ions.extxyz, " + named):
+        replay(tmp_path, "ions.extxyz")
 
 
 def test_replay_adds_no_state_where_the_shard_stores_none(tmp_path):

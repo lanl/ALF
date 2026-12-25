@@ -38,11 +38,12 @@ Uncertainty-Driven Dynamics (in :class:`~alframework.ml_interfaces.mliap.MLIAPEn
 :mod:`alframework.samplers.engines.biases`. Without fixed atoms, LAMMPS removes the center-of-mass velocity at the
 start, and the center of mass then stays at rest, as ``FixCom`` keeps it in the other engines. With
 ``friction_per_fs: 0`` LAMMPS integrates NVE (velocity Verlet); otherwise it adds ``fix langevin`` at the scheduled
-temperature, with ``zero yes`` (without fixed atoms) so that the random forces have no net force. The device is the
-CPU, or one GPU per process through KOKKOS's CUDA (NVIDIA) or HIP (AMD) back end. ``lammps.kokkos`` (default: on for
-a GPU) also turns on KOKKOS on the CPU, which members whose features of ghost atoms LAMMPS must exchange (such as
-MACE models with several interaction layers) need; it needs a LAMMPS whose KOKKOS back end is OpenMP or Serial. On a GPU, ``atom_properties`` take only ``d2_<name>`` arrays, for host-side consumers such as
-atom-style variables and dumps.
+temperature and, without fixed atoms, ``fix momentum``, which removes the motion that the random forces give the
+center of mass. The device is the CPU, or one GPU per process through KOKKOS's CUDA (NVIDIA) or HIP
+(AMD) back end. ``lammps.kokkos`` (default: on for a GPU) also turns on KOKKOS on the CPU, which members whose
+features of ghost atoms LAMMPS must exchange (such as MACE models with several interaction layers) need; it
+needs a LAMMPS whose KOKKOS back end is OpenMP or Serial. On a GPU, ``atom_properties`` take only ``d2_<name>``
+arrays, for host-side consumers such as atom-style variables and dumps.
 
 ALF works in ASE units (Angstrom, eV, amu, ASE time; ``dt`` in fs); LAMMPS runs in ``units metal`` (ps, Angstrom/ps).
 """

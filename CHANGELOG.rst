@@ -36,6 +36,16 @@ Breaking Changes
   exact RMS, maximum and per-atom scores. Recheck cutoffs calibrated on exact
   scores if you switch to projections. The prepared ground-state loader uses
   ``force_score="exact"`` for exact scores.
+- **Check LAMMPS trajectories of small structures with mixed masses.** With
+  ``driver.engine: lammps`` and ``friction_per_fs`` above 0, the thermostat
+  took the same share of the net random force from every atom, whatever its
+  mass, and held structures without fixed atoms above the scheduled
+  temperature. At 300 K, a water molecule ran near 765 K, and 96 atoms of
+  water ran about 10 K too hot. ALF removes the center of mass's velocity
+  instead, as the other engines do. ``kinetic_temperature_K`` of earlier
+  trajectories shows their temperature, and their labels remain valid. To
+  reproduce them, set ``friction_per_fs`` to 0 and add ``fix langevin`` with
+  ``zero yes`` to ``lammps.commands``.
 - **Check the location of ``udd_bias_weight``.** The single-structure and
   multi-trajectory MLMD tasks reject a top-level weight that they previously
   ignored. Remove it to reproduce an unbiased run or put it under

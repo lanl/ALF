@@ -26,6 +26,8 @@ so don't edit it while the coordinator runs. See :ref:`configuration-restarts`.
 
 Rising failure counts are the first sign of trouble: ``lifetime_failed_QM_structures`` for labels that
 didn't converge, and ``lifetime_failed_sampler_structures`` for trajectories that ended in error.
+``lifetime_failed_ML_tasks`` counts trainings that gave no model, because the task or one of its
+ensemble members failed. ALF prints which, and sampling continues with the older model.
 
 Beside the status file, ``alf_versions.jsonl`` gets one line each time the coordinator starts the run: the
 time, ALF's version and, from a git checkout, its commit and whether tracked files had uncommitted

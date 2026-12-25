@@ -48,6 +48,7 @@ from alframework.tools.retraining import (
     SAMPLED_WITHOUT_LABEL, TrajectoryCounts, ready_to_retrain, retraining_settings,
 )
 from alframework.tools.scaling import SCALING
+from alframework.tools.training_results import collect_trainings, failed_members, newest_training_has_no_model
 from alframework.tools.builder_outputs import builder_outputs, builder_width
 from alframework.tools.builder_preview import preview_builder
 from alframework.tools.sampled_frames import SampledFrame
@@ -470,7 +471,7 @@ if status['current_model_id'] < 0:
     if all(network[0]):
         status['current_model_id'] = network[1]
     else:
-        print("Bootstrap network failed to train")
+        print("Bootstrap network failed to train: ensemble " + failed_members(network[0]))
         print("User Investigation Required")
         sys.exit(1)
 
@@ -481,6 +482,7 @@ if status['current_model_id'] < 0:
 master_loop_iter = 1
 scaling_edit_reported = False
 completed_limit_reported = False
+newest_training_failed = False  # In this process, so a run past its budget doesn't repeat it.
 while True:
     with loop_timer.phase('reload_config'):
         #Re-load configurations, but watch for stupid errors
@@ -609,17 +611,7 @@ while True:
     # Update Model
     with loop_timer.phase('ml'):
         if ML_task_queue.get_completed_number() > 0:
-            output, failed = ML_task_queue.get_task_results()
-            status['lifetime_failed_ML_tasks'] = status['lifetime_failed_ML_tasks'] + failed
-            for network in output:
-                if all(network[0]) and (network[1] > status['current_model_id']):
-                    print('New Model: {:04d}'.format(network[1]))
-                    status['current_model_id'] = network[1]
-                    # Molecule IDs count from 0 again for each model. A builder that hands out a finite set of
-                    # structures needs the number used before that.
-                    status['earlier_molecule_ids'] = (status.get('earlier_molecule_ids', 0)
-                                                      + status['current_molecule_id'])
-                    status['current_molecule_id'] = 0
+            newest_training_failed = collect_trainings(ML_task_queue, status) > 0
 
     # Construct analysis plots
     with loop_timer.phase('plots'):
@@ -652,10 +644,23 @@ while True:
     with loop_timer.phase('executor_check'):
         stop_if_executor_failed(parsl.dfk())
 
-    if not admitting and ML_task_queue.get_number() == 0:
-        # Finished labels were paid for, so keep them, although no model trained on them.
+    if (not admitting and ML_task_queue.get_number() == 0 and newest_training_has_no_model(status)
+            and not newest_training_failed):
+        # An earlier process stopped during its last training, or that training failed. No later one replaces it.
+        print("The label budget is met, but training {:04d} gave no model. Training again, on every stored label."
+              .format(status['current_training_id'] - 1), flush=True)
         with loop_timer.phase('store'):
-            beyond_budget = store_held_labels(**{STORED_AT_BUDGET_STOP: 'true'}) if held.successful() else 0
+            if held.successful():
+                store_held_labels()
+            submit_training()
+        status_file.write(master_config['status_path'], status)
+
+    if not admitting and ML_task_queue.get_number() == 0:
+        # Finished labels were paid for, so keep them, although no model trained on them. After a failed training,
+        # the next start trains on them.
+        attributes = {} if newest_training_has_no_model(status) else {STORED_AT_BUDGET_STOP: 'true'}
+        with loop_timer.phase('store'):
+            beyond_budget = store_held_labels(**attributes) if held.successful() else 0
         status_file.write(master_config['status_path'], status)
         print("Stopping: stored {} labels (maximum_stored_labels is {}), including {} finished labels stored at the "
               "stop without training. Dropped {} builder, {} sampler, and {} unfinished QM structures.".format(
@@ -673,4 +678,9 @@ while True:
 # Release the allocations; a run without a label budget never reaches this.
 parsl.dfk().cleanup()
 sampling.cleanup_frames()
+if newest_training_has_no_model(status):
+    print("The last training, {:04d}, failed, so the newest model is {:04d}, which has not trained on the newest "
+          "labels. Fix the cause and run the same command again to repeat the training.".format(
+              status['current_training_id'] - 1, status['current_model_id']), flush=True)
+    sys.exit(1)
 	

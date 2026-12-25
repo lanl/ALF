@@ -159,9 +159,12 @@ How much work the loop keeps in flight, when it retrains, and when it stops.
        starts no new work, lets any running training finish and be promoted, reports
        what it dropped, releases its allocations, and exits. Labels that finished
        but weren't stored yet are stored in one last shard, which no model trained
-       on. Sampler and QM work still running isn't stored. Labels are counted when a
-       batch is stored, so a run overshoots by up to one batch, plus that last shard.
-       A batch holds the labels of at least one round (``retraining``), and more still when
+       on. If the last training fails, ALF exits with code 1 and names the newest
+       model it has. If that training failed, or the run was stopped during it,
+       starting the run again repeats it on every stored label. Sampler and QM
+       work still running isn't stored. Labels are counted when a batch is stored,
+       so a run overshoots by up to one batch, plus that last shard. A batch holds
+       the labels of at least one round (``retraining``), and more still when
        labels converged while a training ran. ALF reads this once, at startup.
        The count is kept in ``status_path``. By default, a run continues until you
        stop it.
@@ -497,7 +500,8 @@ editing.
   coordinator exits or is killed, so it never needs removing by hand.
 
 What a crash still costs: a training that was running is lost, and a later
-training replaces it. Work on builders and samplers, and QM calculations that
+training replaces it. Once ``maximum_stored_labels`` is met there is no later one, so
+the restart runs it again. Work on builders and samplers, and QM calculations that
 hadn't finished, start again. After ``SIGKILL`` or a lost node, ALF can't release
 its allocations itself; the scheduler ends them, or cancel them with
 ``scancel``. A ``SIGTERM`` lets ALF release them before it exits.

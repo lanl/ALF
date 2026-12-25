@@ -41,6 +41,7 @@ import copy
 import hashlib
 import os
 import pickle as pkl
+import threading
 import time
 
 import numpy as np
@@ -969,24 +970,35 @@ def mlmd_trajectories_task(molecule_objects, sampler_config, model_path, current
     return results
 
 
-# The ensemble this worker loaded last. A promoted model directory never changes, so later tasks
-# with the same model, loader, and device reuse it instead of reading every checkpoint again.
-_WORKER_ENSEMBLE = {}
+class _LoadedEnsemble(threading.local):
+    """The ensemble this thread loaded last, by its settings. A promoted model directory never changes, so later
+    tasks with the same model, loader, and device reuse it instead of reading every checkpoint again.
+
+    Threads don't share one: a calculator keeps its latest structure and results, so tasks running side by side in
+    one process would read each other's energies, forces and uncertainties.
+    """
+
+    def __init__(self):
+        self.models = {}
+
+
+_WORKER_ENSEMBLE = _LoadedEnsemble()
 
 
 def worker_ensemble(sampler_config, model_directory, device):
-    """Load the sampler's ensemble, or return the one this worker already loaded for the same model."""
+    """Load the sampler's ensemble, or return the one this worker thread already loaded for the same model."""
     import json
     batched = sampler_config.get('batched_calculator') is not None
     options = _batched_calculator_options(sampler_config) or {}
     key = (sampler_config.get('batched_calculator') if batched else sampler_config.get('ase_calculator'),
            str(model_directory), str(device), json.dumps(options, sort_keys=True, default=str))
-    if key not in _WORKER_ENSEMBLE:
-        _WORKER_ENSEMBLE.clear()  # Free the previous model's memory before loading the new one.
+    models = _WORKER_ENSEMBLE.models
+    if key not in models:
+        models.clear()  # Free the previous model's memory before loading the new one.
         if batched:
             loader = load_module_from_config(sampler_config, 'batched_calculator')
-            _WORKER_ENSEMBLE[key] = loader(model_directory, device=device, **options)
+            models[key] = loader(model_directory, device=device, **options)
         else:
             calc_class = load_module_from_config(sampler_config, 'ase_calculator')
-            _WORKER_ENSEMBLE[key] = calc_class(model_directory, device=device)
-    return _WORKER_ENSEMBLE[key]
+            models[key] = calc_class(model_directory, device=device)
+    return models[key]

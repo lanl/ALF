@@ -549,6 +549,9 @@ that has it, such as TorchSim for sampler workers. Different executors can use
 different environments. See :doc:`batching` for how ALF's queue limits relate to
 batch sizes.
 
+With a ``ThreadPoolExecutor`` whose ``max_threads`` is above 1, each sampler thread loads
+its own copy of the models, so memory use grows with the number of threads.
+
 On many nodes, start **one worker pool per node**, with one worker per GPU inside it, rather
 than one pool per GPU. Each pool registers with its executor's interchange as a manager, and the
 interchange, one process on the coordinator's host, tracks every manager. With blocks of several

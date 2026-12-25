@@ -1212,16 +1212,35 @@ def test_worker_ensemble_loads_each_model_once_per_worker(monkeypatch):
     """Sampler tasks on one worker reuse the loaded ensemble until the model changes."""
     from alframework.samplers import batched_mlmd
 
-    monkeypatch.setattr(batched_mlmd, "_WORKER_ENSEMBLE", {})
+    monkeypatch.setattr(batched_mlmd, "_WORKER_ENSEMBLE", batched_mlmd._LoadedEnsemble())
     LOADS.clear()
     config = {"batched_calculator": "tests.test_batched_mlmd._counting_loader",
               "batched_calculator_options": {"energy_key": "energy"}}
     first = batched_mlmd.worker_ensemble(config, "models/model-0001/", "cpu")
     assert batched_mlmd.worker_ensemble(config, "models/model-0001/", "cpu") is first
     second = batched_mlmd.worker_ensemble(config, "models/model-0002/", "cpu")
-    assert second is not first and len(batched_mlmd._WORKER_ENSEMBLE) == 1, "only the current model is held"
+    assert second is not first and len(batched_mlmd._WORKER_ENSEMBLE.models) == 1, "only the current model is held"
     batched_mlmd.worker_ensemble(dict(config, batched_calculator_options={"energy_key": "E0"}), "models/model-0002/", "cpu")
     assert [load[0] for load in LOADS] == ["models/model-0001/", "models/model-0002/", "models/model-0002/"]
+
+
+def test_sampler_tasks_in_two_threads_load_an_ensemble_each():
+    """ASE calculators hold their latest results, so a shared one would mix up two trajectories."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    LOADS.clear()
+    config = {"batched_calculator": "tests.test_batched_mlmd._counting_loader"}
+    both_running = Barrier(2, timeout=30)
+
+    def two_tasks(_):
+        both_running.wait()
+        return [batched_mlmd.worker_ensemble(config, "models/two-threads/", "cpu") for _ in range(2)]
+
+    with ThreadPoolExecutor(2) as pool:
+        (first, first_again), (second, second_again) = pool.map(two_tasks, range(2))
+    assert first is first_again and second is second_again and first is not second
+    assert len(LOADS) == 2
 
 
 def test_compact_returned_metadata_leaves_out_only_what_the_file_keeps(tmp_path):

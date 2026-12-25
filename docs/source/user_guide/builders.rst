@@ -460,11 +460,10 @@ raises an error; choose the maximum counts to fit the starting structure.
 
 The builder grows the supercell along randomly chosen axes until another repeat
 would reach ``maxAt``, so cells of the same crystal can have different shapes.
-``cRattle`` changes only the diagonal cell entries, and the interstitial search
-uses a grid along the Cartesian axes and places each interstitial at the grid
-point farthest from its nearest atom, so it suits orthogonal cells. Defects are drawn
-with Python's global random state, and the builder records the drawn settings in
-the structure's metadata but no seed.
+``cRattle`` changes only the diagonal cell entries, so it suits orthogonal cells.
+Each interstitial goes to the point farthest from its nearest atom, on a grid of 14
+steps along each cell vector. Defects are drawn with Python's global random state,
+and the builder records the drawn settings in the structure's metadata but no seed.
 
 CFG Loader
 ----------

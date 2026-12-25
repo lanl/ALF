@@ -364,6 +364,14 @@ Bug Fixes
 - The reactive and defect-crystal builders run on Parsl workers again. They
   relied on another module to load ``ase.io`` and ``ase.build``, so every
   task failed in a fresh worker while ``--test_builder`` passed.
+- ``reactive_sampling`` starts its NEB band across a periodic boundary when
+  that is the shorter way. An atom that crossed one was moved back through
+  the whole cell. NEB also checks the reactant, not just the product and the
+  images between them. Reactions without periodic boundaries keep their paths.
+- The defect-crystal builder searches the whole cell for interstitial sites.
+  In a cell that isn't orthogonal it searched only part of it, and in a
+  primitive fcc cell it put the interstitial on an atom. Discard such
+  structures. Orthogonal cells get the same sites as before.
 - PySEQM checks each molecule's ``charge`` and ``mult`` before labeling.
   Use an integer charge and a positive integer multiplicity consistent
   with the electron count. Invalid metadata fails only that molecule,

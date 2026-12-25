@@ -246,6 +246,10 @@ Bug Fixes
 - Prepared packed HIPPYNN inference checks atomic numbers and periodicity
   together once per evaluation. The single-structure MLMD sampler accepts
   missing or null calculator options as an empty dictionary.
+- The reactive builder displaces every structure differently. It applied one
+  fixed set of displacements, so each reaction gave the same few structures
+  however often it was built. ``rattle_stdev_A`` sets their size, 0.001 Å by
+  default as before. ``seed`` and the molecule ID set each random choice.
 - The reactive and defect-crystal builders run on Parsl workers again. They
   relied on another module to load ``ase.io`` and ``ase.build``, so every
   task failed in a fresh worker while ``--test_builder`` passed.

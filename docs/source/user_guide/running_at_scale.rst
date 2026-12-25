@@ -455,9 +455,15 @@ Several GPUs per member
 
    The batch sizes in the ML configuration, including the scheduler's maximum, are totals across
    a member's GPUs, so each must divide evenly by ``gpus_per_member``. With ``batch_size`` 64 and 4
-   GPUs, each GPU trains on 16 per step. The optimization is the same as on one GPU, but each GPU
-   does less work per step, so 4 GPUs train less than 4 times faster. Measure the speedup before
+   GPUs, each GPU trains on 16 per step. Each step is the same as on one GPU, but each GPU
+   does less work in it, so 4 GPUs train less than 4 times faster. Measure the speedup before
    relying on it.
+
+   The batch size doesn't grow during such a training, as it does on one GPU. HIPPYNN's Lightning trainer
+   keeps the first ``batch_size``, even where ``lightning_training.json`` records a larger one. The learning
+   rate starts to fall only after as many plateaus as it would have taken to reach the scheduler's
+   ``max_batch_size``. To lower it from the first plateau, set ``max_batch_size`` to ``batch_size``. To train
+   with larger batches, raise both.
 
    Several GPUs also make room for larger networks. Each GPU keeps a whole copy of the model, but
    the memory that grows with the batch is divided among them, and for HIPPYNN networks that is

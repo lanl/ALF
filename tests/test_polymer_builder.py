@@ -24,6 +24,32 @@ def test_polymer_builder_joins_repeat_units_head_to_tail(unit, repeats, caps, ex
     assert smiles(oligomer(unit, repeats, caps)) == Chem.MolToSmiles(Chem.MolFromSmiles(expected))
 
 
+@pytest.mark.science
+@pytest.mark.parametrize("units,caps,expected", [
+    # Beta-1,4 glucose units, as in cellulose. The inverted center gives the alpha-1,4 units of amylose.
+    (["[*]O[C@H]1[C@H](O)[C@@H](O)[C@H]([*])O[C@@H]1CO"] * 2, ("[*]C", "[*]OC"),
+     "CO[C@H]1[C@H](O)[C@@H](O)[C@H](O[C@H]2[C@H](O)[C@@H](O)[C@H](OC)O[C@@H]2CO)O[C@@H]1CO"),
+    (["[*]C[C@](C)([*])c1ccccc1"] * 2, ("[*]C", "[*]CC"), "CC[C@](C)(C[C@](C)(CC)c1ccccc1)c1ccccc1"),
+    (["[*:1]C[C@H](C)C[C@H]([*:2])C"] * 2, ("[*]C", "[*]C"), "CC[C@H](C)C[C@H](C[C@H](C)C[C@H](C)C)C"),
+    (["[*]c1ccc(/C=C/[*])cc1"] * 3, ("[*]C", "[*]C"), "Cc1ccc(/C=C/c2ccc(/C=C/c3ccc(/C=C/C)cc3)cc2)cc1"),
+    (["[*]C/C=C\\[*]"] * 2, ("[*]C", "[*]C"), "CC/C=C\\C/C=C\\C"),
+    (["[*]/C=C/[*]", "[*]/C=C\\[*]"], ("[*]C", "[*]C"), "C/C=C/C=C\\C"),
+], ids=["cellulose", "quaternary", "numbered-attachments", "trans-vinylene", "cis", "trans-then-cis"])
+def test_polymer_builder_keeps_the_stereochemistry_written_next_to_an_attachment(units, caps, expected):
+    """The expected chains are written out by hand. The conformer has the same stereochemistry as the chain."""
+    chain = chain_of(units, caps)
+    assert smiles(chain) == Chem.MolToSmiles(Chem.MolFromSmiles(expected))
+    [atoms] = embed(chain, seed=1)
+    built = Chem.Mol(chain)
+    built.RemoveAllConformers()
+    conformer = Chem.Conformer(len(atoms))
+    for index, position in enumerate(atoms.positions.tolist()):
+        conformer.SetAtomPosition(index, position)
+    built.AddConformer(conformer)
+    Chem.AssignStereochemistryFrom3D(built)
+    assert smiles(built) == smiles(chain)
+
+
 @pytest.mark.parametrize("unit,caps,message", [
     ("CC[*]", (None, None), "exactly 2 \\[\\*\\]"),
     ("[*]CC[*]", ("C", None), "exactly 1 \\[\\*\\]"),

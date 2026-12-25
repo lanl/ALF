@@ -328,6 +328,15 @@ Bug Fixes
   O2 was labeled as a singlet. Check labels of charged or open-shell
   structures from builders or reaction files that set the state this way.
   States in ALF's metadata, where its own builders put them, were kept.
+- HIPPYNN models trained with ``electrostatics_flag`` run in periodic cells
+  and on several MPI ranks with ``driver.engine: lammps``, without KOKKOS.
+  ALF kept too few ghost atoms for their charges. The check at the start of
+  each trajectory usually stopped these runs. Forces of trajectories that
+  passed it were off by less than 1e-3 eV/Å on the starting structure.
+  KOKKOS, which every GPU uses, can't run these models where there are ghost
+  atoms. ALF says so, at startup if the configuration shows it, instead of
+  reporting that LAMMPS and the evaluator load different models. A finite
+  molecule on one rank still runs.
 - LAMMPS retains the UDD energy below the bias force threshold and
   rejects nonfinite values in its initial model consistency check.
 - LAMMPS can load the ``lammps_model.pt`` that ``build_lammps_pickle``

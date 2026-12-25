@@ -16,7 +16,8 @@ from multiprocessing.connection import Client
 
 import numpy as np
 
-from alframework.samplers.engines.lammps import langevin_damping_ps, metal_timestep, metal_velocities
+from alframework.samplers.engines.lammps import (CHARGE_MODEL_REMEDY, CHARGES_NEED_NEIGHBORS, langevin_damping_ps,
+                                                 metal_timestep, metal_velocities)
 
 NEIGHBOR_SKIN = 1.0  # Angstrom
 ATOM_ENERGY_SPREAD = 'atom_energy_std'  # What MLIAPEnsemble calls the members' atom-energy spread.
@@ -278,7 +279,12 @@ class Worker:
         # exchanges the members' interaction features of ghosts. Without it, LAMMPS builds neighbors for ghost
         # atoms deep enough for every interaction layer, if the members say how deep.
         ranks = 1 if self.comm is None else self.comm.Get_size()
-        ghost_neighbors = (periodic or ranks > 1) and not kokkos
+        has_ghosts = periodic or ranks > 1
+        if has_ghosts and kokkos and unified.needs_ghost_neighbors:
+            raise ValueError(f'{CHARGES_NEED_NEIGHBORS} This trajectory has them because '
+                             f'{"its cell is periodic" if periodic else f"{ranks} MPI ranks split it"}. '
+                             f'{CHARGE_MODEL_REMEDY}')
+        ghost_neighbors = has_ghosts and not kokkos
         if ghost_neighbors and unified.ghost_neighbor_cutoff is None:
             raise ValueError('These ML-IAP members need KOKKOS (lammps.kokkos: true) in periodic cells or on several '
                              'MPI ranks: they don\'t report a ghost_neighbor_cutoff.')

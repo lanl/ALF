@@ -83,6 +83,12 @@ OBSERVER_SETTINGS = ('ase_calculator', 'batched_calculator', 'batched_calculator
 # The default observer loads HIPPYNN members, so other members need the loader that evaluates them.
 MISSING_OBSERVER = ('a lammps.mliap_member other than the HIPPYNN default needs ase_calculator or batched_calculator '
                     'for the same models, which ALF evaluates them with at each check')
+# KOKKOS gives ML-IAP models no neighbors of ghost atoms, and HIPPYNN exchanges only the features between its layers.
+CHARGES_NEED_NEIGHBORS = ('Under KOKKOS, which every GPU uses, LAMMPS can\'t evaluate a model that predicts charges '
+                          'where there are ghost atoms: their charges would be those of isolated atoms, and the '
+                          'energies and forces wrong.')
+CHARGE_MODEL_REMEDY = ("Use driver.engine 'torchsim' or 'alchemi', or run LAMMPS on the CPU (device 'cpu') without "
+                       'lammps.kokkos.')
 # ALF sets up the box, atoms and potential, and runs the dynamics in chunks between its checks.
 ALF_OWNED_COMMANDS = frozenset({
     'run', 'rerun', 'minimize', 'clear', 'units', 'atom_style', 'boundary', 'read_data', 'read_restart',
@@ -307,6 +313,18 @@ class LammpsEngine:
         biases.calculator_options(sampler_config.get('MLMD_calculator_options'), 'LAMMPS')
         if unsupported:
             raise ValueError(f"driver.engine 'lammps': {'; '.join(unsupported)}.")
+
+    @staticmethod
+    def validate_training(sampler_config, ML_config):
+        """Refuse to train models that this engine can't run as the sampler configures it: charge models for periodic
+        data under KOKKOS. Without ``device`` or ``lammps.kokkos``, only the sampler's node can tell, and the
+        trajectory stops at its start."""
+        settings = lammps_settings(sampler_config)
+        kokkos = settings['kokkos'] or str(sampler_config.get('device')).startswith('cuda')
+        if (kokkos and settings['mliap_member'] == DEFAULT_MLIAP_MEMBER and ML_config.get('electrostatics_flag')
+                and ML_config.get('cell_key') is not None):
+            raise ValueError(f'{CHARGES_NEED_NEIGHBORS} The ML configuration trains charges (electrostatics_flag) on '
+                             f'periodic data (cell_key). {CHARGE_MODEL_REMEDY}')
 
     @staticmethod
     def load_models(model_directory, device, sampler_config=None):

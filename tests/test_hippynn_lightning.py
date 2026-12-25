@@ -5,10 +5,12 @@ that a member trained this way is written and reloaded like a single-device memb
 """
 
 import json
+import random
 import re
 import signal
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from alframework.ml_interfaces.hippynn import interface as ml
@@ -75,11 +77,18 @@ def test_ground_state_member_trains_on_two_devices_inside_a_slurm_step(tmp_path,
     not SLURM_PROCID 0 in every rank, which made all of them bind the same port (seen on an HPC system). ALF names
     Lightning's environment whether or not Slurm is there, so this one training covers both cases. It shares the
     split arrays as files the ranks map (shared_training_data), as a one-node member does without node-local
-    copies. Reuse this member for the whole-split comparison with one-device evaluation."""
+    copies. Reuse this member for the whole-split comparison with one-device evaluation.
+
+    With a patience of 1, the third epoch runs only if the limit on epochs grows as the model improves. The seeds
+    fix the split and weights, for which the validation loss falls in the second epoch."""
+    np.random.seed(5)
+    random.seed(5)
+    torch = pytest.importorskip("torch")
+    torch.manual_seed(5)
     for key, value in dict(SLURM_NTASKS="1", SLURM_PROCID="0", SLURM_LOCALID="0", SLURM_NODEID="0",
                            SLURM_JOB_NAME="alf_ml_executor", SLURM_JOB_ID="1").items():
         monkeypatch.setenv(key, value)
-    member = _train_and_check_final_metrics(tmp_path, monkeypatch, epochs=3, shared_training_data=True,
+    member = _train_and_check_final_metrics(tmp_path, monkeypatch, epochs=3, patience=1, shared_training_data=True,
                                             record_ntk_training_split=True)
     _check_member(member)
     assert "and shared arrays" in (member / "training_log.txt").read_text()
@@ -173,7 +182,7 @@ def test_the_streamed_final_test_reports_what_one_device_would(tmp_path, monkeyp
     _train_and_check_final_metrics(tmp_path, monkeypatch, epochs=2, stream_final_evaluation=True)
 
 
-def _train_and_check_final_metrics(tmp_path, monkeypatch, *, epochs, **options):
+def _train_and_check_final_metrics(tmp_path, monkeypatch, *, epochs, patience=10, **options):
     """Compare every split after real two-device training with HIPPYNN's test_model on one device."""
     pytest.importorskip("hippynn")
     pytest.importorskip("pytorch_lightning")
@@ -200,7 +209,7 @@ def _train_and_check_final_metrics(tmp_path, monkeypatch, *, epochs, **options):
                          species_key="species", force_key="forces", network_params=dict(TINY_NETWORK),
                          valid_size=0.25, test_size=0.25, plot_every=1000,
                          controller_options=dict(batch_size=4, eval_batch_size=4, max_epochs=epochs,
-                                                 termination_patience=10),
+                                                 termination_patience=patience),
                          scheduler_options=dict(max_batch_size=8, patience=5, factor=0.5),
                          device_string="cpu", gpus_per_member=2, **options)
     assert seen["n_devices"] == 2
@@ -325,7 +334,6 @@ def test_a_non_finite_training_loss_stops_the_member_at_the_end_of_the_epoch(tmp
     pytest.importorskip("hippynn")
     pytest.importorskip("pytorch_lightning")
     import h5py
-    import numpy as np
     write_water_shard(tmp_path / "data")
     with h5py.File(tmp_path / "data" / "data.h5", "r+") as handle:
         forces = handle["water/forces"][()]

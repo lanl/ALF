@@ -154,6 +154,11 @@ Bug Fixes
   encoder. A zero-radius well now gives zero force at its origin.
 - LAMMPS retains the UDD energy below the bias force threshold and
   rejects nonfinite values in its initial model consistency check.
+- HIPPYNN members trained with ``gpus_per_member`` above 1 train until
+  ``max_epochs`` or until they stop improving, as on one GPU. They stopped
+  after ``termination_patience`` + 1 epochs even while still improving, or
+  56 epochs with the defaults. Retrain members whose
+  ``training_summary.json`` shows that number of epochs.
 - With ``compile_networks``, a new batch size no longer compiles HIPPYNN
   networks again. HIPPYNN can time two orders of summation for each batch
   size, and switching between them could trigger another compilation.

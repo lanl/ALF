@@ -701,10 +701,12 @@ def _rank_main(payload, local_rank, local_devices, node, nodes, address, port, d
     # Name the environment: inside a Slurm step (Parsl's SrunLauncher), Lightning would otherwise pick its
     # Slurm environment, read every rank as SLURM_PROCID 0, and have all of them bind MASTER_PORT.
     from pytorch_lightning.plugins.environments import LightningEnvironment
+    # The controller's public max_epochs is the limit its patience allows so far, which grows as the model improves.
+    # Lightning reads its limit once, so it gets the configured one; HIPPYNN's module stops it when patience runs out.
     trainer = pl.Trainer(accelerator=accelerator, devices=local_devices, num_nodes=nodes,
                          plugins=[LightningEnvironment()],
                          strategy=DDPStrategy(process_group_backend='nccl' if accelerator == 'gpu' else 'gloo'),
-                         max_epochs=setup['controller'].max_epochs, use_distributed_sampler=True,
+                         max_epochs=setup['controller']._max_epochs, use_distributed_sampler=True,
                          num_sanity_val_steps=0, logger=False, enable_checkpointing=False,
                          enable_progress_bar=False, enable_model_summary=False, default_root_dir=settings['directory'])
     trainer.fit(module, datamodule=datamodule)

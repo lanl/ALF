@@ -270,6 +270,10 @@ Improvements
 - ``--check_config`` now catches missing arguments and misplaced options for
   built-in batched loaders before ALF submits sampling tasks. For local
   novelty, put the wrapped loader's options in ``base_options``.
+- Build coordination complexes with ``metal_complex_builder_task``. It draws
+  from weighted Architector inputs and carries each selected conformer's
+  charge and multiplicity to labeling. Set ``architector_python`` to run
+  Architector and its xTB bindings in a separate environment.
 - Set ``selection_mode: "shuffled"`` in the external geometry builder to use
   every frame once before repeating any, across the bootstrap and all later
   models. ``--test_builder`` reports how many structures repeat a source

@@ -117,6 +117,10 @@ install the Python packages that ALF can pull in directly:
        ``polymer_builder_task``), SMILES
        collection preparation, SMILES adsorbates in the surface and quantum dot builders,
        and the sampler's ``topology_check``.
+   * - ``architector``
+     - ``architector`` and ``numba``
+     - Coordination complexes. Open Babel and the xTB Python bindings are separate requirements.
+       See :ref:`Architector installation <architector-install>`.
    * - ``torchsim``
      - ``torch-sim-atomistic``
      - The TorchSim dynamics engine.
@@ -148,6 +152,22 @@ install the Python packages that ALF can pull in directly:
      - ``torch-sim-atomistic`` with ``mace-torch`` or ``fairchem-core``
      - Foundation-model teachers and fine-tuning. Install each in its own environment.
        See :doc:`../user_guide/teacher_student`.
+
+.. _architector-install:
+
+**Architector.** The metal complex builder starts a separate Python process for each
+structure. This isolates Architector's working directory and lets its xTB and Open Babel
+bindings use their own Python version. Create the environment and locate its interpreter.
+
+.. code-block:: bash
+
+   conda create -n alf-architector -c conda-forge python=3.13 architector=0.0.10 "ase<3.30"
+   conda run -n alf-architector python -c "import sys, architector; print(sys.executable)"
+
+Set ``architector_python`` in the builder configuration to the printed executable on the
+worker. ALF itself still requires Python 3.14 or newer. If the worker's Python already
+has compatible Open Babel and xTB Python bindings, install ``.[architector]`` there
+and omit ``architector_python``. See :ref:`builders-metal-complex`.
 
 .. _model-environments:
 

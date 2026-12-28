@@ -81,6 +81,8 @@ setuptools.setup(
     install_requires=install_requirements,
     extras_require={"docs": doc_requirements, "full": full_requirements, "tests": test_requirements,
                     "torchsim": torchsim_requirements, "vesin": vesin_requirements, "alchemi": alchemi_requirements, "lightning": lightning_requirements, "topology": ["rdkit"],
+                    # A separate interpreter can supply the entire stack when xTB needs an older Python.
+                    "architector": ["architector>=0.0.10", "numba"],
                     "teacher-mace": mace_teacher_requirements, "teacher-uma": uma_teacher_requirements,
                     "pyscf": pyscf_requirements, "gpu4pyscf": gpu4pyscf_requirements,
                     "ams": ["plams>=2025.101"]},

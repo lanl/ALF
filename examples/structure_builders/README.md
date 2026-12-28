@@ -1,6 +1,6 @@
 # Structure Builders
 
-Starting configurations for two builders, to preview structures and to adapt for your own system:
+Preview nanotubes, polymers and metal complexes before adapting these configurations for your system.
 
 | File | Builder task | Builds |
 |---|---|---|
@@ -9,6 +9,7 @@ Starting configurations for two builders, to preview structures and to adapt for
 | [`nanotube_builder_decorated.json`](nanotube_builder_decorated.json) | `alframework.builders.nanotube_builder.nanotube_builder_task` | Periodic carbon tubes with one or two nitrogen atoms in the wall, up to one vacancy, and one to three methylamines bound atop carbon |
 | [`polymer_builder.json`](polymer_builder.json) | `alframework.builders.polymer_builder.polymer_builder_task` | Periodic boxes of three or four chains at 0.4–0.5 g/cm³: polyethylene, methyl-capped poly(ethylene oxide), and a random ethylene–propylene copolymer |
 | [`polymer_cluster_builder.json`](polymer_cluster_builder.json) | `alframework.builders.polymer_builder.polymer_builder_task` | Finite clusters of up to 150, 200 or 300 atoms, whole repeat units capped with hydrogen, cut from boxes of the same three polymers |
+| [`metal_complex_builder.json`](metal_complex_builder.json) | `alframework.builders.metal_complex_builder.metal_complex_builder_task` | Octahedral iron(II) with three bipyridine ligands or cobalt(III) with six ammonia ligands |
 
 The [builders guide](../../docs/source/user_guide/builders.rst) explains every setting.
 
@@ -22,7 +23,9 @@ python preview.py
 
 It builds three structures from each file and writes them to `.extxyz` files next to it for a viewer. The
 polymer builder and the decorated tubes' SMILES ligands need RDKit (the `topology` extra); without it, the script
-skips those files.
+skips those files. For metal complexes, install [Architector](../../docs/source/getting_started/installation.rst#architector-install)
+and set `architector_python` in `metal_complex_builder.json` when using a separate environment.
+The preview writes `charge` and `mult` into the extended XYZ frames when present.
 
 ## Use In An ALF Run
 
@@ -43,6 +46,9 @@ choose a sampler and labeler for the structures:
 - **Polymer clusters** are finite and nonperiodic, like finite nanotubes. Keep them together during
   sampling with a well potential (`well_params`), and leave `end_dens` null. Each box takes several
   seconds to pack before the cut.
+- **Metal complexes** use a single conformer for the preview. Check that the iron and cobalt complexes
+  have charges +2 and +3 respectively and both have multiplicity 1. Leave `end_dens` null and use a
+  labeler that reads each structure's state, such as ORCA or Q-Chem.
 
 The finite tubes cap boron and nitrogen with one hydrogen bond length, 1.1 Å, between the usual B–H and
 N–H lengths. Sampling relaxes the caps.

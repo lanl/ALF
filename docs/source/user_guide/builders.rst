@@ -102,6 +102,9 @@ Supported Builder Tasks
      - Assembles capped oligomers from repeat-unit SMILES with RDKit and packs them into a periodic box
        or a finite cluster, or cuts a cluster of whole repeat units out of a box.
      - Amorphous polymers and polymer blends; see `Polymer Builder`_.
+   * - ``alframework.builders.metal_complex_builder.metal_complex_builder_task``
+     - Assembles ligands around a metal with Architector and carries the total charge and multiplicity.
+     - Nonperiodic coordination complexes. See :ref:`builders-metal-complex`.
 
 Choosing A Builder
 ------------------
@@ -161,8 +164,10 @@ and :ref:`builders-rdkit-collection`.
 Use ``defect_cell_builder_task`` for crystals with random point defects that
 start from ``.cfg`` files, and ``quantum_dot_builder_task`` for isolated dots,
 with optional vacancies and ligands. Use ``nanotube_builder_task`` for tubes rolled
-from a 2D sheet, with optional substitutions, vacancies and ligands, and ``polymer_builder_task`` for amorphous boxes or finite clusters of oligomer
-chains, or for clusters of whole repeat units cut from a box.
+from a 2D sheet, with optional substitutions, vacancies and ligands. Use
+``polymer_builder_task`` for amorphous boxes or finite clusters of oligomer chains,
+or for clusters of whole repeat units cut from a box. Use ``metal_complex_builder_task``
+to assemble a coordination complex from a metal core and ligands.
 
 To add a step to a built-in builder, wrap it in a custom task. For instance,
 call ``surface_builder_task`` and then perturb the atom positions before sampling.
@@ -1440,6 +1445,66 @@ together, ``translate_to_center`` keeps the cluster in place, and ``end_dens`` s
 labeler, or a teacher model for molecules, labels them; see :doc:`qm_interfaces`.
 :doc:`../examples/polymer_clusters` runs the whole loop on one machine with small clusters.
 
+.. _builders-metal-complex:
+
+Metal Complex Builder
+---------------------
+
+Use ``alframework.builders.metal_complex_builder.metal_complex_builder_task`` to build one
+nonperiodic coordination complex per molecule ID. `Architector <https://github.com/lanl/Architector>`__
+assembles the ligands around the metal and evaluates possible geometries. Install it on the builder
+workers and wherever you run local previews. See :ref:`Architector installation <architector-install>`.
+
+For a linear complex with two monodentate ligands, replace the placeholders below with
+a metal symbol and two Architector ligand names.
+
+.. code-block:: json
+
+   {
+     "complexes": [
+       {
+         "name": "linear",
+         "core": {"metal": "<metal symbol>", "coreType": "linear"},
+         "ligands": ["<first ligand>", "<second ligand>"],
+         "parameters": {"crest_sampling": false}
+       }
+     ],
+     "conformer": "lowest",
+     "vacuum_A": 10.0,
+     "seed": 0
+   }
+
+**Choose the inputs.** Each entry in ``complexes`` supplies an Architector ``core`` with
+``metal`` or ``smiles``, an optional list of ``ligands`` and optional ``parameters``. A ligand can be
+a library name or a dictionary with ``smiles`` and ``coordList``. The latter gives zero-based
+donor atom indices or pairs of donor and core site indices. Architector can fill unused sites,
+so specify the full coordination sphere when composition matters. Give entries an optional
+``name`` and a positive ``weight`` (default 1). ALF draws one entry in proportion to its weight.
+
+**Choose a conformer.** The default ``"lowest"`` takes the lowest finite energy among
+successful conformers. ``"random"`` draws uniformly from the same set. An initial geometry left
+by a failed optimization is ineligible. If none qualify, the build fails. Architector evaluates
+the candidates before ALF selects one. Setting ``parameters.return_only_1`` to ``true`` reduces
+that work and limits selection to the first result. Omit ``parameters.crest_sampling`` or
+set it to the JSON boolean ``false``. CREST can update the energies without updating the
+ASE coordinates. ALF rejects any other value at startup.
+
+**Check the state.** The molecule carries Architector's total ``charge`` and ``mult``, one plus
+the number of unpaired electrons for the full complex. These can differ from the state xTB
+used during construction. Set ``parameters.full_charge`` and ``parameters.full_spin`` to require
+a specific total charge and number of unpaired electrons. The builder rejects a different
+returned state. ``metal_spin`` refers to the metal alone. Use a labeler that reads the state,
+such as :ref:`ORCA or Q-Chem <qm-ase-orca-qchem>`. A model that sees only elements and
+positions cannot distinguish electronic states of the same geometry.
+
+**Preview and repeat.** ``vacuum_A`` is the total gap in Å between images along each cell
+axis (default 10). A value of 0 leaves the molecule without a cell. The integer ``seed``
+(default 0) and molecule ID control ALF's draws and supply Architector's seed unless
+``parameters.seed`` is given. Open Babel can still produce different coordinates. Save the
+structures to reuse the same coordinates. The ``metal_complex_builder`` metadata records the
+entry index, name, requested ligands, oxidation state, seed, selected conformer and candidate count.
+See :doc:`../examples/structure_builders` for a preview with multiple inputs.
+
 Related Examples
 ----------------
 
@@ -1497,9 +1562,9 @@ Related Examples
      - Wraps ``surface_builder_task`` to rattle the atoms; a pool of slabs with
        ligands and frozen bottom layers.
    * - ``examples/structure_builders``
-     - ``nanotube_builder_task`` and ``polymer_builder_task``
+     - ``nanotube_builder_task``, ``polymer_builder_task`` and ``metal_complex_builder_task``
      - Starting configurations for periodic and finite nanotubes, a doped tube with ligands, polymer boxes and
-       clusters cut from them, with a preview script.
+       clusters cut from them, and metal complexes, with a preview script.
 
 Builder API Links
 -----------------
@@ -1515,6 +1580,7 @@ You can link from this guide directly to API pages:
 * :doc:`Surface builder module <../api_documentation/alframework.builders.surface_builder>`
 * :doc:`Quantum dot builder module <../api_documentation/alframework.builders.quantum_dot_builder>`
 * :doc:`Nanotube builder module <../api_documentation/alframework.builders.nanotube_builder>`
+* :doc:`Metal complex builder module <../api_documentation/alframework.builders.metal_complex_builder>`
 * :doc:`Polymer builder module <../api_documentation/alframework.builders.polymer_builder>`
 * :doc:`Adsorbate loading and placement module <../api_documentation/alframework.builders.ligand_placement>`
 * :doc:`Vacancy and substitution module <../api_documentation/alframework.builders.point_defects>`

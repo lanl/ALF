@@ -1,0 +1,26 @@
+{
+  "complexes": [
+    {
+      "name": "Fe(bpy)3 2+",
+      "core": {"metal": "Fe", "coreType": "octahedral"},
+      "ligands": [
+        {"smiles": "n1ccccc1-c1ccccn1", "coordList": [0, 11], "ligType": "bi_cis"},
+        {"smiles": "n1ccccc1-c1ccccn1", "coordList": [0, 11], "ligType": "bi_cis"},
+        {"smiles": "n1ccccc1-c1ccccn1", "coordList": [0, 11], "ligType": "bi_cis"}
+      ],
+      "parameters": {"metal_ox": 2, "metal_spin": 0, "return_only_1": true}
+    },
+    {
+      "name": "Co(NH3)6 3+",
+      "core": {"metal": "Co", "coreType": "octahedral"},
+      "ligands": [
+        {"smiles": "N", "coordList": [0]}, {"smiles": "N", "coordList": [0]}, {"smiles": "N", "coordList": [0]},
+        {"smiles": "N", "coordList": [0]}, {"smiles": "N", "coordList": [0]}, {"smiles": "N", "coordList": [0]}
+      ],
+      "parameters": {"metal_ox": 3, "metal_spin": 0, "return_only_1": true}
+    }
+  ],
+  "conformer": "lowest",
+  "vacuum_A": 16.0,
+  "seed": 0
+}

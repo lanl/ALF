@@ -1,8 +1,8 @@
-Nanotube And Polymer Builders
-=============================
+Nanotube, Polymer And Metal Complex Builders
+============================================
 
-``examples/structure_builders`` holds starting configurations for the nanotube and polymer builders, to preview
-their structures and to adapt for your own system. :doc:`../user_guide/builders` explains every setting.
+``examples/structure_builders`` contains configurations for previewing structures before an ALF run.
+:doc:`../user_guide/builders` explains the settings.
 
 .. list-table::
    :header-rows: 1
@@ -17,6 +17,9 @@ their structures and to adapt for your own system. :doc:`../user_guide/builders`
    * - ``nanotube_builder_finite.json``
      - ``nanotube_builder_task``
      - Finite boron nitride tubes, 8–12 Å long, with hydrogen on every bond the cut breaks.
+   * - ``nanotube_builder_decorated.json``
+     - ``nanotube_builder_task``
+     - Periodic carbon nanotubes with nitrogen substitutions, optional vacancies and methylamine ligands.
    * - ``polymer_builder.json``
      - ``polymer_builder_task``
      - Periodic boxes of three or four chains at 0.4–0.5 g/cm³: polyethylene, methyl-capped poly(ethylene oxide),
@@ -25,9 +28,13 @@ their structures and to adapt for your own system. :doc:`../user_guide/builders`
      - ``polymer_builder_task``
      - Finite clusters of up to 150, 200 or 300 atoms, whole repeat units capped with hydrogen, cut from boxes of
        the same three polymers.
+   * - ``metal_complex_builder.json``
+     - ``metal_complex_builder_task``
+     - Octahedral iron(II) with three bipyridine ligands or cobalt(III) with six ammonia ligands.
+       Both use a singlet state.
 
-The tasks are ``alframework.builders.nanotube_builder.nanotube_builder_task`` and
-``alframework.builders.polymer_builder.polymer_builder_task``.
+The task paths start with ``alframework.builders``. The modules are ``nanotube_builder``,
+``polymer_builder`` and ``metal_complex_builder``.
 
 Preview Structures
 ------------------
@@ -38,8 +45,11 @@ From the example directory, with ALF installed:
 
    python preview.py
 
-It builds three structures from each file and writes them to ``.extxyz`` files beside it, for a viewer. The polymer
-builder needs RDKit (the ``topology`` extra); without it, the script skips the polymer files.
+The script writes three structures per configuration to a neighboring ``.extxyz`` file.
+The polymer builder and the decorated nanotube need RDKit (the ``topology`` extra).
+For metal complexes, set ``architector_python`` in ``metal_complex_builder.json`` if Architector
+uses a separate environment. See :ref:`Architector installation <architector-install>`. The script skips configurations
+with missing optional imports and includes ``charge`` and ``mult`` in each frame that has them.
 
 Use In An ALF Run
 -----------------
@@ -56,5 +66,9 @@ sampler and labeler for the structures:
   Compress them during sampling with the sampler's ``end_dens``.
 * **Polymer clusters** are finite, like finite nanotubes. Keep them together during sampling with a well potential
   (``well_params``), and leave ``end_dens`` null.
+* **Metal complexes** are nonperiodic. Leave ``end_dens`` null and use a labeler
+  that reads the charge and multiplicity, such as :ref:`ORCA <qm-ase-orca-qchem>`.
+  Check the preview for charges +2 and +3 and multiplicity 1.
+  Each entry requests a single result to limit preview cost. See :ref:`builders-metal-complex`.
 
-For a full campaign with these builders, see :doc:`polymer_clusters` and :doc:`periodic_polymer_lammps`.
+For full polymer campaigns, see :doc:`polymer_clusters` and :doc:`periodic_polymer_lammps`.

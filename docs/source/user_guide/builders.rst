@@ -1455,15 +1455,18 @@ nonperiodic coordination complex per molecule ID. `Architector <https://github.c
 assembles the ligands around the metal and evaluates possible geometries. Install it on the builder
 workers and wherever you run local previews. See :ref:`Architector installation <architector-install>`.
 
+For a linear complex with two monodentate ligands, replace the placeholders below with
+a metal symbol and two Architector ligand names.
+
 .. code-block:: json
 
    {
      "complexes": [
        {
          "name": "linear",
-         "core": {"metal": "Ag", "coreType": "linear"},
-         "ligands": ["ammonia", "ammonia"],
-         "parameters": {"metal_ox": 1, "metal_spin": 0}
+         "core": {"metal": "<metal symbol>", "coreType": "linear"},
+         "ligands": ["<first ligand>", "<second ligand>"],
+         "parameters": {"crest_sampling": false}
        }
      ],
      "conformer": "lowest",
@@ -1482,8 +1485,9 @@ so specify the full coordination sphere when composition matters. Give entries a
 successful conformers. ``"random"`` draws uniformly from the same set. An initial geometry left
 by a failed optimization is ineligible. If none qualify, the build fails. Architector evaluates
 the candidates before ALF selects one. Setting ``parameters.return_only_1`` to ``true`` reduces
-that work and limits selection to the first result. Leave ``crest_sampling`` off because its
-updated energies can refer to geometries different from the returned ASE coordinates.
+that work and limits selection to the first result. Omit ``parameters.crest_sampling`` or
+set it to the JSON boolean ``false``. CREST can update the energies without updating the
+ASE coordinates. ALF rejects any other value at startup.
 
 **Check the state.** The molecule carries Architector's total ``charge`` and ``mult``, one plus
 the number of unpaired electrons for the full complex. These can differ from the state xTB

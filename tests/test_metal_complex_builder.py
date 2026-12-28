@@ -87,7 +87,8 @@ from pathlib import Path
 def build_complex(inputDict):
     Path('scratch').touch()
     assert inputDict['ligands'] == ['water', {'name': 'ammonia'}, {'smiles': 'O', 'coordList': [[0, 2]]}]
-    assert set(inputDict['parameters']) == {'seed'}
+    assert set(inputDict['parameters']) == {'seed', 'crest_sampling'}
+    assert inputDict['parameters']['crest_sampling'] is False
     inputDict['core']['metal'] = 'La'
     print('building')
     return {'one': {'ase_atoms': Atoms('FeO', positions=[[0, 0, 0], [1.8, 0, 0]]), 'energy': -1.,
@@ -95,8 +96,8 @@ def build_complex(inputDict):
 """)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv('PYTHONPATH', str(tmp_path))
-    settings = {'complexes': [{'core': CORE, 'ligands': ['water', {'name': 'ammonia'},
-                                                         {'smiles': 'O', 'coordList': [[0, 2]]}]}]}
+    settings = {'complexes': [{'core': CORE, 'parameters': {'crest_sampling': False},
+                               'ligands': ['water', {'name': 'ammonia'}, {'smiles': 'O', 'coordList': [[0, 2]]}]}]}
     molecule = builder.build_metal_complex('one', settings)
     assert molecule.metadata['metal_complex_builder']['complex'] == 'Fe'
     assert molecule.metadata['mult'] == 5 and molecule.atoms.get_distance(0, 1) == pytest.approx(1.8)
@@ -139,7 +140,6 @@ def test_architector_cannot_supply_only_failed_or_nonfinite_conformers():
     ({'complexes': [dict(ENTRY, ligands=[{'smiles': 'O'}])]}, 'coordList'),
     ({'complexes': [dict(ENTRY, ligands=[dict(LIGAND, coordList=[-1])])]}, 'coordList'),
     ({'complexes': [dict(ENTRY, parameters={'seed': -1})]}, 'parameters.seed'),
-    ({'complexes': [dict(ENTRY, parameters={'crest_sampling': True})]}, 'crest_sampling'),
     ({'complexes': [dict(ENTRY, parameters=[])]}, 'parameters'),
     ({'complexes': [dict(ENTRY, parameters={'full_charge': 0.5})]}, 'full_charge'),
     ({'complexes': [dict(ENTRY, parameters={'full_spin': -1})]}, 'full_spin'),
@@ -151,6 +151,14 @@ def test_architector_cannot_supply_only_failed_or_nonfinite_conformers():
 def test_metal_complex_builder_checks_the_whole_pool_at_startup(config, message):
     with pytest.raises(ValueError, match=message):
         validate_task_config(builder.metal_complex_builder_task, config, {})
+
+
+@pytest.mark.parametrize('value', [True, 0, None, [], 'false'])
+def test_metal_complex_builder_requires_false_for_crest_sampling(value):
+    config = {'complexes': [ENTRY, dict(ENTRY, parameters={'crest_sampling': value})]}
+    with pytest.raises(ValueError, match=r'complexes\[1\]\.parameters\.crest_sampling.*false') as error:
+        validate_task_config(builder.metal_complex_builder_task, config, {})
+    assert f'Received {value!r}' in str(error.value)
 
 
 def test_the_metal_complex_preview_passes_startup_validation():

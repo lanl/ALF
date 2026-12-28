@@ -83,8 +83,10 @@ def _settings(config):
         if parameters.get('seed') is not None:
             integer(parameters['seed'], f'{where}.parameters.seed', minimum=0, maximum=2**32 - 1)
         # CREST replaces the energy and MOL2 string but leaves ase_atoms at the pre-CREST geometry.
-        if parameters.get('crest_sampling'):
-            raise ValueError(f'{where}.parameters.crest_sampling must be false to match ASE geometries and energies.')
+        crest_sampling = parameters.get('crest_sampling', False)
+        if crest_sampling is not False:
+            raise ValueError(f'{where}.parameters.crest_sampling must be false or omitted to keep ASE geometries '
+                             f'and energies consistent. Received {crest_sampling!r}.')
         weights.append(finite_float(entry.get('weight', 1), f'{where}.weight', positive=True))
     weights = np.asarray(weights) / max(weights)
     return seed, choice, vacuum, python, weights / weights.sum(), ligand_names

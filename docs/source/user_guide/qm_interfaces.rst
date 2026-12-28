@@ -32,6 +32,8 @@ Supported QM Packages
    * - `Quantum ESPRESSO <https://www.quantum-espresso.org/>`__
      - ``ase_calculator_task`` with ASE's ``ase.calculators.espresso.Espresso``; see
        :ref:`qm-quantum-espresso`.
+   * - `Amsterdam Modeling Suite <https://www.scm.com/>`__ (AMS)
+     - ``ase_calculator_task`` with PLAMS for ADF, BAND and other AMS engines. See :ref:`qm-ams`.
    * - `Q-Chem <https://www.q-chem.com/>`__
      - ``alframework.qm_interfaces.legacy.qchem_DFT_interface.qchem_dft_calculator_task``, or
        ``ase_calculator_task`` with ASE's Q-Chem calculator for energies and forces; see
@@ -238,9 +240,10 @@ Every run records which labeler made its labels in ``alf_label_settings.json``, 
 ``initial_magnetic_moments`` and ``kpoint_spacing_A_inv``. Options that set only how a code runs are
 left out: Q-Chem's ``np`` and ``nt``; ORCA's ``label`` and the ``%pal`` and ``%maxcore`` entries of
 ``orcablocks``; Quantum ESPRESSO's ``outdir``, ``prefix``, ``pseudo_dir``, ``wfcdir``, ``verbosity``,
-``disk_io``, ``max_seconds``, ``iprint`` and ``title``; and every calculator's ``QM_run_command`` and
-``profile``. A calculator of your own records all its options. ``ase_workflow_task`` records the same
-for each stage, with its result mode and agreement tolerances. ``VASP_ase_calculator_task`` records its
+``disk_io``, ``max_seconds``, ``iprint`` and ``title``. The record also omits AMS's ``runscript.nproc``
+and every calculator's ``QM_run_command`` and ``profile``. A calculator of your own records all its
+options. ``ase_workflow_task`` records the same for each stage, with its result mode and agreement
+tolerances. ``VASP_ase_calculator_task`` records its
 ``input`` tags as ``vasp_method``, except those that set parallelization, start-up and output
 (``ncore``, ``npar``, ``kpar``, ``lplane``, ``nsim``, ``nblock``, ``kblock``, ``lscalapack``,
 ``lscalu``, ``istart``, ``lwave``, ``lcharg``, ``lvtot``, ``lvhar``, ``laechg``, ``lelf``, ``lorbit``,
@@ -273,7 +276,7 @@ ASE calculators take initial moments per atom, so a per-atom list such as VASP's
 structure size, while ALF labels structures of many sizes. ALF sets each atom's moment from its element
 on the copy it calculates on, and elements left out start at zero. Calculators that read initial moments
 from the atoms, such as VASP, then use them. A configuration can't give both this and ``magmom`` in
-``input``, and ORCA and Q-Chem refuse it: they take the spin state from the multiplicity.
+``input``, and ORCA, Q-Chem and AMS take the spin state from the multiplicity and refuse this setting.
 
 Property names in ``properties_list`` must be the calculator's property names, such as ``energy`` and
 ``forces``; the first entry of each property gives the HDF5 dataset to store it in.
@@ -373,7 +376,7 @@ Charge, spin and units
    builders apply the same check. The label's metadata records the charge and multiplicity used, so the
    shard stores the same state as the calculation.
 
-   Quantum ESPRESSO applies the charge and multiplicity too (see its section), and so does
+   Quantum ESPRESSO and AMS apply the charge and multiplicity too, as does
    ``VASP_ase_calculator_task``. ASE's other calculators ignore ``atoms.info``, so they refuse a structure
    with a charge other than 0 or a multiplicity other than 1, rather than label it in the wrong state.
    VASP in ``ase_calculator_task`` or a workflow stage runs the state its ``input`` sets; see `VASP`_.
@@ -730,6 +733,71 @@ derivatives of, as both ``energy`` and ``free_energy``, in eV. Store it as ``ene
 
 ``examples/periodic_water/master_config_espresso.json`` runs the periodic water example with
 ``qm_config_espresso.json``; set the pseudopotential directory and files for your library.
+
+.. _qm-ams:
+
+Amsterdam Modeling Suite Through ASE
+-------------------------------------
+
+Select ``alframework.qm_interfaces.ase.generic.ase_calculator_task`` in the master configuration.
+Install the ``ams`` extra on the coordinator and QM workers. Set up AMS, including ``AMSBIN`` and
+the license, in the workers' environment. Leave ``QM_run_command`` unset. Each label runs a
+separate job under ``plams/ams`` in the molecule's scratch directory.
+
+This QM configuration selects ADF for molecular single points through
+`PLAMS's ASE calculator <https://www.scm.com/doc/plams/interfaces/amscalculator.html>`__.
+
+.. code-block:: json
+
+   {
+     "ASE_calculator": "scm.plams.interfaces.adfsuite.ase_calculator.AMSCalculator",
+     "input": {
+       "settings": {
+         "input": {
+           "ams": {"Task": "SinglePoint"},
+           "ADF": {"Basis": {"Type": "DZP"}, "XC": {"GGA": "PBE"}}
+         }
+       }
+     }
+   }
+
+``input.settings`` holds the PLAMS job settings. Inside ``settings.input``, give an ``ams``
+block and one engine block. ``Task`` defaults to ``SinglePoint``. ALF supplies ``System``,
+including the geometry and charge. Use named settings in these blocks and ``ams.Properties``
+so PLAMS writes every setting ALF adds. Omit ``Gradients`` and ``StressTensor`` from
+``ams.Properties``. ALF requests them from ``properties_list``. For parallel execution, set
+``settings.runscript.nproc`` to the number of processes available to one QM job.
+
+**Restarts.** ALF compares PLAMS keyword names without regard to capitalization, including
+in nested blocks and in existing label records. For example, ``Task`` and ``task`` name the
+same setting. Give each keyword only once per block. If two spellings occur together,
+the startup check reports the block and both values. Write the keyword alone as the JSON
+key, without spaces. For example, use ``"EngineRestart": "A.rkf"``. ALF preserves the spelling of
+file names and the order of repeated blocks. Changing either can change the method and
+stops a restart. Changing ``settings.runscript.nproc`` alone is safe.
+
+**Charge and spin.** For each of ``charge`` and ``mult``, ALF uses the molecule's metadata,
+then ``atoms.info``, then the value alongside ``settings`` under ``input``. The defaults are 0
+and 1. The charge already represents the whole structure, so ALF clears ASE initial atomic
+charges on the calculation copy. ALF checks the electron count and records the state with
+the label. Omit ``initial_magnetic_moments``.
+
+For ``mult`` above 1, ALF sets ``Unrestricted`` and passes ``mult - 1`` as ADF's ``SpinPolarization``
+or BAND's ``EnforcedSpinPolarization``. Omit these spin keys, ``Occupations``, ``IrrepOccupations``
+and ``UnpairedElectrons`` from the engine block. Other engines, such as DFTB, require ``mult``
+equal to 1 through this adapter.
+
+**Properties and units.** Request ``energy`` (eV) and ``forces`` (eV/Å) in ``properties_list``
+with multipliers of 1.0. PLAMS requests gradients for forces. ADF labels nonperiodic molecules
+and reports an energy relative to its `reference fragments <https://www.scm.com/doc/ADF/Input/Results_Output.html>`__.
+Keep different energy references in separate label directories. For a fully periodic cell and
+an engine that provides stress, such as BAND, request ``stress`` (eV/Å³, system scope). PLAMS
+returns the six components in ASE order ``xx, yy, zz, yz, xz, xy``. Failed jobs leave the
+structure unconverged, with a diagnostic in ``qm_error``.
+
+ADF must report full `SCF convergence <https://www.scm.com/doc/ADF/Input/SCF.html>`__.
+Meeting only its secondary threshold can give a normal exit with a warning, which ALF rejects.
+For BAND and DFTB, ALF checks the self-consistency flag when the engine reports one.
 
 .. _qm-interfaces-pyscf:
 
@@ -1146,6 +1214,8 @@ The paths below start with ``alframework.qm_interfaces``.
 ``ase.orca``, ``ase.qchem``
    The checks and settings ``ase_calculator_task`` adds for ASE's own ORCA and Q-Chem calculators. See
    :ref:`qm-ase-orca-qchem`.
+``ase.ams``
+   The AMS job, electronic state and property requests for PLAMS. See :ref:`qm-ams`.
 ``ase.workflow``
    ``ase_workflow_task``, which runs several ASE calculations on one geometry. See :ref:`qm-ase-workflows`.
 ``ase.vasp``
@@ -1200,6 +1270,7 @@ You can link from this guide directly to API pages:
 
 * :doc:`QM interfaces package API <../api_documentation/alframework.qm_interfaces>`
 * :doc:`ASE calculator interface module <../api_documentation/alframework.qm_interfaces.ase.generic>`
+* :doc:`AMS through ASE <../api_documentation/alframework.qm_interfaces.ase.ams>`
 * :doc:`ORCA through ASE <../api_documentation/alframework.qm_interfaces.ase.orca>`
 * :doc:`Q-Chem through ASE <../api_documentation/alframework.qm_interfaces.ase.qchem>`
 * :doc:`ASE workflow task <../api_documentation/alframework.qm_interfaces.ase.workflow>`

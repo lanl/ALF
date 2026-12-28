@@ -149,6 +149,10 @@ def check(master_config, settings, explicit=()):
             if key == LABELER and MIXED in (value, recorded.get(key)):
                 continue
             if key in recorded and recorded[key] != value:
+                if key == 'ase_method':
+                    from alframework.qm_interfaces.ase.generic import normalize_stored_method
+                    if normalize_stored_method(recorded[key]) == value:
+                        continue
                 raise ValueError(f'{path} records {key} = {recorded[key]!r} for the labels already stored, but '
                                  f'this configuration gives {value!r}; labels made both ways would be mixed. Restore the '
                                  'recorded value, or start a separate label directory.')

@@ -515,3 +515,15 @@ The builder makes nonperiodic clusters, since ORCA labels molecules.
 ORCA runs on one core unless ``orcablocks`` sets ``%pal nprocs N end``; match it to the
 QM executor's CPUs. ``QM_run_command`` names the ORCA executable, or a wrapper script that
 loads its environment. See :ref:`qm-ase-orca-qchem`.
+
+ADF Through AMS
+~~~~~~~~~~~~~~~
+
+To use ADF with PBE and a DZP basis, start in a fresh copy of this example.
+In ``master_config.json``, keep ``ase_calculator_task``, set ``QM_config_path`` to
+``qm_config_ams.json`` and ``QM_scratch_dir`` to ``ams_scratch/``. Keep the ``energy``
+and ``forces`` entries in ``properties_list`` and remove ``dipole``. PLAMS exposes
+energy and forces for these molecules. Install ``.[ams]`` and make AMS and its license
+available to the QM workers. Check the edited master with
+``python -m alframework --master master_config.json --check_config`` before running.
+See :ref:`qm-ams` for the electronic state and energy reference.

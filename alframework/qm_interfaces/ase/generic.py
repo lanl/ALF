@@ -36,6 +36,8 @@ PROPERTY_SCOPES = ('system', 'atomic', 'pair_atomic')
 # What a molecule's metadata can say about its electronic state.
 STATE_KEYS = ('charge', 'mult')
 ERROR_KEYS = ('qm_error', 'qm_error_type', 'qm_failed_stage')
+#: The exact PLAMS calculator whose settings ALF manages.
+AMS_CALCULATOR = 'scm.plams.interfaces.adfsuite.ase_calculator.AMSCalculator'
 
 
 def _state(atoms, charge, mult):
@@ -48,7 +50,7 @@ def _state(atoms, charge, mult):
 def _check_state_reaches(calculator_class, backend, atoms):
     """Refuse a charged or open-shell structure for one of ASE's own calculators, which ignore ``atoms.info``.
 
-    ALF's backends apply the structure's state (ORCA, Q-Chem, Quantum ESPRESSO) or compare it with the one ``input``
+    ALF's backends apply the structure's state (ORCA, Q-Chem, AMS, Quantum ESPRESSO) or compare it with the one ``input``
     runs (VASP); other packages' calculators get it in ``atoms.info`` and may read it there.
     """
     if backend is not None or not calculator_class.__module__.startswith('ase.calculators.'):
@@ -56,15 +58,20 @@ def _check_state_reaches(calculator_class, backend, atoms):
     charge, mult = atoms.info.get('charge', 0), atoms.info.get('mult', 1)
     if charge != 0 or mult != 1:
         raise ValueError(f'The structure has charge {charge} and multiplicity {mult}, which ALF cannot pass to '
-                         f'{calculator_class.__name__}. Label it with ORCA, Q-Chem or Quantum ESPRESSO, with '
+                         f'{calculator_class.__name__}. Label it with ORCA, Q-Chem, AMS or Quantum ESPRESSO, with '
                          'VASP through VASP_ase_calculator_task, or with a calculator that reads atoms.info.')
 
 
 def _backend(calculator_class):
-    """ALF's settings module for ASE's own ORCA, Q-Chem, Quantum ESPRESSO or VASP class, or None.
+    """ALF's settings module for a supported calculator class, or None.
 
     Only those exact classes get ALF's settings; a subclass is someone's own calculator and is left alone.
     """
+    if calculator_class.__module__ == 'scm.plams.interfaces.adfsuite.ase_calculator':
+        from scm.plams.interfaces.adfsuite.ase_calculator import AMSCalculator
+        if calculator_class is AMSCalculator:
+            from . import ams
+            return ams
     if calculator_class.__module__ == 'ase.calculators.orca':
         from ase.calculators.orca import ORCA
         if calculator_class is ORCA:
@@ -226,7 +233,13 @@ def _configuration(QM_config, properties=None):
     command = _run_command(config)
     moments = configured_moments(config, options)
     _remove_scratch(config)
-    calculator_class = load_module_from_config(config, 'ASE_calculator')
+    try:
+        calculator_class = load_module_from_config(config, 'ASE_calculator')
+    except ImportError as error:
+        if config['ASE_calculator'] == AMS_CALCULATOR:
+            from . import ams
+            raise ImportError(ams.INSTALL) from error
+        raise
     if not isinstance(calculator_class, type) or not issubclass(calculator_class, BaseCalculator):
         raise TypeError('ASE_calculator must be an ASE BaseCalculator subclass.')
     if properties is not None:
@@ -234,7 +247,8 @@ def _configuration(QM_config, properties=None):
     # A class ALF has a backend for gets ALF's checks; any other class may provide its own.
     backend = _backend(calculator_class)
     if getattr(backend, 'SPIN_FROM_MULTIPLICITY', False) and moments is not None:
-        raise ValueError('ORCA and Q-Chem take the spin state from the multiplicity, not initial_magnetic_moments.')
+        raise ValueError(f'{calculator_class.__name__} takes the spin state from the multiplicity. '
+                         f'Remove initial_magnetic_moments = {config["initial_magnetic_moments"]!r}.')
     validate = backend.validate_config if backend else getattr(calculator_class, 'validate_alf_config', None)
     if validate is not None:
         validate(options, command, properties)
@@ -278,6 +292,20 @@ def method_record(config):
     if config.get(CELL_SPACING) is not None:
         record[CELL_SPACING] = config[CELL_SPACING]
     return json.loads(json.dumps(record, sort_keys=True, default=str))
+
+
+def normalize_stored_method(method):
+    """Read earlier ASE records that kept the original capitalization of PLAMS keywords."""
+    if not isinstance(method, dict):
+        return method
+    result = deepcopy(method)
+    for stage in result.get('stages', [result]):
+        if stage.get('calculator') == AMS_CALCULATOR:
+            from . import ams
+            settings = stage.get('input', {}).get('settings', {})
+            if 'input' in settings:
+                settings['input'] = ams.method_keys(settings['input'])
+    return result
 
 
 def ase_label_settings(QM_config):
@@ -476,7 +504,7 @@ def label_one(molecule_object, QM_config, QM_scratch_dir, properties_list, *, di
         results = _checked_results(calc, atoms, molecule_object, properties_list)
     except Exception as error:
         return record_failure(molecule_object, error, stage)
-    # ORCA, Q-Chem and VASP record the charge and multiplicity they used, so the shard stores the same state.
+    # Record the electronic state the calculator used so the shard stores the same state.
     metadata = getattr(calc, 'metadata', None)
     metadata = deepcopy(metadata) if isinstance(metadata, dict) else {}
     # The configured settings, the same for every label; per-structure settings follow from them.

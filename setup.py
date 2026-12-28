@@ -82,7 +82,8 @@ setuptools.setup(
     extras_require={"docs": doc_requirements, "full": full_requirements, "tests": test_requirements,
                     "torchsim": torchsim_requirements, "vesin": vesin_requirements, "alchemi": alchemi_requirements, "lightning": lightning_requirements, "topology": ["rdkit"],
                     "teacher-mace": mace_teacher_requirements, "teacher-uma": uma_teacher_requirements,
-                    "pyscf": pyscf_requirements, "gpu4pyscf": gpu4pyscf_requirements},
+                    "pyscf": pyscf_requirements, "gpu4pyscf": gpu4pyscf_requirements,
+                    "ams": ["plams>=2025.101"]},
     license="BSD 3-Clause License",
     classifiers=[
         "Development Status :: 3 - Alpha",

@@ -1,0 +1,11 @@
+{
+  "ASE_calculator": "scm.plams.interfaces.adfsuite.ase_calculator.AMSCalculator",
+  "input": {
+    "settings": {
+      "input": {
+        "ams": {"Task": "SinglePoint"},
+        "ADF": {"Basis": {"Type": "DZP"}, "XC": {"GGA": "PBE"}}
+      }
+    }
+  }
+}

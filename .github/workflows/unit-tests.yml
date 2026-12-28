@@ -129,7 +129,8 @@ jobs:
                 --extra-index-url https://download.pytorch.org/whl/cpu
               ;;
             *)
-              python -m pip install ".[tests]"
+              # PLAMS writes and reads AMS jobs without a licensed solver for the adapter tests.
+              python -m pip install ".[tests,ams]"
               ;;
           esac
           # Resolve HIPPYNN's optional dependencies after installing the pin. In one invocation pip
@@ -226,6 +227,7 @@ jobs:
 
           required = {
               'base': {
+                  'test_adf_receives_the_molecular_charge_once_and_returns_ase_forces',
                   'test_lammps_writes_frames_at_the_trajectory_interval',
                   'test_lammps_reports_a_dead_worker_as_a_failed_trajectory',
                   'test_lammps_passes_scoring_and_force_atoms_to_its_child',

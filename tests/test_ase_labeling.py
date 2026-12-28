@@ -338,6 +338,14 @@ def test_other_calculators_get_a_structure_s_state_in_atoms_info(tmp_path, monke
     assert seen[0]['charge'] == 1 and seen[0]['mult'] == 2
 
 
+def test_only_ams_needs_the_plams_extra(monkeypatch):
+    path = 'scm.plams.interfaces.adfsuite.ase_calculator.AMSCalculator'
+    monkeypatch.setitem(sys.modules, path.rsplit('.', 1)[0], None)
+    interface.validate_ase_config(EMT_CONFIG)
+    with pytest.raises(ImportError, match=r'\[ams\]'):
+        interface.validate_ase_config({'ASE_calculator': path})
+
+
 def test_orca_and_qchem_refuse_initial_magnetic_moments():
     for calculator, options in (('ase.calculators.orca.ORCA', {'orcasimpleinput': 'HF STO-3G'}),
                                 ('ase.calculators.qchem.QChem', {})):

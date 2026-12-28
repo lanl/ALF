@@ -140,6 +140,10 @@ install the Python packages that ALF can pull in directly:
      - DFT labels on a GPU with ``pyscf_task`` and ``gpu4pyscf_excited_state_task``. These builds are for
        CUDA 12; for another CUDA version, install the matching ``gpu4pyscf`` and ``cupy`` builds instead.
        GPU4PySCF needs NVIDIA GPUs.
+   * - ``ams``
+     - ``plams>=2025.101``
+     - AMS input preparation and ASE labeling. The QM workers also need a licensed AMS installation.
+       See :ref:`qm-ams`.
    * - ``teacher-mace``, ``teacher-uma``
      - ``torch-sim-atomistic`` with ``mace-torch`` or ``fairchem-core``
      - Foundation-model teachers and fine-tuning. Install each in its own environment.

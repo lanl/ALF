@@ -255,6 +255,10 @@ backend for training, sampling and benchmarks.
 Improvements
 ~~~~~~~~~~~~
 
+- Label molecules with ADF through ``ase_calculator_task`` and the optional
+  ``ams`` extra. The PLAMS adapter passes the charge and multiplicity of
+  each structure, checks electronic convergence and also supports periodic
+  stress with BAND.
 - For ground-state HIPPYNN sampling with TorchSim or ALCHEMI, set
   ``ntk_batch_size`` in ``batched_calculator_options`` to score several
   structures together at acquisition checks. The default of 1 preserves

@@ -768,6 +768,14 @@ so PLAMS writes every setting ALF adds. Omit ``Gradients`` and ``StressTensor`` 
 ``ams.Properties``. ALF requests them from ``properties_list``. For parallel execution, set
 ``settings.runscript.nproc`` to the number of processes available to one QM job.
 
+**Restarts.** ALF compares PLAMS keyword names without regard to capitalization, including
+in nested blocks and in existing label records. For example, ``Task`` and ``task`` name the
+same setting. Give each keyword only once per block. If two spellings occur together,
+the startup check reports the block and both values. Write the keyword alone as the JSON
+key, without spaces. For example, use ``"EngineRestart": "A.rkf"``. ALF preserves the spelling of
+file names and the order of repeated blocks. Changing either can change the method and
+stops a restart. Changing ``settings.runscript.nproc`` alone is safe.
+
 **Charge and spin.** For each of ``charge`` and ``mult``, ALF uses the molecule's metadata,
 then ``atoms.info``, then the value alongside ``settings`` under ``input``. The defaults are 0
 and 1. The charge already represents the whole structure, so ALF clears ASE initial atomic
@@ -789,8 +797,7 @@ structure unconverged, with a diagnostic in ``qm_error``.
 
 ADF must report full `SCF convergence <https://www.scm.com/doc/ADF/Input/SCF.html>`__.
 Meeting only its secondary threshold can give a normal exit with a warning, which ALF rejects.
-For BAND and DFTB, ALF checks
-the self-consistency flag when the engine reports one.
+For BAND and DFTB, ALF checks the self-consistency flag when the engine reports one.
 
 .. _qm-interfaces-pyscf:
 

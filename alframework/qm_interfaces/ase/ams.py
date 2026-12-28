@@ -17,17 +17,36 @@ POLARIZATION = {'adf': 'SpinPolarization', 'band': 'EnforcedSpinPolarization'}
 SPIN_FROM_MULTIPLICITY = True
 
 
+def method_keys(value, name='settings.input'):
+    """PLAMS ignores keyword case but preserves it in dictionaries. Keep values and repeated block order intact."""
+    if isinstance(value, list):
+        return [method_keys(item, f'{name}[{i}]') for i, item in enumerate(value)]
+    if not isinstance(value, dict):
+        return value
+    record = {}
+    for key, item in value.items():
+        # PLAMS can write a whole input line from a key. Folding its case could change a file name.
+        if not isinstance(key, str) or not key or any(c.isspace() for c in key):
+            raise ValueError(f'{name} has key {key!r} = {item!r}. Use a single keyword and put data in its value.')
+        field = key.lower()
+        if field in record:
+            raise ValueError(f'{name} gives {key!r} twice in different letter case, with values '
+                             f'{record[field]!r} and {item!r}. Keep one.')
+        # An ordered block names its children in _o. Headers and free-form entries are data.
+        if field == '_o' and isinstance(item, list) and all(isinstance(k, str) for k in item):
+            record[field] = [k.lower() for k in item]
+        else:
+            record[field] = method_keys(item, f'{name}.{key}')
+    return record
+
+
 def _block(value, name):
-    """Check a block ALF reads or augments. PLAMS treats keys as case insensitive and can omit unordered additions."""
+    """PLAMS can omit ALF's additions to blocks with explicit ordering directives."""
     if not isinstance(value, dict):
         raise ValueError(f'{name} must be a PLAMS settings block. Received {value!r}.')
-    seen = set()
     for key in value:
-        if not isinstance(key, str) or not key.strip() or key.startswith('_') or key != key.strip():
-            raise ValueError(f'{name} has key {key!r}. Use named settings without PLAMS ordering directives.')
-        if key.lower() in seen:
-            raise ValueError(f'{name} gives {key!r} twice in different letter case. Keep one.')
-        seen.add(key.lower())
+        if key.startswith('_'):
+            raise ValueError(f'{name}.{key} received {value[key]!r}. Use named settings without ordering directives.')
     return value
 
 
@@ -48,41 +67,48 @@ def validate_config(options, command, properties=None):
     """Check the PLAMS job and label requests at startup, without running AMS."""
     if command is not None:
         raise ValueError(f'Leave QM_run_command unset for AMS. Set AMSBIN on the workers instead of {command!r}.')
-    unknown = set(options) - {'settings', 'charge', 'mult'}
-    if unknown:
-        raise ValueError(f'Unknown AMSCalculator options {sorted(unknown)}. Put the AMS input in settings.input.')
+    for key, value in options.items():
+        if key not in ('settings', 'charge', 'mult'):
+            raise ValueError(f'Unknown AMSCalculator option {key} = {value!r}. Put AMS input in settings.input.')
     integer(options.get('charge', 0), 'charge')
     mult = integer(options.get('mult', 1), 'mult', minimum=1)
+    # Check for duplicate spellings before PLAMS can select one value and hide the other.
+    method_keys(options.get('settings'), 'settings')
     _block(options.get('settings'), 'settings')
     settings = _settings(options)
-    unknown = {key for key in settings if key.lower() not in ('input', 'runscript')}
-    if unknown:
-        raise ValueError(f'Unsupported PLAMS settings {sorted(unknown)}. Give input and optional runscript.nproc.')
+    for key, value in settings.items():
+        if key.lower() not in ('input', 'runscript'):
+            raise ValueError(f'Unsupported settings.{key} = {value!r}. Give input and optional runscript.nproc.')
     script = _block(settings.get('runscript', {}), 'settings.runscript')
-    if any(key.lower() != 'nproc' for key in script):
-        raise ValueError(f'Only nproc is supported in settings.runscript. Received {list(script)}.')
+    for key, value in script.items():
+        if key.lower() != 'nproc':
+            raise ValueError(f'Unsupported settings.runscript.{key} = {value!r}. Only nproc is supported.')
     if 'nproc' in script:
         integer(script['nproc'], 'settings.runscript.nproc', minimum=1)
     job = _block(settings.get('input'), 'settings.input')
     driver = _block(job.get('ams'), 'settings.input.ams')
     if len(job) != 2:
-        raise ValueError(f'settings.input needs ams and exactly one engine block. Received {list(job)}.')
+        raise ValueError(f'settings.input needs ams and exactly one engine block. Received {job.as_dict()!r}.')
     task = driver.get('Task', 'SinglePoint')
     if str(task).lower() != 'singlepoint':
-        raise ValueError(f'AMS Task must be SinglePoint for ALF labels. Received {task!r}.')
-    if 'System' in driver or 'Engine' in driver:
-        raise ValueError('Remove System and Engine from settings.input.ams. ALF supplies the system and the '
-                         'engine block belongs beside ams.')
-    requested = _block(driver.get('Properties', {}), 'ams.Properties')
-    for key in requested:
+        raise ValueError(f'settings.input.ams.Task must be SinglePoint for ALF labels. Received {task!r}.')
+    for key in ('System', 'Engine'):
+        if key in driver:
+            value = driver.as_dict()[driver.find_case(key)]
+            raise ValueError(f'Remove settings.input.ams.{key} = {value!r}. '
+                             'ALF supplies the system and the engine block belongs beside ams.')
+    requested = _block(driver.get('Properties', {}), 'settings.input.ams.Properties')
+    for key, value in requested.items():
         if key.lower() in ('gradients', 'stresstensor'):
-            raise ValueError(f'Remove ams.Properties.{key}. Select forces and stress in properties_list.')
+            raise ValueError(f'Remove settings.input.ams.Properties.{key} = {value!r}. '
+                             'Select forces and stress in properties_list.')
     engine = _engine(settings)
     block = _block(job[engine], f'settings.input.{engine}')
-    for key in block:
+    for key, value in block.items():
         if key.lower() in ('spinpolarization', 'enforcedspinpolarization', 'unrestricted',
                            'occupations', 'irrepoccupations', 'unpairedelectrons'):
-            raise ValueError(f'Remove {engine}.{key}. ALF sets the spin from mult for each structure.')
+            raise ValueError(f'Remove settings.input.{engine}.{key} = {value!r}. '
+                             'ALF sets the spin from mult for each structure.')
     if engine.lower() not in POLARIZATION and mult != 1:
         raise ValueError(f'{engine} cannot use mult={mult} through ALF. Use ADF or BAND for open shells.')
     supported = {'energy', 'forces'}
@@ -97,8 +123,8 @@ def method_options(options):
     """Keep the electronic-state defaults and native method, excluding the run script's process count."""
     settings = _settings(options)
     settings.input.ams.Task = 'SinglePoint'
-    return {'settings': {'input': settings.input.as_dict()}, 'charge': options.get('charge', 0),
-            'mult': options.get('mult', 1)}
+    return {'settings': {'input': method_keys(settings.input.as_dict())},
+            'charge': options.get('charge', 0), 'mult': options.get('mult', 1)}
 
 
 def options_for_structure(options, atoms, metadata, QM_config, properties):

@@ -9,6 +9,7 @@ import pytest
 from ase import units
 
 from alframework.qm_interfaces.ase import generic
+from alframework.qm_interfaces.ase.workflow import ase_workflow_task
 from alframework.testing import check_labeler_task
 from alframework.tools import label_settings
 from tests.helpers.ase_qm import distinct_gradient, label_with_ase
@@ -140,19 +141,28 @@ def test_unsupported_ams_structures_fail_before_the_job(tmp_path, jobs, engine, 
 
 @pytest.mark.parametrize('change, message', [
     ({'QM_run_command': 'ams'}, 'QM_run_command'),
-    ({'initial_magnetic_moments': {'H': 1.0}}, 'multiplicity'),
+    ({'initial_magnetic_moments': {'H': 1.0}}, r"multiplicity.*initial_magnetic_moments.*'H': 1\.0"),
+    ({'input': {'nproc': 4}}, 'nproc.*4.*settings'),
+    ({'input': {'settings': {'runscript': {'other': 5}}}}, 'settings.runscript.other.*5.*nproc'),
     ({'input': {'settings': {}}}, 'input'),
     ({'input': {'settings': {'input': {'ams': {}, 'ADF': {}, 'DFTB': {}}}}}, 'one engine'),
     ({'input': {'settings': {'input': {'ams': {}, 'ADF': 'PBE'}}}}, 'ADF'),
     ({'input': {'settings': {'input': {'ams': {'task': 'GeometryOptimization'}, 'ADF': {}}}}}, 'SinglePoint'),
-    ({'input': {'settings': {'input': {'ams': {'SYSTEM': {}}, 'ADF': {}}}}}, 'System'),
-    ({'input': {'settings': {'input': {'ams': {'Task': 'SinglePoint', 'task': 'MD'}, 'ADF': {}}}}}, 'twice'),
+    ({'input': {'settings': {'input': {'ams': {'SYSTEM': {}}, 'ADF': {}}}}}, r'ams.System.*\{\}'),
+    ({'input': {'settings': {'input': {'ams': {'Engine': 'ADF'}, 'ADF': {}}}}}, "ams.Engine.*'ADF'"),
+    ({'input': {'settings': {'input': {'ams': {'EngineRestart A.rkf': True}, 'ADF': {}}}}},
+     'settings.input.ams.*EngineRestart A.rkf.*True.*value'),
+    ({'input': {'settings': {'input': {'ams': {'Task': 'SinglePoint', 'task': 'MD'}, 'ADF': {}}}}},
+     "twice.*'SinglePoint'.*'MD'"),
     ({'input': {'settings': {'input': {'ams': {'Properties': {'_o': []}}, 'ADF': {}}}}}, '_o'),
-    ({'input': {'settings': {'input': {'ams': {}, 'ADF': {'spinpolarization': 2}}}}}, 'spinpolarization'),
-    ({'input': {'settings': {'input': {'ams': {}, 'BAND': {'Unrestricted': 'No'}}}}}, 'Unrestricted'),
+    ({'input': {'settings': {'input': {'ams': {}, 'ADF': {'spinpolarization': 2}}}}},
+     'settings.input.ADF.spinpolarization.*2.*mult'),
+    ({'input': {'settings': {'input': {'ams': {}, 'BAND': {'Unrestricted': 'No'}}}}},
+     "BAND.Unrestricted.*'No'"),
     ({'input': {'settings': {'input': {'ams': {}, 'ADF': {'_o': ['Basis']}}}}}, '_o'),
     ({'input': {'settings': {'input': {'ams': {}, 'DFTB': {'UnpairedElectrons': 2}}}}}, 'UnpairedElectrons'),
-    ({'input': {'settings': {'input': {'ams': {'Properties': {'StressTensor': 'Yes'}}, 'ADF': {}}}}}, 'StressTensor'),
+    ({'input': {'settings': {'input': {'ams': {'Properties': {'StressTensor': 'Yes'}}, 'ADF': {}}}}},
+     "ams.Properties.StressTensor.*'Yes'.*properties_list"),
 ])
 def test_bad_ams_settings_stop_at_startup(change, message):
     with pytest.raises(ValueError, match=message):
@@ -164,6 +174,13 @@ def test_adf_rejects_unsupported_properties_at_startup():
         generic.validate_ase_config(config(), {'properties_list': dict(PROPERTIES, stress=['stress', 'system', 1.])})
 
 
+def test_adf_rejects_duplicate_keywords_in_a_nested_block_before_plams_selects_a_value():
+    settings = config()
+    settings['input']['settings']['input']['ADF']['Basis'] = {'Type': 'DZP', 'type': 'TZP'}
+    with pytest.raises(ValueError, match="ADF.Basis.*twice.*'DZP'.*'TZP'"):
+        generic.validate_ase_config(settings)
+
+
 def test_ams_restart_checks_the_method_and_state_but_allows_changing_the_core_count(tmp_path):
     master = {'h5_path': str(tmp_path / 'data-{:04d}.h5'), 'properties_list': PROPERTIES}
     task = generic.ase_calculator_task
@@ -172,6 +189,49 @@ def test_ams_restart_checks_the_method_and_state_but_allows_changing_the_core_co
     settings['input']['settings']['runscript'] = {'nproc': 2}
     settings['input']['settings']['input']['ams']['Task'] = 'SinglePoint'
     label_settings.check_task(master, task, settings)
+    settings['input']['settings']['input'] = {'AmS': {'task': 'singlepoint'}, 'adf': {}}
+    label_settings.check_task(master, task, settings)
     for changed in (config('DFTB'), config(mult=3)):
         with pytest.raises(ValueError, match='ase_method'):
             label_settings.check_task(master, task, changed)
+
+
+def test_ams_restart_ignores_keyword_case_but_preserves_values_and_block_order(tmp_path):
+    master = {'h5_path': str(tmp_path / 'data-{:04d}.h5'), 'properties_list': PROPERTIES}
+    task = generic.ase_calculator_task
+    settings = config()
+    engine = settings['input']['settings']['input']['ADF']
+    engine['Fragments'] = [{'_h': 'First', '_o': ['File'], 'File': 'A.rkf'}, {'_h': 'Second', 'File': 'B.rkf'}]
+    label_settings.record_task(master, task, settings)
+    record = label_settings.record_path(master)
+    before = record.read_bytes()
+    blocks = [{'_h': 'First', '_o': ['file'], 'file': 'A.rkf'}, {'_h': 'Second', 'file': 'B.rkf'}]
+    settings['input']['settings']['input']['ADF'] = {'fragments': blocks}
+    label_settings.check_task(master, task, settings)
+    blocks.reverse()
+    with pytest.raises(ValueError, match='ase_method'):
+        label_settings.check_task(master, task, settings)
+    blocks.reverse()
+    blocks[0]['file'] = 'a.rkf'
+    with pytest.raises(ValueError, match='A.rkf.*a.rkf'):
+        label_settings.check_task(master, task, settings)
+    assert record.read_bytes() == before
+
+
+@pytest.mark.parametrize('task', [generic.ase_calculator_task, ase_workflow_task], ids=['single', 'workflow'])
+def test_ams_accepts_records_with_original_keyword_spelling_and_checks_the_basis(tmp_path, task):
+    master = {'h5_path': str(tmp_path / 'data-{:04d}.h5'), 'properties_list': PROPERTIES}
+    stage = config()
+    basis = {'type': 'DZP'}
+    stage['input']['settings']['input']['ADF'] = {'basis': basis}
+    settings = {'stages': [dict(stage, name='single')]} if task is ase_workflow_task else stage
+    stored, explicit = label_settings.task_settings(master, task, settings)
+    method = stored['ase_method']
+    if task is ase_workflow_task:
+        method, = method['stages']
+    method['input']['settings']['input'] = {'ams': {'Task': 'SinglePoint'}, 'ADF': {'Basis': {'Type': 'DZP'}}}
+    label_settings.record(master, stored, explicit)
+    label_settings.check_task(master, task, settings)
+    basis['type'] = 'TZP'
+    with pytest.raises(ValueError, match='ase_method.*DZP.*TZP'):
+        label_settings.check_task(master, task, settings)

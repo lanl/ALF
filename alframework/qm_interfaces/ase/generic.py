@@ -36,6 +36,8 @@ PROPERTY_SCOPES = ('system', 'atomic', 'pair_atomic')
 # What a molecule's metadata can say about its electronic state.
 STATE_KEYS = ('charge', 'mult')
 ERROR_KEYS = ('qm_error', 'qm_error_type', 'qm_failed_stage')
+#: The exact PLAMS calculator whose settings ALF manages.
+AMS_CALCULATOR = 'scm.plams.interfaces.adfsuite.ase_calculator.AMSCalculator'
 
 
 def _state(atoms, charge, mult):
@@ -234,7 +236,7 @@ def _configuration(QM_config, properties=None):
     try:
         calculator_class = load_module_from_config(config, 'ASE_calculator')
     except ImportError as error:
-        if config['ASE_calculator'] == 'scm.plams.interfaces.adfsuite.ase_calculator.AMSCalculator':
+        if config['ASE_calculator'] == AMS_CALCULATOR:
             from . import ams
             raise ImportError(ams.INSTALL) from error
         raise
@@ -246,7 +248,7 @@ def _configuration(QM_config, properties=None):
     backend = _backend(calculator_class)
     if getattr(backend, 'SPIN_FROM_MULTIPLICITY', False) and moments is not None:
         raise ValueError(f'{calculator_class.__name__} takes the spin state from the multiplicity. '
-                         'Remove initial_magnetic_moments.')
+                         f'Remove initial_magnetic_moments = {config["initial_magnetic_moments"]!r}.')
     validate = backend.validate_config if backend else getattr(calculator_class, 'validate_alf_config', None)
     if validate is not None:
         validate(options, command, properties)
@@ -290,6 +292,20 @@ def method_record(config):
     if config.get(CELL_SPACING) is not None:
         record[CELL_SPACING] = config[CELL_SPACING]
     return json.loads(json.dumps(record, sort_keys=True, default=str))
+
+
+def normalize_stored_method(method):
+    """Read earlier ASE records that kept the original capitalization of PLAMS keywords."""
+    if not isinstance(method, dict):
+        return method
+    result = deepcopy(method)
+    for stage in result.get('stages', [result]):
+        if stage.get('calculator') == AMS_CALCULATOR:
+            from . import ams
+            settings = stage.get('input', {}).get('settings', {})
+            if 'input' in settings:
+                settings['input'] = ams.method_keys(settings['input'])
+    return result
 
 
 def ase_label_settings(QM_config):

@@ -755,16 +755,21 @@ def test_a_stopped_run_keeps_the_labels_and_the_model_that_finished_since_the_la
 def test_a_run_stopped_right_after_publishing_a_shard_keeps_the_labels_that_finish_then(tmp_path, monkeypatch, storage):
     """The published shard lists the held files it replaced, and a restart deletes files with those names. Labels
     saved while stopping must not take one of them."""
+    import threading
     import time
 
     from alframework.tools import data_shards, label_parts
 
     finished, kept = [], set()
+    enough, published_second = [], threading.Event()  # how many labels fill the second shard, and when it's there
 
     def stop_after_publishing(publish):
         def published(path, *args, **kwargs):
             result = publish(path, *args, **kwargs)
+            if Path(path).name == "data-0000.h5":
+                enough.append(len(stored_ids(tmp_path / "h5")) + LOOP["save_h5_threshold"] + 1)
             if Path(path).name == "data-0001.h5":
+                published_second.set()
                 time.sleep(0.5)  # Labels still running finish.
                 kept.update(finished)
                 time.sleep(0.05)  # The last of them reach the queue. Labels that finish later may be lost.
@@ -775,6 +780,8 @@ def test_a_run_stopped_right_after_publishing_a_shard_keeps_the_labels_that_fini
     @python_app(executors=["alf_QM_executor"])
     def qm(molecule_object):
         time.sleep(0.1)
+        if enough and len(finished) >= enough[0]:
+            published_second.wait(30)  # Otherwise a slow poll could take every label before the shard is published.
         finished.append(molecule_object.get_moleculeid())
         return fixed_label(molecule_object)
 

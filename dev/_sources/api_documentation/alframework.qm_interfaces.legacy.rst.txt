@@ -1,0 +1,17 @@
+alframework.qm\_interfaces.legacy package
+=========================================
+
+.. automodule:: alframework.qm_interfaces.legacy
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+Submodules
+----------
+
+.. toctree::
+   :maxdepth: 5
+
+   alframework.qm_interfaces.legacy.orca5_interface
+   alframework.qm_interfaces.legacy.qchem_DFT_interface
+   alframework.qm_interfaces.legacy.vaspase_interface

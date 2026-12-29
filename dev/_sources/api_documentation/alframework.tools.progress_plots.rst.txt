@@ -1,0 +1,7 @@
+alframework.tools.progress\_plots module
+========================================
+
+.. automodule:: alframework.tools.progress_plots
+   :members:
+   :show-inheritance:
+   :undoc-members:

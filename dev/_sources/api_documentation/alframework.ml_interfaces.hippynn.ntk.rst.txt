@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.hippynn.ntk module
+=============================================
+
+.. automodule:: alframework.ml_interfaces.hippynn.ntk
+   :members:
+   :show-inheritance:
+   :undoc-members:

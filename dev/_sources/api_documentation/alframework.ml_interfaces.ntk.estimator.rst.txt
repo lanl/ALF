@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.ntk.estimator module
+===============================================
+
+.. automodule:: alframework.ml_interfaces.ntk.estimator
+   :members:
+   :show-inheritance:
+   :undoc-members:

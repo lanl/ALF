@@ -1,0 +1,7 @@
+alframework.tools.splits module
+===============================
+
+.. automodule:: alframework.tools.splits
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -1,0 +1,7 @@
+alframework.samplers.local\_novelty module
+==========================================
+
+.. automodule:: alframework.samplers.local_novelty
+   :members:
+   :show-inheritance:
+   :undoc-members:

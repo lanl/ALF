@@ -1,0 +1,7 @@
+alframework.samplers.acquisition module
+=======================================
+
+.. automodule:: alframework.samplers.acquisition
+   :members:
+   :show-inheritance:
+   :undoc-members:

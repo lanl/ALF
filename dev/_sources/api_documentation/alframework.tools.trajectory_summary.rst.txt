@@ -1,0 +1,7 @@
+alframework.tools.trajectory\_summary module
+============================================
+
+.. automodule:: alframework.tools.trajectory_summary
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -1,0 +1,7 @@
+alframework.benchmark.cases module
+==================================
+
+.. automodule:: alframework.benchmark.cases
+   :members:
+   :show-inheritance:
+   :undoc-members:

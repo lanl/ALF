@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.ntk.adapter module
+=============================================
+
+.. automodule:: alframework.ml_interfaces.ntk.adapter
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -1,0 +1,7 @@
+alframework.tools.sampled\_frames module
+========================================
+
+.. automodule:: alframework.tools.sampled_frames
+   :members:
+   :show-inheritance:
+   :undoc-members:

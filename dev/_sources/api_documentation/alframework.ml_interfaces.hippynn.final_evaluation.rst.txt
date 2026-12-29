@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.hippynn.final\_evaluation module
+===========================================================
+
+.. automodule:: alframework.ml_interfaces.hippynn.final_evaluation
+   :members:
+   :show-inheritance:
+   :undoc-members:

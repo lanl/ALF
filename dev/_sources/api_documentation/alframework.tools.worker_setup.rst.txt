@@ -1,0 +1,7 @@
+alframework.tools.worker\_setup module
+======================================
+
+.. automodule:: alframework.tools.worker_setup
+   :members:
+   :show-inheritance:
+   :undoc-members:

@@ -1,0 +1,7 @@
+alframework.builders.metal\_complex\_builder module
+===================================================
+
+.. automodule:: alframework.builders.metal_complex_builder
+   :members:
+   :show-inheritance:
+   :undoc-members:

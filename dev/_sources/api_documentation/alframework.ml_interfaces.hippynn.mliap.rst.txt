@@ -1,0 +1,7 @@
+alframework.ml\_interfaces.hippynn.mliap module
+===============================================
+
+.. automodule:: alframework.ml_interfaces.hippynn.mliap
+   :members:
+   :show-inheritance:
+   :undoc-members:

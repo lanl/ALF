@@ -1,0 +1,7 @@
+alframework.tools.files module
+==============================
+
+.. automodule:: alframework.tools.files
+   :members:
+   :show-inheritance:
+   :undoc-members:
